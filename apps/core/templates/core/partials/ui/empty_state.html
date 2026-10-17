@@ -1,0 +1,5 @@
+{# F33.6: markup identico al ya usado en 6 archivos (F33_SHARED_UI_INVENTORY.md §3b) #}
+<div{% if data_attr %} data-empty-state="{{ data_attr }}"{% endif %} class="text-center py-5" style="display:none;">
+  <i class="bi bi-inbox text-muted" style="font-size:2.5rem;" aria-hidden="true"></i>
+  <p class="mt-2 text-muted">{{ entity_label }}</p>
+</div>

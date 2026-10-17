@@ -1,0 +1,8 @@
+from django.apps import AppConfig
+
+
+class PerfilConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.perfil"
+    label = "perfil"
+    verbose_name = "Perfil del Colaborador"

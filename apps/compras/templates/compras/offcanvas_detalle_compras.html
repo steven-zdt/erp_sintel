@@ -1,0 +1,370 @@
+{# offcanvas_detalle_compras.html - Offcanvas para VER DETALLE de Orden de Compra v3.10.5 #}
+<style>
+  #offcanvas-compra-detalle {
+    width: 800px !important;
+  }
+  #offcanvas-compra-detalle .offcanvas-body {
+    padding: 1.5rem;
+  }
+  #offcanvas-compra-detalle .section-divider {
+    margin-bottom: 1.75rem;
+  }
+  #offcanvas-compra-detalle .info-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6c757d;
+    text-transform: uppercase;
+    margin-bottom: 0.15rem;
+    letter-spacing: 0.02em;
+  }
+  #offcanvas-compra-detalle .info-value {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #212529;
+  }
+  #offcanvas-compra-detalle .section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #0d6efd;
+    border-bottom: 2px solid #e9ecef;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  #offcanvas-compra-detalle .offcanvas-footer {
+    border-top: 1px solid #dee2e6;
+    padding: 1rem 1.5rem;
+    background: #f8f9fa;
+  }
+  #offcanvas-compra-detalle .table-items th {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: #6c757d;
+    text-transform: uppercase;
+    background-color: #f8f9fa;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-compra-detalle" aria-labelledby="offcanvas-compra-detalle-label">
+    <div class="offcanvas-header border-bottom py-3 px-4">
+        <div class="d-flex align-items-center">
+            <h5 class="offcanvas-title fw-semibold me-3" id="offcanvas-compra-detalle-label">
+                <i class="bi bi-file-earmark-text text-primary me-2"></i>Orden de Compra: {{ instance.consecutivo }}
+            </h5>
+            {# Badge de Estado #}
+            {% if instance.estado == 'BORRADOR' %}
+                <span class="badge bg-secondary">Borrador</span>
+            {% elif instance.estado == 'PENDIENTE' %}
+                <span class="badge bg-warning text-dark" title="Requiere autorizacion del administrador desde el Centro de Aprobaciones">Pendiente de Autorización</span>
+            {% elif instance.estado == 'APROBADA' %}
+                <span class="badge bg-success">Aprobada</span>
+            {% elif instance.estado == 'PARCIAL' %}
+                <span class="badge bg-info text-dark">Recibida Parcial</span>
+            {% elif instance.estado == 'RECIBIDA' %}
+                <span class="badge bg-info text-dark">Recibida</span>
+            {% elif instance.estado == 'ANULADA' %}
+                <span class="badge bg-danger">Anulada</span>
+            {% endif %}
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+
+    <div class="offcanvas-body">
+        {# ── Sección: Datos Generales ───────────────────────────── #}
+        <div class="section-divider">
+            <p class="section-title">Información General</p>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="info-label">Consecutivo</div>
+                    <div class="info-value fw-bold text-primary">{{ instance.consecutivo }}</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="info-label">Fecha Emisión</div>
+                    <div class="info-value">{{ instance.fecha|date:'d/m/Y' }}</div>
+                </div>
+                <div class="col-md-4">
+                    <div class="info-label">Fecha Entrega</div>
+                    <div class="info-value">
+                        {% if instance.fecha_entrega %}
+                            {{ instance.fecha_entrega|date:'d/m/Y' }}
+                        {% else %}
+                            <span class="text-muted italic">No definida</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# ── Sección: Relaciones ────────────────────────────────── #}
+        <div class="section-divider">
+            <p class="section-title">Asociaciones y Proveedor</p>
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <div class="info-label">Proveedor</div>
+                    <div class="info-value fw-semibold">{{ instance.proveedor.razon_social }}</div>
+                    <div class="text-muted small">NIT: {{ instance.proveedor.numero_documento }}</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="info-label">Proyecto</div>
+                    <div class="info-value">
+                        {% if instance.proyecto %}
+                            {{ instance.proyecto.nombre }}
+                        {% else %}
+                            <span class="text-muted small">Ninguno</span>
+                        {% endif %}
+                    </div>
+                </div>
+                {# [OSF Fase F5] antes invisible en el detalle: Sede es obligatoria en toda orden #}
+                <div class="col-md-6">
+                    <div class="info-label">Sede</div>
+                    <div class="info-value">{{ instance.sede.nombre }}</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="info-label">Área</div>
+                    <div class="info-value">
+                        {% if instance.area %}
+                            {{ instance.area.nombre }}
+                        {% else %}
+                            <span class="text-muted small">Ninguna</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# ── Sección: Documento Soporte ─────────────────────────── #}
+        {% if instance.documento_soporte %}
+        <div class="section-divider">
+            <p class="section-title">Documento Soporte Relacionado</p>
+            <div class="row g-3">
+                <div class="col-md-12">
+                    <div class="card border border-info-subtle bg-info-subtle p-3 rounded-3">
+                        <div class="d-flex align-items-center justify-content-between">
+                            <div>
+                                <h6 class="mb-1 text-info-emphasis fw-bold">Factura de Compra / Documento Soporte</h6>
+                                <p class="mb-0 text-muted small">Documento No: {{ instance.documento_soporte.numero_documento }} | Total: ${{ instance.documento_soporte.total }}</p>
+                            </div>
+                            <span class="badge bg-info text-dark">Vinculado</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+
+        {# ── Sección: Requisiciones de origen vinculadas ────────────── #}
+        {# Vinculacion MANUAL de Requisiciones existentes (con saldo       #}
+        {# disponible) ADICIONALES a las exigidas al crear la Orden --     #}
+        {# nunca reutiliza una Requisicion ya sin saldo (consumida por     #}
+        {# otra Orden) ni permite duplicar el vinculo en esta misma Orden. #}
+        <div class="section-divider" id="compra-requisicion-widget" data-compra-uuid="{{ instance.uuid }}">
+            <p class="section-title">Requisiciones de Origen</p>
+
+            <div id="compra-requisicion-lista">
+                {% for vinculo in instance.requisiciones_vinculadas.all %}
+                <div class="d-flex align-items-center justify-content-between border rounded p-2 mb-2">
+                    <div>
+                        <div class="fw-semibold">{{ vinculo.requisicion.numero_documento }}</div>
+                        <div class="text-muted small">Monto asignado: ${{ vinculo.monto_asignado }}</div>
+                    </div>
+                    {% if instance.estado == 'BORRADOR' or instance.estado == 'PENDIENTE' %}
+                    <button type="button" class="btn btn-outline-danger btn-sm" data-compra-requisicion-action="quitar" data-requisicion-uuid="{{ vinculo.requisicion.uuid }}" data-requisicion-numero="{{ vinculo.requisicion.numero_documento }}">
+                        <i class="bi bi-x-lg"></i>
+                    </button>
+                    {% endif %}
+                </div>
+                {% empty %}
+                <div class="text-muted small mb-2">Sin requisiciones vinculadas.</div>
+                {% endfor %}
+            </div>
+
+            {% if instance.estado == 'BORRADOR' or instance.estado == 'PENDIENTE' %}
+            <div id="compra-requisicion-buscador">
+                <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-requisicion-action="mostrar-buscador">
+                    <i class="bi bi-search me-1"></i>Vincular requisición existente
+                </button>
+                <div id="compra-requisicion-buscador-panel" class="d-none border rounded p-2 bg-light">
+                    <input type="text" class="form-control form-control-sm mb-2"
+                           id="compra-requisicion-buscar-input"
+                           placeholder="Buscar por numero de requisición...">
+                    <div id="compra-requisicion-buscar-resultados" class="small"></div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        {# ── Sección: Factura de compra asociada (FACTURAS-VENTAS-COMPRAS-01) #}
+        {# Asociacion MANUAL de una Factura ya persistida en el modulo        #}
+        {# Facturas -- nunca crea ni emite una Factura nueva.                 #}
+        <div class="section-divider" id="compra-factura-widget" data-compra-uuid="{{ instance.uuid }}">
+            <p class="section-title">Factura de compra</p>
+
+            <div id="compra-factura-asociada" class="{% if not instance.factura_asociada %}d-none{% endif %}">
+                {% if instance.factura_asociada %}
+                <div class="card border border-success-subtle bg-success-subtle p-3 rounded-3 mb-2">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <h6 class="mb-1 text-success-emphasis fw-bold">{{ instance.factura_asociada.numero }}</h6>
+                            {% if instance.factura_asociada.cufe %}
+                            <p class="mb-0 text-muted small" style="word-break:break-all;">CUFE: {{ instance.factura_asociada.cufe }}</p>
+                            {% endif %}
+                        </div>
+                        <span class="badge bg-success">Vinculada</span>
+                    </div>
+                    {# PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS Fase 32: solo informativo -- nunca corrige nada automaticamente. #}
+                    {% with diferencia=instance.factura_diferencia %}
+                    {% if diferencia is not None and diferencia != 0 %}
+                    <div class="mt-2 small {% if diferencia < 0 %}text-warning-emphasis{% else %}text-danger-emphasis{% endif %}">
+                        {% if diferencia < 0 %}
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>Factura inferior a la Orden (diferencia: ${{ diferencia }})
+                        {% else %}
+                            <i class="bi bi-exclamation-octagon-fill me-1"></i>Factura supera el total de la Orden (diferencia: +${{ diferencia }})
+                        {% endif %}
+                    </div>
+                    {% endif %}
+                    {% endwith %}
+                </div>
+                {% if instance.estado != 'ANULADA' %}
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-compra-factura-action="cambiar">
+                    <i class="bi bi-arrow-repeat me-1"></i>Cambiar factura
+                </button>
+                {% endif %}
+                {% endif %}
+            </div>
+
+            {% if instance.estado != 'ANULADA' %}
+            <div id="compra-factura-buscador" class="{% if instance.factura_asociada %}d-none{% endif %}">
+                <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-factura-action="mostrar-buscador">
+                    <i class="bi bi-search me-1"></i>Vincular factura existente
+                </button>
+                <div id="compra-factura-buscador-panel" class="d-none border rounded p-2 bg-light">
+                    <input type="text" class="form-control form-control-sm mb-2"
+                           id="compra-factura-buscar-input"
+                           placeholder="Buscar por numero de factura o proveedor...">
+                    <div id="compra-factura-buscar-resultados" class="small"></div>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        {# ── Sección: Items de la Orden ─────────────────────────── #}
+        <div class="section-divider">
+            <p class="section-title">Detalle de Items</p>
+            <div class="table-responsive">
+                <table class="table table-bordered table-sm align-middle table-items">
+                    <thead>
+                        <tr>
+                            <th style="width: 45%;">Descripción</th>
+                            <th style="width: 15%;" class="text-end">Cantidad</th>
+                            <th style="width: 20%;" class="text-end">Val. Unitario</th>
+                            <th style="width: 10%;" class="text-end">IVA %</th>
+                            <th style="width: 15%;" class="text-end">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in instance.items.all %}
+                        <tr>
+                            <td class="text-wrap">{{ item.descripcion }}</td>
+                            <td class="text-end">{{ item.cantidad }}</td>
+                            <td class="text-end">${{ item.valor_unitario }}</td>
+                            <td class="text-end">{{ item.porcentaje_iva }}%</td>
+                            <td class="text-end fw-semibold">${{ item.total }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">No hay items registrados.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        {# ── Sección: Totales y Observaciones ───────────────────── #}
+        <div class="section-divider">
+            <div class="row g-3">
+                <div class="col-md-7">
+                    <div class="info-label">Observaciones</div>
+                    <div class="p-3 bg-light rounded-3 text-wrap border" style="min-height: 100px; font-size: 0.875rem;">
+                        {% if instance.observaciones %}
+                            {{ instance.observaciones|linebreaksbr }}
+                        {% else %}
+                            <span class="text-muted italic">Sin observaciones</span>
+                        {% endif %}
+                    </div>
+                </div>
+                <div class="col-md-5">
+                    <div class="card bg-light border-0 shadow-sm">
+                        <div class="card-body p-3">
+                            <div class="d-flex justify-content-between mb-2 small text-muted">
+                                <span>Subtotal:</span>
+                                <span>${{ instance.subtotal }}</span>
+                            </div>
+                            <div class="d-flex justify-content-between mb-2 small text-muted">
+                                <span>Impuestos (IVA):</span>
+                                <span>${{ instance.impuestos }}</span>
+                            </div>
+                            <hr class="my-2">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <span class="fw-bold text-dark">Total Neto:</span>
+                                <h4 class="mb-0 fw-bold text-primary">${{ instance.total }}</h4>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="offcanvas-footer">
+        <div class="d-flex justify-content-between w-100">
+            <div>
+                {# Botones de acciones según estado #}
+                {% if instance.estado == 'BORRADOR' %}
+                    <button type="button" class="btn btn-warning btn-sm btn-cambiar-estado" data-estado="PENDIENTE" data-uuid="{{ instance.uuid }}">
+                        <i class="bi bi-clock me-1"></i>Enviar a Aprobación
+                    </button>
+                {% elif instance.estado == 'PENDIENTE' %}
+                    {% comment %}
+                    CORRECCION 2026-10-06 (pedido explicito del usuario): la
+                    Orden de Compra se aprueba desde el Centro de
+                    Aprobaciones del Dashboard (requiere administrador), no
+                    con un boton directo aqui -- OrdenCompraBusinessService.
+                    cambiar_estado_orden_compra() ya rechaza (403)
+                    nuevo_estado="APROBADA" por esta via.
+                    {% endcomment %}
+                    <span class="text-muted small me-2">
+                        <i class="bi bi-hourglass-split me-1"></i>Esperando autorización del administrador
+                        (<a href="/workspace/#dashboard" target="_blank">Centro de Aprobaciones</a>)
+                    </span>
+                    <button type="button" class="btn btn-danger btn-sm btn-cambiar-estado" data-estado="ANULADA" data-uuid="{{ instance.uuid }}">
+                        <i class="bi bi-x-circle me-1"></i>Anular
+                    </button>
+                {% elif instance.estado == 'APROBADA' %}
+                    {% comment %}
+                    CO-2 (2026-09-12): "Marcar Recibida" removido -- TRANSICIONES_VALIDAS['APROBADA']
+                    no incluye RECIBIDA (business_service.py); el unico camino real a RECIBIDA es
+                    RecepcionCompraBusinessService.confirmar_recepcion(), que hoy no tiene UI
+                    (RecepcionCompraViewSet.render_offcanvas_* deliberadamente no existe). Este
+                    boton siempre devolvia 400 transicion_invalida. Reintroducir solo cuando exista
+                    una UI real de Recepciones que llame a ese flujo.
+                    {% endcomment %}
+                    <button type="button" class="btn btn-danger btn-sm btn-cambiar-estado" data-estado="ANULADA" data-uuid="{{ instance.uuid }}">
+                        <i class="bi bi-x-circle me-1"></i>Anular
+                    </button>
+                {% elif instance.estado == 'PARCIAL' %}
+                    {% comment %}
+                    CO-6 (2026-09-18): PARCIAL solo se auto-transiciona en
+                    TRANSICIONES_VALIDAS (business_service.py) -- la asigna
+                    RecepcionCompraBusinessService.confirmar_recepcion(), y
+                    cambiar_estado() manual no puede sacarla de ese flujo, ni
+                    siquiera a ANULADA. Sin botones aqui es correcto, no un
+                    olvido.
+                    {% endcomment %}
+                {% endif %}
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cerrar</button>
+        </div>
+    </div>
+</div>

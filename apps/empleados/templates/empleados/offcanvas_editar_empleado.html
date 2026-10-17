@@ -1,0 +1,365 @@
+{# offcanvas_editar_empleado.html - Offcanvas para EDITAR empleado v2.62 #}
+{# Feature-Sliced: Template modular solo para edición #}
+{# Estilos alineados con clientes/proveedores v2.62 #}
+
+{# CSS scoped: solo afecta este offcanvas, no interfiere con otros estilos #}
+<style>
+  #offcanvas-empleado {
+    width: 720px !important;
+  }
+  #offcanvas-empleado .offcanvas-body {
+    padding: 1.5rem;
+  }
+  #offcanvas-empleado .section-divider {
+    margin-bottom: 1.75rem;
+  }
+  #offcanvas-empleado .form-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 0.3rem;
+    letter-spacing: 0.01em;
+  }
+  #offcanvas-empleado .form-control,
+  #offcanvas-empleado .form-select {
+    font-size: 0.875rem;
+    border-radius: 6px;
+    border-color: #dee2e6;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  #offcanvas-empleado .form-control:focus,
+  #offcanvas-empleado .form-select:focus {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
+  }
+  #offcanvas-empleado .section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+    border-bottom: 2px solid #e9ecef;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  #offcanvas-empleado .section-title.s-primary   { color: #0d6efd; border-color: #cfe2ff; }
+  #offcanvas-empleado .section-title.s-success   { color: #198754; border-color: #d1e7dd; }
+  #offcanvas-empleado .section-title.s-info      { color: #0dcaf0; border-color: #cff4fc; }
+  #offcanvas-empleado .section-title.s-warning   { color: #dc8500; border-color: #fff3cd; }
+  #offcanvas-empleado .offcanvas-footer {
+    border-top: 1px solid #dee2e6;
+    padding: 1rem 1.5rem;
+    background: #f8f9fa;
+    flex-shrink: 0;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end d-flex flex-column" tabindex="-1" id="offcanvas-empleado" data-empleado-uuid="{{ empleado.uuid }}" aria-labelledby="offcanvas-empleado-label">
+
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title fw-semibold" id="offcanvas-empleado-label">
+      {% if preseleccionar_retiro %}
+      <i class="bi bi-box-arrow-right text-danger me-2"></i>Finalizar Relación Laboral
+      {% else %}
+      <i class="bi bi-person-gear-fill text-primary me-2"></i>Editar Empleado
+      {% endif %}
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body flex-grow-1 overflow-y-auto">
+    <div id="form-empleado-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    <form id="empleado-form" method="POST" onsubmit="return false;">
+
+      {# ── 1. Identificación ──────────────────────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title s-primary">
+          <i class="bi bi-card-text"></i>Identificación
+        </p>
+        <div class="row g-3">
+          <div class="col-6">
+            <label for="empleado-tipo_documento" class="form-label">Tipo Documento</label>
+            <select class="form-select" id="empleado-tipo_documento" name="tipo_documento" required>
+              <option value="CC" {% if empleado.tipo_documento == "CC" %}selected{% endif %}>Cédula de Ciudadanía</option>
+              <option value="CE" {% if empleado.tipo_documento == "CE" %}selected{% endif %}>Cédula de Extranjería</option>
+              <option value="PA" {% if empleado.tipo_documento == "PA" %}selected{% endif %}>Pasaporte</option>
+              <option value="PPT" {% if empleado.tipo_documento == "PPT" %}selected{% endif %}>PPT</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label for="empleado-numero_documento" class="form-label">Número Documento</label>
+            <input type="text" class="form-control" id="empleado-numero_documento" name="numero_documento"
+                   value="{{ empleado.numero_documento }}" required>
+          </div>
+          <div class="col-6">
+            <label for="empleado-primer_nombre" class="form-label">Primer Nombre</label>
+            <input type="text" class="form-control" id="empleado-primer_nombre" name="primer_nombre"
+                   value="{{ empleado.primer_nombre }}" required>
+          </div>
+          <div class="col-6">
+            <label for="empleado-segundo_nombre" class="form-label">Segundo Nombre</label>
+            <input type="text" class="form-control" id="empleado-segundo_nombre" name="segundo_nombre"
+                   value="{{ empleado.segundo_nombre|default:'' }}">
+          </div>
+          <div class="col-6">
+            <label for="empleado-primer_apellido" class="form-label">Primer Apellido</label>
+            <input type="text" class="form-control" id="empleado-primer_apellido" name="primer_apellido"
+                   value="{{ empleado.primer_apellido }}" required>
+          </div>
+          <div class="col-6">
+            <label for="empleado-segundo_apellido" class="form-label">Segundo Apellido</label>
+            <input type="text" class="form-control" id="empleado-segundo_apellido" name="segundo_apellido"
+                   value="{{ empleado.segundo_apellido|default:'' }}">
+          </div>
+        </div>
+      </div>
+
+      {# ── 2. Contacto ────────────────────────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title s-info">
+          <i class="bi bi-telephone"></i>Contacto
+        </p>
+        <div class="row g-3">
+          <div class="col-6">
+            <label for="empleado-email" class="form-label">Email</label>
+            <input type="email" class="form-control" id="empleado-email" name="email"
+                   value="{{ empleado.email }}" required>
+          </div>
+          <div class="col-6">
+            <label for="empleado-telefono" class="form-label">Teléfono</label>
+            <input type="text" class="form-control" id="empleado-telefono" name="telefono"
+                   value="{{ empleado.telefono|default:'' }}">
+          </div>
+        </div>
+      </div>
+
+      {# ── 3. Seguridad Social y Riesgos ──────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title s-warning">
+          <i class="bi bi-shield-check"></i>Seguridad Social
+        </p>
+        <div class="row g-3">
+          <div class="col-4">
+            <label for="empleado-eps" class="form-label">EPS</label>
+            <select class="form-select" id="empleado-eps" name="eps" required>
+              <option value="">Seleccionar...</option>
+              {% for code, name in EPS_CHOICES %}
+                <option value="{{ code }}" {% if empleado.eps == code %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-4">
+            <label for="empleado-afp" class="form-label">Fondo de Pensión</label>
+            <select class="form-select" id="empleado-afp" name="afp" required>
+              <option value="">Seleccionar...</option>
+              {% for code, name in AFP_CHOICES %}
+                <option value="{{ code }}" {% if empleado.afp == code %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-4">
+            <label for="empleado-arl" class="form-label">ARL</label>
+            <select class="form-select" id="empleado-arl" name="arl" required>
+              <option value="">Seleccionar...</option>
+              {% for code, name in ARL_CHOICES %}
+                <option value="{{ code }}" {% if empleado.arl == code %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-12">
+            <label for="empleado-nivel_riesgo_arl" class="form-label">Nivel de Riesgo ARL</label>
+            <select class="form-select" id="empleado-nivel_riesgo_arl" name="nivel_riesgo_arl" required>
+              {% for code, name in RIESGO_ARL_CHOICES %}
+                <option value="{{ code }}" {% if empleado.nivel_riesgo_arl == code %}selected{% endif %}>{{ name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {# ── 4. Estructura Organizativa ────────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title s-success">
+          <i class="bi bi-building"></i>Estructura Organizativa
+        </p>
+        <div class="row g-3">
+          <div class="col-6">
+            <label for="empleado-sede" class="form-label">Sede</label>
+            <select class="form-select" id="empleado-sede" name="sede">
+              <option value="">Seleccionar Sede...</option>
+              {% for s in sedes %}
+                <option value="{{ s.uuid }}" {% if empleado.sede.uuid == s.uuid %}selected{% endif %}>{{ s.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-6">
+            <label for="empleado-area" class="form-label">Área</label>
+            <select class="form-select" id="empleado-area" name="area">
+              <option value="">Seleccionar Área...</option>
+              {% for a in areas %}
+                <option value="{{ a.uuid }}" data-sede-uuid="{{ a.sede.uuid }}" {% if empleado.area.uuid == a.uuid %}selected{% endif %} style="display: none;">{{ a.nombre }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </div>
+
+      {# ── 5. Información Laboral ───────────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title s-primary">
+          <i class="bi bi-briefcase"></i>Información Laboral
+        </p>
+        <div class="row g-3">
+          <div class="col-6">
+            <label for="empleado-fecha_ingreso" class="form-label">Fecha de Ingreso</label>
+            <input type="date" class="form-control" id="empleado-fecha_ingreso" name="fecha_ingreso"
+                   value="{{ empleado.fecha_ingreso|date:'Y-m-d' }}" required>
+          </div>
+          <div class="col-6">
+            <label for="empleado-estado" class="form-label">Estado</label>
+            <select class="form-select" id="empleado-estado" name="estado" required
+                    onchange="document.getElementById('empleado-retiro-fields').style.display = (this.value === 'RETIRADO') ? '' : 'none';
+                              document.getElementById('empleado-motivo_retiro').required = (this.value === 'RETIRADO');
+                              document.getElementById('empleado-fecha_retiro').required = (this.value === 'RETIRADO');">
+              <option value="ACTIVO" {% if empleado.estado == "ACTIVO" and not preseleccionar_retiro %}selected{% endif %}>Activo</option>
+              <option value="RETIRADO" {% if empleado.estado == "RETIRADO" or preseleccionar_retiro %}selected{% endif %}>Retirado</option>
+            </select>
+          </div>
+          <div id="empleado-retiro-fields" class="col-12 row g-3 mt-0"
+               style="display: {% if empleado.estado == 'RETIRADO' or preseleccionar_retiro %}block{% else %}none{% endif %};">
+            {# PLAN_REDISENO_UX_NOMINA (F3, asistente de retiro): el plan pide #}
+            {# advertir ANTES de ejecutar la accion que el contrato activo se #}
+            {# cierra con esta fecha y que puede generarse una liquidacion    #}
+            {# definitiva automatica -- EmpleadoBusinessService.retirar_     #}
+            {# empleado() ya hace exactamente eso, pero en silencio para el  #}
+            {# usuario si solo mira el formulario generico de "Editar".      #}
+            <div class="col-12">
+              <div class="alert alert-warning py-2 px-3 mb-0 small">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                Al guardar como <strong>Retirado</strong>: el contrato activo del
+                empleado se cerrará con la fecha indicada, y si hay base de cálculo
+                suficiente se generará automáticamente una liquidación definitiva
+                (prestaciones + indemnización si el motivo aplica). Esta acción no
+                se puede deshacer desde este formulario.
+              </div>
+            </div>
+            <div class="col-6">
+              <label for="empleado-fecha_retiro" class="form-label">Fecha de Retiro</label>
+              <input type="date" class="form-control" id="empleado-fecha_retiro" name="fecha_retiro"
+                     value="{{ empleado.fecha_retiro|date:'Y-m-d' }}"
+                     {% if empleado.estado == "RETIRADO" or preseleccionar_retiro %}required{% endif %}>
+            </div>
+            <div class="col-6">
+              <label for="empleado-motivo_retiro" class="form-label">Motivo de Retiro</label>
+              <select class="form-select" id="empleado-motivo_retiro" name="motivo_retiro"
+                      {% if empleado.estado == "RETIRADO" or preseleccionar_retiro %}required{% endif %}>
+                <option value="">Seleccionar motivo...</option>
+                {% for value, label in motivo_retiro_choices %}
+                  <option value="{{ value }}" {% if empleado.motivo_retiro == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+              <small class="form-text text-muted">Determina si aplica indemnización por despido (CST art. 64).</small>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# ── 6. Nómina Electrónica DIAN (DSPNE) ───────────────────── #}
+      <div class="section-divider">
+        <p class="section-title s-primary">
+          <i class="bi bi-file-earmark-lock2"></i>Nómina Electrónica DIAN
+        </p>
+        <div class="row g-3">
+          <div class="col-12">
+            <label for="empleado-resolucion_dian" class="form-label">
+              Resolución DIAN asignada
+              <span class="badge bg-secondary ms-1" style="font-size:.62rem;font-weight:500;">Opcional</span>
+            </label>
+            <select class="form-select" id="empleado-resolucion_dian" name="resolucion_dian">
+              <option value="">Sin resolución asignada</option>
+              {% for res in resoluciones_activas %}
+                <option value="{{ res.uuid }}"
+                  {% if empleado.resolucion_dian and empleado.resolucion_dian.uuid == res.uuid %}selected{% endif %}>
+                  {{ res.prefijo }} · {{ res.numero_resolucion }}
+                  — Vence: {{ res.fecha_fin }}
+                  (Consec. {{ res.consecutivo }}/{{ res.rango_hasta }})
+                </option>
+              {% endfor %}
+              {# Si tiene resolución asignada pero ya no está activa, mostrarla como opción disabled #}
+              {% if empleado.resolucion_dian %}
+                {% with r=empleado.resolucion_dian %}
+                  {% if not r.vigente %}
+                    <option value="{{ r.uuid }}" selected disabled>
+                      ⚠ {{ r.prefijo }} · {{ r.numero_resolucion }} (Inactiva — {{ r.fecha_fin }})
+                    </option>
+                  {% endif %}
+                {% endwith %}
+              {% endif %}
+            </select>
+            {% if not resoluciones_activas %}
+              <div class="form-text text-warning mt-1">
+                <i class="bi bi-exclamation-triangle me-1"></i>
+                No hay resoluciones DIAN activas.
+              </div>
+            {% else %}
+              <div class="form-text text-muted">
+                Resolución usada al generar el Documento Soporte de Pago (DSPNE).
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {# ── 7. Foto de Perfil ─────────────────────────────────── #}
+      <div class="mb-2">
+        <p class="section-title s-success">
+          <i class="bi bi-person-bounding-box"></i>Foto de Perfil
+          <span class="ms-1 fw-normal text-muted" style="font-size:.65rem;text-transform:none;">(opcional)</span>
+        </p>
+        <div class="d-flex align-items-center gap-3">
+          <div id="foto-preview-editar" class="rounded-circle overflow-hidden bg-light border d-flex align-items-center justify-content-center flex-shrink-0"
+               style="width:72px;height:72px;">
+            {% if empleado.foto %}
+              <img src="{{ empleado.foto.url }}" style="width:72px;height:72px;object-fit:cover;" alt="Foto {{ empleado.nombre_completo }}">
+            {% else %}
+              <i class="bi bi-person-fill text-secondary" style="font-size:2.2rem;"></i>
+            {% endif %}
+          </div>
+          <div class="flex-grow-1">
+            <label for="empleado-foto" class="form-label">
+              {% if empleado.foto %}Cambiar foto{% else %}Seleccionar imagen{% endif %}
+            </label>
+            <input type="file" class="form-control form-control-sm" id="empleado-foto" name="foto"
+                   accept="image/jpeg,image/png,image/webp"
+                   onchange="(function(inp){
+                     const f=inp.files[0];
+                     const prev=document.getElementById('foto-preview-editar');
+                     if(f && prev){
+                       const r=new FileReader();
+                       r.onload=function(e){
+                         prev.innerHTML='<img src=\''+e.target.result+'\' style=\'width:72px;height:72px;object-fit:cover;\'>';
+                       };
+                       r.readAsDataURL(f);
+                     }
+                   })(this)">
+            <div class="form-text">JPG, PNG o WebP — máximo 2 MB. Dejar vacío para no cambiar.</div>
+          </div>
+        </div>
+      </div>
+
+    </form>
+  </div>
+
+  <div class="offcanvas-footer">
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary btn-sm px-4" id="btn-guardar-empleado">
+        <i class="bi bi-check-lg me-1"></i>Actualizar Empleado
+      </button>
+    </div>
+  </div>
+
+</div>

@@ -1,0 +1,119 @@
+{# offcanvas_editar_compras.html - Offcanvas para EDITAR Orden de Compra v3.10.5 #}
+{# Fase 11 (PLAN_OPTIMIZACION_COMPRAS...): estilos movidos a partial       #}
+{# compartido con offcanvas_crear_compras.html.                            #}
+{% include "compras/partials/formulario_estilos.html" %}
+
+<div class="offcanvas offcanvas-end offcanvas-compra-form" tabindex="-1" id="offcanvas-compra-editar" aria-labelledby="offcanvas-compra-editar-label">
+    <div class="offcanvas-header border-bottom py-3 px-4">
+        <h5 class="offcanvas-title fw-semibold" id="offcanvas-compra-editar-label">
+            <i class="bi bi-pencil-square text-primary me-2"></i>Editar Orden de Compra: {{ instance.consecutivo }}
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+
+    <div class="offcanvas-body">
+        {# Contenedor de errores/feedback #}
+        <div id="form-compra-editar-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+        <form id="compra-editar-form" data-mode="edit" data-uuid="{{ instance.uuid }}">
+            {% csrf_token %}
+
+            {# ── Sección: Datos Generales ───────────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-file-earmark-text me-1"></i>Información General
+                </p>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <label for="consecutivo" class="form-label">Consecutivo</label>
+                        <input type="text" class="form-control bg-light" id="consecutivo" value="{{ instance.consecutivo }}" readonly disabled>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="fecha" class="form-label">Fecha Emisión *</label>
+                        <input type="date" class="form-control" id="fecha" name="fecha" value="{{ instance.fecha|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label for="fecha_entrega" class="form-label">Fecha Entrega</label>
+                        <input type="date" class="form-control" id="fecha_entrega" name="fecha_entrega" value="{% if instance.fecha_entrega %}{{ instance.fecha_entrega|date:'Y-m-d' }}{% endif %}">
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Relaciones ────────────────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-person-badge me-1"></i>Asociaciones
+                </p>
+                <div class="row g-3">
+                    {# Fase 11: buscador Proveedor/Proyecto compartido con    #}
+                    {# offcanvas_crear_compras.html, precargado con la        #}
+                    {# seleccion actual.                                     #}
+                    {% include "compras/partials/buscador_proveedor_proyecto.html" with proveedor=instance.proveedor proyecto=instance.proyecto %}
+                </div>
+            </div>
+
+            {# ── Sección: Items de la Orden ─────────────────────────── #}
+            <div class="section-divider">
+                <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+                    <p class="section-title mb-0 border-0 pb-0">
+                        <i class="bi bi-list-check me-1"></i>Detalle de Items
+                    </p>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="btn-agregar-item">
+                        <i class="bi bi-plus-lg me-1"></i>Agregar Item
+                    </button>
+                </div>
+                
+                <div class="table-responsive">
+                    <table class="table table-bordered table-sm align-middle table-items" id="tabla-items">
+                        {% include "compras/partials/items_table_head.html" %}
+                        <tbody id="items-tbody">
+                            {% for item in instance.items.all %}
+                            <tr class="item-row" data-uuid="{{ item.uuid }}">
+                                <td>
+                                    <input type="text" class="form-control form-control-sm item-descripcion" value="{{ item.descripcion }}" required>
+                                    <input type="hidden" class="item-inventario-uuid" value="{{ item.item_inventario_uuid|default:'' }}">
+                                </td>
+                                <td>
+                                    <input type="number" class="form-control form-control-sm text-end item-cantidad" value="{{ item.cantidad }}" step="any" min="0.01" required>
+                                </td>
+                                <td>
+                                    <input type="number" class="form-control form-control-sm text-end item-valor-unitario" value="{{ item.valor_unitario }}" step="any" min="0.00" required>
+                                </td>
+                                <td>
+                                    <select class="form-select form-select-sm text-end item-iva">
+                                        <option value="0" {% if item.porcentaje_iva == 0 %}selected{% endif %}>0%</option>
+                                        <option value="5" {% if item.porcentaje_iva == 5 %}selected{% endif %}>5%</option>
+                                        <option value="19" {% if item.porcentaje_iva == 19 %}selected{% endif %}>19%</option>
+                                        {% if item.porcentaje_iva != 0 and item.porcentaje_iva != 5 and item.porcentaje_iva != 19 %}
+                                        {% comment %}
+                                        CO-5: item persistido con un % fuera de las 3 opciones fijas -- se agrega
+                                        su propio valor real y seleccionado, en vez de caer silenciosamente en 0%
+                                        {% endcomment %}
+                                        <option value="{{ item.porcentaje_iva|stringformat:'s' }}" selected>{{ item.porcentaje_iva }}%</option>
+                                        {% endif %}
+                                    </select>
+                                </td>
+                                <td>
+                                    <input type="text" class="form-control form-control-sm text-end bg-light item-total" value="{{ item.total }}" readonly disabled>
+                                </td>
+                                <td class="text-center">
+                                    <button type="button" class="btn btn-link link-danger p-0 btn-eliminar-item" title="Eliminar item">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            {# Se manejará por JS si por alguna razón no hay items #}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {# ── Sección: Totales y Observaciones ───────────────────── #}
+            {% include "compras/partials/totales_observaciones.html" with instance=instance %}
+        </form>
+    </div>
+
+    {% include "compras/partials/acciones_footer.html" with form_id="compra-editar-form" boton_texto="Guardar Cambios" %}
+</div>

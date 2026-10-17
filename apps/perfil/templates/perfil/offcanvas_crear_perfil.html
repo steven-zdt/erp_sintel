@@ -1,0 +1,213 @@
+{# offcanvas_crear_perfil.html - FSD: Nuevo Usuario + Perfil con selector buscable de departamento #}
+<style>
+/* ---- Pill Picker (Vanilla, sin dependencias) ---- */
+.sintel-picker { border: 1px solid #ced4da; border-radius: 6px; background: #fff; }
+.sintel-picker-search {
+  display: flex; flex-wrap: wrap; gap: 4px;
+  padding: 6px 8px; min-height: 42px; align-items: center; cursor: text;
+}
+.sintel-picker-search input {
+  border: none; outline: none; flex: 1; min-width: 120px;
+  font-size: .875rem; background: transparent;
+}
+.sintel-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  background: #0d6efd; color: #fff; border-radius: 20px;
+  padding: 2px 10px; font-size: .8rem; white-space: nowrap;
+}
+.sintel-dropdown {
+  display: none; position: absolute; z-index: 1060; width: 100%;
+  max-height: 220px; overflow-y: auto;
+  border: 1px solid #ced4da; border-top: none;
+  border-radius: 0 0 6px 6px; background: #fff;
+  box-shadow: 0 4px 12px rgba(0,0,0,.1);
+}
+.sintel-dropdown.open { display: block; }
+.sintel-dropdown-item {
+  padding: 7px 12px; cursor: pointer; font-size: .875rem;
+  border-bottom: 1px solid #f0f0f0;
+}
+.sintel-dropdown-item:hover { background: #f0f4ff; }
+.sintel-dropdown-empty { padding: 8px 12px; color: #6c757d; font-size: .8rem; font-style: italic; }
+.sintel-picker-wrap { position: relative; }
+</style>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-perfil-crear"
+     aria-labelledby="offcanvas-perfil-crear-label" style="width: 90%; max-width: 640px;">
+  <div class="offcanvas-header border-bottom bg-light">
+    <h5 class="offcanvas-title" id="offcanvas-perfil-crear-label">
+      <i class="bi bi-person-plus me-2"></i>Nuevo Usuario + Perfil
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div id="form-perfil-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    <form id="form-perfil-crear" method="POST" onsubmit="return false;">
+
+      {# ---- Datos del Usuario ---- #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-person me-2"></i>Datos del Usuario
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="perfil-first-name" class="form-label fw-bold text-danger">Nombre *</label>
+            <input type="text" class="form-control" id="perfil-first-name" name="first_name"
+                   placeholder="Ej: Juan" required>
+          </div>
+          <div class="col-md-6">
+            <label for="perfil-last-name" class="form-label fw-bold">Apellido</label>
+            <input type="text" class="form-control" id="perfil-last-name" name="last_name"
+                   placeholder="Ej: Perez">
+          </div>
+          <div class="col-md-6">
+            <label for="perfil-email" class="form-label fw-bold text-danger">Email *</label>
+            <input type="email" class="form-control" id="perfil-email" name="email"
+                   placeholder="usuario@empresa.com" required>
+            <div class="form-text">Si el email no existe, se creará un usuario nuevo.</div>
+          </div>
+          <div class="col-md-6">
+            <label for="perfil-username" class="form-label fw-bold">Username</label>
+            <input type="text" class="form-control" id="perfil-username" name="username"
+                   placeholder="Se genera automáticamente">
+            <div class="form-text">Opcional. Se genera desde el email si se omite.</div>
+          </div>
+        </div>
+      </div>
+
+      {# ---- Datos Corporativos ---- #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-briefcase me-2"></i>Datos Corporativos
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="perfil-cargo" class="form-label">Cargo</label>
+            <input type="text" class="form-control" id="perfil-cargo" name="cargo"
+                   placeholder="Ej: Gerente Comercial">
+          </div>
+          <div class="col-md-6">
+            <label for="perfil-telefono" class="form-label">Teléfono Corporativo</label>
+            <input type="text" class="form-control" id="perfil-telefono" name="telefono_corporativo"
+                   placeholder="Ej: +57 300 1234567">
+          </div>
+
+          {# -- Departamento (searchable single-select) -- #}
+          <div class="col-12">
+            <label class="form-label fw-bold">Departamento</label>
+            <div class="sintel-picker-wrap" id="dept-picker-wrap">
+              <div class="sintel-picker" id="dept-picker" role="combobox"
+                   aria-expanded="false" aria-haspopup="listbox" aria-label="Buscar departamento">
+                <div class="sintel-picker-search">
+                  <span id="dept-pill-container"></span>
+                  <input type="text" id="dept-search-input" placeholder="Buscar departamento..." autocomplete="off">
+                </div>
+              </div>
+              <ul class="sintel-dropdown" id="dept-dropdown" role="listbox">
+                <li class="sintel-dropdown-item" data-uuid="">-- Sin departamento --</li>
+                {% for dept in departamentos %}
+                  <li class="sintel-dropdown-item"
+                      data-uuid="{{ dept.uuid }}"
+                      data-label="{{ dept.nombre }}">{{ dept.nombre }}</li>
+                {% empty %}
+                  <li class="sintel-dropdown-empty">No hay departamentos</li>
+                {% endfor %}
+              </ul>
+            </div>
+            {# DOM Shield hidden #}
+            <input type="hidden" id="perfil-departamento-uuid" name="departamento_uuid" value="">
+          </div>
+        </div>
+      </div>
+
+      {# ---- Rol ---- #}
+      {% if rol_choices %}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-shield-lock me-2"></i>Rol en el Sistema
+        </h6>
+        <div class="col-md-6">
+          <label for="perfil-rol" class="form-label">Rol</label>
+          <select class="form-select" id="perfil-rol" name="rol">
+            {% for value, label in rol_choices %}
+              <option value="{{ value }}" {% if value == "OPERADOR" %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <div class="form-text">Nivel de acceso del usuario en el sistema.</div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# ---- Acciones ---- #}
+      <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-guardar-perfil-crear">
+          <i class="bi bi-check-lg me-1"></i>Crear Perfil
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /**
+   * Selector unico con busqueda (departamento). Vanilla JS, DOM Shield:
+   * el valor real viaja en el hidden #perfil-departamento-uuid.
+   */
+  var search = document.getElementById('dept-search-input');
+  var dropdown = document.getElementById('dept-dropdown');
+  var hidden = document.getElementById('perfil-departamento-uuid');
+  var picker = document.getElementById('dept-picker');
+  var pillContainer = document.getElementById('dept-pill-container');
+  if (!search || !dropdown || !hidden || !picker) return;
+
+  function openDropdown() {
+    dropdown.classList.add('open');
+    picker.setAttribute('aria-expanded', 'true');
+  }
+  function closeDropdown() {
+    dropdown.classList.remove('open');
+    picker.setAttribute('aria-expanded', 'false');
+  }
+  function filterItems(q) {
+    var lower = q.toLowerCase();
+    dropdown.querySelectorAll('.sintel-dropdown-item').forEach(function (li) {
+      var label = (li.getAttribute('data-label') || li.textContent).toLowerCase();
+      li.style.display = (!lower || label.includes(lower)) ? '' : 'none';
+    });
+  }
+  function selectItem(li) {
+    var uuid = li.getAttribute('data-uuid') || '';
+    hidden.value = uuid;
+    pillContainer.textContent = '';
+    if (uuid) {
+      var pill = document.createElement('span');
+      pill.className = 'sintel-pill';
+      pill.textContent = li.getAttribute('data-label') || li.textContent.trim();
+      pillContainer.appendChild(pill);
+    }
+    search.value = '';
+    filterItems('');
+    closeDropdown();
+  }
+
+  search.addEventListener('focus', openDropdown);
+  search.addEventListener('input', function () {
+    filterItems(this.value);
+    openDropdown();
+  });
+  dropdown.querySelectorAll('.sintel-dropdown-item').forEach(function (li) {
+    li.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      selectItem(li);
+    });
+  });
+  document.addEventListener('click', function (e) {
+    if (!picker.contains(e.target) && !dropdown.contains(e.target)) closeDropdown();
+  });
+})();
+</script>

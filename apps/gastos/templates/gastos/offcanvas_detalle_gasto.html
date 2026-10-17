@@ -1,0 +1,182 @@
+{# offcanvas_detalle_gasto.html - Detalle de Gasto v2.62 #}
+{% extends "core/partials/_base_offcanvas.html" %}
+
+{% block offcanvas_title %}
+    <i class="bi bi-eye me-2"></i>Detalle de Gasto
+{% endblock %}
+
+{% block offcanvas_body %}
+    {% if instance %}
+        {# Cabecera de Estado #}
+        <div class="mb-4 d-flex justify-content-between align-items-center bg-light p-3 rounded border">
+            <div>
+                <span class="text-muted d-block small">Consecutivo DIAN</span>
+                <h5 class="mb-0 text-primary">{{ instance.prefijo }} {{ instance.consecutivo }}</h5>
+            </div>
+            <div class="text-end">
+                <span class="text-muted d-block small">Estado</span>
+                {% if instance.anulado %}
+                    <span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>Anulado</span>
+                {% elif instance.activo %}
+                    <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Activo</span>
+                {% else %}
+                    <span class="badge bg-secondary">Inactivo</span>
+                {% endif %}
+            </div>
+        </div>
+
+        {# Sección: Información General #}
+        <div class="mb-4">
+            <h6 class="text-primary border-bottom pb-2 mb-3">
+                <i class="bi bi-info-circle me-2"></i>Información General
+            </h6>
+            <div class="row g-3">
+                <div class="col-6">
+                    <span class="text-muted d-block small">Fecha Emisión</span>
+                    <span>{{ instance.fecha|date:"d/m/Y" }}</span>
+                </div>
+                <div class="col-6">
+                    <span class="text-muted d-block small">Documento Externo</span>
+                    <span>{{ instance.numero_documento_proveedor|default:"N/A" }}</span>
+                </div>
+                <div class="col-12">
+                    <span class="text-muted d-block small">Categoría Contable</span>
+                    <span>{{ instance.categoria_contable_display }}</span>
+                </div>
+            </div>
+        </div>
+
+        {# Sección: Movimiento de Inventario vinculado (Pull Model v3.8+) #}
+        {% if instance.movimiento_referencia %}
+        <div class="mb-4">
+            <h6 class="text-primary border-bottom pb-2 mb-3">
+                <i class="bi bi-box-seam me-2"></i>Movimiento de Inventario Vinculado
+            </h6>
+            <div class="row g-3">
+                <div class="col-6">
+                    <span class="text-muted d-block small">Tipo</span>
+                    <strong>{{ instance.movimiento_referencia.tipo_display|default:instance.movimiento_referencia.tipo }}</strong>
+                </div>
+                <div class="col-6">
+                    <span class="text-muted d-block small">Item</span>
+                    <strong>{{ instance.movimiento_referencia.item_nombre|default:'N/A' }}</strong>
+                </div>
+                {% if instance.movimiento_referencia.item_codigo %}
+                <div class="col-6">
+                    <span class="text-muted d-block small">Código</span>
+                    <span>{{ instance.movimiento_referencia.item_codigo }}</span>
+                </div>
+                {% endif %}
+                {% if instance.movimiento_referencia.cantidad %}
+                <div class="col-6">
+                    <span class="text-muted d-block small">Cantidad</span>
+                    <span>{{ instance.movimiento_referencia.cantidad }}</span>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        {% if "proyectos" in modulos %}
+        {# Sección: Proyecto asociado (GASTOS_PROYECTOS_01) #}
+        <div class="mb-4">
+            <h6 class="text-primary border-bottom pb-2 mb-3">
+                <i class="bi bi-kanban me-2"></i>Proyecto Asociado
+            </h6>
+            {% if instance.proyecto_codigo %}
+                <strong>{{ instance.proyecto_codigo }}</strong> — {{ instance.proyecto_nombre }}
+            {% else %}
+                <span class="text-muted">Sin proyecto</span>
+            {% endif %}
+        </div>
+        {% endif %}
+
+        {# Sección: Información del Proveedor #}
+        <div class="mb-4">
+            <h6 class="text-primary border-bottom pb-2 mb-3">
+                <i class="bi bi-person-badge me-2"></i>Información del Proveedor
+            </h6>
+            <div class="row g-3">
+                <div class="col-12">
+                    <span class="text-muted d-block small">Razón Social</span>
+                    <strong>{{ instance.vendedor_nombre }}</strong>
+                </div>
+                <div class="col-6">
+                    <span class="text-muted d-block small">NIT / Identificación</span>
+                    <span>{{ instance.vendedor_nit }}</span>
+                </div>
+                <div class="col-6">
+                    <span class="text-muted d-block small">Teléfono</span>
+                    <span>{{ instance.vendedor_telefono|default:"N/A" }}</span>
+                </div>
+                <div class="col-12">
+                    <span class="text-muted d-block small">Dirección</span>
+                    <span>{{ instance.vendedor_direccion|default:"N/A" }}</span>
+                </div>
+            </div>
+        </div>
+
+        {# Sección: Valores #}
+        <div class="mb-4">
+            <h6 class="text-primary border-bottom pb-2 mb-3">
+                <i class="bi bi-currency-dollar me-2"></i>Valores Financieros
+            </h6>
+            <div class="card border-0 bg-light">
+                <div class="card-body p-3">
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Subtotal:</span>
+                        <span>${{ instance.subtotal }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 text-danger">
+                        <span class="text-muted">ReteFuente:</span>
+                        <span>- ${{ instance.retefuente_calculada }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 text-danger">
+                        <span class="text-muted">ReteICA:</span>
+                        <span>- ${{ instance.reteica_calculada }}</span>
+                    </div>
+                    <hr>
+                    <div class="d-flex justify-content-between align-items-center">
+                        <strong class="text-primary">Total Neto:</strong>
+                        <h4 class="mb-0 text-primary">${{ instance.total }}</h4>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {# Sección: Observaciones #}
+        {% if instance.descripcion or instance.observaciones %}
+        <div class="mb-4">
+            <h6 class="text-primary border-bottom pb-2 mb-3">
+                <i class="bi bi-chat-left-text me-2"></i>Notas y Descripciones
+            </h6>
+            {% if instance.descripcion %}
+                <div class="mb-3">
+                    <span class="text-muted d-block small">Descripción</span>
+                    <p class="mb-0">{{ instance.descripcion }}</p>
+                </div>
+            {% endif %}
+            {% if instance.observaciones %}
+                <div class="mb-3">
+                    <span class="text-muted d-block small">Observaciones Internas</span>
+                    <p class="mb-0 italic text-secondary">{{ instance.observaciones }}</p>
+                </div>
+            {% endif %}
+        </div>
+        {% endif %}
+
+    {% else %}
+        <div class="alert alert-warning">
+            <i class="bi bi-exclamation-triangle me-2"></i>No se encontró información del gasto.
+        </div>
+    {% endif %}
+{% endblock %}
+
+{% block offcanvas_footer %}
+    <div class="d-grid gap-2">
+        <button type="button" class="btn btn-outline-secondary" 
+                onclick="window.UIManager?.handleOffcanvas('#offcanvas-gasto-detalle', 'hide')">
+            Cerrar Detalle
+        </button>
+    </div>
+{% endblock %}

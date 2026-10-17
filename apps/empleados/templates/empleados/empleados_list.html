@@ -1,0 +1,458 @@
+{# empleados_list.html - Empleados Module v3.10.0 (Presentación mejorada) #}
+{# Zero JS in HTML - All logic in empleado_list.js #}
+
+<style>
+  .empleados-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    border-radius: 0.5rem;
+  }
+
+  .empleados-header h1 {
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+
+  .empleados-header .subtitle {
+    font-size: 0.95rem;
+    opacity: 0.9;
+  }
+
+  .empleados-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+
+  .stat-card {
+    background: white;
+    border: 1px solid #e0e0e0;
+    border-radius: 0.5rem;
+    padding: 1.5rem;
+    transition: all 0.3s ease;
+    position: relative;
+  }
+
+  .stat-card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    transform: translateY(-2px);
+  }
+
+  .stat-card .stat-label {
+    font-size: 0.85rem;
+    color: #6c757d;
+    text-transform: uppercase;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+
+  .stat-card .stat-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #212529;
+    margin-bottom: 0.5rem;
+  }
+
+  .stat-card .stat-icon {
+    font-size: 2.5rem;
+    opacity: 0.1;
+    position: absolute;
+    right: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  #empleados-tab-content .tab-pane.active {
+    display: flex !important;
+    flex-direction: column;
+    flex-grow: 1;
+  }
+</style>
+
+<div id="ui-empleados-list" class="ui-module ui-empleados h-100 d-flex flex-column" role="region"
+  aria-label="Módulo de Colaboradores">
+
+  <!-- Header mejorado -->
+  <div class="empleados-header">
+    <div class="d-flex justify-content-between align-items-start">
+      <div>
+        <h1><i class="bi bi-people me-2"></i>Gestión de Colaboradores</h1>
+        <p class="subtitle mb-0">Colaboradores, contratos, nóminas y seguridad social</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Panel de estadísticas -->
+  <div class="empleados-stats" id="panel-resumen-empleados">
+    <div class="stat-card">
+      <div class="stat-label">Total Colaboradores</div>
+      <div class="stat-value" id="total-empleados">0</div>
+      <i class="bi bi-people stat-icon"></i>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Contratos Activos</div>
+      <div class="stat-value" id="total-contratos-activos">0</div>
+      <i class="bi bi-file-earmark-check stat-icon"></i>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Nóminas Registradas</div>
+      <div class="stat-value" id="total-nominas">0</div>
+      <i class="bi bi-cash-coin stat-icon"></i>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Costo Nómina Mes</div>
+      <div class="stat-value" id="costo-nomina-mes">$0</div>
+      <i class="bi bi-wallet2 stat-icon"></i>
+    </div>
+  </div>
+
+  <div class="card shadow-sm border-0 flex-grow-1 d-flex flex-column" data-module="empleados">
+    <div class="card-header bg-light border-bottom">
+      <ul class="nav nav-tabs card-header-tabs" id="empleados-tabs" role="tablist">
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="empleados-tab-resoluciones" data-bs-toggle="tab" data-bs-target="#empleados-tab-pane-resoluciones"
+            type="button" role="tab" aria-controls="empleados-tab-pane-resoluciones" aria-selected="false">
+            <i class="bi bi-file-earmark-lock2 me-2"></i>Resoluciones DIAN
+            <span data-module="resoluciones" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-empleados" data-bs-toggle="tab" data-bs-target="#tab-pane-empleados"
+            type="button" role="tab" aria-controls="tab-pane-empleados" aria-selected="false">
+            <i class="bi bi-people me-2"></i>Colaboradores
+            <span data-module="empleados" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-contratos" data-bs-toggle="tab" data-bs-target="#tab-pane-contratos"
+            type="button" role="tab" aria-controls="tab-pane-contratos" aria-selected="false">
+            <i class="bi bi-file-text me-2"></i>Contratos
+            <span data-module="contratos" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
+        {% comment %}
+        mision auditoria UI nomina (2026-09-10), FASE 2/3: orden por
+        dependencia de proceso empresarial -- Periodos (contenedor
+        administrativo) va ANTES de Nominas (liquidacion individual),
+        que a su vez va antes de Liquidaciones (prestaciones/retiro).
+        {% endcomment %}
+        <li class="nav-item" role="presentation">
+          <button class="nav-link active" id="tab-periodos" data-bs-toggle="tab" data-bs-target="#tab-pane-periodos"
+            type="button" role="tab" aria-controls="tab-pane-periodos" aria-selected="true">
+            <i class="bi bi-calendar-week me-2"></i>Períodos de Nómina
+            <span data-module="periodos" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-nominas" data-bs-toggle="tab" data-bs-target="#tab-pane-nominas"
+            type="button" role="tab" aria-controls="tab-pane-nominas" aria-selected="false">
+            <i class="bi bi-cash-coin me-2"></i>Nóminas
+            <span data-module="nominas" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-liquidaciones" data-bs-toggle="tab" data-bs-target="#tab-pane-liquidaciones"
+            type="button" role="tab" aria-controls="tab-pane-liquidaciones" aria-selected="false">
+            <i class="bi bi-calculator me-2"></i>Liquidaciones
+            <span data-module="liquidaciones" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <div class="card-body flex-grow-1 d-flex flex-column pt-0">
+      <div class="tab-content flex-grow-1" id="empleados-tab-content">
+
+        {# TAB 2: EMPLEADOS #}
+        <div class="tab-pane fade" id="tab-pane-empleados" role="tabpanel" aria-labelledby="tab-empleados"
+          tabindex="0">
+
+          {# Toolbar mejorado -- sin buscador propio: DataTables trae el suyo #}
+          <div class="d-flex justify-content-end align-items-center mb-3 pb-2 border-bottom"
+            data-module="empleados">
+            <a class="btn btn-outline-secondary btn-sm" href="/api/v1/empleados/exportar/">
+              <i class="bi bi-download me-1"></i>Exportar
+            </a>
+            <button class="btn btn-outline-secondary btn-sm ms-2" id="btn-importar-empleados"
+              hx-get="/api/v1/empleados/gestor-offcanvas/?tipo=importar_empleados"
+              hx-target="#offcanvas-container-empleados" hx-swap="innerHTML">
+              <i class="bi bi-upload me-1"></i>Importar
+            </button>
+            <button class="btn btn-primary btn-sm ms-2" hx-get="/api/v1/empleados/gestor-offcanvas/?tipo=empleado"
+              hx-target="#offcanvas-container-empleados" hx-swap="innerHTML">
+              <i class="bi bi-plus-lg me-1"></i>Nuevo Empleado
+            </button>
+          </div>
+
+          {# Tabla -- esqueleto estatico, poblado via ajax por empleado_list.js #}
+          <div class="w-100 flex-grow-1">
+            {% include 'empleados/partials/tabla_empleados.html' %}
+          </div>
+        </div>
+
+        {# TAB 3: CONTRATOS #}
+        <div class="tab-pane fade" id="tab-pane-contratos" role="tabpanel" aria-labelledby="tab-contratos" tabindex="0">
+
+          {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
+          <div class="d-flex justify-content-end align-items-center mb-3 pb-2 border-bottom"
+            data-module="contratos">
+            <button class="btn btn-primary btn-sm ms-2" id="btn-nuevo-contrato">
+              <i class="bi bi-plus-lg me-1"></i>Nuevo Contrato
+            </button>
+          </div>
+
+          {# Tabla -- esqueleto estatico, poblado via ajax por contrato_list.js #}
+          <div class="w-100 flex-grow-1">
+            {% include 'empleados/partials/tabla_contratos.html' %}
+          </div>
+        </div>
+
+        {# TAB 5: NOMINAS — Master-Detail (Fase 5-BIS: django-tables2 + HTMX) #}
+        <div class="tab-pane fade" id="tab-pane-nominas" role="tabpanel" aria-labelledby="tab-nominas" tabindex="0">
+
+          {# Toolbar #}
+          <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
+            <h6 class="mb-0 text-muted fw-semibold">
+              <i class="bi bi-cash-coin me-1 text-primary"></i>Nóminas (Devengos)
+            </h6>
+          </div>
+
+          {# Split-pane Master-Detail #}
+          <div class="d-flex" style="gap: 0; min-height: 480px; border: 1px solid var(--bs-border-color); border-radius: 0.5rem; overflow: hidden;">
+
+            {# PANEL IZQUIERDO — Master: periodos de nomina (PLAN_REDISENO_UX_NOMINA: #}
+            {# antes listaba empleados-con-nomina; ahora lista periodos, consistente #}
+            {# con la pestaña "Periodos de Nomina") #}
+            <div style="width: 280px; min-width: 220px; border-right: 1px solid var(--bs-border-color); background: var(--bs-body-bg); display: flex; flex-direction: column;">
+              <div class="px-3 pt-3 pb-2 border-bottom" style="background: var(--bs-tertiary-bg);">
+                <p class="mb-1 small fw-semibold text-muted text-uppercase" style="letter-spacing:.05em;">
+                  <i class="bi bi-calendar-week me-1"></i>Períodos
+                </p>
+              </div>
+              <div style="flex: 1; overflow-y: auto;">
+                {% include 'empleados/partials/tabla_nomina_master.html' %}
+              </div>
+            </div>
+
+            {# PANEL DERECHO — Detail: nominas del periodo seleccionado (header+tabla, cargado por el click en el master) #}
+            <div id="nomina-detail-panel" style="flex: 1; display: flex; flex-direction: column; overflow: hidden;">
+              <div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between"
+                   style="background: var(--bs-tertiary-bg); min-height: 46px;">
+                <span class="small fw-semibold text-muted">
+                  <i class="bi bi-cash-coin me-1"></i>Nóminas del período
+                </span>
+              </div>
+              <div class="flex-grow-1 d-flex flex-column align-items-center justify-content-center text-muted small">
+                <i class="bi bi-arrow-left-circle" style="font-size:1.5rem; opacity:.35;"></i>
+                <p class="mt-2 mb-0">Selecciona un período para ver sus nóminas</p>
+              </div>
+            </div>{# /detail panel #}
+          </div>{# /split-pane #}
+
+        </div>{# /tab-pane-nominas #}
+
+        {# TAB 1: RESOLUCIONES DIAN #}
+        <div class="tab-pane fade" id="empleados-tab-pane-resoluciones" role="tabpanel" aria-labelledby="empleados-tab-resoluciones"
+          tabindex="0">
+
+          {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
+          <div class="d-flex justify-content-end align-items-center mb-3 pb-2 border-bottom"
+            data-module="resoluciones">
+            <button class="btn btn-primary btn-sm ms-2" id="btn-nueva-resolucion">
+              <i class="bi bi-plus-lg me-1"></i>Nueva Resolución
+            </button>
+          </div>
+
+          {# Tabla -- esqueleto estatico, poblado via ajax por resolucion_list.js #}
+          <div class="w-100 flex-grow-1">
+            {% include 'empleados/partials/tabla_resoluciones.html' %}
+          </div>
+        </div>
+
+        {# TAB 6: LIQUIDACIONES — Master-Detail (Fase 5-BIS: django-tables2 + HTMX) #}
+        <div class="tab-pane fade" id="tab-pane-liquidaciones" role="tabpanel" aria-labelledby="tab-liquidaciones"
+          tabindex="0">
+
+          {# CSS scoped al tab — Master-Detail split #}
+          <style>
+            #tab-pane-liquidaciones .liq-master-detail {
+              display: flex;
+              gap: 10px;
+              height: 520px;
+              min-height: 380px;
+            }
+            #tab-pane-liquidaciones .liq-master-panel {
+              flex: 0 0 260px;
+              min-width: 200px;
+              display: flex;
+              flex-direction: column;
+              border: 1px solid #dee2e6;
+              border-radius: 8px;
+              overflow: hidden;
+              background: #fff;
+            }
+            #tab-pane-liquidaciones .liq-master-header {
+              background: #f8f9fa;
+              border-bottom: 1px solid #dee2e6;
+              padding: 8px 10px;
+            }
+            #tab-pane-liquidaciones #liq-master-panel {
+              flex: 1;
+              overflow-y: auto;
+            }
+            #tab-pane-liquidaciones .liq-detail-panel {
+              flex: 1;
+              display: flex;
+              flex-direction: column;
+              border: 1px solid #dee2e6;
+              border-radius: 8px;
+              overflow: hidden;
+              background: #fff;
+              padding: 8px 12px;
+            }
+            #tab-pane-liquidaciones .liq-detail-header {
+              background: #f0f7ff;
+              border-bottom: 1px solid #dee2e6;
+              padding: 8px 12px;
+              margin: -8px -12px 8px -12px;
+            }
+            #tab-pane-liquidaciones .btn-group-sm .btn {
+              font-size: .68rem;
+            }
+          </style>
+
+          {# Master-Detail Split Layout #}
+          <div class="liq-master-detail">
+
+            {# MASTER: todos los empleados, ordenados por total de liquidaciones #}
+            <div class="liq-master-panel">
+              <div class="liq-master-header d-flex align-items-center gap-2">
+                <i class="bi bi-people-fill text-primary" style="font-size:.9rem;"></i>
+                <span class="fw-semibold" style="font-size:.78rem;">EMPLEADOS</span>
+              </div>
+              <div id="liq-master-panel" style="flex: 1; overflow-y: auto;">
+                {% include 'empleados/partials/tabla_liquidacion_master.html' %}
+              </div>
+            </div>
+
+            {# DETAIL: historial de liquidaciones del empleado seleccionado (header+filtros+tabla) #}
+            <div class="liq-detail-panel">
+              <div id="liq-detail-panel-content" style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
+                <div class="d-flex flex-column align-items-center justify-content-center flex-grow-1 text-muted">
+                  <i class="bi bi-arrow-left-circle" style="font-size:2rem; opacity:.35;"></i>
+                  <p class="mt-2 small mb-0" style="font-size:.78rem;">Selecciona un empleado<br>para ver sus liquidaciones</p>
+                </div>
+              </div>
+            </div>
+
+          </div>{# /liq-master-detail #}
+        </div>
+
+        {# TAB 4: PERIODOS DE NOMINA #}
+        <div class="tab-pane fade show active" id="tab-pane-periodos" role="tabpanel" aria-labelledby="tab-periodos" tabindex="0">
+
+          {# Toolbar #}
+          <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom"
+            data-module="periodos">
+            <select id="empleados-filtro-estado-periodo" class="form-select form-select-sm" style="max-width: 260px;"
+              data-module="periodos">
+              <option value="">Todos los estados</option>
+              <option value="ABIERTO">Abierto</option>
+              <option value="PRELIQUIDADO">Preliquidado</option>
+              <option value="EN_REVISION">En revisión</option>
+              <option value="APROBADO">Aprobado</option>
+              <option value="PAGADO">Pagado</option>
+              <option value="CERRADO">Cerrado</option>
+              <option value="ANULADO">Anulado</option>
+              <option value="BLOQUEADO">Bloqueado</option>
+            </select>
+            <button class="btn btn-primary btn-sm ms-2" id="btn-nuevo-periodo">
+              <i class="bi bi-plus-lg me-1"></i>Nuevo Período
+            </button>
+          </div>
+
+          {# Tabla -- esqueleto estatico, poblado via ajax por periodo_list.js #}
+          <div class="w-100 flex-grow-1">
+            {% include 'empleados/partials/tabla_periodos.html' %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Offcanvas: detalle/gestion de un Periodo de Nomina — contenido renderizado por JS (periodo_detail.js) #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-periodo-detalle" aria-labelledby="offcanvas-periodo-detalle-label" style="width: 90%; max-width: 640px;">
+  <div class="offcanvas-header border-bottom bg-light">
+    <h5 class="offcanvas-title" id="offcanvas-periodo-detalle-label">
+      <i class="bi bi-calendar-week text-primary me-2"></i>
+      <span id="periodo-detalle-titulo">Período de Nómina</span>
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body" id="periodo-detalle-body">
+    <div class="d-flex flex-column align-items-center justify-content-center py-5 text-muted">
+      <i class="bi bi-hourglass-split" style="font-size:1.6rem;"></i>
+      <p class="mt-2 small mb-0">Cargando...</p>
+    </div>
+  </div>
+</div>
+
+{# Offcanvas Containers #}
+<div id="offcanvas-container-empleados"></div>
+<div id="offcanvas-container-contratos"></div>
+<div id="offcanvas-container-nominas"></div>
+<div id="offcanvas-container-resoluciones"></div>
+<div id="offcanvas-container-liquidaciones"></div>
+<div id="offcanvas-container-periodos"></div>
+
+
+{# Modal de Confirmacion Eliminar #}
+<div class="modal fade" id="confirmarEliminarModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Confirmar Eliminacion</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2">Esta a punto de eliminar permanentemente a un empleado.</p>
+        <p class="text-danger mb-1"><strong>Esta accion eliminara en cascada:</strong></p>
+        <ul class="text-danger small mb-3">
+          <li>Todos sus contratos</li>
+          <li>Todos sus registros de nomina</li>
+        </ul>
+        <p class="text-danger fw-bold mb-0">Esta accion no se puede deshacer.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-danger" id="btn-confirmar-eliminar">Eliminar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# v2026-10-06: NO incluir assets_empleados.html aqui -- workspace.html ya lo    #}
+{# registra una sola vez en su "[STANDARD] Registro de Assets Modulares"        #}
+{# (linea ~348). Incluirlo tambien aqui duplicaba <script src=empleado_list.js> #}
+{# en la pagina, ejecutandolo 2 veces: el listener delegado de la tabla         #}
+{# (attachTableListeners, sin guard de idempotencia a diferencia del boton      #}
+{# confirmar) quedaba registrado 2 veces sobre document.body, asi que un click  #}
+{# en "Eliminar" abria 2 bootstrap.Modal() / 2 backdrops para el mismo modal;    #}
+{# al cerrar solo se liberaba uno, dejando un backdrop huerfano que congelaba   #}
+{# toda la pagina (bloqueaba clicks en cualquier parte) hasta recargar.         #}

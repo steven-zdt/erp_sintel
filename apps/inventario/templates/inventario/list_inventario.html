@@ -1,0 +1,100 @@
+{% load static %}
+{# list_inventario.html - Módulo Inventario v3.5 - Nucleus #}
+{# ⚠️ v3.5: Migrado a Nucleus App y alineado con workspace.html #}
+
+<div id="tab-inventario-content" class="ui-module ui-inventario" role="region" aria-label="Módulo de Inventario">
+  
+  {# Navegación por Tabs: Existencias | Movimientos | Servicios | Categorías | Activos Fijos #}
+  <ul class="nav nav-tabs mb-3" id="inventario-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-categorias" data-bs-toggle="tab" data-bs-target="#pane-categorias" 
+              type="button" role="tab" aria-controls="pane-categorias" aria-selected="false">
+        <i class="bi bi-tags me-2"></i>Categorías
+      </button>
+    </li>
+
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tab-existencias" data-bs-toggle="tab" data-bs-target="#pane-existencias" 
+              type="button" role="tab" aria-controls="pane-existencias" aria-selected="true">
+        <i class="bi bi-box-seam me-2"></i>Productos
+      </button>
+    </li>
+
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-servicios" data-bs-toggle="tab" data-bs-target="#pane-servicios" 
+              type="button" role="tab" aria-controls="pane-servicios" aria-selected="false">
+        <i class="bi bi-tools me-2"></i>Servicios
+      </button>
+    </li>
+
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-activos" data-bs-toggle="tab" data-bs-target="#pane-activos" 
+              type="button" role="tab" aria-controls="pane-activos" aria-selected="false">
+        <i class="bi bi-building me-2"></i>Activos Fijos
+      </button>
+    </li>
+
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-movimientos" data-bs-toggle="tab" data-bs-target="#pane-movimientos" 
+              type="button" role="tab" aria-controls="pane-movimientos" aria-selected="false">
+        <i class="bi bi-arrow-left-right me-2"></i>Movimientos Recientes
+      </button>
+    </li>
+  </ul>
+  
+  {# Contenido de Tabs #}
+  <div class="tab-content" id="inventario-tab-content">
+    
+    {# Tab: Existencias (Productos) #}
+    <div class="tab-pane fade show active" id="pane-existencias" role="tabpanel" aria-labelledby="tab-existencias">
+      {% include 'inventario/list_productos.html' %}
+    </div>
+    
+    {# Tab: Movimientos Recientes (Kardex) #}
+    <div class="tab-pane fade" id="pane-movimientos" role="tabpanel" aria-labelledby="tab-movimientos">
+      {% include 'inventario/list_movimientos.html' %}
+    </div>
+    
+    {# Tab: Servicios #}
+    <div class="tab-pane fade" id="pane-servicios" role="tabpanel" aria-labelledby="tab-servicios">
+      {% include 'inventario/list_servicios.html' %}
+    </div>
+    
+    {# Tab: Categorías #}
+    <div class="tab-pane fade" id="pane-categorias" role="tabpanel" aria-labelledby="tab-categorias">
+      {% include 'inventario/list_categorias.html' %}
+    </div>
+    
+    {# Tab: Activos Fijos #}
+    <div class="tab-pane fade" id="pane-activos" role="tabpanel" aria-labelledby="tab-activos">
+      {% include 'inventario/list_activos.html' %}
+    </div>
+    
+  </div>
+  
+</div>
+
+{# Contenedores HTMX — fuente unica de verdad; los sub-templates NO deben duplicarlos #}
+<div id="offcanvas-container-inventario"></div>
+<div id="offcanvas-container-servicios"></div>
+<div id="offcanvas-container-historial-servicio"></div>
+<div id="offcanvas-container-categorias"></div>
+<div id="offcanvas-container-activos"></div>
+<div id="offcanvas-container-movimientos"></div>
+{% comment %}
+  Nombre propio de Inventario (Fase 3, auditoria 2026-08-06): "offcanvas-container-proyectos"
+  colisionaba con el contenedor homonimo y real del modulo Proyectos (proyectos_list.html),
+  montado simultaneamente en el mismo Workspace. Ver movimientos_list.js.
+{% endcomment %}
+<div id="offcanvas-container-inventario-proyecto"></div>
+
+<script>
+// sintelAbrirOffcanvas: alias delgado al helper SSoT ya consolidado (offcanvas.helper.js),
+// mismo patron ya aplicado en Empresa (F33.4/F33.10) para sus reimplementaciones locales
+// equivalentes. La version local anterior solo limpiaba '.offcanvas-backdrop' y 2 clases de
+// body; el helper central limpia ademas '.modal-backdrop', 'offcanvas-open' y los estilos de
+// overflow/padding -- sin cambio de comportamiento observable, solo consolidacion.
+window.sintelAbrirOffcanvas = function(id) {
+    window.Sintel?.Core?.mostrarOffcanvasSeguro(id);
+};
+</script>

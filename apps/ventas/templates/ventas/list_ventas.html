@@ -1,0 +1,67 @@
+{% load static %}
+{# list_ventas.html — Compact UI alineado con list_factura.html #}
+{# Piloto DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md): #}
+{# la tabla es ahora un esqueleto estatico (partials/tabla_ventas.html) poblado #}
+{# via ajax por datatables.factory.js contra POST /api/v1/ventas/dt/. Los KPIs #}
+{# siguen server-rendered via HTMX (#ventas-panel -> kpis_ventas.html).        #}
+
+<style>
+  /* ── Tabla compacta (scoped a ui-ventas) ─────────────────────────── */
+  .ui-ventas .table { font-size: 0.82rem; }
+  .ui-ventas .btn-group-sm .btn { padding: 2px 6px; font-size: 0.72rem; }
+  .ui-ventas .badge-sm { font-size: 0.7rem !important; padding: 0.22em 0.5em; }
+  .ui-ventas #fila-filtros-ventas th { padding: 4px 6px; }
+</style>
+
+<div id="tab-ventas-content" class="ui-module ui-ventas">
+
+  {# ── Toolbar ─────────────────────────────────────────────────────────── #}
+  <div id="toolbar-ventas" class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <button type="button" class="btn btn-primary btn-sm"
+              id="btn-nueva-venta"
+              hx-get="/api/v1/ventas/render-offcanvas/crear/"
+              hx-target="#offcanvas-container-ventas"
+              hx-swap="innerHTML">
+        <i class="bi bi-plus-lg me-1"></i>Nueva Venta
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              id="btn-resoluciones-dian"
+              hx-get="/api/v1/ventas/resoluciones/panel/"
+              hx-target="#offcanvas-container-ventas"
+              hx-swap="innerHTML"
+              title="Gestionar Resoluciones DIAN">
+        <i class="bi bi-card-checklist me-1"></i>Resoluciones DIAN
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              id="btn-sincronizar-facturas"
+              hx-get="/api/v1/ventas/render-offcanvas/sincronizar/"
+              hx-target="#offcanvas-container-ventas"
+              hx-swap="innerHTML"
+              title="Sincronizar Facturas de Venta sin Venta comercial vinculada">
+        <i class="bi bi-arrow-repeat me-1"></i>Sincronizar y validar facturas
+      </button>
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              id="btn-refresh-ventas" title="Refrescar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>
+  </div>
+
+  <div id="feedback-ventas-list" class="alert d-none mb-2" role="alert" aria-live="polite"></div>
+
+  {# KPIs -- siguen server-rendered via HTMX (kpis_ventas.html) #}
+  <div id="ventas-panel"
+       hx-get="{% url 'ventas:tabla' %}"
+       hx-trigger="load, venta-updated from:body"
+       hx-target="this"
+       hx-swap="innerHTML">
+  </div>
+
+  {# Tabla -- esqueleto estatico, poblado via ajax por datatables.factory.js #}
+  {% include 'ventas/partials/tabla_ventas.html' %}
+
+</div>{# /tab-ventas-content #}
+
+{# Contenedor HTMX para offcanvas #}
+<div id="offcanvas-container-ventas"></div>

@@ -1,0 +1,173 @@
+{# proveedores_list.html - Modulo de Proveedores y Cuentas por Pagar v3.9 #}
+{# Estructura FSD y Zero-JS en HTML. Orquestado por proveedores_main.js #}
+
+<div class="card border-0 shadow-none bg-transparent" data-module="proveedores">
+  {# Navegacion por Sub-tabs (Pills) #}
+  <ul class="nav nav-pills mb-3 bg-light p-1 rounded-3 d-inline-flex" id="proveedores-subnav" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active py-2 px-3 fw-semibold border-0" 
+              id="subtab-directorio-btn" 
+              data-bs-toggle="tab" 
+              data-bs-target="#subtab-directorio" 
+              type="button" 
+              role="tab" 
+              aria-controls="subtab-directorio" 
+              aria-selected="true">
+        <i class="bi bi-truck me-2"></i>Directorio de Proveedores
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link py-2 px-3 fw-semibold border-0"
+              id="subtab-cuentas-pagar-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-cuentas-pagar"
+              type="button"
+              role="tab"
+              aria-controls="subtab-cuentas-pagar"
+              aria-selected="false">
+        <i class="bi bi-journal-check me-2"></i>Cuentas por Pagar
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link py-2 px-3 fw-semibold border-0"
+              id="subtab-representantes-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-representantes"
+              type="button"
+              role="tab"
+              aria-controls="subtab-representantes"
+              aria-selected="false">
+        <i class="bi bi-person-check me-2"></i>Representantes
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="proveedores-tab-content">
+    {# ── TAB 1: Directorio de Proveedores ───────────────────────────────── #}
+    <div class="tab-pane fade show active" id="subtab-directorio" role="tabpanel" aria-labelledby="subtab-directorio-btn">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white py-3 px-3">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h6 class="mb-0 text-secondary fw-semibold">
+              <i class="bi bi-truck me-2"></i>Directorio de Proveedores
+            </h6>
+
+            <div class="d-flex align-items-center gap-2">
+              {# Boton Nuevo + Importar/Exportar + Refrescar #}
+              <a class="btn btn-outline-secondary btn-sm" href="/api/v1/proveedores/exportar/">
+                <i class="bi bi-download me-1"></i>Exportar
+              </a>
+              <button class="btn btn-outline-secondary btn-sm"
+                      hx-get="/api/v1/proveedores/render-offcanvas/importar/"
+                      hx-target="#offcanvas-container-proveedores"
+                      hx-swap="innerHTML">
+                <i class="bi bi-upload me-1"></i>Importar
+              </button>
+              <button class="btn btn-primary btn-sm"
+                      hx-get="/api/v1/proveedores/render-offcanvas/crear/"
+                      hx-target="#offcanvas-container-proveedores"
+                      hx-swap="innerHTML"
+                      data-module="proveedores"
+                      data-create-button>
+                <i class="bi bi-plus-lg me-1"></i>Nuevo Proveedor
+              </button>
+              <button class="btn btn-outline-secondary btn-sm" title="Refrescar" id="btn-refresh-proveedores">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
+            </div>
+          </div>
+
+          {# Filtros por tipo -- DataTables (columnSearch), ver proveedores_main.js #}
+          <div class="d-flex gap-2 flex-wrap mt-3" id="filtros-tipo-proveedores">
+            <button class="btn btn-sm btn-outline-dark active" data-filtro-prov="">
+              <i class="bi bi-grid-3x3-gap me-1"></i>Todos
+            </button>
+            <button class="btn btn-sm btn-outline-info" data-filtro-prov="JURIDICA">
+              <i class="bi bi-building me-1"></i>Jurídicas
+            </button>
+            <button class="btn btn-sm btn-outline-secondary" data-filtro-prov="NATURAL">
+              <i class="bi bi-person me-1"></i>Naturales
+            </button>
+            <button class="btn btn-sm btn-outline-warning" data-filtro-prov="RETENEDOR">
+              <i class="bi bi-shield-check me-1"></i>Retenedores
+            </button>
+            <button class="btn btn-sm btn-outline-success" data-filtro-prov="ACTIVO">
+              <i class="bi bi-check-circle me-1"></i>Activos
+            </button>
+            <button class="btn btn-sm btn-outline-danger" data-filtro-prov="INACTIVO">
+              <i class="bi bi-x-circle me-1"></i>Inactivos
+            </button>
+          </div>
+        </div>
+
+        <div class="card-body p-0">
+          {# Tabla -- esqueleto estatico, poblado via ajax por proveedores_main.js #}
+          {% include 'proveedores/partials/tabla_proveedores.html' %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TAB 2: Cuentas por Pagar ──────────────────────────────── #}
+    <div class="tab-pane fade" id="subtab-cuentas-pagar" role="tabpanel" aria-labelledby="subtab-cuentas-pagar-btn">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white py-3 px-3">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+              <h6 class="mb-0 text-secondary fw-semibold">
+                <i class="bi bi-journal-check me-2"></i>Cuentas por Pagar
+              </h6>
+              {# KPIs resumen (mismo patron que clientes/cartera) #}
+              <div class="d-flex gap-3 align-items-center fs-7 text-muted border-start ps-3" id="cxp-kpi-summary">
+                <div>Pendiente: <span class="fw-bold text-danger" id="cxp-pendiente-monto">$0</span></div>
+                <div>Vencida: <span class="fw-bold text-danger" id="cxp-vencida-monto">$0</span></div>
+                <div>Pagado (histórico): <span class="fw-bold text-success" id="cxp-pagado-monto">$0</span></div>
+              </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+              <button class="btn btn-outline-secondary btn-sm" title="Refrescar" id="btn-refresh-cuentas-pagar">
+                <i class="bi bi-arrow-clockwise"></i>
+              </button>
+            </div>
+          </div>
+
+          {# Filtros por estado (RELEASE-CLOSE/PROVEEDORES-02 -- chips en vez de <select>, coherencia con Clientes/Cartera) #}
+          <div class="d-flex gap-2 flex-wrap mt-3" id="filtros-estado-cuentas-pagar">
+            <button class="btn btn-sm btn-outline-dark active" data-filtro-cxp="">
+              <i class="bi bi-grid-3x3-gap me-1"></i>Todas
+            </button>
+            <button class="btn btn-sm btn-outline-danger" data-filtro-cxp="SIN_PAGO">
+              <i class="bi bi-x-circle me-1"></i>Sin Pago
+            </button>
+            <button class="btn btn-sm btn-outline-warning" data-filtro-cxp="PARCIAL">
+              <i class="bi bi-hourglass-split me-1"></i>Pago Parcial
+            </button>
+            <button class="btn btn-sm btn-outline-success" data-filtro-cxp="PAGADA">
+              <i class="bi bi-check-circle me-1"></i>Pagadas
+            </button>
+            <button class="btn btn-sm btn-outline-dark" data-filtro-cxp="vencidas">
+              <i class="bi bi-alarm me-1"></i>Vencidas
+            </button>
+          </div>
+        </div>
+
+        <div class="card-body p-0">
+          {# Tabla -- esqueleto estatico, poblado via ajax por cuentas_pagar_list.js #}
+          {% include 'proveedores/partials/tabla_cuentas_pagar.html' %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TAB 3: Representantes ──────────────────────────────────────── #}
+    <div class="tab-pane fade" id="subtab-representantes" role="tabpanel" aria-labelledby="subtab-representantes-btn">
+      {% include 'proveedores/partials/representantes_directory.html' %}
+    </div>
+  </div>
+</div>
+
+{# OFFCANVAS CONTAINER (HTMX Injection) #}
+<div id="offcanvas-container-proveedores"></div>
+<div id="offcanvas-container-cuentas-pagar"></div>
+
+{# Offcanvas form Representante — cargado permanentemente para directorio + detalle #}
+{% include "proveedores/offcanvas_representante_form.html" %}

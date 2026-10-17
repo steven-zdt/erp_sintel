@@ -1,0 +1,12 @@
+{% load static %}
+{# ⚠️ assets_cuentas.html - Carga de scripts Feature-Sliced para CuentaContable v2.61 #}
+{# ⚠️ IMPORTANTE: assets_core.html YA se carga en workspace.html #}
+
+{# DataTables 3.x (solo Plan de Cuentas -- Periodos/Asientos/Retenciones/Plantillas siguen en django-tables2/HTMX) #}
+{% include 'contabilidad/partials/assets_cuentas_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+{# BLOQUE 2: Archivos del módulo Contabilidad Cuentas #}
+<script src="{% static 'contabilidad/js/cuenta/cuenta.api.js' %}"></script>
+<script src="{% static 'contabilidad/js/cuenta/features/cuenta_list.js' %}"></script>
+<script src="{% static 'contabilidad/js/cuenta/features/cuenta_editor.js' %}"></script>

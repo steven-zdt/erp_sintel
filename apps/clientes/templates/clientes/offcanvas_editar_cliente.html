@@ -1,0 +1,253 @@
+{# offcanvas_editar_cliente.html - Offcanvas para EDITAR cliente v2.62 #}
+{# Feature-Sliced: Template modular solo para edición #}
+{# HTMX: Auto-inicialización del offcanvas #}
+
+{# CSS scoped: solo afecta este offcanvas, no interfiere con otros estilos #}
+<style>
+  #offcanvas-cliente {
+    width: 680px !important;
+  }
+  #offcanvas-cliente .offcanvas-body {
+    padding: 1.5rem;
+  }
+  #offcanvas-cliente .section-divider {
+    margin-bottom: 1.75rem;
+  }
+  #offcanvas-cliente .form-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 0.3rem;
+    letter-spacing: 0.01em;
+  }
+  #offcanvas-cliente .form-control,
+  #offcanvas-cliente .form-select {
+    font-size: 0.875rem;
+    border-radius: 6px;
+    border-color: #dee2e6;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  #offcanvas-cliente .form-control:focus,
+  #offcanvas-cliente .form-select:focus {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
+  }
+  #offcanvas-cliente .section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #0d6efd;
+    border-bottom: 2px solid #e9ecef;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  #offcanvas-cliente .offcanvas-footer {
+    border-top: 1px solid #dee2e6;
+    padding: 1rem 1.5rem;
+    background: #f8f9fa;
+  }
+  #offcanvas-cliente .contacto-item .card-body {
+    padding: 0.875rem 1rem;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cliente"
+     data-cliente-id="{{ cliente.uuid }}"
+     data-cliente-uuid="{{ cliente.uuid }}" aria-labelledby="offcanvas-cliente-label">
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title fw-semibold" id="offcanvas-cliente-label">
+      <i class="bi bi-pencil-fill text-primary me-2"></i>Editar Cliente
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body">
+
+    {# Contenedor de errores para Error Boundary Pattern #}
+    <div id="form-cliente-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+    <div id="cliente-feedback" class="alert d-none" role="alert" aria-live="polite"></div>
+
+    <form id="form-cliente" method="POST" onsubmit="return false;">
+      <input type="hidden" id="cliente-id" name="id" value="{{ cliente.uuid }}">
+
+      {# ── Sección: Identificación ───────────────────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title">
+          <i class="bi bi-card-text me-1"></i>Identificación
+        </p>
+        <div class="row g-3">
+          <div class="col-6">
+            <label for="cliente-tipo_persona" class="form-label">Tipo Persona *</label>
+            <select class="form-select" id="cliente-tipo_persona" name="tipo_persona" required>
+              <option value="">Seleccionar...</option>
+              <option value="NATURAL" {% if cliente.tipo_persona == 'NATURAL' %}selected{% endif %}>Persona natural</option>
+              <option value="JURIDICA" {% if cliente.tipo_persona == 'JURIDICA' %}selected{% endif %}>Persona jurídica</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label for="cliente-tipo_documento" class="form-label">Tipo Documento *</label>
+            <select class="form-select" id="cliente-tipo_documento" name="tipo_documento" required>
+              <option value="">Seleccionar...</option>
+              <option value="CC" {% if cliente.tipo_documento == 'CC' %}selected{% endif %}>Cédula de ciudadanía</option>
+              <option value="CE" {% if cliente.tipo_documento == 'CE' %}selected{% endif %}>Cédula de extranjería</option>
+              <option value="NIT" {% if cliente.tipo_documento == 'NIT' %}selected{% endif %}>NIT</option>
+              <option value="PA" {% if cliente.tipo_documento == 'PA' %}selected{% endif %}>Pasaporte</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label for="cliente-numero_documento" class="form-label">Número Documento *</label>
+            <input type="text" class="form-control" id="cliente-numero_documento" name="numero_documento"
+                   value="{{ cliente.numero_documento }}" required placeholder="Número de documento" />
+          </div>
+          <div class="col-6">
+            <label for="cliente-regimen_tributario" class="form-label">Régimen Tributario *</label>
+            <select class="form-select" id="cliente-regimen_tributario" name="regimen_tributario" required>
+              <option value="">Seleccionar...</option>
+              <option value="SIMPLE" {% if cliente.regimen_tributario == 'SIMPLE' %}selected{% endif %}>Régimen Simple</option>
+              <option value="ORDINARIO" {% if cliente.regimen_tributario == 'ORDINARIO' %}selected{% endif %}>Régimen Ordinario</option>
+              <option value="NO_RESP" {% if cliente.regimen_tributario == 'NO_RESP' %}selected{% endif %}>No responsable de IVA</option>
+            </select>
+          </div>
+          <div class="col-8">
+            <label for="cliente-razon_social" class="form-label">Razón Social / Nombre completo *</label>
+            <input type="text" class="form-control" id="cliente-razon_social" name="razon_social"
+                   value="{{ cliente.razon_social }}" required placeholder="Razón social o nombre completo" />
+          </div>
+          <div class="col-4">
+            <label for="cliente-nombre_comercial" class="form-label">Nombre Comercial</label>
+            <input type="text" class="form-control" id="cliente-nombre_comercial" name="nombre_comercial"
+                   value="{{ cliente.nombre_comercial|default:'' }}" placeholder="Opcional" />
+          </div>
+        </div>
+      </div>
+
+      {# ── Sección: Contacto y Ubicación ────────────────────────────── #}
+      <div class="section-divider">
+        <p class="section-title">
+          <i class="bi bi-geo-alt me-1"></i>Contacto y Ubicación
+        </p>
+        <div class="row g-3">
+          <div class="col-6">
+            <label for="cliente-email" class="form-label">Email</label>
+            <input type="email" class="form-control" id="cliente-email" name="email"
+                   value="{{ cliente.email|default:'' }}" placeholder="correo@ejemplo.com" />
+          </div>
+          <div class="col-6">
+            <label for="cliente-telefono" class="form-label">Teléfono</label>
+            <input type="text" class="form-control" id="cliente-telefono" name="telefono"
+                   value="{{ cliente.telefono|default:'' }}" placeholder="Número de teléfono" />
+          </div>
+          <div class="col-8">
+            <label for="cliente-direccion" class="form-label">Dirección</label>
+            <input type="text" class="form-control" id="cliente-direccion" name="direccion"
+                   value="{{ cliente.direccion|default:'' }}" placeholder="Dirección completa" />
+          </div>
+          <div class="col-4">
+            <label for="cliente-ciudad" class="form-label">Ciudad</label>
+            <input type="text" class="form-control" id="cliente-ciudad" name="ciudad"
+                   value="{{ cliente.ciudad|default:'' }}" placeholder="Ciudad" />
+          </div>
+          <div class="col-12 pt-1">
+            <label class="form-label d-block">Estado</label>
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" id="cliente-activo" name="activo"
+                     {% if cliente.activo %}checked{% endif %} />
+              <label class="form-check-label small fw-medium" for="cliente-activo">Activo</label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# ── Sección: Personas de Contacto (Dinámica) ─────────────────── #}
+      <div class="section-divider">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <p class="section-title mb-0">
+            <i class="bi bi-people me-1"></i>Personas de Contacto
+          </p>
+          <button type="button" class="btn btn-sm btn-outline-primary" id="btn-agregar-contacto">
+            <i class="bi bi-plus-lg me-1"></i>Agregar Contacto
+          </button>
+        </div>
+        <div id="contenedor-contactos">
+          {# Contactos pre-cargados del servidor #}
+          {% if contactos %}
+            {% for contacto in contactos %}
+            <div class="card mb-2 contacto-item border-0 bg-light" data-contacto-id="{{ contacto.id }}">
+              <div class="card-body">
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label small">Nombre Completo *</label>
+                    <input type="text" class="form-control form-control-sm contacto-nombre"
+                           value="{{ contacto.nombre_completo }}" required />
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small">Cargo</label>
+                    <input type="text" class="form-control form-control-sm contacto-cargo"
+                           value="{{ contacto.cargo|default:'' }}" />
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small">Email *</label>
+                    <input type="email" class="form-control form-control-sm contacto-email"
+                           value="{{ contacto.email }}" required />
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small">Teléfono</label>
+                    <input type="text" class="form-control form-control-sm contacto-telefono"
+                           value="{{ contacto.telefono|default:'' }}" />
+                  </div>
+                  <div class="col-12 d-flex align-items-center justify-content-between pt-1">
+                    <div class="d-flex gap-3">
+                      <div class="form-check">
+                        <input class="form-check-input contacto-activo" type="checkbox"
+                               {% if contacto.activo %}checked{% endif %} />
+                        <label class="form-check-label small">Activo</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input contacto-principal" type="checkbox"
+                               {% if contacto.is_principal %}checked{% endif %} />
+                        <label class="form-check-label small">Principal</label>
+                      </div>
+                      <div class="form-check">
+                        <input class="form-check-input contacto-representante-legal" type="checkbox"
+                               {% if contacto.es_representante_legal %}checked{% endif %} />
+                        <label class="form-check-label small">Representante Legal</label>
+                      </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-contacto">
+                      <i class="bi bi-trash"></i> Eliminar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            {% endfor %}
+          {% endif %}
+        </div>
+      </div>
+
+      {# ── Sección: Configuración Contable ──────────────────────────── #}
+
+      {# ── Sección: Observaciones ───────────────────────────────────── #}
+      <div class="mb-2">
+        <p class="section-title">
+          <i class="bi bi-file-text me-1"></i>Observaciones
+        </p>
+        <textarea class="form-control" id="cliente-observaciones" name="observaciones" rows="3"
+                  placeholder="Observaciones adicionales">{{ cliente.observaciones|default:'' }}</textarea>
+      </div>
+
+    </form>
+  </div>
+
+  <div class="offcanvas-footer">
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary btn-sm px-4" id="btn-guardar-cliente">
+        <i class="bi bi-save me-1"></i>Actualizar Cliente
+      </button>
+    </div>
+  </div>
+</div>
+
+{# Zero JS in HTML - All logic handled in clientes.list.js #}

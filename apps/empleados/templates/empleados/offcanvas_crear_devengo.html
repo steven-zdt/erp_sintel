@@ -1,0 +1,297 @@
+{# offcanvas_crear_devengo.html — Formulario Unificado Registrar Nomina v4.0 #}
+{# Un solo paso: selector empleado + periodo + campos completos en un formulario. #}
+{% load l10n %}
+{# |unlocalize es obligatorio en TODO Decimal pre-llenado en un value= numerico:  #}
+{# sin el, Django localiza "0.00" -> "0,00" (locale es-CO) y DRF DecimalField    #}
+{# rechaza la coma con "Se requiere un numero valido" (bug real encontrado      #}
+{# 2026-10-09 al probar el modo edicion con horas extras ya guardadas).         #}
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-devengo"
+     aria-labelledby="offcanvas-devengo-label" style="width: 95%; max-width: 1000px;">
+  <div class="offcanvas-header border-bottom bg-light">
+    <h5 class="offcanvas-title" id="offcanvas-devengo-label">
+      <i class="bi bi-cash-coin me-2"></i>{% if devengo %}Editar Nómina{% else %}Registrar Nómina{% endif %}
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body">
+    <div id="form-devengo-feedback" class="alert d-none mb-3" role="alert"></div>
+
+    <form id="form-devengo" method="POST" onsubmit="return false;">
+      {% csrf_token %}
+      <input type="hidden" id="devengo-empleado-id"  name="empleado"{% if empleado %} value="{{ empleado.id }}"{% endif %}>
+      <input type="hidden" id="devengo-contrato-id"  name="contrato"{% if contrato %} value="{{ contrato.id }}"{% endif %}>
+      <input type="hidden" id="devengo-periodo_mes"  name="periodo_mes"
+             value="{% if devengo %}{{ devengo.periodo_mes }}{% else %}{{ periodo_mes_default }}{% endif %}">
+      {# FK al PeriodoNomina contenedor -- solo vincula, nunca fuerza dias_laborados. #}
+      <input type="hidden" id="devengo-periodo-uuid" name="periodo"{% if periodo %} value="{{ periodo.uuid }}"{% endif %}>
+      {# Presente solo en modo edicion -- activa hx-patch sobre esta nomina en vez de hx-post. #}
+      {% if devengo %}<input type="hidden" id="devengo-uuid" value="{{ devengo.uuid }}">{% endif %}
+
+      {% if periodo %}
+      <div class="alert alert-primary py-2 px-3 mb-3 small d-flex align-items-center">
+        <i class="bi bi-calendar-range me-2"></i>
+        <span>Período: <strong>{{ periodo.periodo_mes }}</strong>
+          ({{ periodo.fecha_inicio|date:"d/m/Y" }} → {{ periodo.fecha_fin|date:"d/m/Y" }})
+          — <span class="badge bg-primary-subtle text-primary-emphasis">{{ periodo.get_estado_display }}</span>
+        </span>
+      </div>
+      {% endif %}
+
+      {# ── 1. Período y Empleado ─────────────────────────────────────────────── #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-calendar-range me-2"></i>Período y Empleado
+        </h6>
+
+        {# Fechas #}
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label for="devengo-fecha_inicio" class="form-label fw-bold text-danger">Fecha Inicio *</label>
+            <input type="date" class="form-control" id="devengo-fecha_inicio" name="fecha_inicio" required
+                   value="{% if devengo %}{{ devengo.fecha_inicio|date:'Y-m-d' }}{% else %}{{ fecha_inicio_default }}{% endif %}">
+          </div>
+          <div class="col-md-4">
+            <label for="devengo-fecha_fin_field" class="form-label fw-bold text-danger">Fecha Fin *</label>
+            <input type="date" class="form-control" id="devengo-fecha_fin_field" name="fecha_fin" required
+                   value="{% if devengo %}{{ devengo.fecha_fin|date:'Y-m-d' }}{% else %}{{ fecha_fin_default }}{% endif %}">
+          </div>
+          <div class="col-md-4">
+            <label for="devengo-fecha_pago" class="form-label fw-bold text-danger">Fecha de Pago *</label>
+            <input type="date" class="form-control" id="devengo-fecha_pago" name="fecha_pago" required
+                   value="{% if devengo %}{{ devengo.fecha_pago|date:'Y-m-d' }}{% else %}{{ fecha_pago_default }}{% endif %}">
+          </div>
+        </div>
+
+        {# Estado reactivo dias — poblado por JS #}
+        <div id="wrapper-dias-estado" class="mb-3"></div>
+
+        {# Selector de empleado — habilitado tras ingresar período válido (o preseleccionado) #}
+        <div class="row g-3 mb-3">
+          <div class="col-md-8">
+            <label for="devengo-select-empleado" class="form-label fw-bold text-danger">Empleado *</label>
+            <select id="devengo-select-empleado" class="form-select" disabled>
+              <option value="">Ingrese primero el período laborado...</option>
+            </select>
+          </div>
+        </div>
+
+        {# Contenedor donde se inyecta el label de preselección (JS) -- data-periodo-mes #}
+        {# PLAN_REDISENO_UX_NOMINA F3: contexto visible "Empleado · Período" combinado. #}
+        <div id="empleado-preseleccionado-label" class="mb-3"{% if periodo %} data-periodo-mes="{{ periodo.periodo_mes }}"{% endif %}></div>
+
+        {# Panel informativo del empleado — aparece al seleccionar o al preseleccionar (JS lo puebla) #}
+        <div id="panel-info-empleado" class="d-none mt-3 p-3 bg-success-subtle rounded-2 border border-success-subtle">
+          <div class="small mb-2 fw-semibold text-success">
+            <i class="bi bi-check-circle-fill me-1"></i>Información del Empleado
+          </div>
+          <div class="row g-2 small">
+            <div class="col-md-6">
+              <span class="text-muted">Documento:</span>
+              <span id="info-numero-documento" class="fw-semibold ms-1 d-block">—</span>
+            </div>
+            <div class="col-md-6">
+              <span class="text-muted">EPS:</span>
+              <span id="info-eps" class="fw-semibold ms-1 d-block">—</span>
+            </div>
+            <div class="col-md-6">
+              <span class="text-muted">AFP:</span>
+              <span id="info-afp" class="fw-semibold ms-1 d-block">—</span>
+            </div>
+            <div class="col-md-6">
+              <span class="text-muted">ARL:</span>
+              <span id="info-arl" class="fw-semibold ms-1 d-block">—</span>
+            </div>
+            <div class="col-md-6">
+              <span class="text-muted">Cargo:</span>
+              <span id="info-cargo" class="fw-semibold ms-1 d-block">—</span>
+            </div>
+            <div class="col-md-6">
+              <span class="text-muted">Tipo contrato:</span>
+              <span id="info-tipo-contrato" class="fw-semibold ms-1 d-block">—</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# ── 2. Días Laborados ─────────────────────────────────────────────────── #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-calendar-check me-2"></i>Días Laborados
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="devengo-dias_laborados" class="form-label fw-bold text-danger">Días Laborados *</label>
+            <input type="number" class="form-control" id="devengo-dias_laborados" name="dias_laborados"
+                   step="0.1" min="0.5" max="31" required
+                   value="{% if devengo %}{{ devengo.dias_laborados|unlocalize }}{% else %}{{ dias_laborados_default }}{% endif %}"
+                   hx-post="/api/v1/empleados/devengos/preview-calculo/"
+                   hx-target="#devengo-campos-calculados-wrapper"
+                   hx-include="#form-devengo"
+                   hx-trigger="change, keyup changed delay:200ms">
+          </div>
+        </div>
+      </div>
+
+      {# ── 3. Horas Extras y Recargos ────────────────────────────────────────── #}
+      <div class="mb-4" id="he-section">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-clock-history me-2"></i>Horas Extras y Recargos
+          <small class="text-muted fw-normal ms-2">(opcional)</small>
+        </h6>
+
+        {# Referencia jornada + horas ordinarias — JS actualiza data-hs-contrato y #he-horas-ordinarias #}
+        <div class="card border-0 bg-light rounded-2 px-3 py-2 mb-3 small">
+          <div class="row g-0 text-center">
+            <div class="col-6 border-end pe-2">
+              <div class="text-muted">Jornada pactada en contrato</div>
+              <div class="fw-bold text-primary">
+                <span id="he-ref-hs" data-hs-contrato="42">—</span> h/semana
+              </div>
+            </div>
+            <div class="col-6 ps-2">
+              <div class="text-muted">Horas ordinarias este período</div>
+              <div class="fw-bold" id="he-horas-ordinarias">—</div>
+            </div>
+          </div>
+        </div>
+
+        {# Acumulados ocultos enviados al backend #}
+        <input type="hidden" id="hf-he-diurnas"   name="horas_extras_diurnas"   value="{% if devengo %}{{ devengo.horas_extras_diurnas|unlocalize }}{% else %}0{% endif %}">
+        <input type="hidden" id="hf-he-nocturnas"  name="horas_extras_nocturnas" value="{% if devengo %}{{ devengo.horas_extras_nocturnas|unlocalize }}{% else %}0{% endif %}">
+        <input type="hidden" id="hf-rec-nocturno"  name="recargo_nocturno_horas" value="{% if devengo %}{{ devengo.recargo_nocturno_horas|unlocalize }}{% else %}0{% endif %}">
+        <input type="hidden" id="hf-rec-festivo"   name="recargo_festivo_horas"  value="{% if devengo %}{{ devengo.recargo_festivo_horas|unlocalize }}{% else %}0{% endif %}">
+
+        <div class="row g-2 align-items-end mb-2">
+          <div class="col-md-6">
+            <label class="form-label small fw-semibold">Tipo de hora extra / recargo</label>
+            <select id="he-tipo-select" class="form-select form-select-sm">
+              <option value="diurna"       data-recargo="25">H.E. Diurna — Lun-Sáb 6am-9pm (+25%)</option>
+              <option value="nocturna"     data-recargo="75">H.E. Nocturna — 9pm-6am (+75%)</option>
+              <option value="rec_nocturno" data-recargo="35">Recargo Nocturno ordinario (+35%)</option>
+              <option value="festivo"      data-recargo="75">H.E. Dominical / Festivo (+75%)</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small fw-semibold">Cantidad de horas</label>
+            <input type="number" id="he-horas-input" class="form-control form-control-sm"
+                   min="0.5" step="0.5" placeholder="0.5">
+          </div>
+          <div class="col-md-3">
+            <button type="button" id="btn-agregar-he" class="btn btn-outline-primary btn-sm w-100">
+              <i class="bi bi-plus-lg me-1"></i>Agregar
+            </button>
+          </div>
+        </div>
+        <div id="he-lista" class="mb-1"></div>
+        <div id="he-total-row" class="d-none small text-end text-muted pe-1">
+          Total horas extras acumuladas: <strong id="he-total-horas">0</strong> h
+        </div>
+      </div>
+
+      {# ── 4. Devengos y Deducciones Adicionales ─────────────────────────────── #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-plus-circle me-2"></i>Devengos y Deducciones Adicionales (COP)
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="devengo-otros_devengos" class="form-label">Otros Devengos</label>
+            <input type="number" class="form-control" id="devengo-otros_devengos" name="otros_devengos"
+                   value="{% if devengo %}{{ devengo.otros_devengos|unlocalize }}{% else %}0{% endif %}" step="0.01" min="0"
+                   hx-post="/api/v1/empleados/devengos/preview-calculo/"
+                   hx-target="#devengo-campos-calculados-wrapper"
+                   hx-include="#form-devengo"
+                   hx-trigger="keyup changed delay:200ms">
+          </div>
+          <div class="col-md-4">
+            <label for="devengo-prestamos" class="form-label">Préstamos</label>
+            <input type="number" class="form-control" id="devengo-prestamos" name="prestamos"
+                   value="{% if devengo %}{{ devengo.prestamos|unlocalize }}{% else %}0{% endif %}" step="0.01" min="0"
+                   hx-post="/api/v1/empleados/devengos/preview-calculo/"
+                   hx-target="#devengo-campos-calculados-wrapper"
+                   hx-include="#form-devengo"
+                   hx-trigger="keyup changed delay:200ms">
+          </div>
+          <div class="col-md-4">
+            <label for="devengo-descuentos_operativos" class="form-label">Dctos Operativos</label>
+            <input type="number" class="form-control" id="devengo-descuentos_operativos" name="descuentos_operativos"
+                   value="{% if devengo %}{{ devengo.descuentos_operativos|unlocalize }}{% else %}0{% endif %}" step="0.01" min="0"
+                   hx-post="/api/v1/empleados/devengos/preview-calculo/"
+                   hx-target="#devengo-campos-calculados-wrapper"
+                   hx-include="#form-devengo"
+                   hx-trigger="keyup changed delay:200ms">
+          </div>
+        </div>
+      </div>
+
+      {# ── 5. Observaciones ───────────────────────────────────────────────────── #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-chat-left-text me-2"></i>Observaciones
+        </h6>
+        <textarea class="form-control" id="devengo-observaciones" name="observaciones" rows="2">{% if devengo %}{{ devengo.observaciones }}{% endif %}</textarea>
+      </div>
+
+      {# ── 6. Vista previa del cálculo (HTMX partial — reactivo) ───────────── #}
+      <div id="devengo-campos-calculados-wrapper" class="mb-4">
+        <div class="alert alert-info">
+          <i class="bi bi-info-circle me-2"></i>
+          Seleccione empleado, período y días laborados para previsualizar el cálculo.
+        </div>
+      </div>
+
+    </form>
+  </div>
+
+  <div class="offcanvas-footer border-top bg-light p-3">
+    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      {# v2026-10-06: hx-target apuntaba a "#empleados-panel", un id que no   #}
+      {# existe en ningun template de este modulo -- htmx dispara            #}
+      {# htmx:targetError y ABORTA la peticion por completo al no poder      #}
+      {# resolver el target, asi que el boton no hacia absolutamente nada:   #}
+      {# ningun request, ningun error visible, cero feedback al usuario      #}
+      {# (verificado con Playwright: 0 peticiones de red tras el click, en   #}
+      {# cualquier navegador). Sin hx-target, swap="none" sigue sin tocar    #}
+      {# el DOM, pero el target por defecto (el boton mismo) siempre existe. #}
+      <button type="button" class="btn btn-primary" id="btn-guardar-devengo"
+              data-label-idle="{% if devengo %}Actualizar Nómina{% else %}Guardar Nómina{% endif %}"
+              {% if devengo %}
+              hx-patch="/api/v1/empleados/devengos/{{ devengo.uuid }}/"
+              {% else %}
+              hx-post="/api/v1/empleados/devengos/"
+              {% endif %}
+              hx-swap="none"
+              hx-include="#form-devengo"
+              hx-on::before-request="
+                const empId   = document.getElementById('devengo-empleado-id')?.value?.trim();
+                const contrId = document.getElementById('devengo-contrato-id')?.value?.trim();
+                const fi      = document.getElementById('devengo-fecha_inicio')?.value?.trim();
+                const ff      = document.getElementById('devengo-fecha_fin_field')?.value?.trim();
+                const fp      = document.getElementById('devengo-fecha_pago')?.value?.trim();
+                const fb      = document.getElementById('form-devengo-feedback');
+                const errores = [];
+                if (!empId || !contrId) errores.push('Seleccione un empleado con contrato activo.');
+                if (!fi) errores.push('Fecha inicio es obligatoria.');
+                if (!ff) errores.push('Fecha fin es obligatoria.');
+                if (!fp) errores.push('Fecha de pago es obligatoria.');
+                if (errores.length) {
+                  if (fb) { fb.className='alert alert-danger'; fb.textContent=errores.join(' '); fb.classList.remove('d-none'); }
+                  htmx.trigger(event.target, 'abort');
+                  return;
+                }
+                if (fb) fb.classList.add('d-none');
+                const btn=this; if(!btn.disabled){btn.disabled=true; btn.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\' aria-hidden=\'true\'></span>Guardando...';}
+              "
+              hx-on::response-error="
+                this.disabled=false; this.innerHTML='<i class=\'bi bi-check-lg me-1\'></i>' + this.dataset.labelIdle;
+                let data={}; try{data=JSON.parse(event.detail.xhr.responseText);}catch(e){}
+                window.UIManager&&window.UIManager.handleError&&window.UIManager.handleError({ok:false,status:event.detail.xhr.status,data:data},'[devengo.offcanvas]',{errorContainerSelector:'#form-devengo-feedback'});
+              ">
+        <i class="bi bi-check-lg me-1"></i>{% if devengo %}Actualizar Nómina{% else %}Guardar Nómina{% endif %}
+      </button>
+    </div>
+  </div>
+</div>

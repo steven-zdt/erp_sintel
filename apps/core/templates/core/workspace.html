@@ -1,0 +1,411 @@
+{% extends "base.html" %}
+{% load static %}
+{% block title %}SINTEL | Workspace v2.95{% endblock %}
+
+{% block extra_head %}
+  <link rel="stylesheet" href="{% static 'core/css/workspace.css' %}">
+  <link rel="icon" type="image/x-icon" href="{% static 'core/favicon.ico' %}">
+  <link rel="icon" type="image/svg+xml" href="{% static 'core/favicon.svg' %}">
+{% endblock extra_head %}
+
+{% block content %}
+{# Panel UX Smoke Runner (Herramienta de Diagnóstico) v2.95 #}
+<div id="ux-smoke-panel" class="d-none container mt-4">
+  <div class="card shadow-lg border-primary">
+    <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+      <span class="fw-bold"><i class="bi bi-cpu me-2"></i>UX Smoke Runner v2.95</span>
+      <button id="ux-btn-run-all" class="btn btn-primary btn-sm">Ejecutar Todo</button>
+    </div>
+    <div class="card-body bg-light">
+      <pre id="ux-log" class="bg-dark text-success p-3 rounded small" style="height:250px; overflow:auto;"></pre>
+    </div>
+  </div>
+</div>
+
+<div class="mobile-top shadow-sm">
+  <div class="d-flex align-items-center">
+    <span class="me-2">📊</span>
+    <strong>SINTEL</strong>
+  </div>
+  <button class="btn btn-dark btn-sm" id="navToggle"><i class="bi bi-list"></i></button>
+</div>
+
+<div class="ws-shell">
+  <aside class="ws-aside shadow" id="sidebar">
+    <div class="brand p-4">
+      <div class="d-flex align-items-center">
+        <span class="dot bg-success me-2"></span>
+        <h2 class="h5 mb-0 fw-bold">SINTEL v2.95</h2>
+      </div>
+    </div>
+    <ul class="nav flex-column" id="nav">
+      <li class="nav-section-header">Inicio</li>
+      {% if "dashboard" in modulos %}<li class="nav-item"><a href="#dashboard" data-tab="dashboard" class="nav-link"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a></li>{% endif %}
+      {# Reporting Hub -- entrada unica de reportes transversales (mision Reporting Hub Frontend) #}
+      {% if "reportes" in modulos %}<li class="nav-item"><a href="#reportes" data-tab="reportes" class="nav-link"><i class="bi bi-bar-chart-line me-2"></i>Reportes</a></li>{% endif %}
+
+      <li class="nav-section-header">Configuración</li>
+      {% if "perfil" in modulos %}<li class="nav-item"><a href="#perfil" data-tab="perfil" class="nav-link"><i class="bi bi-person-circle me-2"></i>Usuarios y roles</a></li>{% endif %}
+      {% if "empresa" in modulos %}<li class="nav-item"><a href="#empresa" data-tab="empresa" class="nav-link"><i class="bi bi-building me-2"></i>Mi empresa</a></li>{% endif %}
+      {# Módulo de Empleados con flujo secuencial v2.95 #}
+      {% if "empleados" in modulos %}<li class="nav-item"><a href="#empleados" data-tab="empleados" class="nav-link"><i class="bi bi-people me-2"></i>Equipo</a></li>{% endif %}
+
+      <li class="nav-section-header">Relaciones</li>
+      {% if "clientes" in modulos %}<li class="nav-item"><a href="#clientes" data-tab="clientes" class="nav-link"><i class="bi bi-person-badge me-2"></i>Clientes</a></li>{% endif %}
+      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#proveedores" data-tab="proveedores" class="nav-link"><i class="bi bi-truck me-2"></i>Proveedores</a></li>{% endif %}
+
+      <li class="nav-section-header">Comercial</li>
+      {# Módulo de Cotizaciones v2.60 - DNA Dinámico #}
+      {% if "cotizaciones" in modulos %}<li class="nav-item"><a href="#cotizaciones" data-tab="cotizaciones" class="nav-link"><i class="bi bi-file-earmark-text me-2"></i>Cotizaciones</a></li>{% endif %}
+      {% if "ventas" in modulos %}<li class="nav-item"><a href="#ventas" data-tab="ventas" class="nav-link"><i class="bi bi-bag-check me-2"></i>Ventas</a></li>{% endif %}
+      {% if "compras" in modulos %}<li class="nav-item"><a href="#compras" data-tab="compras" class="nav-link"><i class="bi bi-cart me-2"></i>Compras</a></li>{% endif %}
+
+      <li class="nav-section-header">Operación</li>
+      {% if "inventario" in modulos %}<li class="nav-item"><a href="#inventario" data-tab="inventario" class="nav-link"><i class="bi bi-box-seam me-2"></i>Inventario</a></li>{% endif %}
+      {# Módulo de Proyectos alineado con lógica de costos v2.80 #}
+      {% if "proyectos" in modulos %}<li class="nav-item"><a href="#proyectos" data-tab="proyectos" class="nav-link"><i class="bi bi-kanban me-2"></i>Proyectos</a></li>{% endif %}
+      {% if "gastos" in modulos %}<li class="nav-item"><a href="#gastos" data-tab="gastos" class="nav-link"><i class="bi bi-cash-stack me-2"></i>Gastos</a></li>{% endif %}
+
+      <li class="nav-section-header">Finanzas</li>
+      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
+      {% if "bancos" in modulos %}<li class="nav-item"><a href="#bancos" data-tab="bancos" class="nav-link"><i class="bi bi-bank me-2"></i>Bancos</a></li>{% endif %}
+      {% if "contabilidad" in modulos %}<li class="nav-item"><a href="#contabilidad" data-tab="contabilidad" class="nav-link"><i class="bi bi-journal-text me-2"></i>Contabilidad</a></li>{% endif %}
+    </ul>
+  </aside>
+
+  <main class="ws-main bg-white">
+    <div class="ws-top p-4 border-bottom d-flex justify-content-between align-items-center">
+      <h1 id="viewTitle" class="h3 mb-0 fw-bold text-dark">Workspace</h1>
+      <div id="viewActions"></div>
+    </div>
+
+    <div class="workspace-content p-4" aria-live="polite">
+      {# [STANDARD] Universal UI Connect: Inyección modular de aplicaciones refactorizadas #}
+      {# Cada módulo debe residir en su propia section[id="tab-<name>"] para gestión de visibilidad por workspace.js #}
+      
+      {# Módulo Dashboard Ejecutivo v3.9.5 #}
+      {% if "dashboard" in modulos %}
+      <section id="tab-dashboard" class="workspace-tab" style="display: none;">
+        {% include 'dashboard/list_dashboard.html' %}
+      </section>
+      {% endif %}
+
+      {# Reporting Hub -- catalogo transversal de reportes (mision Reporting Hub Frontend) #}
+      {% if "reportes" in modulos %}
+      <section id="tab-reportes" class="workspace-tab" style="display: none;">
+        {% include 'core/reportes_landing.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Empresa (REFERENCIA GOLDEN v2.61.4) #}
+      {% if "empresa" in modulos %}
+      <section id="tab-empresa" class="workspace-tab" style="display: none;">
+        {% include 'empresa/empresa_list.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Proyectos #}
+      {% if "proyectos" in modulos %}
+      <section id="tab-proyectos" class="workspace-tab" style="display: none;">
+        {# offcanvas-container-proyectos ya lo declara proyectos_list.html -- no duplicar (Fase 3, auditoria 2026-08-06) #}
+        {% include 'proyectos/proyectos_list.html' %}
+      </section>
+      {% endif %}
+
+      {% if "facturas" in modulos %}
+      <section id="tab-facturas" class="workspace-tab" style="display: none;">
+       {% include 'facturas/list_factura.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Clientes #}
+      {% if "clientes" in modulos %}
+      <section id="tab-clientes" class="workspace-tab" style="display: none;">
+        {% include 'clientes/clientes_list.html' %}
+      </section>
+      {% endif %}
+
+      {# Modulo Ventas v3.16.x - Feature-Sliced Architecture #}
+      {% if "ventas" in modulos %}
+      <section id="tab-ventas" class="workspace-tab" style="display: none;">
+        {% include 'ventas/list_ventas.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Proveedores v3.17.0 - Feature-Sliced Architecture + Representantes #}
+      {% if "proveedores" in modulos %}
+      <section id="tab-proveedores" class="workspace-tab" style="display: none;">
+        {% include 'proveedores/proveedores_list.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Compras #}
+      {% if "compras" in modulos %}
+      <section id="tab-compras" class="workspace-tab" style="display: none;">
+        {% include 'compras/compras_list.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Empleados v3.5 - Feature-Sliced Architecture #}
+      {% if "empleados" in modulos %}
+      <section id="tab-empleados" class="workspace-tab" style="display: none;">
+        {% include 'empleados/list.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Gastos v3.5 - Feature-Sliced Architecture #}
+      {% if "gastos" in modulos %}
+      <section id="tab-gastos" class="workspace-tab" style="display: none;">
+        {# offcanvas-container-gastos ya lo declara gastos_list.html -- no duplicar (Fase 3, auditoria 2026-08-06) #}
+        {% include 'gastos/list.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Bancos v3.5 - Feature-Sliced Architecture #}
+      {% if "bancos" in modulos %}
+      <section id="tab-bancos" class="workspace-tab" style="display: none;">
+        {% include 'bancos/list.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Cotizaciones v3.5 - Feature-Sliced Architecture #}
+      {% if "cotizaciones" in modulos %}
+      <section id="tab-cotizaciones" class="workspace-tab" style="display: none;">
+        {% include 'cotizaciones/list.html' %}
+        <div id="offcanvas-container-cotizaciones"></div>
+      </section>
+      {% endif %}
+
+      {# Módulo Contabilidad v2.61 - Feature-Sliced Architecture #}
+      {% if "contabilidad" in modulos %}
+      <section id="tab-contabilidad" class="workspace-tab" style="display: none;">
+        <ul class="nav nav-pills mb-3" id="contabilidad-subnav" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="contabilidad-cuentas-tab" data-bs-toggle="tab" data-bs-target="#subtab-cuentas" type="button" role="tab" aria-controls="subtab-cuentas" aria-selected="true">
+              <i class="bi bi-list-ul me-2"></i>Cuentas Contables
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-periodos-tab" data-bs-toggle="tab" data-bs-target="#subtab-periodos" type="button" role="tab" aria-controls="subtab-periodos" aria-selected="false">
+              <i class="bi bi-calendar-range me-2"></i>Periodos Contables
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-pendientes-tab" data-bs-toggle="tab" data-bs-target="#subtab-pendientes" type="button" role="tab" aria-controls="subtab-pendientes" aria-selected="false">
+              <i class="bi bi-hourglass-split me-2"></i>Pendientes
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-asientos-tab" data-bs-toggle="tab" data-bs-target="#subtab-asientos" type="button" role="tab" aria-controls="subtab-asientos" aria-selected="false">
+              <i class="bi bi-journal-text me-2"></i>Asientos Contables
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-libro-tab" data-bs-toggle="tab" data-bs-target="#subtab-libro-diario" type="button" role="tab" aria-controls="subtab-libro-diario" aria-selected="false">
+              <i class="bi bi-journal-bookmark me-2"></i>Libro Diario
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-retenciones-tab" data-bs-toggle="tab" data-bs-target="#subtab-retenciones" type="button" role="tab" aria-controls="subtab-retenciones" aria-selected="false">
+              <i class="bi bi-percent me-2"></i>Retenciones
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-plantillas-tab" data-bs-toggle="tab" data-bs-target="#subtab-plantillas" type="button" role="tab" aria-controls="subtab-plantillas" aria-selected="false">
+              <i class="bi bi-cpu me-2"></i>Plantillas
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-reportes-tab" data-bs-toggle="tab" data-bs-target="#subtab-reportes" type="button" role="tab" aria-controls="subtab-reportes" aria-selected="false">
+              <i class="bi bi-graph-up-arrow me-2"></i>Reportes
+            </button>
+          </li>
+        </ul>
+        <div class="tab-content" id="contabilidad-tab-content">
+          <div class="tab-pane fade show active" id="subtab-cuentas" role="tabpanel" aria-labelledby="contabilidad-cuentas-tab">
+            {% include 'contabilidad/partials/list_cuentas.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-periodos" role="tabpanel" aria-labelledby="contabilidad-periodos-tab">
+            {% include 'contabilidad/partials/list_periodos.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-pendientes" role="tabpanel" aria-labelledby="contabilidad-pendientes-tab">
+            {% include 'contabilidad/partials/pendientes_list.html' %}
+            {% include 'contabilidad/partials/assets_pendientes.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-asientos" role="tabpanel" aria-labelledby="contabilidad-asientos-tab">
+            {% include 'contabilidad/partials/list_asientos.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-libro-diario" role="tabpanel" aria-labelledby="contabilidad-libro-tab">
+            {% include 'contabilidad/partials/list_libro_diario.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-retenciones" role="tabpanel" aria-labelledby="contabilidad-retenciones-tab">
+            {% include 'contabilidad/partials/list_retenciones.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-plantillas" role="tabpanel" aria-labelledby="contabilidad-plantillas-tab">
+            {% include 'contabilidad/partials/list_plantillas.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-reportes" role="tabpanel" aria-labelledby="contabilidad-reportes-tab">
+            {% include 'contabilidad/reporte_page.html' %}
+          </div>
+        </div>
+        {% comment %}
+          offcanvas-container-cuentas/asiento/periodo ya los declaran list_cuentas.html,
+          list_asientos.html y list_periodos.html respectivamente -- no duplicar aqui
+          (Fase 3, auditoria 2026-08-06). El "offcanvas-container-asientos" (plural) que
+          existia en este bloque no coincidia con ningun target real (el modulo usa el
+          singular "offcanvas-container-asiento"): quedaba huerfano, se elimina.
+        {% endcomment %}
+      </section>
+      {% endif %}
+
+      {# Módulo Inventario (Refactorizado v3.5) #}
+      {% if "inventario" in modulos %}
+      <section id="tab-inventario" class="workspace-tab" style="display: none;">
+        {% include 'inventario/list_inventario.html' %}
+      </section>
+      {% endif %}
+
+      {# Módulo Perfil (Mi Perfil) - FSD SSoT #}
+      {% if "perfil" in modulos %}
+      <section id="tab-perfil" class="workspace-tab" style="display: none;">
+        {% include 'perfil/partials/list.html' %}
+        {% include 'perfil/partials/modals.html' %}
+      </section>
+      {% endif %}
+
+      <div id="workspace-welcome" class="text-center py-5">
+        {# Mision Access Context: linea de bienvenida con nombre/rol/empresa/sede reales -- oculta hasta que Sintel.Core.UserContext resuelva, nunca muestra "undefined" #}
+        <div id="welcome-context-banner" class="mx-auto mb-3 d-none" style="max-width: 640px;">
+          <h4 class="mb-1" id="welcome-context-nombre"></h4>
+          <p class="text-muted small mb-0" id="welcome-context-detalle"></p>
+        </div>
+        <i class="bi bi-grid-3x3-gap text-light" style="font-size: 5rem;"></i>
+        <h4 class="mt-4 text-muted">Selecciona un módulo para comenzar la gestión</h4>
+      </div>
+    </div>
+  </main>
+</div>
+
+{% endblock content %}
+
+{% comment %}
+El workspace es un shell de app de altura completa con sidebar sticky --
+el footer de copyright de base.html (bg-dark, fuera de <main>) queda
+visualmente pegado al final del sidebar (ultimo grupo "Finanzas") en vez
+de al final de la pagina, por la interaccion con position:sticky. Se
+suprime aqui via el bloque vacio -- el mecanismo ya existia en base.html
+pero ninguna pagina lo usaba todavia.
+{% endcomment %}
+{% block footer %}{% endblock %}
+
+{% block extra_js %}
+  {# [ALERT] ORDEN CRÍTICO DE CARGA - v2.60 #}
+  {# 0. NOTYF (Feedback visual) #}
+  <!-- [ALERT] v2.60: Fallback a cdnjs si jsdelivr falla -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.css" onerror="this.onerror=null; this.href='https://cdnjs.cloudflare.com/ajax/libs/notyf/3.10.0/notyf.min.css';">
+  <script src="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.js" onerror="this.onerror=null; this.src='https://cdnjs.cloudflare.com/ajax/libs/notyf/3.10.0/notyf.min.js';"></script>
+  <script src="{% static 'core/js/common/notyf.init.js' %}"></script>
+  
+  {# [ALERT] CRÍTICO: HTMX debe cargarse ANTES de assets_core.html (ui-manager.js depende de HTMX) #}
+  {# [ALERT] Bootstrap ya está cargado en base.html (línea 74) - ANTES de este bloque #}
+  {# [ALERT] Tabulator ya está cargado en base.html (línea 77) - ANTES de este bloque #}
+  <!-- HTMX -->
+  <!-- [ALERT] v2.60: Fallback automático a CDN alternativo si unpkg falla -->
+  <script src="https://unpkg.com/htmx.org@1.9.10" onerror="this.onerror=null; console.warn('[HTMX] Fallback: Intentando cargar desde cdnjs...'); this.src='https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.10/htmx.min.js';"></script>
+  <script>
+    // ⚠️ v2.60: Verificar que HTMX se cargó correctamente
+    (function() {
+      function checkHTMX(retries = 0) {
+        if (typeof htmx !== 'undefined') {
+          console.log('[HTMX] ✅ HTMX cargado correctamente');
+          return;
+        }
+        
+        if (retries < 2) {
+          console.warn(`[HTMX] [ALERT] HTMX no disponible. Reintento ${retries + 1}/2...`);
+          const script = document.createElement('script');
+          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.10/htmx.min.js';
+          script.onload = function() {
+            console.log('[HTMX] ✅ HTMX cargado desde cdnjs (fallback)');
+          };
+          script.onerror = function() {
+            if (retries < 1) {
+              setTimeout(() => checkHTMX(retries + 1), 1000);
+            } else {
+              console.error('[HTMX] [CRITICAL] CRÍTICO: No se pudo cargar HTMX desde ningún CDN.');
+              console.error('[HTMX] [SUGGESTION] SOLUCIÓN: Implementa recursos locales en apps/core/static/core/vendor/');
+            }
+          };
+          document.head.appendChild(script);
+        } else {
+          console.error('[HTMX] ❌ CRÍTICO: HTMX no disponible después de múltiples intentos.');
+        }
+      }
+      
+      // Verificar después de un breve delay
+      setTimeout(checkHTMX, 100);
+    })();
+  </script>
+  
+  {# ⚠️ CRÍTICO: Setup global de CSRF para HTMX - Inyecta token automáticamente (ahora gestionado en ajax-setup-csrf.js) #}
+  {# ⚠️ NOTA: CSRF para jQuery y HTMX gestionado centralmente en ajax-setup-csrf.js #}
+  
+  {# 1. LIBRERÍAS CORE - v2.95 #}
+  {# ⚠️ Incluye: http.js, api-helpers.js, ui-manager.js (requiere HTMX), tabulator.factory.js #}
+  {% include 'core/partials/assets_core.html' %}
+  
+  {# 2. NAVEGACIÓN Y ORQUESTACIÓN #}
+  <script type="module" src="{% static 'core/js/workspace.js' %}"></script>
+
+  {# Contexto del usuario (/api/v1/perfil/perfiles/me/) y linea de bienvenida #}
+  <script src="{% static 'core/js/common/user_context.js' %}"></script>
+  <script src="{% static 'core/js/common/welcome_context.js' %}"></script>
+  
+  {# [STANDARD] Registro de Assets Modulares: Inyección de JS/CSS por aplicación #}
+  {# El orden recomendado es: 1. API (.api.js), 2. UI/Modals (.ui.js), 3. Orquestador (.page.js) #}
+  {% if "empresa" in modulos %}{% include 'empresa/assets_empresa.html' %}{% endif %}
+  {% if "proyectos" in modulos %}{% include 'proyectos/assets_proyectos.html' %}{% endif %}
+  {% if "facturas" in modulos %}{% include 'facturas/partials/assets_facturas.html' %}{% endif %}
+  {% if "clientes" in modulos %}{% include 'clientes/assets_clientes.html' %}{% endif %}
+  {% if "clientes" in modulos %}{% include 'contactos/assets_contactos.html' %}{% endif %}
+  {% if "empleados" in modulos %}{% include 'empleados/assets_empleados.html' %}{% endif %}
+  {% if "gastos" in modulos %}{% include 'gastos/assets_gastos.html' %}{% endif %}
+  {% if "cotizaciones" in modulos %}{% include 'cotizaciones/assets_cotizaciones.html' %}{% endif %}
+  {% if "dashboard" in modulos %}{% include 'dashboard/assets_dashboard.html' %}{% endif %}
+  {% if "proveedores" in modulos %}{% include 'proveedores/assets_proveedores.html' %}{% endif %}
+  {% if "compras" in modulos %}{% include 'compras/assets_compras.html' %}{% endif %}
+  {% if "ventas" in modulos %}{% include 'ventas/partials/assets_ventas.html' %}{% endif %}
+  {% if "bancos" in modulos %}{% include 'bancos/assets_bancos.html' %}{% endif %}
+  {# ⚠️ v2.60: Spinner global para indicadores HTMX #}
+  <div id="spinner" class="htmx-indicator position-fixed top-50 start-50 translate-middle" style="z-index: 9999; display: none;">
+    <div class="spinner-border text-primary" role="status">
+      <span class="visually-hidden">Cargando...</span>
+    </div>
+  </div>
+
+  {# Modulo Contabilidad -- migrado a DataTables 3.x (ver docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md) #}
+  {# ⚠️ v2.61: Validación de cuadratura: BORRADOR permite guardar sin cuadrar, APROBADO/CERRADO requiere cuadratura estricta #}
+  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_cuentas.html' %}{% endif %}
+  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_asientos.html' %}{% endif %}
+  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_periodos.html' %}{% endif %}
+  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_reportes.html' %}{% endif %}
+  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_retenciones.html' %}{% endif %}
+  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_plantillas.html' %}{% endif %}
+  {% if "inventario" in modulos %}{% include 'inventario/assets_inventario.html' %}{% endif %}
+
+  {# Módulo Perfil (Mi Perfil) - FSD SSoT #}
+  {% if "perfil" in modulos %}{% include 'perfil/partials/assets_perfil.html' %}{% endif %}
+
+  {# UX SMOKE AUTO-RUNNER v2.95 #}
+  <script>
+    (function(){
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("uxsmoke") === "1") {
+        document.getElementById("ux-smoke-panel").classList.remove("d-none");
+        const script = document.createElement('script');
+        script.src = "{% static 'core/js/tests/workspace_ux_smoke.js' %}";
+        document.head.appendChild(script);
+      }
+    })();
+  </script>
+{% endblock extra_js %}

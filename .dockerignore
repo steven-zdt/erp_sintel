@@ -1,0 +1,12 @@
+.git
+.venv
+venv
+__pycache__
+*.pyc
+.env
+staticfiles
+media
+media_private
+.pytest_cache
+.ruff_cache
+plan_acciom.txt

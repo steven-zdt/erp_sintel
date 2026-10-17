@@ -1,0 +1,218 @@
+{% load static %}
+{# asiento_offcanvas_form.html - Formulario Offcanvas para CREAR AsientoContable v2.61 #}
+{# ⚠️ Feature-Sliced Design: Template dedicado EXCLUSIVAMENTE para CREAR AsientoContable #}
+{# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/asientos-contables/render-offcanvas/crear/ #}
+{# ⚠️ Separación de responsabilidades: NO mezcla lógica de crear/editar (editar está en asiento_offcanvas_editar.html) #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-asiento-crear" 
+     aria-labelledby="offcanvas-asiento-crear-label" 
+     style="width: 90%; max-width: 800px;">
+  <div class="offcanvas-header border-bottom bg-primary text-white">
+    <h5 class="offcanvas-title" id="offcanvas-asiento-crear-label">
+      <i class="bi bi-journal-plus me-2"></i>Crear Asiento Contable
+    </h5>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  
+  <div class="offcanvas-body">
+    {# ⚠️ v2.60: Contenedor de errores para Error Boundary Pattern #}
+    <div id="feedback-asiento-create" class="alert alert-danger d-none mb-3" role="alert"></div>
+    
+    {# ⚠️ v2.60: Componente modular de manejo de errores HTMX #}
+    {% include 'core/partials/error_handler.html' %}
+    
+    <form id="form-asiento-crear" novalidate>
+      
+      <div class="row g-3">
+        <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DEL ASIENTO</h6></div>
+        
+        <div class="col-md-4">
+          <label class="form-label small fw-bold">Número</label>
+          <input type="text" class="form-control" id="input-numero" 
+                 placeholder="Opcional (se genera automáticamente)"
+                 value="">
+          <small class="text-muted">Si se deja vacío, se generará automáticamente</small>
+        </div>
+        
+        <div class="col-md-4">
+          <label class="form-label small fw-bold">Fecha *</label>
+          <input type="date" class="form-control" id="input-fecha" required
+                 value="">
+        </div>
+        
+        <div class="col-md-4">
+          <label class="form-label small fw-bold">Estado</label>
+          <select class="form-select" id="select-estado">
+            <option value="BORRADOR" selected>Borrador</option>
+            <option value="APROBADO">Aprobado</option>
+            <option value="CERRADO">Cerrado</option>
+          </select>
+        </div>
+        
+        <div class="col-12">
+          <label class="form-label small fw-bold">Descripción *</label>
+          <textarea class="form-control" id="input-descripcion" rows="2" required 
+                    placeholder="Descripción del asiento contable"></textarea>
+        </div>
+
+        {# ⚠️ NORMATIVA: Campos de comprobante para trazabilidad #}
+        <div class="col-12 mt-3"><h6 class="text-primary border-bottom pb-2 small fw-bold">COMPROBANTE (TRAZABILIDAD)</h6></div>
+        
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Tipo de Comprobante</label>
+          <select class="form-select" id="select-tipo-comprobante">
+            <option value="">Cargando tipos...</option>
+            {# Se carga dinámicamente vía JavaScript desde TipoComprobante #}
+          </select>
+          <small class="text-muted">Opcional: Tipo de documento relacionado</small>
+        </div>
+        
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Número de Comprobante</label>
+          <input type="text" class="form-control" id="input-numero-comprobante" 
+                 placeholder="Ej: FVE-001-00012345"
+                 value="">
+          <small class="text-muted">Opcional: Número del documento relacionado</small>
+        </div>
+
+        <div class="col-12 mt-4"><h6 class="text-primary border-bottom pb-2 small fw-bold">MOVIMIENTOS CONTABLES</h6></div>
+        
+        {# Tabla de movimientos - Se gestiona dinámicamente vía JavaScript #}
+        <div class="col-12">
+          <div class="table-responsive" style="max-height: 400px;">
+            <table class="table table-sm table-bordered" id="table-movimientos">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th width="30">#</th>
+                  <th>Cuenta Contable *</th>
+                  <th>Descripción</th>
+                  <th class="text-end" width="120">Débito</th>
+                  <th class="text-end" width="120">Crédito</th>
+                  {# ⚠️ NORMATIVA: Columnas de terceros (opcionales, se pueden poblar automáticamente) #}
+                  <th width="120" class="d-none">NIT/CC</th>
+                  <th width="150" class="d-none">Razón Social</th>
+                  <th width="50"></th>
+                </tr>
+              </thead>
+              <tbody id="tbody-movimientos">
+                {# Los movimientos se agregan dinámicamente vía JavaScript #}
+              </tbody>
+              <tfoot class="table-active">
+                <tr>
+                  <td colspan="3" class="text-end fw-bold">TOTALES:</td>
+                  <td class="text-end fw-bold" id="total-debe-display">$0.00</td>
+                  <td class="text-end fw-bold" id="total-haber-display">$0.00</td>
+                  <td colspan="3"></td>
+                </tr>
+                <tr id="row-cuadratura">
+                  <td colspan="3" class="text-end fw-bold">
+                    <span id="cuadratura-status">
+                      <i class="bi bi-x-circle text-danger me-1"></i>No cuadra
+                    </span>
+                  </td>
+                  <td colspan="4" class="text-muted small" id="cuadratura-diferencia">
+                    Diferencia: $0.00
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          
+          <button type="button" class="btn btn-sm btn-outline-primary mt-2" id="btn-agregar-movimiento">
+            <i class="bi bi-plus-circle me-1"></i>Agregar Movimiento
+          </button>
+        </div>
+
+        {# Panel de resumen de cuadratura #}
+        <div class="col-12 mt-3">
+          <div class="card border-primary">
+            <div class="card-body">
+              <h6 class="card-title small fw-bold mb-3">
+                <i class="bi bi-calculator me-2"></i>Resumen de Cuadratura
+              </h6>
+              <div class="row">
+                <div class="col-md-6">
+                  <p class="mb-1 small">
+                    <strong>Total Débito:</strong> 
+                    <span id="resumen-total-debe" class="text-primary">$0.00</span>
+                  </p>
+                  <p class="mb-1 small">
+                    <strong>Total Crédito:</strong> 
+                    <span id="resumen-total-haber" class="text-primary">$0.00</span>
+                  </p>
+                </div>
+                <div class="col-md-6">
+                  <p class="mb-1 small">
+                    <strong>Diferencia:</strong> 
+                    <span id="resumen-diferencia" class="fw-bold">$0.00</span>
+                  </p>
+                  <p class="mb-0">
+                    <span id="resumen-status" class="badge bg-secondary">Sin movimientos</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+  
+  <div class="offcanvas-footer border-top p-3 bg-light">
+    <div class="d-flex gap-2 justify-content-end">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-guardar-asiento-crear" disabled>
+        <i class="bi bi-save me-2"></i>Guardar Asiento
+      </button>
+    </div>
+  </div>
+</div>
+
+{# Template para fila de movimiento (clonado por JavaScript) #}
+{# ⚠️ NORMATIVA: Incluye campos de terceros (opcionales, se pueden poblar automáticamente desde el backend) #}
+<template id="template-movimiento-row">
+  <tr data-movimiento-index="">
+    <td class="text-center">
+      <span class="movimiento-orden">1</span>
+    </td>
+    <td>
+      <div class="puc-search-container position-relative">
+        <input type="text" class="form-control form-control-sm input-puc-search" 
+               placeholder="Buscar cuenta (código o nombre)..." autocomplete="off">
+        <input type="hidden" class="input-cuenta-id" data-movimiento-field="cuenta">
+        <div class="puc-search-results d-none list-group position-absolute w-100 z-3 shadow-sm border" 
+             style="max-height: 200px; overflow-y: auto;"></div>
+      </div>
+    </td>
+    <td>
+      <input type="text" class="form-control form-control-sm input-descripcion-mov" placeholder="Descripción (opcional)">
+    </td>
+    <td>
+      <div class="input-group input-group-sm">
+        <span class="input-group-text">$</span>
+        <input type="number" step="0.01" min="0" class="form-control text-end input-debe" value="0.00" data-movimiento-field="debe">
+      </div>
+    </td>
+    <td>
+      <div class="input-group input-group-sm">
+        <span class="input-group-text">$</span>
+        <input type="number" step="0.01" min="0" class="form-control text-end input-haber" value="0.00" data-movimiento-field="haber">
+      </div>
+    </td>
+    {# ⚠️ NORMATIVA: Campos de terceros (ocultos por defecto, se pueden mostrar si se requiere entrada manual) #}
+    <td class="d-none">
+      <input type="text" class="form-control form-control-sm input-tercero-nit" placeholder="NIT/CC (opcional)" maxlength="32">
+      <small class="text-muted d-block">Se pobla automáticamente</small>
+    </td>
+    <td class="d-none">
+      <input type="text" class="form-control form-control-sm input-tercero-razon-social" placeholder="Razón Social (opcional)" maxlength="200">
+      <small class="text-muted d-block">Se pobla automáticamente</small>
+    </td>
+    <td class="text-center">
+      <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-movimiento" title="Eliminar movimiento">
+        <i class="bi bi-trash"></i>
+      </button>
+    </td>
+  </tr>
+</template>
+
+{# ⚠️ v2.61: La lógica de inicialización se maneja en asientos_form.js #}

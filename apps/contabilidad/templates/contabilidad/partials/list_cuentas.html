@@ -1,0 +1,38 @@
+{% load static %}
+{# list_cuentas.html — modulo contabilidad cuentas #}
+{# Fase 5-BIS: tabla server-rendered (django-tables2 + HTMX), reemplaza Tabulator #}
+{# ⚠️ Feature-Sliced Architecture: Template dedicado para listado #}
+<div id="ui-contabilidad-cuentas-list" class="ui-module ui-contabilidad">
+  <!-- Toolbar -- sin buscador propio: DataTables trae el suyo -->
+  <div class="d-flex align-items-center gap-2 mb-3" id="toolbar-contabilidad-cuentas">
+    <button id="btn-refrescar-cuentas" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-arrow-clockwise"></i> Refrescar
+    </button>
+
+    <div id="actions-contabilidad-cuentas" class="ms-auto d-flex gap-2">
+      <button class="btn btn-sm btn-primary" id="btn-crear-cuenta" type="button"
+              hx-get="/api/v1/contabilidad/cuentas-contables/render-offcanvas/crear/"
+              hx-target="#offcanvas-container-cuentas"
+              hx-swap="innerHTML"
+              hx-indicator="#spinner">
+        <i class="bi bi-plus-circle"></i> Crear Cuenta
+      </button>
+    </div>
+  </div>
+
+  <!-- Feedback -->
+  <div id="feedback-contabilidad-cuentas-list" class="alert d-none" role="alert"
+       aria-live="polite"></div>
+
+  {# ⚠️ v2.60: Contenedor de errores para validación visual #}
+  <div id="error-container-cuentas" class="alert alert-danger d-none mb-3" role="alert">
+    <div id="error-message-cuentas"></div>
+    <ul id="missing-fields-list-cuentas" class="mb-0 mt-2"></ul>
+  </div>
+
+  <!-- Tabla -- esqueleto estatico, poblado via ajax por cuenta_list.js -->
+  {% include 'contabilidad/partials/tabla_cuentas.html' %}
+</div>
+
+{# ⚠️ v2.60: Contenedor HTMX para Offcanvas #}
+<div id="offcanvas-container-cuentas"></div>

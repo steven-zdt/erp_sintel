@@ -1,0 +1,27 @@
+{# tabla_ventas.html — Piloto DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md) #}
+{# Esqueleto ESTATICO: ya no se sirve via HTMX/django-tables2 -- se incluye  #}
+{# una sola vez en list_ventas.html y datatables.factory.js puebla <tbody>  #}
+{# via ajax contra POST /api/v1/ventas/dt/. Indices de columna deben        #}
+{# coincidir 1:1 con fields_map/column_filters de VentaViewSet.dt().        #}
+{# La fila de filtros por columna (#fila-filtros-ventas) NO va aqui como   #}
+{# HTML estatico: DataTables reescribe el <thead> completo al iniciarse y  #}
+{# la destruiria. venta_list.js la construye e inserta en JS despues de    #}
+{# crear el DataTable (ver insertarFilaFiltros()).                        #}
+
+<div class="border rounded shadow-sm bg-white">
+  <div class="w-100" style="max-width:100%; overflow-x:auto;">
+    <table id="tabla-ventas" class="table table-hover align-middle mb-0 w-100">
+      <thead>
+        <tr>
+          <th>Cliente</th>
+          <th>Fecha</th>
+          <th>Estado</th>
+          <th>Núm. Factura</th>
+          <th class="text-end">Total</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>

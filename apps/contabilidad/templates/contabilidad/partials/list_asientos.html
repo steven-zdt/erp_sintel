@@ -1,0 +1,52 @@
+{% load static %}
+{# list_asientos.html — modulo contabilidad asientos #}
+{# Fase 5-BIS: tabla server-rendered (django-tables2 + HTMX), reemplaza Tabulator #}
+{# ⚠️ Feature-Sliced Architecture: Template dedicado para listado #}
+<div id="ui-contabilidad-asiento" class="ui-module ui-contabilidad">
+  <!-- Toolbar -- sin buscador propio: DataTables trae su buscador nativo -->
+  <div class="d-flex align-items-center gap-2 mb-3" id="toolbar-contabilidad-asiento">
+    <select id="filter-estado-asiento" class="form-select form-select-sm" style="width: auto;">
+      <option value="">Todos los Estados</option>
+      <option value="BORRADOR">Borrador</option>
+      <option value="APROBADO">Aprobado</option>
+      <option value="CERRADO">Cerrado</option>
+    </select>
+
+    <button id="btn-refrescar-asiento" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-arrow-clockwise"></i> Refrescar
+    </button>
+
+    <div id="actions-contabilidad-asiento" class="ms-auto d-flex gap-2">
+      {# ⚠️ v2.60 Fase 3: Botón para cargar desde documentos #}
+      <button class="btn btn-sm btn-outline-primary" id="btn-cargar-desde-documentos" type="button"
+              hx-get="/api/v1/contabilidad/asientos-contables/render-offcanvas/cargar-desde-documentos/"
+              hx-target="#offcanvas-container-asiento"
+              hx-swap="innerHTML"
+              hx-indicator="#spinner">
+        <i class="bi bi-file-earmark-plus"></i> Cargar desde Documentos
+      </button>
+      <button class="btn btn-sm btn-primary" id="btn-crear-asiento" type="button"
+              hx-get="/api/v1/contabilidad/asientos-contables/render-offcanvas/crear/"
+              hx-target="#offcanvas-container-asiento"
+              hx-swap="innerHTML"
+              hx-indicator="#spinner">
+        <i class="bi bi-plus-circle"></i> Crear Asiento
+      </button>
+    </div>
+  </div>
+
+  <!-- Feedback -->
+  <div id="feedback-contabilidad-asiento" class="alert d-none" role="alert" aria-live="polite"></div>
+
+  {# ⚠️ v2.60 Fase 2: Contenedor de errores para validación visual #}
+  <div id="error-container-asiento" class="alert alert-danger d-none mb-3" role="alert">
+    <div id="error-message-asiento"></div>
+    <ul id="missing-fields-list-asiento" class="mb-0 mt-2"></ul>
+  </div>
+
+  <!-- Tabla -- esqueleto estatico, poblado via ajax por asiento_list.js -->
+  {% include 'contabilidad/partials/tabla_asientos.html' %}
+</div>
+
+{# Contenedor HTMX para Offcanvas — assets cargados por workspace extra_js #}
+<div id="offcanvas-container-asiento"></div>

@@ -1,0 +1,68 @@
+"""
+Handler de excepciones DRF con formato de error consistente.
+
+Siempre devuelve un dict con `detail_code` para que el frontend pueda
+distinguir el tipo de error.
+
+Referencia: https://www.django-rest-framework.org/api-guide/exceptions/
+"""
+
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models.deletion import ProtectedError, RestrictedError
+from rest_framework import status
+from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.views import exception_handler as drf_exception_handler
+
+
+class RegistroEnUso(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "registro_en_uso"
+    default_detail = "No se puede eliminar: el registro esta referenciado por otros documentos."
+
+
+def _registro_en_uso(exc) -> RegistroEnUso:
+    """ProtectedError/RestrictedError (FK PROTECT/RESTRICT) al borrar: es un
+    conflicto con datos existentes (409), no un error del servidor (500)."""
+    objetos = (
+        getattr(exc, "protected_objects", None) or getattr(exc, "restricted_objects", None) or ()
+    )
+    modelos = sorted({obj._meta.verbose_name for obj in objetos})
+    detalle = RegistroEnUso.default_detail
+    if modelos:
+        detalle = (
+            f"No se puede eliminar: esta referenciado por {', '.join(str(m) for m in modelos)}."
+        )
+    return RegistroEnUso(detalle)
+
+
+def exception_handler(exc, context):
+    # full_clean() en modelos/servicios lanza el ValidationError de Django:
+    # es un error de entrada (400), no un 500.
+    if isinstance(exc, DjangoValidationError):
+        detail = exc.message_dict if hasattr(exc, "error_dict") else exc.messages
+        exc = ValidationError(detail)
+    elif isinstance(exc, ProtectedError | RestrictedError):
+        exc = _registro_en_uso(exc)
+
+    response = drf_exception_handler(exc, context)
+    if response is None:
+        return None
+
+    detail_code = getattr(exc, "default_code", "error")
+    data = response.data
+
+    if isinstance(data, dict):
+        data["detail_code"] = detail_code
+    elif isinstance(data, list):
+        response.data = {
+            "detail": data[0] if data else "Error de validacion",
+            "detail_code": detail_code,
+            "errors": data,
+        }
+    else:
+        response.data = {
+            "detail": str(data) if data else "Error desconocido",
+            "detail_code": detail_code,
+        }
+
+    return response

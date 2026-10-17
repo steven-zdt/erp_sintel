@@ -1,0 +1,263 @@
+{% load static %}
+{# empresa_list.html - Módulo Empresa v3.10.0 - Presentación mejorada con paneles de resumen #}
+{# SINGLETON: Empresa es singleton (0-1 registros por tenant) #}
+
+<style>
+  .empresa-header {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 2rem;
+    margin-bottom: 2rem;
+    border-radius: 0.5rem;
+  }
+  .empresa-header h1 {
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+  .empresa-header .subtitle {
+    font-size: 0.95rem;
+    opacity: 0.9;
+  }
+  .empresa-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 1rem;
+    margin-bottom: 2rem;
+  }
+  .stat-card {
+    background: white;
+    border: 1px solid #e0e0e0;
+    border-radius: 0.5rem;
+    padding: 1.5rem;
+    transition: all 0.3s ease;
+  }
+  .stat-card:hover {
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    transform: translateY(-2px);
+  }
+  .stat-card .stat-label {
+    font-size: 0.85rem;
+    color: #6c757d;
+    text-transform: uppercase;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+  .stat-card .stat-value {
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: #212529;
+    margin-bottom: 0.5rem;
+  }
+  .stat-card .stat-icon {
+    font-size: 2.5rem;
+    opacity: 0.1;
+    position: absolute;
+    right: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+  .stat-card {
+    position: relative;
+  }
+</style>
+
+<div id="ui-empresa-list" class="ui-module ui-empresa h-100 d-flex flex-column" role="region" aria-label="Módulo de Empresa">
+
+  <!-- Header mejorado -->
+  <div class="empresa-header">
+    <div class="d-flex justify-content-between align-items-start">
+      <div>
+        <h1><i class="bi bi-building me-2"></i>Gestión de Empresa</h1>
+        <p class="subtitle mb-0">Datos centrales, sedes y áreas de la organización</p>
+      </div>
+      <button class="btn btn-light btn-sm"
+              hx-get="/api/v1/empresas/gestor-offcanvas/"
+              hx-target="#offcanvas-container-empresa"
+              hx-swap="innerHTML"
+              hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvasEmpresa('offcanvas-empresa'); }">
+        <i class="bi bi-pencil me-1"></i>Editar Datos
+      </button>
+    </div>
+  </div>
+
+  <!-- Panel de estadísticas -->
+  <div class="empresa-stats" id="panel-resumen-empresa">
+    <div class="stat-card">
+      <div class="stat-label">Sedes Registradas</div>
+      <div class="stat-value" id="total-sedes">0</div>
+      <i class="bi bi-geo-alt stat-icon"></i>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Áreas/Departamentos</div>
+      <div class="stat-value" id="total-areas">0</div>
+      <i class="bi bi-diagram-3 stat-icon"></i>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Estado Fiscal</div>
+      <div class="stat-value"><span class="badge bg-success">Activo</span></div>
+      <i class="bi bi-check-circle stat-icon"></i>
+    </div>
+  </div>
+
+  <!-- Tabs de navegación mejorados -->
+  <ul class="nav nav-pills mb-4" id="empresa-subnav" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="empresa-datos-tab" data-bs-toggle="tab" data-bs-target="#subtab-datos"
+              type="button" role="tab" aria-controls="subtab-datos" aria-selected="true">
+        <i class="bi bi-building me-2"></i>Datos de Empresa
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="empresa-sedes-tab" data-bs-toggle="tab" data-bs-target="#subtab-sedes"
+              type="button" role="tab" aria-controls="subtab-sedes" aria-selected="false">
+        <i class="bi bi-geo-alt me-2"></i>Sedes
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="empresa-areas-tab" data-bs-toggle="tab" data-bs-target="#subtab-areas"
+              type="button" role="tab" aria-controls="subtab-areas" aria-selected="false">
+        <i class="bi bi-diagram-3 me-2"></i>Áreas
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content flex-grow-1" id="empresa-tab-content">
+
+    <!-- Tab 1: Datos de Empresa -->
+    <div class="tab-pane fade show active" id="subtab-datos" role="tabpanel" aria-labelledby="empresa-datos-tab">
+      <div class="card mb-4">
+        <div class="card-header d-flex justify-content-between align-items-center bg-light">
+          <h5 class="card-title mb-0">
+            <i class="bi bi-building text-primary"></i> Datos Centrales
+          </h5>
+          <small class="text-muted">Información registrada de la empresa</small>
+        </div>
+        <div class="card-body">
+          <div id="feedback-empresa-list" class="alert d-none" role="alert" aria-live="polite"></div>
+          <div class="mb-3">
+            <input type="text" id="search-empresa" class="form-control" placeholder="Buscar por NIT, razón social, dirección, teléfono o email...">
+          </div>
+          {# DataTables 3.x client-side (2026-09-24, ver empresa_datatable.js) -- #}
+          {# esqueleto estatico. id="empresa-panel" se preserva: la delegacion #}
+          {# de eventos de empresa_list.js (.btn-edit-empresa en ese div) sigue #}
+          {# funcionando sin cambios. #}
+          <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+              <div id="empresa-panel" style="min-height: 200px; min-width: 0;">
+                <table id="tabla-empresa" class="table table-hover align-middle mb-0" style="width:100%"></table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 2: Sedes -->
+    <div class="tab-pane fade" id="subtab-sedes" role="tabpanel" aria-labelledby="empresa-sedes-tab">
+      <div class="card shadow-sm border-0">
+        <div class="card-header d-flex justify-content-between align-items-center bg-light">
+          <h5 class="card-title mb-0">
+            <i class="bi bi-geo-fill text-primary me-2"></i>Sedes (Sucursales)
+          </h5>
+          <button class="btn btn-sm btn-primary"
+                  hx-get="/api/v1/empresas/sedes/render-offcanvas/"
+                  hx-target="#offcanvas-container-sede"
+                  hx-swap="innerHTML"
+                  hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvasEmpresa('offcanvas-sede'); }">
+            <i class="bi bi-plus-circle me-1"></i>Nueva Sede
+          </button>
+        </div>
+        <div class="card-body">
+          <div class="mb-3">
+            <input type="text" id="search-sede" class="form-control" placeholder="Buscar por nombre, dirección, ciudad o encargado...">
+          </div>
+          {# DataTables 3.x client-side (2026-09-24, ver sede_datatable.js) -- #}
+          {# esqueleto estatico, init perezoso en el primer shown.bs.tab de #}
+          {# abajo. id="sedes-panel" se preserva: la delegacion de eventos #}
+          {# de sede_list.js (.btn-edit-sede/.btn-delete-sede en ese div) #}
+          {# sigue funcionando sin cambios. #}
+          <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+              <div id="sedes-panel" style="min-height: 300px; min-width: 0;">
+                <table id="tabla-sedes" class="table table-hover align-middle mb-0" style="width:100%"></table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tab 3: Áreas -->
+    <div class="tab-pane fade" id="subtab-areas" role="tabpanel" aria-labelledby="empresa-areas-tab">
+      <div class="card shadow-sm border-0">
+        <div class="card-header d-flex justify-content-between align-items-center bg-light">
+          <h5 class="card-title mb-0">
+            <i class="bi bi-diagram-3-fill text-success me-2"></i>Áreas (Departamentos)
+          </h5>
+          <button class="btn btn-sm btn-primary"
+                  hx-get="/api/v1/empresas/areas/render-offcanvas/"
+                  hx-target="#offcanvas-container-area"
+                  hx-swap="innerHTML"
+                  hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvasEmpresa('offcanvas-area'); }">
+            <i class="bi bi-plus-circle me-1"></i>Nueva Área
+          </button>
+        </div>
+        <div class="card-body">
+          <div class="mb-3">
+            <input type="text" id="search-area" class="form-control" placeholder="Buscar por nombre, código o sede...">
+          </div>
+          {# DataTables 3.x client-side (2026-09-24, ver area_datatable.js) -- #}
+          {# ver comentario equivalente en el tab de Sedes de arriba. #}
+          <div class="card shadow-sm border-0">
+            <div class="card-body p-0">
+              <div id="areas-panel" style="min-height: 300px;">
+                <table id="tabla-areas" class="table table-hover align-middle mb-0" style="width:100%"></table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# Contenedores HTMX para Offcanvas #}
+<div id="offcanvas-container-empresa"></div>
+<div id="offcanvas-container-sede"></div>
+<div id="offcanvas-container-area"></div>
+
+{# F33.4/F33.10: sintelAbrirOffcanvasEmpresa era una copia local (F33_SHARED_UI_INVENTORY.md §12d, #}
+{# "patron inventario v3.9.0") del mismo snippet de fallback pegado a mano en 6+ sitios. Con los 2 #}
+{# helpers "safe offcanvas" ya consolidados en uno solo (F33.4), esta funcion queda como un alias #}
+{# delgado que solo traduce el nombre historico -- sin logica de fallback propia. #}
+<script>
+window.sintelAbrirOffcanvasEmpresa = function(id) {
+    window.Sintel?.Core?.mostrarOffcanvasSeguro(id);
+};
+</script>
+
+{# Init perezoso de las DataTables de Sedes/Areas en el primer shown.bs.tab #}
+{# (2026-09-24) -- ver el comentario "Init perezoso" en sede_datatable.js/ #}
+{# area_datatable.js para el porque: ambas pestañas empiezan ocultas #}
+{# (display:none), DataTables calcula mal los anchos de columna si se #}
+{# inicializa asi. Llamadas posteriores al mismo evento solo reajustan #}
+{# anchos -- SedeDataTableModule.init()/AreaDataTableModule.init() son #}
+{# idempotentes, ver esos archivos. #}
+<script>
+(function() {
+    var sedesTab = document.getElementById('empresa-sedes-tab');
+    var areasTab = document.getElementById('empresa-areas-tab');
+    if (sedesTab) {
+        sedesTab.addEventListener('shown.bs.tab', function() {
+            if (window.SedeDataTableModule) window.SedeDataTableModule.init();
+        });
+    }
+    if (areasTab) {
+        areasTab.addEventListener('shown.bs.tab', function() {
+            if (window.AreaDataTableModule) window.AreaDataTableModule.init();
+        });
+    }
+})();
+</script>
+

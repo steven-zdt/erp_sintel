@@ -1,0 +1,26 @@
+{# tabla_retenciones.html — DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md) #}
+{# Esqueleto ESTATICO: ya no se sirve via HTMX/django-tables2 -- se incluye  #}
+{# una sola vez en list_retenciones.html y retencion_list.js puebla         #}
+{# <tbody> via ajax contra POST /api/v1/contabilidad/retenciones/dt/        #}
+{# (RetencionViewSet.dt()). Indices de columna deben coincidir 1:1 con      #}
+{# fields_map/column_filters de esa accion. Solo lectura -- sin columna de  #}
+{# acciones (las retenciones se generan via Pull Model, RetencionesService).#}
+
+<div class="border rounded shadow-sm bg-white">
+  <div class="w-100" style="max-width:100%; overflow-x:auto;">
+    <table id="tabla-retenciones" class="table table-hover align-middle mb-0 w-100">
+      <thead>
+        <tr>
+          <th>Tipo</th>
+          <th>Naturaleza</th>
+          <th>%</th>
+          <th>Monto</th>
+          <th>Documento Origen</th>
+          <th>Estado</th>
+          <th>Fecha</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>

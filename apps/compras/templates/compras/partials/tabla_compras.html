@@ -1,0 +1,25 @@
+{# tabla_compras.html — DataTables 3.x (mismo patron ya validado en Ventas/ #}
+{# Bancos/Facturas/Clientes/Proveedores, ver                                #}
+{# docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md). Esqueleto ESTATICO, #}
+{# poblado via ajax por compras_list.js contra POST /api/v1/compras/dt/.   #}
+{# Indices de columna deben coincidir 1:1 con fields_map/column_filters de #}
+{# OrdenCompraViewSet.dt().                                                #}
+
+<div class="w-100" style="max-width:100%; overflow-x:auto;">
+  <table id="tabla-ordenes-compra" class="table table-hover align-middle mb-0 w-100">
+    <thead>
+      <tr>
+        <th>Consecutivo</th>
+        <th>Fecha Emisión</th>
+        <th>Fecha Entrega</th>
+        <th>Proveedor</th>
+        <th>Proyecto</th>
+        <th>Sede</th>
+        <th>Total</th>
+        <th>Estado</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>

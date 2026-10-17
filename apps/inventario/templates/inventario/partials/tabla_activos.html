@@ -1,0 +1,20 @@
+{# tabla_activos.html — DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md) #}
+{# Esqueleto ESTATICO: ya no se sirve via HTMX/django-tables2 -- se incluye  #}
+{# una sola vez en list_activos.html y activos_list.js puebla <tbody> via   #}
+{# ajax contra POST /api/v1/inventario/activos/dt/ (ActivoFijoViewSet.dt()).#}
+{# Indices de columna deben coincidir 1:1 con fields_map/column_filters de  #}
+{# esa accion. Los KPIs se movieron a kpis_activos.html (ActivoFijoKpisView).#}
+
+<div class="w-100" style="max-width:100%; overflow-x:auto;">
+  <table id="tabla-activos" class="table table-hover align-middle mb-0 w-100">
+    <thead>
+      <tr>
+        <th>Activo</th>
+        <th class="text-end">Adquisición</th>
+        <th>Estado</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>

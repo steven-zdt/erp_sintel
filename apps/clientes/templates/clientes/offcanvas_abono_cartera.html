@@ -1,0 +1,108 @@
+{# offcanvas_abono_cartera.html - Cartera payment registration #}
+{# ZERO JS IN HTML: JS handlers in clientes.list.js / cartera_list.js #}
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-abono-cartera" aria-labelledby="offcanvas-abono-cartera-label">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="offcanvas-abono-cartera-label">
+      <i class="bi bi-cash-coin me-2"></i>Registrar Abono
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div id="abono-cartera-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    <div class="card mb-3 border-0 bg-light">
+      <div class="card-body">
+        <h6 class="card-subtitle mb-2 text-muted">Informacion de la Obligacion</h6>
+        <div class="row g-2 small">
+          <div class="col-6">
+            <span class="text-muted">Factura:</span>
+            <div class="fw-bold text-dark">{{ cartera.numero_factura }}</div>
+          </div>
+          <div class="col-6">
+            <span class="text-muted">Fecha Vto:</span>
+            <div class="text-dark">
+              {{ cartera.fecha_vencimiento|date:"Y-m-d" }}
+              {% if dias_vencida %}<span class="badge bg-danger ms-1">{{ dias_vencida }} días vencida</span>{% endif %}
+            </div>
+          </div>
+          <div class="col-12">
+            <span class="text-muted">Cliente:</span>
+            <div class="text-dark text-truncate">{{ cliente.razon_social }}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-4">
+      <div class="col-4 text-center">
+        <div class="text-muted small">Total</div>
+        <div class="fs-6 fw-semibold text-dark">${{ cartera.valor_total }}</div>
+      </div>
+      <div class="col-4 text-center border-start border-end">
+        <div class="text-muted small">Pagado</div>
+        <div class="fs-6 fw-semibold text-success">${{ cartera.valor_pagado }}</div>
+      </div>
+      <div class="col-4 text-center">
+        <div class="text-muted small">Saldo</div>
+        <div class="fs-6 fw-semibold text-danger" id="abono-saldo-actual">${{ cartera.saldo }}</div>
+      </div>
+    </div>
+
+    <form id="form-abono-cartera" data-cartera-uuid="{{ cartera.uuid }}">
+      <div class="mb-3">
+        <label for="abono-monto" class="form-label">Monto del Abono *</label>
+        <div class="input-group">
+          <span class="input-group-text">$</span>
+          <input type="number" class="form-control form-control-lg fw-bold text-primary" id="abono-monto" name="monto"
+                 min="0.01" max="{{ cartera.saldo }}" step="0.01" required placeholder="0.00">
+        </div>
+        <div class="form-text text-muted">Ingrese un monto menor o igual al saldo actual.</div>
+      </div>
+
+      <div class="d-flex justify-content-end gap-2 mt-4">
+        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">
+          <i class="bi bi-x-lg me-1"></i>Cancelar
+        </button>
+        <button type="submit" class="btn btn-primary btn-sm" id="btn-guardar-abono">
+          <i class="bi bi-check-circle me-1"></i>Aplicar Pago
+        </button>
+      </div>
+    </form>
+
+    {% comment %}
+    Notas de seguimiento (mision "Clientes + Cartera" seccion 29-30) --
+    historial append-only, independiente del abono de arriba.
+    {% endcomment %}
+    <hr class="my-4">
+    <h6 class="mb-2"><i class="bi bi-chat-left-text me-1"></i>Notas de Seguimiento</h6>
+    <form id="form-nota-cartera" data-cartera-uuid="{{ cartera.uuid }}" class="mb-3">
+      <div class="input-group input-group-sm">
+        <select class="form-select" id="nota-tipo" name="tipo" style="max-width:150px;">
+          <option value="SEGUIMIENTO">Seguimiento</option>
+          <option value="PROMESA_PAGO">Promesa de pago</option>
+          <option value="DISPUTA">Disputa/Reclamo</option>
+          <option value="OTRO">Otro</option>
+        </select>
+        <input type="text" class="form-control" id="nota-texto" name="texto" maxlength="4000"
+               placeholder="Ej: Cliente informa que paga el viernes" required>
+        <button type="submit" class="btn btn-outline-primary">
+          <i class="bi bi-plus-lg"></i>
+        </button>
+      </div>
+    </form>
+    <div id="cartera-notas-lista" class="small">
+      {% for nota in notas %}
+        <div class="border-bottom pb-2 mb-2">
+          <div class="d-flex justify-content-between text-muted">
+            <span class="badge bg-light text-dark border">{{ nota.get_tipo_display }}</span>
+            <span>{{ nota.created_at|date:"Y-m-d H:i" }}{% if nota.usuario %} · {{ nota.usuario.user.first_name }} {{ nota.usuario.user.last_name }}{% endif %}</span>
+          </div>
+          <div>{{ nota.texto }}</div>
+        </div>
+      {% empty %}
+        <p class="text-muted">Sin notas registradas.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>

@@ -1,0 +1,173 @@
+"""
+Reglas de negocio de Perfil y Departamento.
+
+Diferencias con crm_sintel:
+- Sin TenantMembership: todo usuario activo pertenece a la unica empresa.
+- El administrador principal es el que coincide con Empresa.owner_email.
+- El rol se asigna sobre User.rol.
+"""
+
+import logging
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+
+from apps.empresa.models import Empresa
+from apps.perfil.models import Departamento, Perfil
+from apps.usuarios.models import Rol
+
+from .crud_service import DepartamentoCRUDService, PerfilCRUDService
+
+logger = logging.getLogger(__name__)
+
+
+class PerfilBusinessService:
+    def __init__(self):
+        self.crud = PerfilCRUDService()
+
+    @staticmethod
+    def is_primary_admin(user) -> bool:
+        """True si el usuario es el administrador principal (Empresa.owner_email)."""
+        if not user.email:
+            return False
+        return Empresa.objects.filter(owner_email__iexact=user.email).exists()
+
+    def get_or_initialize_profile(self, user) -> Perfil:
+        """Obtiene o crea el perfil del usuario.
+
+        Auto-Admin: si el usuario es el administrador principal y no tiene rol
+        ADMIN, se eleva automaticamente.
+        """
+        profile = Perfil.objects.select_related("user", "departamento").filter(user=user).first()
+        if not profile:
+            profile = self.crud.create_profile(user)
+        if user.rol != Rol.ADMIN and self.is_primary_admin(user):
+            user.rol = Rol.ADMIN
+            user.save(update_fields=["rol"])
+        return profile
+
+    def list_profiles(self):
+        from .selectors import PerfilSelector
+
+        return PerfilSelector.get_list()
+
+    def create_profile_for_user(self, data: dict) -> Perfil:
+        """Crea un perfil (y el usuario si no existe).
+
+        Un usuario nuevo se crea con contrasena inutilizable: se activa via
+        recuperacion de contrasena.
+        """
+        User = get_user_model()
+
+        email = (data.get("email") or "").strip().lower()
+        username = (data.get("username") or "").strip()
+        if not email and not username:
+            raise ValidationError("Se requiere email o username para identificar al usuario.")
+
+        user = None
+        if email:
+            user = User.objects.filter(email=email).first()
+        if not user and username:
+            user = User.objects.filter(username=username).first()
+
+        if not user:
+            if not email:
+                raise ValidationError("Se requiere email para crear un usuario nuevo.")
+            first_name = (data.get("first_name") or "").strip()
+            if not first_name:
+                raise ValidationError(
+                    "Se requiere nombre (first_name) para crear un usuario nuevo."
+                )
+            try:
+                user = User.objects.create_user(
+                    username=username or None,
+                    email=email,
+                    password=None,
+                    first_name=first_name,
+                    last_name=(data.get("last_name") or "").strip(),
+                )
+            except IntegrityError:
+                raise ValidationError(
+                    "No se pudo crear el usuario: email o username ya existente."
+                ) from None
+            logger.info("[perfil:create] Usuario creado: %s (sin contrasena)", email)
+
+        if Perfil.objects.filter(user=user).exists():
+            raise ValidationError("Ya existe un perfil para este usuario.")
+
+        defaults = {}
+        if data.get("cargo"):
+            defaults["cargo"] = str(data["cargo"]).strip()
+        if data.get("telefono_corporativo"):
+            defaults["telefono_corporativo"] = str(data["telefono_corporativo"]).strip()
+
+        departamento_uuid = str(
+            data.get("departamento_uuid") or data.get("departamento") or ""
+        ).strip()
+        if departamento_uuid:
+            dept = Departamento.objects.filter(uuid=departamento_uuid).only("id").first()
+            if not dept:
+                raise ValidationError("El departamento indicado no existe.")
+            defaults["departamento"] = dept
+
+        with transaction.atomic():
+            profile = self.crud.create_profile(user, defaults=defaults)
+            if data.get("rol") in Rol.values:
+                self.crud.assign_rol(profile, data["rol"])
+        return profile
+
+    def get_profile(self, profile_uuid) -> Perfil:
+        from .selectors import PerfilSelector
+
+        try:
+            profile = PerfilSelector.get_detail(profile_uuid)
+        except ValueError, ValidationError:
+            profile = None
+        if not profile:
+            raise Perfil.DoesNotExist("Perfil no encontrado.")
+        return profile
+
+    def update_user_profile(self, user, data: dict) -> Perfil:
+        """Actualiza el perfil propio; rechaza intentos de reasignar el usuario."""
+        incoming_user = data.get("user_id") or data.get("user")
+        if incoming_user is not None and str(incoming_user) != str(user.id):
+            raise ValidationError("El payload no puede reasignar el usuario del perfil.")
+        profile = self.get_or_initialize_profile(user)
+        return self.crud.update_profile(profile, data)
+
+    def update_profile_by_uuid(self, profile_uuid, data: dict) -> Perfil:
+        return self.crud.update_profile(self.get_profile(profile_uuid), data)
+
+    def delete_profile(self, profile_uuid):
+        return self.crud.delete_profile(self.get_profile(profile_uuid))
+
+    def assign_rol(self, profile_uuid, new_rol: str) -> Perfil:
+        if new_rol not in Rol.values:
+            raise ValidationError(f"Rol invalido: '{new_rol}'. Opciones validas: {Rol.values}")
+        return self.crud.assign_rol(self.get_profile(profile_uuid), new_rol)
+
+    @staticmethod
+    def create_departamento(data: dict) -> Departamento:
+        nombre = (data.get("nombre") or "").strip()
+        if Departamento.objects.filter(nombre__iexact=nombre).exists():
+            raise ValidationError({"nombre": "Ya existe un departamento con este nombre."})
+        return DepartamentoCRUDService.create_departamento(
+            nombre, data.get("descripcion") or "", data.get("activo", True)
+        )
+
+    @staticmethod
+    def update_departamento(departamento: Departamento, data: dict) -> Departamento:
+        nombre = (data.get("nombre") or "").strip()
+        if (
+            nombre
+            and Departamento.objects.filter(nombre__iexact=nombre)
+            .exclude(pk=departamento.pk)
+            .exists()
+        ):
+            raise ValidationError({"nombre": "Ya existe un departamento con este nombre."})
+        return DepartamentoCRUDService.update_departamento(departamento, data)
+
+    @staticmethod
+    def delete_departamento(departamento: Departamento) -> None:
+        DepartamentoCRUDService.delete_departamento(departamento)

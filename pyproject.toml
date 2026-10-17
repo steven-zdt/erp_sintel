@@ -1,0 +1,24 @@
+[project]
+name = "erp-sintel"
+version = "0.1.0"
+requires-python = ">=3.15"
+
+[tool.ruff]
+line-length = 100
+target-version = "py315"
+extend-exclude = ["**/migrations/*", ".venv*"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "DJ"]
+# E501: el formatter controla el largo; quedan solo cadenas HTML largas.
+# DJ001: se conservan null=True en CharField heredados de crm_sintel (compatibilidad de datos).
+ignore = ["E501", "DJ001"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["apps", "config", "services"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.test"
+python_files = ["test_*.py"]
+addopts = "--reuse-db -ra"
+testpaths = ["apps", "tests"]

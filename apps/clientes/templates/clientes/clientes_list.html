@@ -1,0 +1,189 @@
+{% load sintel_ui %}
+{# clientes_list.html - Clientes & Contactos Module v3.10 #}
+{# ⚠️ ZERO JS IN HTML: All logic in clientes.list.js #}
+{# F33.14-B: empty states migrados a sintel_empty_state (F33.6) -- markup identico. #}
+
+<div class="ui-module ui-clientes" role="region" aria-label="Modulo de Clientes">
+
+  {# === Tabs === #}
+  <ul class="nav nav-pills gap-2 mb-3" id="clientes-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tab-clientes-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-pane-clientes" type="button" role="tab" aria-selected="true">
+        <i class="bi bi-people me-1"></i>Clientes
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-contactos-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-pane-contactos" type="button" role="tab" aria-selected="false">
+        <i class="bi bi-person-lines-fill me-1"></i>Contactos
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-cartera-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-pane-cartera" type="button" role="tab" aria-selected="false">
+        <i class="bi bi-currency-dollar me-1"></i>Cartera
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="clientes-tab-content">
+
+    {# ── TAB: CLIENTES ─────────────────────────────────────────────── #}
+    <div class="tab-pane fade show active" id="tab-pane-clientes" role="tabpanel" tabindex="0">
+
+      {# Toolbar #}
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+          <button class="btn btn-primary btn-sm"
+                  hx-get="/api/v1/clientes/render-offcanvas/crear/"
+                  hx-target="#offcanvas-container-clientes"
+                  hx-swap="innerHTML"
+                  data-module="clientes" data-create-button>
+            <i class="bi bi-plus-lg me-1"></i>Nuevo Cliente
+          </button>
+          <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-clientes" title="Refrescar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+        </div>
+      </div>
+
+      {# Filtros por tipo -- DataTables (columnSearch), ver clientes.list.js #}
+      <div class="d-flex gap-2 flex-wrap mb-3" id="filtros-tipo-clientes">
+        <button class="btn btn-sm btn-outline-dark active" data-filtro-cl="">
+          <i class="bi bi-grid-3x3-gap me-1"></i>Todos
+        </button>
+        <button class="btn btn-sm btn-outline-info" data-filtro-cl="JURIDICA">
+          <i class="bi bi-building me-1"></i>Jurídicas
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" data-filtro-cl="NATURAL">
+          <i class="bi bi-person me-1"></i>Naturales
+        </button>
+        <button class="btn btn-sm btn-outline-warning" data-filtro-cl="RETENEDOR">
+          <i class="bi bi-shield-check me-1"></i>Retenedores
+        </button>
+        <button class="btn btn-sm btn-outline-success" data-filtro-cl="ACTIVO">
+          <i class="bi bi-check-circle me-1"></i>Activos
+        </button>
+        <button class="btn btn-sm btn-outline-danger" data-filtro-cl="INACTIVO">
+          <i class="bi bi-x-circle me-1"></i>Inactivos
+        </button>
+      </div>
+
+      {# KPIs -- siguen server-rendered via HTMX (kpis_clientes.html) #}
+      <div id="clientes-kpis-panel"
+           hx-get="{% url 'clientes:cliente-tabla' %}"
+           hx-trigger="load, cliente-updated from:body"
+           hx-target="this"
+           hx-swap="innerHTML"></div>
+
+      {# Tabla -- esqueleto estatico, poblado via ajax por clientes.list.js #}
+      {% include 'clientes/partials/tabla_clientes.html' %}
+    </div>
+
+    {# ── TAB: CONTACTOS ────────────────────────────────────────────── #}
+    <div class="tab-pane fade" id="tab-pane-contactos" role="tabpanel" tabindex="0">
+
+      {# Toolbar #}
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex gap-2 align-items-center">
+          <button class="btn btn-primary btn-sm"
+                  hx-get="/api/v1/clientes/contactos/render-offcanvas/crear/"
+                  hx-target="#offcanvas-container-contactos"
+                  hx-swap="innerHTML"
+                  data-module="contactos" data-create-button>
+            <i class="bi bi-person-plus me-1"></i>Nuevo Contacto
+          </button>
+          <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-contactos" title="Refrescar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+        </div>
+        <div class="input-group input-group-sm" style="max-width:300px;">
+          <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+          <input type="text" id="search-contacto" class="form-control border-start-0 ps-0"
+                 placeholder="Buscar contacto..." data-module="contactos" data-search-input>
+        </div>
+      </div>
+
+      {# Grid #}
+      <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+          <div data-spinner="contactos" class="text-center py-5" style="display:none;">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted small">Cargando contactos...</p>
+          </div>
+          <div id="grid-contactos" data-grid="contactos" style="min-height:360px;"></div>
+          {% sintel_empty_state "No hay contactos registrados" data_attr="contactos" %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TAB: CARTERA ──────────────────────────────────────────────── #}
+    <div class="tab-pane fade" id="tab-pane-cartera" role="tabpanel" tabindex="0">
+
+      {# Toolbar #}
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <div class="d-flex gap-2 align-items-center">
+          <button class="btn btn-primary btn-sm"
+                  data-action="nueva-cartera"
+                  title="Registrar nueva obligación de cobro">
+            <i class="bi bi-plus-lg me-1"></i>Nueva Obligación
+          </button>
+          <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-cartera" title="Refrescar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+          {# KPIs resumen #}
+          <div class="d-flex gap-3 ms-2 align-items-center fs-7 text-muted border-start ps-3" id="cartera-kpi-summary">
+            <div>Pendiente: <span class="fw-bold text-danger" id="cartera-pendiente-monto">$0.00</span> (<span id="cartera-pendiente-count">0</span>)</div>
+            <div>Pagado: <span class="fw-bold text-success" id="cartera-pagado-monto">$0.00</span></div>
+            <div>Sin Pago: <span class="fw-bold" id="cartera-sin-pago-count">0</span></div>
+            <div>Parcial: <span class="fw-bold text-warning" id="cartera-parcial-count">0</span></div>
+            <div>Vencidas: <span class="fw-bold text-danger" id="cartera-vencidas-count">0</span></div>
+          </div>
+        </div>
+        <div class="input-group input-group-sm" style="max-width:300px;">
+          <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+          <input type="text" id="search-cartera" class="form-control border-start-0 ps-0"
+                 placeholder="Buscar por factura o cliente..." data-module="cartera" data-search-input>
+        </div>
+      </div>
+
+      {# Filtros por estado #}
+      <div class="d-flex gap-2 flex-wrap mb-3" id="filtros-estado-cartera">
+        <button class="btn btn-sm btn-outline-dark active" data-filtro-cartera="">
+          <i class="bi bi-grid-3x3-gap me-1"></i>Todas
+        </button>
+        <button class="btn btn-sm btn-outline-danger" data-filtro-cartera="SIN_PAGO">
+          <i class="bi bi-x-circle me-1"></i>Sin Pago
+        </button>
+        <button class="btn btn-sm btn-outline-warning" data-filtro-cartera="PARCIAL">
+          <i class="bi bi-hourglass-split me-1"></i>Parcial
+        </button>
+        <button class="btn btn-sm btn-outline-success" data-filtro-cartera="PAGADA">
+          <i class="bi bi-check-circle me-1"></i>Pagadas
+        </button>
+        <button class="btn btn-sm btn-outline-dark" data-filtro-cartera="VENCIDAS">
+          <i class="bi bi-alarm me-1"></i>Vencidas
+        </button>
+      </div>
+
+      {# Grid #}
+      <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+          <div data-spinner="cartera" class="text-center py-5" style="display:none;">
+            <div class="spinner-border text-primary" role="status"></div>
+            <p class="mt-2 text-muted small">Cargando cartera...</p>
+          </div>
+          <div id="grid-cartera" data-grid="cartera" style="min-height:360px;"></div>
+          {% sintel_empty_state "No hay cuentas por cobrar registradas" data_attr="cartera" %}
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# OFFCANVAS CONTAINERS (HTMX Injection) #}
+<div id="offcanvas-container-clientes"></div>
+<div id="offcanvas-container-contactos"></div>
+<div id="offcanvas-container-cartera"></div>

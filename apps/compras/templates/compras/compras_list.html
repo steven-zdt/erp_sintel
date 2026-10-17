@@ -1,0 +1,203 @@
+{# compras_list.html - Compras Module v3.11 (vista dinamica por menu) #}
+{# Zero JS in HTML - All logic in compras_list.js #}
+{# F33.14-C: loading state migrado a loading_state.html (F33.6) -- markup identico. #}
+{# F33.14-D: search bar migrada a filter_bar.html (F33.8) -- markup identico. #}
+{# RELEASE-CLOSE/COMPRAS -- vista dinamica: "Ordenes de Compra" y "Plantillas #}
+{# de Numeracion" pasan de 2 cards siempre visibles y apiladas a un menu de #}
+{# tabs (nav-pills) que muestra una u otra al hacer click -- mismo patron ya #}
+{# establecido en Clientes/Proveedores (nav-pills + panel HTMX lazy por tab). #}
+
+<div class="card border-0 shadow-none bg-transparent" data-module="compras">
+  <ul class="nav nav-pills mb-3 bg-light p-1 rounded-3 d-inline-flex" id="compras-subnav" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active py-2 px-3 fw-semibold border-0"
+              id="subtab-ordenes-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-ordenes"
+              type="button"
+              role="tab"
+              aria-controls="subtab-ordenes"
+              aria-selected="true">
+        <i class="bi bi-truck me-2"></i>Órdenes de Compra
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link py-2 px-3 fw-semibold border-0"
+              id="subtab-plantillas-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-plantillas"
+              type="button"
+              role="tab"
+              aria-controls="subtab-plantillas"
+              aria-selected="false">
+        <i class="bi bi-journals me-2"></i>Plantillas de Numeración
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link py-2 px-3 fw-semibold border-0"
+              id="subtab-requisiciones-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-requisiciones"
+              type="button"
+              role="tab"
+              aria-controls="subtab-requisiciones"
+              aria-selected="false">
+        <i class="bi bi-clipboard-check me-2"></i>Requisiciones
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link py-2 px-3 fw-semibold border-0"
+              id="subtab-facturas-compra-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-facturas-compra"
+              type="button"
+              role="tab"
+              aria-controls="subtab-facturas-compra"
+              aria-selected="false">
+        <i class="bi bi-receipt-cutoff me-2"></i>Facturas de Compra
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="compras-tab-content">
+
+    {# ── TAB 1: Órdenes de Compra ─────────────────────────────────────── #}
+    <div class="tab-pane fade show active" id="subtab-ordenes" role="tabpanel" aria-labelledby="subtab-ordenes-btn">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+          <div class="d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold text-dark">
+              <i class="bi bi-truck me-2 text-primary"></i>Órdenes de Compra
+            </h6>
+            <span data-module="compras" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split text-primary"></i>
+            </span>
+          </div>
+        </div>
+
+        <div class="card-body">
+          {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
+          <div class="d-flex justify-content-end align-items-center mb-3" data-module="compras">
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/compras/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-compras"
+                    hx-swap="innerHTML"
+                    data-module="compras"
+                    data-create-button>
+              <i class="bi bi-plus-lg me-1"></i>Nueva Orden
+            </button>
+          </div>
+
+          {# KPIs -- siguen server-rendered via HTMX (kpis_compras.html) #}
+          <div id="compras-kpis-panel"
+               hx-get="{% url 'compras:tabla' %}"
+               hx-trigger="load, compra-created from:body, compra-updated from:body"
+               hx-target="this"
+               hx-swap="innerHTML"></div>
+
+          {# Tabla -- esqueleto estatico, poblado via ajax por compras_list.js #}
+          {% include 'compras/partials/tabla_compras.html' %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TAB 2: Plantillas de Numeración ──────────────────────────────── #}
+    {# CO-1 (2026-09-12): pantalla de gestion de plantillas -- antes solo #}
+    {# existia el formulario de creacion, sin ningun lugar para VER las ya #}
+    {# creadas (una plantilla desactivada era invisible en todas partes). #}
+    <div class="tab-pane fade" id="subtab-plantillas" role="tabpanel" aria-labelledby="subtab-plantillas-btn">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+          <div class="d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold text-dark">
+              <i class="bi bi-journals me-2 text-secondary"></i>Plantillas de Numeración
+            </h6>
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/compras/plantillas/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-plantillas"
+                    hx-swap="innerHTML"
+                    data-module="compras"
+                    title="Crear plantilla de numeración">
+              <i class="bi bi-plus-lg me-1"></i>Nueva Plantilla
+            </button>
+          </div>
+        </div>
+        <div class="card-body">
+          {# Tabla -- esqueleto estatico, poblado via ajax por compras_list.js #}
+          {% include 'compras/partials/tabla_plantillas.html' %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TAB 3: Requisiciones de Compra ───────────────────────────────── #}
+    <div class="tab-pane fade" id="subtab-requisiciones" role="tabpanel" aria-labelledby="subtab-requisiciones-btn">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+          <div class="d-flex justify-content-between align-items-center">
+            <h6 class="mb-0 fw-bold text-dark">
+              <i class="bi bi-clipboard-check me-2 text-primary"></i>Requisiciones de Compra
+            </h6>
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/compras/requisiciones/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-requisiciones"
+                    hx-swap="innerHTML"
+                    title="Crear requisición de compra">
+              <i class="bi bi-plus-lg me-1"></i>Nueva Requisición
+            </button>
+          </div>
+        </div>
+        <div class="card-body">
+          {# Tabla -- esqueleto estatico, poblado via ajax por requisiciones_list.js #}
+          {% include 'compras/requisiciones/partials/tabla_requisiciones.html' %}
+        </div>
+      </div>
+    </div>
+
+    {# ── TAB 4: Facturas de Compra ────────────────────────────────────── #}
+    {# Vista de solo lectura: incrusta la MISMA tabla/JS/endpoint que la    #}
+    {# pestana "Compras" del modulo Facturas (#tab-facturas), sin logica    #}
+    {# nueva de backend ni un 2do motor de importacion -- ver              #}
+    {# facturas_list.js (init generico por data-naturaleza) y              #}
+    {# apps/facturas/services/business_service.py::_resolver_naturaleza()#}
+    {# (SSoT: naturaleza COMPRA ya exige receptor_nit == NIT de la empresa).#}
+    {# Sincronizar buzon / Importar Listado DIAN se gestionan desde         #}
+    {# Facturas -- no se duplica ese toolbar aqui (evita 2 motores de       #}
+    {# importacion y botones con estado compartido duplicados en el DOM).  #}
+    {# Sin Editar/Eliminar (readonly=True): política de inmutabilidad       #}
+    {# fiscal de documentos electronicos importados.                       #}
+    <div class="tab-pane fade" id="subtab-facturas-compra" role="tabpanel" aria-labelledby="subtab-facturas-compra-btn">
+      <div class="card shadow-sm">
+        <div class="card-header bg-white py-3">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h6 class="mb-0 fw-bold text-dark">
+              <i class="bi bi-receipt-cutoff me-2 text-primary"></i>Facturas de Compra
+            </h6>
+            <a href="#facturas" class="small text-muted" title="Sincronizar buzón, importar XML o Listado DIAN se gestiona desde el módulo Facturas (pestaña Compras)">
+              <i class="bi bi-envelope-arrow-down me-1"></i>Sincronizar / Importar en Facturas
+            </a>
+          </div>
+        </div>
+        <div class="card-body" data-facturas-list-root="compras-facturas">
+          {% include 'facturas/partials/tabla_facturas.html' with table_id="tabla-facturas-compra-modulo-compras" tipo="compra" readonly=True %}
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+{# Offcanvas Container - Ordenes #}
+<div id="offcanvas-container-compras"></div>
+
+{# Offcanvas Container - Plantillas #}
+<div id="offcanvas-container-plantillas"></div>
+
+{# Offcanvas Container - Requisiciones #}
+<div id="offcanvas-container-requisiciones"></div>
+
+{# Offcanvas Container - Facturas de Compra (propio, no el de #tab-facturas: #}
+{# una section.workspace-tab inactiva se oculta con display:none y un       #}
+{# Offcanvas anidado ahi no se renderiza aunque sea position:fixed).        #}
+<div id="offcanvas-container-compras-facturas" data-offcanvas-container-for="compras-facturas"></div>
+
+{# assets cargados centralmente en workspace.html extra_js - no duplicar aqui #}

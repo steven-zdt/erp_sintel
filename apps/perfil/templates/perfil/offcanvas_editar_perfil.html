@@ -1,0 +1,110 @@
+{# offcanvas_editar_perfil.html - HTMX fragment for editing #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-perfil-editar" aria-labelledby="offcanvas-perfil-editar-label" style="width: 90%; max-width: 600px;">
+  <div class="offcanvas-header border-bottom bg-light">
+    <h5 class="offcanvas-title" id="offcanvas-perfil-editar-label">
+      <i class="bi bi-person-lines-fill me-2"></i>Editar Perfil
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div id="form-perfil-editar-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    <form id="form-perfil-editar" method="POST" onsubmit="return false;">
+      {# Campos ocultos #}
+      <input type="hidden" id="perfil-edit-id" name="id" value="{{ profile.uuid }}">
+
+      {# Datos del Usuario (Solo Lectura) #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-person me-2"></i>Datos del Usuario
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label fw-bold">Email</label>
+            <input type="text" class="form-control bg-light" value="{{ profile.user.email }}" readonly>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold">Username</label>
+            <input type="text" class="form-control bg-light" value="{{ profile.user.username }}" readonly>
+          </div>
+        </div>
+      </div>
+
+      {# Datos del Perfil Corporativo #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-briefcase me-2"></i>Datos Corporativos
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="perfil-edit-cargo" class="form-label">Cargo</label>
+            <input type="text" class="form-control" id="perfil-edit-cargo" name="cargo"
+                   value="{{ profile.cargo|default:'' }}">
+          </div>
+          <div class="col-md-6">
+            <label for="perfil-edit-departamento-select" class="form-label">Departamento</label>
+            {# Selector visible - DOM Shield: no tiene name para evitar envio doble #}
+            <select class="form-select" id="perfil-edit-departamento-select">
+              <option value="">-- Selecciona un departamento --</option>
+              {% for dept in departamentos %}
+                <option value="{{ dept.uuid }}" {% if profile.departamento.uuid == dept.uuid %}selected{% endif %}>
+                  {{ dept.nombre }}
+                </option>
+              {% empty %}
+                <option value="" disabled>No hay departamentos registrados</option>
+              {% endfor %}
+            </select>
+            {# DOM Shield: hidden input que recibe el UUID real (departamento_uuid) #}
+            <input type="hidden" id="perfil-edit-departamento-uuid" name="departamento_uuid" value="{{ profile.departamento.uuid|default:'' }}">
+          </div>
+          <div class="col-md-6">
+            <label for="perfil-edit-telefono" class="form-label">Teléfono Corporativo</label>
+            <input type="text" class="form-control" id="perfil-edit-telefono" name="telefono_corporativo"
+                   value="{{ profile.telefono_corporativo|default:'' }}">
+          </div>
+        </div>
+      </div>
+
+      {% if is_admin and rol_choices %}
+      {# Seccion Rol: visible solo para ADMIN #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-shield-lock me-2"></i>Rol en el Sistema
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="perfil-edit-rol" class="form-label">Rol</label>
+            <select class="form-select" id="perfil-edit-rol" name="rol">
+              {% for value, label in rol_choices %}
+                <option value="{{ value }}" {% if value == profile.rol %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-text">Cambia el nivel de acceso del usuario en el sistema.</div>
+          </div>
+        </div>
+      </div>
+      {% endif %}
+
+      {# Botones de Accion #}
+      <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-guardar-perfil-editar">
+          <i class="bi bi-save me-1"></i>Guardar Cambios
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+{# DOM Shield Script #}
+<script>
+(function() {
+  var deptSel = document.getElementById('perfil-edit-departamento-select');
+  var deptHid = document.getElementById('perfil-edit-departamento-uuid');
+  if (deptSel && deptHid) {
+    deptSel.addEventListener('change', function() {
+      deptHid.value = this.value;
+    });
+  }
+})();
+</script>

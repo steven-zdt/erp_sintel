@@ -1,0 +1,354 @@
+"""
+ViewSets de la app empresa.
+
+- EmpresaViewSet: singleton. Lectura para autenticados, escritura solo ADMIN.
+  `mi-empresa/` (GET/PATCH) es el endpoint que usa la UI (antes
+  /api/v1/core/empresa/ en crm_sintel).
+- SedeViewSet / AreaViewSet: CRUD por UUID; escritura solo ADMIN.
+"""
+
+import logging
+
+from django.db import transaction
+from django.http import HttpResponse
+from django.template.loader import render_to_string
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import permissions, status, viewsets
+from rest_framework.authentication import SessionAuthentication
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.renderers import JSONRenderer
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework_simplejwt.authentication import JWTAuthentication
+
+from apps.core.api.base import BaseModelViewSet
+from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.empresa.api.serializers import (
+    AreaDetailSerializer,
+    AreaListSerializer,
+    AreaUpsertSerializer,
+    EmpresaDetailSerializer,
+    EmpresaHeaderSerializer,
+    EmpresaListSerializer,
+    EmpresaUpsertSerializer,
+    SedeDetailSerializer,
+    SedeListSerializer,
+    SedeUpsertSerializer,
+)
+from apps.empresa.choices.regimen import get_regimen_choices
+from apps.empresa.choices.responsabilidad_rut import get_responsabilidad_rut_choices
+from apps.empresa.choices.segmento_dian import get_segmento_dian_choices
+from apps.empresa.models import Area, Empresa, Sede
+from apps.empresa.services.business_service import AreaService, EmpresaService, SedeService
+from apps.empresa.services.selectors import (
+    DETAIL_FIELDS,
+    AreaSelector,
+    EmpresaSelector,
+    SedeSelector,
+)
+
+log = logging.getLogger("empresa.api")
+
+
+class EmpresaViewSet(viewsets.ModelViewSet):
+    """
+    Empresa singleton (lookup por id: el modelo no tiene uuid).
+
+    POST responde 409 si ya existe; PUT/PATCH crean la empresa si aun no existe.
+    """
+
+    authentication_classes = [JWTAuthentication, SessionAuthentication]
+    permission_classes = [IsAdminOrReadOnly]
+    parser_classes = [JSONParser, FormParser, MultiPartParser]
+    renderer_classes = [JSONRenderer]
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return EmpresaListSerializer
+        if self.action in ("retrieve", "mi_empresa") and self.request.method == "GET":
+            return EmpresaDetailSerializer
+        return EmpresaUpsertSerializer
+
+    def get_queryset(self):
+        if self.action == "list":
+            return EmpresaSelector.get_list(search=self.request.query_params.get("search"))
+        return Empresa.objects.only(*DETAIL_FIELDS)
+
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        queryset = self.filter_queryset(self.get_queryset())
+        activa = request.query_params.get("activa")
+        if activa is not None:
+            queryset = queryset.filter(activa=str(activa).lower() in ("1", "true", "yes"))
+        ciudad = request.query_params.get("ciudad")
+        if ciudad:
+            queryset = queryset.filter(ciudad__iexact=ciudad)
+
+        page = self.paginate_queryset(queryset)
+        if page is not None:
+            return self.get_paginated_response(self.get_serializer(page, many=True).data)
+        data = self.get_serializer(queryset, many=True).data
+        return Response({"count": len(data), "results": data, "next": None, "previous": None})
+
+    def _detail(self, empresa, status_code=status.HTTP_200_OK) -> Response:
+        return Response(
+            EmpresaDetailSerializer(empresa, context=self.get_serializer_context()).data,
+            status=status_code,
+        )
+
+    @action(detail=False, methods=["get", "patch"], url_path="mi-empresa", url_name="mi-empresa")
+    def mi_empresa(self, request: Request) -> Response:
+        """GET: empresa o 204 si no existe. PATCH: crea o actualiza (singleton)."""
+        empresa = Empresa.get_solo()
+        if request.method == "GET":
+            if not empresa:
+                return Response(status=status.HTTP_204_NO_CONTENT)
+            return self._detail(empresa)
+
+        serializer = self.get_serializer(empresa, data=request.data, partial=empresa is not None)
+        serializer.is_valid(raise_exception=True)
+        empresa, creada = EmpresaService.upsert_empresa(serializer.validated_data)
+        return self._detail(empresa, status.HTTP_201_CREATED if creada else status.HTTP_200_OK)
+
+    @action(detail=False, methods=["get"], url_path="current-header", url_name="current-header")
+    def current_header(self, request: Request) -> Response:
+        """Datos basicos del emisor para el encabezado de documentos."""
+        empresa = EmpresaSelector.get_detail()
+        if not empresa:
+            return Response(
+                {"detail": "No existe una empresa configurada."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(
+            EmpresaHeaderSerializer(empresa, context=self.get_serializer_context()).data
+        )
+
+    @transaction.atomic
+    def create(self, request: Request, *args, **kwargs) -> Response:
+        if Empresa.objects.filter(singleton_key=1).exists():
+            return Response(
+                {
+                    "error": "singleton_violation",
+                    "detail": "Ya existe la empresa. Use PATCH para actualizar.",
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        empresa, _ = EmpresaService.upsert_empresa(serializer.validated_data)
+        return self._detail(empresa, status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=["get"], url_path="gestor-offcanvas")
+    def gestor_offcanvas(self, request: Request) -> HttpResponse:
+        """HTML del formulario de empresa para el offcanvas HTMX."""
+        html = render_to_string(
+            "empresa/offcanvas_form.html",
+            {"empresa": EmpresaSelector.get_detail()},
+            request=request,
+        )
+        return HttpResponse(html, content_type="text/html")
+
+    @transaction.atomic
+    def update(self, request: Request, *args, **kwargs) -> Response:
+        partial = kwargs.pop("partial", False)
+        empresa = self.get_object()
+        serializer = self.get_serializer(empresa, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        empresa = EmpresaService.update_empresa(serializer.validated_data)
+        return self._detail(empresa)
+
+    def destroy(self, request: Request, *args, **kwargs) -> Response:
+        return Response(
+            {"detail": "La empresa no se puede eliminar desde la API."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+
+@extend_schema(responses=OpenApiTypes.OBJECT)
+@api_view(["GET"])
+@authentication_classes([JWTAuthentication, SessionAuthentication])
+@permission_classes([permissions.IsAuthenticated])
+def form_metadata(request):
+    """Opciones de los selects del formulario de empresa."""
+    return Response(
+        {
+            "tipo_contribuyente": {
+                "clases": [
+                    {"codigo": "PN", "nombre": "Persona Natural"},
+                    {"codigo": "PJ", "nombre": "Persona Juridica"},
+                ]
+            },
+            "segmentos_dian": [
+                {"value": codigo, "label": nombre} for codigo, nombre in get_segmento_dian_choices()
+            ],
+            "regimenes_renta": [
+                {"codigo": codigo, "nombre": nombre} for codigo, nombre in get_regimen_choices()
+            ],
+            "responsabilidades_rut": [
+                {"codigo": codigo, "nombre": nombre}
+                for codigo, nombre in get_responsabilidad_rut_choices()
+            ],
+        }
+    )
+
+
+@extend_schema(responses=OpenApiTypes.OBJECT)
+@api_view(["GET"])
+@authentication_classes([JWTAuthentication, SessionAuthentication])
+@permission_classes([permissions.IsAuthenticated])
+def actividades_lookup(request):
+    """CIIU es texto libre: se retorna lista vacia (contrato heredado del CRM)."""
+    try:
+        int(request.GET.get("limit", 10))
+    except ValueError:
+        return Response(
+            {"detail": "El parametro limit debe ser un numero entero"},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    return Response([])
+
+
+class _CatalogoViewSet(BaseModelViewSet):
+    """Base comun de Sede/Area: escritura ADMIN, errores de negocio -> 400."""
+
+    permission_classes = [IsAdminOrReadOnly]
+    parser_classes = [JSONParser, FormParser]
+    renderer_classes = [JSONRenderer]
+
+    @staticmethod
+    def _error(exc: Exception) -> Response:
+        return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+    def partial_update(self, request, *args, **kwargs):
+        kwargs["partial"] = True
+        return self.update(request, *args, **kwargs)
+
+
+class SedeViewSet(_CatalogoViewSet):
+    def get_serializer_class(self):
+        if self.action == "list":
+            return SedeListSerializer
+        if self.action == "retrieve":
+            return SedeDetailSerializer
+        return SedeUpsertSerializer
+
+    def get_queryset(self):
+        if self.action == "list":
+            return SedeSelector.get_list(search=self.request.query_params.get("search"))
+        return Sede.objects.all()
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            sede = SedeService.crear_sede(serializer.validated_data)
+        except ValueError as e:
+            return self._error(e)
+        return Response(SedeDetailSerializer(sede).data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(
+            instance, data=request.data, partial=kwargs.get("partial", False)
+        )
+        serializer.is_valid(raise_exception=True)
+        try:
+            sede = SedeService.actualizar_sede(instance.uuid, serializer.validated_data)
+        except ValueError as e:
+            return self._error(e)
+        return Response(SedeDetailSerializer(sede).data)
+
+    def destroy(self, request, *args, **kwargs):
+        try:
+            SedeService.eliminar_sede(self.get_object().uuid)
+        except ValueError as e:
+            return self._error(e)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["get"], url_path="render-offcanvas", url_name="render-offcanvas")
+    def render_offcanvas(self, request: Request, *args, **kwargs) -> HttpResponse:
+        sede_uuid = request.query_params.get("uuid")
+        instance = SedeSelector.get_by_uuid(sede_uuid) if sede_uuid else None
+        template = (
+            "empresa/offcanvas_editar_sede.html"
+            if instance
+            else "empresa/offcanvas_crear_sede.html"
+        )
+        html = render_to_string(
+            template, {"sede": instance, "is_edit": instance is not None}, request=request
+        )
+        return HttpResponse(html, content_type="text/html")
+
+
+class AreaViewSet(_CatalogoViewSet):
+    def get_serializer_class(self):
+        if self.action == "list":
+            return AreaListSerializer
+        if self.action == "retrieve":
+            return AreaDetailSerializer
+        return AreaUpsertSerializer
+
+    def get_queryset(self):
+        if self.action == "list":
+            qs = AreaSelector.get_list(search=self.request.query_params.get("search"))
+            sede_uuid = self.request.query_params.get("sede_uuid")
+            return qs.filter(sede__uuid=sede_uuid) if sede_uuid else qs
+        return Area.objects.select_related("sede")
+
+    @staticmethod
+    def _payload(validated_data) -> dict:
+        return {
+            "sede": validated_data["sede"].id,
+            "nombre": validated_data["nombre"],
+            "codigo_funcionamiento": validated_data["codigo_funcionamiento"],
+        }
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            area = AreaService.crear_area(self._payload(serializer.validated_data))
+        except ValueError as e:
+            return self._error(e)
+        return Response(AreaDetailSerializer(area).data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        partial = kwargs.get("partial", False)
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        data = {
+            "sede": instance.sede_id,
+            "nombre": instance.nombre,
+            "codigo_funcionamiento": instance.codigo_funcionamiento,
+            **serializer.validated_data,
+        }
+        if not isinstance(data["sede"], int):
+            data["sede"] = data["sede"].id
+        try:
+            area = AreaService.actualizar_area(instance.uuid, data)
+        except ValueError as e:
+            return self._error(e)
+        return Response(AreaDetailSerializer(area).data)
+
+    def destroy(self, request, *args, **kwargs):
+        AreaService.eliminar_area(self.get_object().uuid)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @action(detail=False, methods=["get"], url_path="render-offcanvas", url_name="render-offcanvas")
+    def render_offcanvas(self, request: Request, *args, **kwargs) -> HttpResponse:
+        area_uuid = request.query_params.get("uuid")
+        instance = AreaSelector.get_by_uuid(area_uuid) if area_uuid else None
+        template = (
+            "empresa/offcanvas_editar_area.html"
+            if instance
+            else "empresa/offcanvas_crear_area.html"
+        )
+        context = {
+            "area": instance,
+            "is_edit": instance is not None,
+            "sedes": SedeSelector.get_list(),
+        }
+        html = render_to_string(template, context, request=request)
+        return HttpResponse(html, content_type="text/html")

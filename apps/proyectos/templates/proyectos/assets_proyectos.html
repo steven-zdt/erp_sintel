@@ -1,0 +1,35 @@
+{% load static %}
+{# assets_proyectos.html - Assets del módulo Proyectos v2.60 #}
+{# ⚠️ v2.60: Migrado a Feature-Sliced Architecture + HTMX + Offcanvas #}
+{# ⚠️ ORDEN CRÍTICO: Los scripts DEBEN cargarse en este orden exacto (sin async/defer) #}
+{# 1. assets_core.html (incluye DOMUtils, http.js, ui-manager.js, etc.) - ya cargado en workspace.html #}
+{# 2. proyectos.api.js (define window.proyectosAPI) - REQUERIDO #}
+{# 3. proyectos_list.js (Fase 5-BIS: delegacion de eventos sobre tabla server-rendered) - REQUERIDO #}
+{# 4. proyectos_editor.js (Feature: Editor y Offcanvas) - REQUERIDO #}
+
+{# DataTables 3.x (solo listado principal de Proyectos -- Tareas Cortas sigue en django-tables2/HTMX) #}
+{% include 'proyectos/assets_proyectos_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+{# BLOQUE 1: API Wrapper (REQUERIDO) #}
+<script src="{% static 'proyectos/js/proyectos.api.js' %}"></script>
+
+{# BLOQUE 2: Features Feature-Sliced (REQUERIDO) #}
+<script src="{% static 'proyectos/js/features/proyectos_list.js' %}"></script>
+<script src="{% static 'proyectos/js/features/nueva_tarea_list.js' %}"></script>
+<script src="{% static 'proyectos/js/features/nueva_tarea_editor.js' %}"></script>
+<script src="{% static 'proyectos/js/features/proyectos_editor.js' %}"></script>
+
+{# htmx:afterSettle — DOM estable tras swap (no afterSwap: skill htmx.md §12, AGENTS.md §26) #}
+<script>
+    if (typeof htmx !== 'undefined') {
+        document.addEventListener('htmx:afterSettle', function(event) {
+            if (event.detail.target.id === 'offcanvas-container-proyectos') {
+                var offcanvasEl = document.getElementById('offcanvas-container-proyectos');
+                if (offcanvasEl && window.ProyectosEditorModule && typeof window.ProyectosEditorModule.init === 'function') {
+                    window.ProyectosEditorModule.init();
+                }
+            }
+        });
+    }
+</script>

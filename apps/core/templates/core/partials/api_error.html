@@ -1,0 +1,5 @@
+{# api_error.html — Partial HTMX para errores de acciones HTML (SafeTemplateHTMLRenderer) #}
+<div class="alert alert-warning d-flex align-items-start gap-2 py-2 m-3" role="alert">
+  <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1"></i>
+  <span class="small">{% firstof error message detail "No se pudo cargar el contenido." %}</span>
+</div>

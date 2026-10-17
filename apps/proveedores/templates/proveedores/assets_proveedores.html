@@ -1,0 +1,22 @@
+{% load static %}
+{# assets_proveedores.html - Assets del módulo Proveedores v3.17.0 #}
+{# Orden de carga crítico: API primero (requerido por features) #}
+
+{# DataTables 3.x (Directorio de Proveedores, Cuentas por Pagar, Directorio de Representantes) #}
+{% include 'proveedores/assets_proveedores_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+{# BLOQUE 1: API Wrappers - DEBE cargarse PRIMERO (requerido por features) #}
+<script src="{% static 'proveedores/js/proveedores.api.js' %}"></script>
+<script src="{% static 'proveedores/js/representante.api.js' %}"></script>
+
+{# BLOQUE 2: Features - Módulos Feature-Sliced Architecture #}
+<script src="{% static 'proveedores/js/proveedores.utils.js' %}"></script>
+<script src="{% static 'proveedores/js/proveedores_form.js' %}"></script>
+<script src="{% static 'proveedores/js/proveedores_main.js' %}"></script>
+<script src="{% static 'proveedores/js/features/cuentas_pagar_list.js' %}"></script>
+<script src="{% static 'proveedores/js/features/cuentas_pagar_editor.js' %}"></script>
+<script src="{% static 'proveedores/js/features/representante_list.js' %}"></script>
+<script src="{% static 'proveedores/js/features/representante_editor.js' %}"></script>
+<script src="{% static 'proveedores/js/features/proveedor_import.js' %}"></script>
+

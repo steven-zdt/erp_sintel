@@ -1,0 +1,44 @@
+{% load django_tables2 %}
+{# Fragmento HTMX: header + tabla Detail (nominas creadas en el periodo    #}
+{# seleccionado). Reemplaza #nomina-detail-panel completo -- el header     #}
+{# depende del periodo. PLAN_REDISENO_UX_NOMINA: reemplaza el antiguo      #}
+{# detalle por-empleado (tabla_nomina_detalle.html) para este Master.      #}
+
+<div class="px-3 py-2 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2"
+     style="background: var(--bs-tertiary-bg); min-height: 46px;">
+  {% if periodo %}
+    <span class="small fw-semibold text-muted">
+      <i class="bi bi-calendar-week me-1 text-primary"></i>
+      <strong>{{ periodo.periodo_mes }}</strong>
+      <span class="text-muted ms-1 fw-normal">({{ periodo.fecha_inicio|date:"d/m/Y" }} → {{ periodo.fecha_fin|date:"d/m/Y" }})</span>
+      <span class="text-muted ms-2 fw-normal">({{ table.paginator.count }} nómina{{ table.paginator.count|pluralize }})</span>
+    </span>
+    <div class="d-flex align-items-center gap-2">
+      <span class="badge bg-secondary-subtle text-secondary-emphasis">{{ periodo.get_estado_display }}</span>
+      {# PLAN_REDISENO_UX_NOMINA: agregar un empleado pendiente a este       #}
+      {# periodo se hace SIEMPRE via PeriodoDetail (busqueda + Calcular     #}
+      {# nomina, ya construido y protegido contra duplicados) -- este boton #}
+      {# abre esa misma pantalla, nunca una segunda implementacion.         #}
+      <button type="button" class="btn btn-sm btn-outline-primary btn-agregar-empleado-periodo"
+              data-periodo-uuid="{{ periodo.uuid }}" title="Agregar empleado pendiente a este período">
+        <i class="bi bi-person-plus me-1"></i>Agregar empleado
+        {% if pendientes_count %}<span class="badge bg-warning text-dark ms-1">{{ pendientes_count }}</span>{% endif %}
+      </button>
+    </div>
+  {% else %}
+    <span class="small fw-semibold text-muted">
+      <i class="bi bi-cash-coin me-1"></i>Nóminas del período
+    </span>
+  {% endif %}
+</div>
+
+{% if periodo %}
+<div class="flex-grow-1" style="overflow-y:auto;">
+  {% render_table table %}
+</div>
+{% else %}
+<div class="flex-grow-1 d-flex flex-column align-items-center justify-content-center text-muted small">
+  <i class="bi bi-arrow-left-circle" style="font-size:1.5rem; opacity:.35;"></i>
+  <p class="mt-2 mb-0">Selecciona un período para ver sus nóminas</p>
+</div>
+{% endif %}

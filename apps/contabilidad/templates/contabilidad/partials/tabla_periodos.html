@@ -1,0 +1,25 @@
+{# tabla_periodos.html — DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md) #}
+{# Esqueleto ESTATICO: ya no se sirve via HTMX/django-tables2 -- se incluye  #}
+{# una sola vez en list_periodos.html y periodo_list.js puebla <tbody> via  #}
+{# ajax contra POST /api/v1/contabilidad/periodos-contables/dt/            #}
+{# (PeriodoContableViewSet.dt()). Indices de columna deben coincidir 1:1   #}
+{# con fields_map/column_filters de esa accion. "Cerrado Por" se omite --  #}
+{# ver docstring de dt().                                                 #}
+
+<div class="border rounded shadow-sm bg-white">
+  <div class="w-100" style="max-width:100%; overflow-x:auto;">
+    <table id="tabla-periodos-contables" class="table table-hover align-middle mb-0 w-100">
+      <thead>
+        <tr>
+          <th>Periodo</th>
+          <th>Fecha Inicio</th>
+          <th>Fecha Fin</th>
+          <th>Estado</th>
+          <th>Fecha Cierre</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>

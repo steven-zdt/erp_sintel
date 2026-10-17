@@ -1,0 +1,1080 @@
+{% load static l10n %}
+{# pendiente_offcanvas_contabilizar.html - Asignacion manual de cuentas PUC #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-pendiente-contabilizar"
+     aria-labelledby="offcanvas-pendiente-label" style="width:90%;max-width:780px;">
+  <div class="offcanvas-header border-bottom bg-success text-white">
+    <h5 class="offcanvas-title" id="offcanvas-pendiente-label">
+      <i class="bi bi-journal-plus me-2"></i>Contabilizar Documento
+    </h5>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body">
+    <div id="feedback-contabilizar" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    {# ── Interceptor: Plantilla Sugerida (Motor Fase 3 v3.17.0) ─────────── #}
+    {% if requiere_revision_plantilla %}
+    <div id="bloque-plantilla-sugerida" class="alert alert-warning border-warning mb-4 p-3" role="alert"
+         style="border-left: 4px solid #ffc107 !important;">
+      <div class="d-flex align-items-start gap-3">
+        <i class="bi bi-lightning-charge-fill text-warning fs-4 flex-shrink-0 mt-1"></i>
+        <div class="flex-grow-1">
+          <h6 class="alert-heading fw-bold mb-1">Plantilla Contable Auto-generada</h6>
+          <p class="mb-2 small">
+            Hemos inferido una plantilla contable basada en los datos del modulo
+            <strong>{{ app_label }}</strong>. Por normativa
+            <strong>NIIF PYMES Colombia</strong>, por favor revisa y confirma las
+            cuentas auxiliares (nivel 6) antes de aplicarla.
+          </p>
+          <div class="d-flex align-items-center gap-2">
+            <button type="button"
+                    id="btn-revisar-plantilla-sugerida"
+                    class="btn btn-warning btn-sm fw-semibold"
+                    data-uuid="{{ plantilla_sugerida_uuid }}">
+              <i class="bi bi-pencil-square me-1"></i>Revisar y Activar Plantilla
+            </button>
+            <button type="button"
+                    id="btn-omitir-plantilla-sugerida"
+                    class="btn btn-outline-secondary btn-sm">
+              Omitir, continuar manual
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {# Cuerpo del offcanvas bloqueado (oculto hasta que se revise la plantilla) #}
+    <div id="cuerpo-contabilizar-bloqueado" style="display:none;">
+    {% endif %}
+
+    {# Resumen del documento (readonly) #}
+    <div class="card border-0 bg-light mb-4">
+      <div class="card-body py-2">
+        <div class="row g-2 small">
+          <div class="col-md-3">
+            <span class="text-muted d-block">Numero</span>
+            <strong id="doc-numero">{{ numero }}</strong>
+          </div>
+          <div class="col-md-3">
+            <span class="text-muted d-block">Fecha</span>
+            <strong id="doc-fecha">{{ fecha }}</strong>
+          </div>
+          <div class="col-md-6">
+            <span class="text-muted d-block">Tercero</span>
+            <strong id="doc-tercero">{{ tercero_nit }} - {{ tercero_nombre }}</strong>
+          </div>
+          <div class="col-md-3">
+            <span class="text-muted d-block">Subtotal</span>
+            <strong id="doc-subtotal">$ {{ subtotal }}</strong>
+          </div>
+          <div class="col-md-3">
+            <span class="text-muted d-block">Impuestos/Retenciones</span>
+            <strong id="doc-impuestos">$ {{ impuestos }}</strong>
+          </div>
+          <div class="col-md-3">
+            <span class="text-muted d-block">Total</span>
+            <strong id="doc-total" class="text-success">$ {{ total }}</strong>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {# Campos del asiento #}
+    <div class="row g-2 mb-3">
+      <div class="col-md-4">
+        <label class="form-label small fw-bold">Periodo Contable *</label>
+        <select class="form-select form-select-sm" id="asiento-periodo" required>
+          <option value="" selected disabled>Seleccione...</option>
+          {% for pc in periodos_disponibles %}
+            <option value="{{ pc.uuid }}" data-inicio="{{ pc.fecha_inicio|date:'Y-m-d' }}" data-fin="{{ pc.fecha_fin|date:'Y-m-d' }}">
+              {{ pc.periodo }} ({{ pc.fecha_inicio|date:"d/m/Y" }} a {{ pc.fecha_fin|date:"d/m/Y" }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-bold">Tipo Comprobante *</label>
+        <select class="form-select form-select-sm" id="asiento-tipo-comprobante">
+          <option value="" selected disabled>Seleccione...</option>
+          {% for tc in tipos_comprobante %}
+            <option value="{{ tc.id }}" data-prefijo="{{ tc.prefijo|default:'' }}"
+                    data-consecutivo="{{ tc.consecutivo_actual }}">
+              {{ tc.codigo }} - {{ tc.nombre }}
+            </option>
+          {% endfor %}
+        </select>
+        <small class="text-muted d-block" id="preview-numero">Siguiente: -</small>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-bold">Fecha del Asiento *</label>
+        <input type="date" class="form-control form-control-sm" id="asiento-fecha"
+               value="{{ fecha|date:'Y-m-d' }}">
+      </div>
+      <div class="col-12">
+        <label class="form-label small fw-bold">Descripcion *</label>
+        <input type="text" class="form-control form-control-sm" id="asiento-descripcion"
+               value="Contabilizacion {{ numero }} - {{ tercero_nombre }}" maxlength="500">
+      </div>
+    </div>
+
+    {# Selector de Plantilla Contable (Fase 3) #}
+    <div class="card border-info mb-3">
+      <div class="card-header bg-info bg-opacity-10 py-2 d-flex align-items-center gap-2">
+        <i class="bi bi-layout-text-sidebar-reverse text-info"></i>
+        <span class="small fw-bold text-info">Plantilla Contable</span>
+        <span class="badge bg-secondary ms-auto small" id="plantillas-count-badge" style="display:none!important"></span>
+      </div>
+      <div class="card-body py-2 px-3">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-8">
+            <label class="form-label small mb-1">Selecciona una plantilla para auto-llenar las lineas</label>
+            <select class="form-select form-select-sm" id="selector-plantilla">
+              <option value="" selected>-- Cargando plantillas... --</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <button type="button" class="btn btn-sm btn-info w-100" id="btn-aplicar-plantilla" disabled>
+              <i class="bi bi-lightning-charge me-1"></i>Aplicar Plantilla
+            </button>
+          </div>
+        </div>
+        {# Preview de lineas — se llena dinamicamente al seleccionar plantilla #}
+        <div id="preview-plantilla" class="mt-2" style="display:none">
+          <div class="d-flex align-items-center gap-1 mb-1">
+            <i class="bi bi-eye text-muted small"></i>
+            <span class="small text-muted fw-semibold">Vista previa de lineas:</span>
+            <span id="preview-plantilla-nombre" class="small text-info ms-1"></span>
+          </div>
+          <div id="preview-plantilla-tabla"></div>
+        </div>
+      </div>
+    </div>
+
+    {# Tabla de lineas dinamicas #}
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <h6 class="mb-0 small fw-bold text-primary">LINEAS DEL ASIENTO (Partida Doble)</h6>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm btn-outline-primary" id="btn-ia-sugerir"
+                title="El asistente de IA sugiere las lineas contables. Revisa antes de confirmar.">
+          <i class="bi bi-stars me-1"></i>Diligenciar con IA
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-success" id="btn-agregar-linea">
+          <i class="bi bi-plus-circle"></i> Agregar Linea
+        </button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-sm table-bordered align-middle" id="tabla-lineas">
+        <thead class="table-light">
+          <tr>
+            <th style="min-width:200px">Cuenta PUC *</th>
+            <th style="width:160px">Debe</th>
+            <th style="width:160px">Haber</th>
+            <th>Descripcion</th>
+            <th style="width:48px"></th>
+          </tr>
+        </thead>
+        <tbody id="lineas-body">
+          {# Filas generadas por JS #}
+        </tbody>
+        <tfoot>
+          <tr class="table-secondary fw-bold">
+            <td>TOTALES</td>
+            <td class="text-end" id="total-debe-display">$ 0.00</td>
+            <td class="text-end" id="total-haber-display">$ 0.00</td>
+            <td colspan="2">
+              <span id="cuadratura-badge" class="badge bg-danger">Sin cuadrar</span>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    {% if requiere_revision_plantilla %}</div>{# cierra #cuerpo-contabilizar-bloqueado #}{% endif %}
+  </div>
+
+  <style>
+    #modal-selector-cuentas { z-index: 1065; }
+  </style>
+  {# Modal selector de cuentas contables — z-index > offcanvas (1045) #}
+  <div class="modal fade" id="modal-selector-cuentas" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header bg-primary text-white py-2">
+          <div class="d-flex align-items-center gap-3 flex-grow-1 me-2">
+            <h6 class="modal-title mb-0 small fw-bold flex-shrink-0">
+              <i class="bi bi-journals me-1"></i>Cuentas Contables
+            </h6>
+            <div class="input-group input-group-sm flex-grow-1" style="max-width:420px">
+              <span class="input-group-text bg-white border-0"><i class="bi bi-search text-primary"></i></span>
+              <input type="text" class="form-control border-0" id="modal-cuenta-buscar"
+                     placeholder="Buscar por código o nombre (mín. 2 caracteres)..." autocomplete="off">
+              <button class="btn btn-outline-light btn-sm" id="modal-cuenta-limpiar" type="button" title="Limpiar">
+                <i class="bi bi-x"></i>
+              </button>
+            </div>
+            <span class="badge bg-light text-primary border ms-auto flex-shrink-0" id="modal-cuentas-count"></span>
+          </div>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body p-0">
+          {# Filtros por tipo #}
+          <div class="d-flex gap-1 flex-wrap px-3 py-2 border-bottom bg-light">
+            <button class="btn btn-xs btn-outline-secondary active" data-tipo-filter="" style="font-size:.72rem;padding:2px 8px">Todos</button>
+            <button class="btn btn-xs btn-outline-primary"  data-tipo-filter="ACTIVO"     style="font-size:.72rem;padding:2px 8px">Activo</button>
+            <button class="btn btn-xs btn-outline-warning"  data-tipo-filter="PASIVO"     style="font-size:.72rem;padding:2px 8px">Pasivo</button>
+            <button class="btn btn-xs btn-outline-info"     data-tipo-filter="PATRIMONIO" style="font-size:.72rem;padding:2px 8px">Patrimonio</button>
+            <button class="btn btn-xs btn-outline-success"  data-tipo-filter="INGRESO"    style="font-size:.72rem;padding:2px 8px">Ingreso</button>
+            <button class="btn btn-xs btn-outline-danger"   data-tipo-filter="GASTO"      style="font-size:.72rem;padding:2px 8px">Gasto</button>
+          </div>
+          {# Tabla compacta #}
+          <div style="max-height:420px;overflow-y:auto;" id="modal-cuentas-lista">
+            <table class="table table-sm table-hover mb-0 align-middle" id="modal-cuentas-tabla" style="font-size:.8rem">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th style="width:110px">Código</th>
+                  <th>Nombre</th>
+                  <th style="width:90px">Tipo</th>
+                  <th style="width:60px">Nivel</th>
+                  <th style="width:60px"></th>
+                </tr>
+              </thead>
+              <tbody id="modal-cuentas-tbody">
+                <tr><td colspan="5" class="text-center text-muted py-3">
+                  <span class="spinner-border spinner-border-sm me-1"></span>Cargando...
+                </td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div class="modal-footer py-2 bg-light">
+          <small class="text-muted me-auto" style="font-size:.72rem">
+            <i class="bi bi-info-circle me-1"></i>
+            Cuentas filtradas por origen <strong>{{ app_label }}</strong>.
+            Para agregar cuentas, ve a <strong>Contabilidad › Cuentas Contables</strong>.
+          </small>
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="offcanvas-footer border-top p-3 bg-light">
+    <div class="d-flex gap-2 justify-content-end align-items-center">
+      <small class="text-muted me-auto" id="hint-cuadratura">El Debe debe ser igual al Haber para generar el asiento.</small>
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-success" id="btn-generar-asiento" disabled>
+        <i class="bi bi-check2-circle me-1"></i>Generar Asiento
+      </button>
+    </div>
+  </div>
+</div>
+
+{% comment %}
+[SEC-A2] json_script debe renderizarse fuera de cualquier <script> -- anidar un
+<script type="application/json"> dentro de otro <script> rompe el parseo HTML
+(el primer </script> que aparece cierra el bloque exterior). sugerencias_puc
+incluye texto configurable por el tenant (concepto de ReglaContable, nombre de
+CuentaContable) que con |safe permitia romper el bloque de script padre e
+inyectar JS arbitrario.
+{% endcomment %}
+{{ sugerencias_puc|json_script:"sugerencias-puc-data" }}
+<script>
+(function () {
+  'use strict';
+  const APP_LABEL = '{{ app_label }}';
+  const MODELO = '{{ modelo }}';
+  const DOC_ID = {{ documento_id }};
+  const DOC_NUM = '{{ numero }}';
+  const DOC_SUBTOTAL   = '{{ subtotal|unlocalize }}';
+  const DOC_IMPUESTOS  = '{{ impuestos|unlocalize }}';
+  const DOC_TOTAL      = '{{ total|unlocalize }}';
+  const DOC_IVA        = '{{ iva_generado|unlocalize|default:"0" }}';
+  const DOC_RETEFUENTE = '{{ retefuente|unlocalize|default:"0" }}';
+  const DOC_RETEICA    = '{{ reteica|unlocalize|default:"0" }}';
+  const DOC_RETEIVA    = '{{ reteiva|unlocalize|default:"0" }}';
+  const DOC_TERCERO_NIT = '{{ tercero_nit }}';
+  const DOC_TERCERO_NOMBRE = '{{ tercero_nombre|escapejs }}';
+
+  // Objeto montos granular para PlantillaApplicator.calcularMonto()
+  const DOC_MONTOS = {
+    subtotal:        parseFloat(DOC_SUBTOTAL)   || 0,
+    impuestos:       parseFloat(DOC_IMPUESTOS)  || 0,
+    total:           parseFloat(DOC_TOTAL)      || 0,
+    iva_generado:    parseFloat(DOC_IVA)        || 0,
+    iva_descontable: 0,
+    retefuente:      parseFloat(DOC_RETEFUENTE) || 0,
+    reteica:         parseFloat(DOC_RETEICA)    || 0,
+    reteiva:         parseFloat(DOC_RETEIVA)    || 0,
+  };
+  const API_CUENTAS = '/api/v1/contabilidad/cuentas-contables/';
+  const API_CONTABILIZAR = '/api/v1/contabilidad/pendientes/contabilizar-manual/';
+  const API_ASISTENTE_IA = '/api/v1/contabilidad/pendientes/asistente-ia/';
+  const CSRF = document.querySelector('meta[name="csrf-token"]')?.content || '';
+  // [SEC-A2] Leido desde el <script type="application/json"> renderizado por json_script arriba.
+  const SUGERENCIAS = JSON.parse(document.getElementById('sugerencias-puc-data').textContent) || [];
+
+  const offcanvasEl = document.getElementById('offcanvas-pendiente-contabilizar');
+  const selectComprobante = document.getElementById('asiento-tipo-comprobante');
+  const selectPeriodo = document.getElementById('asiento-periodo');
+  const inputFecha = document.getElementById('asiento-fecha');
+  const previewNumero = document.getElementById('preview-numero');
+  const lineasBody = document.getElementById('lineas-body');
+  const feedback = document.getElementById('feedback-contabilizar');
+  const btnGenerar = document.getElementById('btn-generar-asiento');
+  const totalDebeEl = document.getElementById('total-debe-display');
+  const totalHaberEl = document.getElementById('total-haber-display');
+  const cuadraturaBadge = document.getElementById('cuadratura-badge');
+
+  if (offcanvasEl && window.bootstrap && window.bootstrap.Offcanvas) {
+    // UIManager gestiona dispose + backdrops + show (AGENTS.md §26)
+    if (window.UIManager && typeof window.UIManager.handleOffcanvas === 'function') {
+      window.UIManager.handleOffcanvas(offcanvasEl, 'show');
+    } else {
+      var _p = window.bootstrap.Offcanvas.getInstance(offcanvasEl);
+      if (_p) _p.dispose();
+      document.querySelectorAll('.offcanvas-backdrop').forEach(function(b) { b.remove(); });
+      document.body.style.overflow = '';
+      new window.bootstrap.Offcanvas(offcanvasEl).show();
+    }
+  }
+
+  // ---- CARGA Y APLICACION DE PLANTILLAS (Fase 3 — v3.17.1) ----
+  // Auto-suficiente: no requiere version especifica de PlantillaApplicator.
+  // Usa PA como optimizacion cuando esta disponible con la API completa.
+  const selectPlantilla     = document.getElementById('selector-plantilla');
+  const btnAplicarPlantilla = document.getElementById('btn-aplicar-plantilla');
+  const previewPlantilla    = document.getElementById('preview-plantilla');
+  const previewNombre       = document.getElementById('preview-plantilla-nombre');
+  const previewTabla        = document.getElementById('preview-plantilla-tabla');
+  const API_PLANTILLAS_URL  = '/api/v1/contabilidad/plantillas-contables/';
+  const _APP_TIPO_MAP = { facturas:'VENTA', gastos:'COMPRA', empleados:'NOMINA', inventario:'GASTO' };
+  const _ORIGEN_LABELS = {
+    SALDO_BASE:'Subtotal', TOTAL_DOCUMENTO:'Total', IVA_GENERADO:'IVA',
+    IVA_DESCONTABLE:'IVA Desc.', RETEFUENTE:'Retefuente', RETEICA:'Reteica', RETEIVA:'Reteiva',
+  };
+
+  // Cache local de lineas por uuid
+  const _lineasCache = {};
+
+  // Fetch del detalle de plantilla (con lineas completas) — siempre directo, no depende de PA
+  async function _fetchLineas(uuid) {
+    if (!uuid) return [];
+    if (_lineasCache[uuid]) return _lineasCache[uuid];
+    const jwt = window.jwtAuth?.getAccessToken?.() || '';
+    try {
+      const r = await fetch(API_PLANTILLAS_URL + uuid + '/', {
+        headers: Object.assign({ 'Accept': 'application/json' }, jwt ? { 'Authorization': 'Bearer ' + jwt } : {}),
+        credentials: 'same-origin',
+      });
+      if (!r.ok) return [];
+      const data = await r.json();
+      const lineas = data.lineas || [];
+      _lineasCache[uuid] = lineas;
+      return lineas;
+    } catch (e) {
+      console.error('[contabilizar] _fetchLineas error:', e);
+      return [];
+    }
+  }
+
+  // Calcular monto segun origen_valor usando DOC_MONTOS granular
+  function _calcularMonto(origenValor, pct) {
+    const m = DOC_MONTOS;
+    let base = 0;
+    switch (origenValor) {
+      case 'SALDO_BASE':      base = m.subtotal;        break;
+      case 'TOTAL_DOCUMENTO': base = m.total;           break;
+      case 'IVA_GENERADO':    base = m.iva_generado    || m.impuestos || 0; break;
+      case 'IVA_DESCONTABLE': base = m.iva_descontable || m.impuestos || 0; break;
+      case 'RETEFUENTE':      base = m.retefuente      || m.impuestos || 0; break;
+      case 'RETEICA':         base = m.reteica         || m.impuestos || 0; break;
+      case 'RETEIVA':         base = m.reteiva         || m.impuestos || 0; break;
+      default: base = 0;
+    }
+    return Math.round(base * ((parseFloat(pct) || 100) / 100) * 100) / 100;
+  }
+
+  // Preview HTML (usa PA.previsualizarLineas si esta disponible con esa funcion)
+  function _renderPreview(lineas) {
+    const PA = window.PlantillaApplicator;
+    if (PA && typeof PA.previsualizarLineas === 'function') {
+      return PA.previsualizarLineas(lineas, DOC_MONTOS);
+    }
+    if (!lineas.length) return '<p class="text-muted small mb-0">Sin lineas configuradas.</p>';
+    const filas = lineas.map(function (l) {
+      const monto = _calcularMonto(l.origen_valor, l.porcentaje_aplicar || 100);
+      const cls = l.naturaleza === 'DEBE' ? 'bg-danger' : 'bg-success';
+      return '<tr>' +
+        '<td class="py-1"><span class="badge ' + cls + '">' + (l.naturaleza || '') + '</span></td>' +
+        '<td class="py-1 font-monospace small">' + (l.cuenta_codigo || '-') + '</td>' +
+        '<td class="py-1 small">' + (l.cuenta_nombre || '') + '</td>' +
+        '<td class="py-1 small text-muted">' + (_ORIGEN_LABELS[l.origen_valor] || l.origen_valor) + '</td>' +
+        '<td class="py-1 text-end small">$ ' + monto.toLocaleString('en-US', {minimumFractionDigits:2}) + '</td>' +
+        '</tr>';
+    }).join('');
+    return '<table class="table table-xs table-bordered mb-0" style="font-size:.78rem">' +
+      '<thead class="table-light"><tr><th>Tipo</th><th>Cuenta</th><th>Nombre</th><th>Origen</th><th class="text-end">Monto</th></tr></thead>' +
+      '<tbody>' + filas + '</tbody></table>';
+  }
+
+  // Cargar lista de plantillas activas (solo nombre/uuid desde el list endpoint)
+  async function cargarPlantillas(autoSelectUuid) {
+    selectPlantilla.innerHTML = '<option value="">-- Cargando... --</option>';
+    btnAplicarPlantilla.disabled = true;
+    const tipoTx = _APP_TIPO_MAP[APP_LABEL] || '';
+    if (!tipoTx) {
+      selectPlantilla.innerHTML = '<option value="">-- Sin tipo de plantilla para este modulo --</option>';
+      return;
+    }
+    const jwt = window.jwtAuth?.getAccessToken?.() || '';
+    try {
+      const r = await fetch(API_PLANTILLAS_URL + '?tipo_transaccion=' + tipoTx + '&activo=true&page_size=100', {
+        headers: Object.assign({ 'Accept': 'application/json' }, jwt ? { 'Authorization': 'Bearer ' + jwt } : {}),
+        credentials: 'same-origin',
+      });
+      const data = r.ok ? await r.json() : { results: [] };
+      const plantillas = data.results || [];
+      if (!plantillas.length) {
+        selectPlantilla.innerHTML = '<option value="">-- Sin plantilla activa para ' + tipoTx + ' --</option>';
+        return;
+      }
+      selectPlantilla.innerHTML = '<option value="" selected>-- Seleccionar plantilla --</option>' +
+        plantillas.map(function (p) {
+          const sel = (autoSelectUuid && p.uuid === autoSelectUuid) ? ' selected' : '';
+          return '<option value="' + p.uuid + '"' + sel + '>' +
+            (p.nombre || p.tipo_transaccion) + ' (' + (p.lineas_count || 0) + ' lineas)</option>';
+        }).join('');
+      const badge = document.getElementById('plantillas-count-badge');
+      if (badge) { badge.textContent = plantillas.length + ' plantilla(s)'; badge.style.removeProperty('display'); }
+      if (autoSelectUuid && selectPlantilla.value === autoSelectUuid) {
+        await _actualizarPreviewYBoton(autoSelectUuid);
+      }
+    } catch (e) {
+      console.error('[contabilizar] cargarPlantillas error:', e);
+      selectPlantilla.innerHTML = '<option value="">-- Error al cargar plantillas --</option>';
+    }
+  }
+
+  // Actualizar preview y estado del boton al seleccionar una plantilla
+  async function _actualizarPreviewYBoton(uuid) {
+    if (!uuid) {
+      btnAplicarPlantilla.disabled = true;
+      if (previewPlantilla) previewPlantilla.style.display = 'none';
+      return;
+    }
+    btnAplicarPlantilla.disabled = true;
+    btnAplicarPlantilla.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cargando...';
+    const lineas = await _fetchLineas(uuid);
+    if (!lineas.length) {
+      btnAplicarPlantilla.disabled = true;
+      btnAplicarPlantilla.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Sin lineas';
+      if (previewPlantilla) previewPlantilla.style.display = 'none';
+    } else {
+      btnAplicarPlantilla.disabled = false;
+      btnAplicarPlantilla.innerHTML = '<i class="bi bi-lightning-charge me-1"></i>Aplicar Plantilla';
+      if (previewTabla)    previewTabla.innerHTML = _renderPreview(lineas);
+      if (previewNombre) {
+        const opt = selectPlantilla.options[selectPlantilla.selectedIndex];
+        previewNombre.textContent = opt ? opt.textContent : '';
+      }
+      if (previewPlantilla) previewPlantilla.style.display = '';
+    }
+  }
+
+  selectPlantilla.addEventListener('change', function () { _actualizarPreviewYBoton(this.value); });
+  if (offcanvasEl) {
+    offcanvasEl.addEventListener('shown.bs.offcanvas', function () { cargarPlantillas(); }, { once: false });
+  }
+  cargarPlantillas();
+
+  // Aplicar plantilla: limpia tabla y llena con lineas calculadas
+  btnAplicarPlantilla.addEventListener('click', async function () {
+    const uuid = selectPlantilla.value;
+    if (!uuid) { if (window.notyf) window.notyf.error('Selecciona una plantilla primero.'); return; }
+    const origHtml = btnAplicarPlantilla.innerHTML;
+    btnAplicarPlantilla.disabled = true;
+    btnAplicarPlantilla.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Aplicando...';
+    try {
+      const lineas = await _fetchLineas(uuid);
+      if (!lineas.length) { if (window.notyf) window.notyf.error('La plantilla no tiene lineas configuradas.'); return; }
+      lineasBody.innerHTML = '';
+      lineas.forEach(function (l) {
+        const monto = _calcularMonto(l.origen_valor, l.porcentaje_aplicar || 100);
+        agregarLinea({
+          codigo:      l.cuenta_codigo || '',
+          nombre:      l.cuenta_nombre || '',
+          debe:        l.naturaleza === 'DEBE'  ? monto : 0,
+          haber:       l.naturaleza === 'HABER' ? monto : 0,
+          descripcion: l.descripcion || (_ORIGEN_LABELS[l.origen_valor] || l.origen_valor),
+        });
+      });
+      recalcularTotales();
+      if (window.notyf) window.notyf.success('Plantilla aplicada. Revisa cuadratura antes de generar.');
+    } catch (e) {
+      console.error('[contabilizar] aplicar plantilla error:', e);
+      if (window.notyf) window.notyf.error('Error al aplicar la plantilla.');
+    } finally {
+      btnAplicarPlantilla.disabled = false;
+      btnAplicarPlantilla.innerHTML = origHtml;
+    }
+  });
+  // ---- FIN PLANTILLAS ----
+
+  // Lógica de Previsualización de Comprobante v3.6
+  selectComprobante.addEventListener('change', () => {
+    const opt = selectComprobante.options[selectComprobante.selectedIndex];
+    if (opt && opt.value) {
+      const prefijo = opt.dataset.prefijo || '';
+      const consecutivo = opt.dataset.consecutivo || '1';
+      previewNumero.innerHTML = `Siguiente: <span class="badge bg-light text-dark border">${prefijo}${consecutivo}</span>`;
+      recalcularTotales(); // Para habilitar/deshabilitar botón
+    } else {
+      previewNumero.innerText = 'Siguiente: -';
+      btnGenerar.disabled = true;
+    }
+  });
+
+  function validarFechaYPeriodo() {
+    feedback.classList.add('d-none');
+    const opt = selectPeriodo.options[selectPeriodo.selectedIndex];
+    if (opt && opt.value && inputFecha.value) {
+      const inicio = opt.dataset.inicio;
+      const fin = opt.dataset.fin;
+      const fechaVal = inputFecha.value;
+      if (fechaVal < inicio || fechaVal > fin) {
+        mostrarError(`La fecha seleccionada no corresponde al periodo contable seleccionado (${inicio} a ${fin}).`);
+        return false;
+      }
+    }
+    return true;
+  }
+
+  selectPeriodo.addEventListener('change', () => {
+    validarFechaYPeriodo();
+    recalcularTotales();
+  });
+
+  inputFecha.addEventListener('change', () => {
+    validarFechaYPeriodo();
+    recalcularTotales();
+  });
+
+  // Agregar fila manual
+  document.getElementById('btn-agregar-linea').addEventListener('click', () => agregarLinea());
+
+  // Inicialización con sugerencias v3.6
+  if (SUGERENCIAS.length > 0) {
+    SUGERENCIAS.forEach(s => agregarLinea({
+      codigo: s.cuenta_codigo,
+      nombre: s.cuenta_nombre
+    }));
+  } else {
+    agregarLinea();
+    agregarLinea();
+  }
+
+  function agregarLinea(initialData = {}) {
+    const idx = lineasBody.querySelectorAll('tr').length;
+    const tr = document.createElement('tr');
+    tr.dataset.idx = idx;
+    tr.innerHTML = `
+      <td>
+        <div class="d-flex gap-1 align-items-start">
+          <div class="flex-grow-1 position-relative">
+            <input type="text" class="form-control form-control-sm cuenta-search" placeholder="Buscar o seleccionar..."
+                   autocomplete="off" data-idx="${idx}" value="${initialData.codigo ? (initialData.codigo + ' - ' + initialData.nombre) : ''}">
+            <div class="list-group cuenta-suggestions position-absolute shadow-sm" style="z-index:2000;min-width:320px;display:none;"></div>
+          </div>
+          <button type="button" class="btn btn-sm btn-outline-primary btn-select-cuenta flex-shrink-0"
+                  title="Ver todas las cuentas contables disponibles">
+            <i class="bi bi-table"></i>
+          </button>
+        </div>
+        <input type="hidden" class="cuenta-codigo-hidden" value="${initialData.codigo || ''}">
+        <small class="text-muted cuenta-nombre-display">${initialData.nombre || ''}</small>
+      </td>
+      <td>
+        <input type="number" class="form-control form-control-sm debe-input text-end" min="0" step="0.01"
+               placeholder="0.00" value="${initialData.debe || ''}" data-idx="${idx}">
+      </td>
+      <td>
+        <input type="number" class="form-control form-control-sm haber-input text-end" min="0" step="0.01"
+               placeholder="0.00" value="${initialData.haber || ''}" data-idx="${idx}">
+      </td>
+      <td>
+        <input type="text" class="form-control form-control-sm descripcion-input" placeholder="Descripcion linea..."
+               value="${initialData.descripcion || initialData.nombre || ''}">
+      </td>
+      <td class="text-center">
+        <button type="button" class="btn btn-sm btn-outline-danger btn-remove-linea">
+          <i class="bi bi-trash"></i>
+        </button>
+      </td>`;
+    lineasBody.appendChild(tr);
+    attachLineaListeners(tr);
+    if (initialData.codigo) recalcularTotales();
+  }
+
+  function attachLineaListeners(tr) {
+    const searchInput = tr.querySelector('.cuenta-search');
+    const hiddenCodigo = tr.querySelector('.cuenta-codigo-hidden');
+    const nombreDisplay = tr.querySelector('.cuenta-nombre-display');
+    const suggestionsDiv = tr.querySelector('.cuenta-suggestions');
+    const debeInput = tr.querySelector('.debe-input');
+    const haberInput = tr.querySelector('.haber-input');
+    const removeBtn = tr.querySelector('.btn-remove-linea');
+    const selectBtn = tr.querySelector('.btn-select-cuenta');
+
+    let searchTimer = null;
+    searchInput.addEventListener('input', function () {
+      const q = this.value.trim();
+      hiddenCodigo.value = '';
+      nombreDisplay.textContent = '';
+      clearTimeout(searchTimer);
+      if (q.length < 2) { suggestionsDiv.style.display = 'none'; return; }
+      searchTimer = setTimeout(() => buscarCuenta(q, suggestionsDiv, searchInput, hiddenCodigo, nombreDisplay), 280);
+    });
+
+    searchInput.addEventListener('blur', () => {
+      setTimeout(() => { suggestionsDiv.style.display = 'none'; }, 200);
+    });
+
+    [debeInput, haberInput].forEach(inp => {
+      inp.addEventListener('input', () => {
+        if (inp === debeInput && parseFloat(inp.value) > 0) haberInput.value = '';
+        if (inp === haberInput && parseFloat(inp.value) > 0) debeInput.value = '';
+        recalcularTotales();
+      });
+    });
+
+    removeBtn.addEventListener('click', () => {
+      if (lineasBody.querySelectorAll('tr').length > 2) {
+        tr.remove();
+        recalcularTotales();
+      } else {
+        if (window.notyf) window.notyf.error('El asiento necesita al menos 2 lineas.');
+      }
+    });
+
+    if (selectBtn) {
+      selectBtn.addEventListener('click', () => abrirSelectorCuentas(tr));
+    }
+  }
+
+  // ---- SELECTOR DE CUENTAS CONTABLES (tabla compacta + búsqueda reactiva) ----
+  let _selectorTargetTr = null;
+  let _todasLasCuentas  = [];
+  let _tipoFiltroActivo = '';
+  let _buscarTimer      = null;
+
+  let _triggerBtn = null;
+
+  function abrirSelectorCuentas(tr) {
+    _selectorTargetTr = tr;
+    _triggerBtn = tr.querySelector('.btn-select-cuenta');
+
+    const modalEl = document.getElementById('modal-selector-cuentas');
+    if (!modalEl || typeof bootstrap === 'undefined') return;
+
+    if (modalEl.parentElement !== document.body) document.body.appendChild(modalEl);
+
+    const modalInst = bootstrap.Modal.getOrCreateInstance(modalEl, { backdrop: false, keyboard: true });
+    modalEl.addEventListener('show.bs.modal', _onModalShow, { once: true });
+
+    // Restaurar foco al botón de origen al cerrar — evita aria-hidden warning
+    modalEl.addEventListener('hidden.bs.modal', () => {
+      if (_triggerBtn) {
+        _triggerBtn.focus({ preventScroll: true });
+        _triggerBtn = null;
+      }
+    }, { once: true });
+
+    modalInst.show();
+  }
+
+  function _onModalShow() {
+    const buscarInput = document.getElementById('modal-cuenta-buscar');
+    if (buscarInput) {
+      buscarInput.value = '';
+      buscarInput.removeEventListener('input', _onBuscarInput);
+      buscarInput.addEventListener('input', _onBuscarInput);
+      setTimeout(() => buscarInput.focus(), 280);
+    }
+    const limpiarBtn = document.getElementById('modal-cuenta-limpiar');
+    if (limpiarBtn) {
+      limpiarBtn.onclick = () => {
+        if (buscarInput) buscarInput.value = '';
+        _renderTbody(_todasLasCuentas);
+        _actualizarCount(_todasLasCuentas.length);
+      };
+    }
+    // Filtros por tipo
+    document.querySelectorAll('[data-tipo-filter]').forEach(btn => {
+      btn.onclick = function () {
+        document.querySelectorAll('[data-tipo-filter]').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        _tipoFiltroActivo = this.dataset.tipoFilter;
+        const q = buscarInput?.value.trim() || '';
+        _aplicarFiltros(q, _tipoFiltroActivo);
+      };
+    });
+
+    if (_todasLasCuentas.length === 0) {
+      _cargarDesdeAPI('');
+    } else {
+      _renderTbody(_todasLasCuentas);
+      _actualizarCount(_todasLasCuentas.length);
+    }
+  }
+
+  function _onBuscarInput() {
+    clearTimeout(_buscarTimer);
+    const q = this.value.trim();
+    if (q.length === 0) {
+      _aplicarFiltros('', _tipoFiltroActivo);
+      return;
+    }
+    if (q.length < 2) return;
+    // Si el término coincide con caché: filtrar local. Si no, pedir a la API.
+    const local = _todasLasCuentas.filter(c =>
+      c.codigo.toLowerCase().includes(q.toLowerCase()) ||
+      c.nombre.toLowerCase().includes(q.toLowerCase())
+    );
+    if (local.length > 0 || _todasLasCuentas.length < 300) {
+      _aplicarFiltros(q, _tipoFiltroActivo);
+    } else {
+      _buscarTimer = setTimeout(() => _cargarDesdeAPI(q), 300);
+    }
+  }
+
+  function _aplicarFiltros(q, tipo) {
+    let lista = _todasLasCuentas;
+    if (q) {
+      const ql = q.toLowerCase();
+      lista = lista.filter(c =>
+        c.codigo.toLowerCase().includes(ql) || c.nombre.toLowerCase().includes(ql)
+      );
+    }
+    if (tipo) lista = lista.filter(c => (c.tipo || '') === tipo);
+    _renderTbody(lista);
+    _actualizarCount(lista.length);
+  }
+
+  function _cargarDesdeAPI(q) {
+    const tbody = document.getElementById('modal-cuentas-tbody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3"><span class="spinner-border spinner-border-sm me-1"></span>Buscando...</td></tr>';
+    const jwt = window.jwtAuth?.getAccessToken?.() || '';
+    const params = new URLSearchParams({ activa: 'true', ordering: 'codigo', page_size: '500' });
+    if (APP_LABEL) params.set('app_origen', APP_LABEL);
+    if (q) params.set('search', q);
+
+    fetch(`${API_CUENTAS}?${params}`, {
+      headers: jwt ? { 'Authorization': `Bearer ${jwt}` } : {},
+      credentials: 'same-origin',
+    })
+    .then(r => r.json())
+    .then(data => {
+      const cuentas = data.results || (Array.isArray(data) ? data : []);
+      if (!q) _todasLasCuentas = cuentas; // solo cachear carga sin filtro
+      _aplicarFiltros(q, _tipoFiltroActivo);
+      if (!q) _actualizarCount(_todasLasCuentas.length);
+    })
+    .catch(() => {
+      if (tbody) tbody.innerHTML = '<tr><td colspan="5" class="text-center text-danger py-3">Error al cargar cuentas.</td></tr>';
+    });
+  }
+
+  const TIPO_COLOR = { ACTIVO:'primary', PASIVO:'warning', PATRIMONIO:'info', INGRESO:'success', GASTO:'danger' };
+
+  function _renderTbody(lista) {
+    const tbody = document.getElementById('modal-cuentas-tbody');
+    if (!tbody) return;
+    if (!lista.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3 small">Sin resultados. Ajuste el término de búsqueda o el filtro.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = lista.map(c => {
+      const cls = TIPO_COLOR[c.tipo] || 'secondary';
+      return `<tr class="btn-elegir-cuenta-row" data-codigo="${c.codigo}" data-nombre="${c.nombre}"
+                  style="cursor:pointer" title="Click para seleccionar">
+        <td class="font-monospace fw-bold text-primary">${c.codigo}</td>
+        <td>${c.nombre}</td>
+        <td><span class="badge bg-${cls} bg-opacity-75" style="font-size:.65rem">${c.tipo || '—'}</span></td>
+        <td class="text-center text-muted">${c.nivel || '—'}</td>
+        <td class="text-center">
+          <button class="btn btn-xs btn-success py-0 px-2 btn-elegir-cuenta" data-codigo="${c.codigo}" data-nombre="${c.nombre}"
+                  style="font-size:.72rem" type="button">
+            <i class="bi bi-check2"></i> Usar
+          </button>
+        </td>
+      </tr>`;
+    }).join('');
+
+    tbody.querySelectorAll('.btn-elegir-cuenta, .btn-elegir-cuenta-row').forEach(el => {
+      el.addEventListener('click', e => {
+        const t = e.currentTarget;
+        seleccionarDesdeLista(t.dataset.codigo, t.dataset.nombre);
+      });
+    });
+  }
+
+  function _actualizarCount(n) {
+    const el = document.getElementById('modal-cuentas-count');
+    if (el) el.textContent = `${n} cuenta(s)`;
+  }
+
+  function seleccionarDesdeLista(codigo, nombre) {
+    if (!_selectorTargetTr) return;
+    const searchInput  = _selectorTargetTr.querySelector('.cuenta-search');
+    const hiddenCodigo = _selectorTargetTr.querySelector('.cuenta-codigo-hidden');
+    const nombreDisplay = _selectorTargetTr.querySelector('.cuenta-nombre-display');
+
+    if (searchInput)  searchInput.value  = `${codigo} - ${nombre}`;
+    if (hiddenCodigo) hiddenCodigo.value = codigo;
+    if (nombreDisplay) nombreDisplay.textContent = nombre;
+
+    const modalEl = document.getElementById('modal-selector-cuentas');
+    if (modalEl && typeof bootstrap !== 'undefined') bootstrap.Modal.getInstance(modalEl)?.hide();
+    _selectorTargetTr = null;
+    recalcularTotales();
+  }
+  // ---- FIN SELECTOR DE CUENTAS CONTABLES ----
+
+  function buscarCuenta(q, suggestionsDiv, searchInput, hiddenCodigo, nombreDisplay) {
+    const jwt = window.jwtAuth?.getAccessToken?.() || '';
+    const appOrigenParam = APP_LABEL ? `&app_origen=${encodeURIComponent(APP_LABEL)}` : '';
+    fetch(`${API_CUENTAS}?search=${encodeURIComponent(q)}&activa=true&page_size=8${appOrigenParam}`, {
+      headers: jwt ? { 'Authorization': `Bearer ${jwt}` } : {},
+      credentials: 'same-origin',
+    })
+    .then(r => r.json())
+    .then(data => {
+      const items = data.results || data;
+      if (!Array.isArray(items) || items.length === 0) {
+        suggestionsDiv.innerHTML = '<div class="list-group-item list-group-item-action disabled small text-muted">Sin resultados</div>';
+        suggestionsDiv.style.display = 'block';
+        return;
+      }
+      suggestionsDiv.innerHTML = '';
+      items.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'list-group-item list-group-item-action small py-1';
+        btn.innerHTML = `<strong>${c.codigo}</strong> — ${c.nombre} <span class="badge bg-secondary ms-1">${c.tipo}</span>`;
+        btn.addEventListener('mousedown', (e) => {
+          e.preventDefault();
+          searchInput.value = `${c.codigo} - ${c.nombre}`;
+          hiddenCodigo.value = c.codigo;
+          nombreDisplay.textContent = c.nombre;
+          suggestionsDiv.style.display = 'none';
+        });
+        suggestionsDiv.appendChild(btn);
+      });
+      suggestionsDiv.style.display = 'block';
+    })
+    .catch(() => { suggestionsDiv.style.display = 'none'; });
+  }
+
+  // ---- ASISTENTE IA ----
+  document.getElementById('btn-ia-sugerir').addEventListener('click', diligenciarConIA);
+
+  function diligenciarConIA() {
+    const btn = document.getElementById('btn-ia-sugerir');
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando...';
+    feedback.classList.add('d-none');
+
+    const jwt = window.jwtAuth?.getAccessToken?.() || '';
+    fetch(API_ASISTENTE_IA, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': CSRF,
+        ...(jwt ? { 'Authorization': `Bearer ${jwt}` } : {}),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        app_label: APP_LABEL,
+        modelo: MODELO,
+        documento_id: DOC_ID,
+        numero: DOC_NUM,
+        subtotal: DOC_SUBTOTAL,
+        impuestos: DOC_IMPUESTOS,
+        total: DOC_TOTAL,
+        tercero_nit: DOC_TERCERO_NIT,
+        tercero_nombre: DOC_TERCERO_NOMBRE,
+      }),
+    })
+    .then(async r => {
+      const d = await r.json();
+      if (!r.ok) throw d;
+      return d;
+    })
+    .then(res => {
+      const lineas = res.lineas || [];
+      if (!lineas.length) { mostrarError('La IA no retorno lineas validas.'); return; }
+      // Limpiar lineas actuales e inyectar las sugeridas
+      lineasBody.innerHTML = '';
+      lineas.forEach(l => agregarLinea({
+        codigo: l.cuenta_codigo,
+        nombre: l.cuenta_nombre,
+        debe: l.debe || '',
+        haber: l.haber || '',
+        descripcion: l.descripcion || '',
+      }));
+      if (window.notyf) window.notyf.success('Lineas sugeridas por IA. Revisa y confirma antes de generar.');
+    })
+    .catch(err => {
+      const msg = err?.ia || err?.detail || JSON.stringify(err);
+      mostrarError(Array.isArray(msg) ? msg.join(' ') : String(msg));
+    })
+    .finally(() => {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    });
+  }
+  // ---- FIN ASISTENTE IA ----
+
+  function recalcularTotales() {
+    let debe = 0, haber = 0;
+    lineasBody.querySelectorAll('tr').forEach(tr => {
+      debe += parseFloat(tr.querySelector('.debe-input')?.value || 0) || 0;
+      haber += parseFloat(tr.querySelector('.haber-input')?.value || 0) || 0;
+    });
+    totalDebeEl.textContent = `$ ${debe.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+    totalHaberEl.textContent = `$ ${haber.toLocaleString('en-US', { minimumFractionDigits: 2 })}`;
+    const cuadrado = Math.abs(debe - haber) < 0.01 && debe > 0;
+    const comprobanteSeleccionado = selectComprobante.value !== "";
+    const periodoSeleccionado = selectPeriodo.value !== "";
+    cuadraturaBadge.textContent = cuadrado ? 'Cuadrado' : 'Sin cuadrar';
+    cuadraturaBadge.className = `badge ${cuadrado ? 'bg-success' : 'bg-danger'}`;
+    btnGenerar.disabled = !cuadrado || !comprobanteSeleccionado || !periodoSeleccionado;
+  }
+
+  btnGenerar.addEventListener('click', function () {
+    feedback.classList.add('d-none');
+    const fecha = document.getElementById('asiento-fecha').value;
+    const descripcion = document.getElementById('asiento-descripcion').value.trim();
+    const tipoComprobanteId = selectComprobante.value;
+    const periodoUuid = selectPeriodo.value;
+
+    if (!fecha || !descripcion || !tipoComprobanteId || !periodoUuid) {
+      mostrarError('Fecha, descripcion, tipo de comprobante y periodo contable son obligatorios.');
+      return;
+    }
+
+    if (!validarFechaYPeriodo()) {
+      return;
+    }
+
+    const lineas = [];
+    let valido = true;
+    lineasBody.querySelectorAll('tr').forEach(tr => {
+      const codigo = tr.querySelector('.cuenta-codigo-hidden')?.value?.trim();
+      const debe = parseFloat(tr.querySelector('.debe-input')?.value || 0) || 0;
+      const haber = parseFloat(tr.querySelector('.haber-input')?.value || 0) || 0;
+      const desc = tr.querySelector('.descripcion-input')?.value?.trim() || '';
+      if (!codigo) { valido = false; return; }
+      if (debe === 0 && haber === 0) { valido = false; return; }
+      lineas.push({ cuenta_codigo: codigo, debe: debe.toFixed(2), haber: haber.toFixed(2), descripcion: desc });
+    });
+
+    if (!valido || lineas.length < 2) {
+      mostrarError('Cada linea debe tener cuenta PUC seleccionada y monto > 0.');
+      return;
+    }
+
+    btnGenerar.disabled = true;
+    const orig = btnGenerar.innerHTML;
+    btnGenerar.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Generando...';
+
+    const jwt = window.jwtAuth?.getAccessToken?.() || '';
+    fetch(API_CONTABILIZAR, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': CSRF,
+        ...(jwt ? { 'Authorization': `Bearer ${jwt}` } : {}),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        app_label: APP_LABEL,
+        modelo: MODELO,
+        documento_id: DOC_ID,
+        documento_numero: DOC_NUM,
+        tipo_comprobante_id: tipoComprobanteId,
+        periodo_uuid: periodoUuid,
+        fecha: fecha,
+        descripcion: descripcion,
+        lineas: lineas,
+      }),
+    })
+    .then(async r => {
+      const d = await r.json();
+      if (!r.ok) throw d;
+      return d;
+    })
+    .then(res => {
+      if (window.notyf) window.notyf.success(`Asiento ${res.numero} generado correctamente.`);
+      const _inst = window.bootstrap.Offcanvas.getInstance(offcanvasEl); if (_inst) _inst.hide();
+      document.body.dispatchEvent(new CustomEvent('pendientes:refresh'));
+    })
+    .catch(err => {
+      btnGenerar.disabled = false;
+      btnGenerar.innerHTML = orig;
+      const msg = err?.documento || err?.lineas || err?.detail || JSON.stringify(err);
+      mostrarError(Array.isArray(msg) ? msg.join(' ') : String(msg));
+    });
+  });
+
+  function mostrarError(msg) {
+    feedback.textContent = msg;
+    feedback.classList.remove('d-none');
+  }
+
+  // ── Interceptor plantilla sugerida (Motor Fase 3 v3.17.0) ──────────────
+  // Dentro del mismo IIFE para tener acceso a cargarPlantillas en el mismo scope.
+  (function initPlantillaInterceptor() {
+    const btnRevisar      = document.getElementById('btn-revisar-plantilla-sugerida');
+    const btnOmitir       = document.getElementById('btn-omitir-plantilla-sugerida');
+    const bloqueAlerta    = document.getElementById('bloque-plantilla-sugerida');
+    const cuerpoBloqueado = document.getElementById('cuerpo-contabilizar-bloqueado');
+
+    if (!btnRevisar) return;
+
+    if (btnOmitir) {
+      btnOmitir.addEventListener('click', function () {
+        if (bloqueAlerta)    bloqueAlerta.style.display = 'none';
+        if (cuerpoBloqueado) cuerpoBloqueado.style.removeProperty('display');
+      });
+    }
+
+    btnRevisar.addEventListener('click', async function () {
+      const uuid = btnRevisar.dataset.uuid;
+      if (!uuid) return;
+      btnRevisar.disabled = true;
+      btnRevisar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cargando editor...';
+      try {
+        if (window.PlantillaInterceptor && typeof window.PlantillaInterceptor.abrirEditorPlantilla === 'function') {
+          await window.PlantillaInterceptor.abrirEditorPlantilla(uuid, async function (activatedUuid) {
+            if (bloqueAlerta)    bloqueAlerta.style.display = 'none';
+            if (cuerpoBloqueado) cuerpoBloqueado.style.removeProperty('display');
+            if (window.notyf)    window.notyf.success('Plantilla activada. Ahora puede aplicarla y generar el asiento.');
+            await cargarPlantillas(activatedUuid || uuid);
+          });
+        } else {
+          window.open(API_PLANTILLAS_URL + uuid + '/render-offcanvas/editar/', '_blank');
+        }
+      } catch (e) {
+        console.error('[interceptor]', e);
+        if (window.notyf) window.notyf.error('No se pudo abrir el editor de plantilla.');
+      } finally {
+        btnRevisar.disabled = false;
+        btnRevisar.innerHTML = '<i class="bi bi-pencil-square me-1"></i>Revisar y Activar Plantilla';
+      }
+    });
+  })();
+
+})();
+</script>

@@ -1,0 +1,86 @@
+{# offcanvas_importar_gastos.html -- PLAN_IMPORTAR_EXPORTAR_GASTOS_EXCEL_CSV_LOOP.md #}
+{# Wizard de 3 pasos: (1) subir archivo -> preview+validacion, (2) revisar filas, (3) confirmar #}
+{# Mismo patron que offcanvas_importar_empleados.html / offcanvas_importar_proveedores.html #}
+
+<style>
+  #offcanvas-importar-gastos {
+    width: 760px !important;
+  }
+  #offcanvas-importar-gastos .import-row-status {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-importar-gastos"
+  aria-labelledby="offcanvas-importar-gastos-label">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="offcanvas-importar-gastos-label">
+      <i class="bi bi-upload me-2"></i>Importar Gastos desde Excel/CSV
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body">
+
+    <div id="import-gast-paso-1">
+      <p class="text-muted small mb-3">
+        Suba un archivo <strong>.xlsx</strong> o <strong>.csv</strong> con los
+        Documentos Soporte a crear. El Proveedor debe existir previamente;
+        las retenciones se calculan automáticamente desde su configuración.
+        <a href="/api/v1/gastos/import/plantilla/" class="ms-1">
+          <i class="bi bi-download me-1"></i>Descargar plantilla
+        </a>
+      </p>
+      <div class="mb-3">
+        <input type="file" class="form-control" id="import-gast-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div id="import-gast-error" class="alert alert-danger d-none small"></div>
+      <button type="button" class="btn btn-primary" id="import-gast-btn-subir">
+        <i class="bi bi-cloud-upload me-1"></i>Subir y validar
+      </button>
+    </div>
+
+    <div id="import-gast-paso-2" class="d-none">
+      <div class="d-flex gap-2 mb-3">
+        <span class="badge bg-success">Válidas: <span id="import-gast-count-valid">0</span></span>
+        <span class="badge bg-danger">Inválidas: <span id="import-gast-count-invalid">0</span></span>
+        <span class="badge bg-warning text-dark">Posibles duplicados: <span id="import-gast-count-dup">0</span></span>
+        <span class="badge bg-secondary">Total: <span id="import-gast-count-total">0</span></span>
+      </div>
+      <div class="table-responsive mb-3" style="max-height: 360px; overflow-y: auto;">
+        <table class="table table-sm table-hover">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Proveedor NIT</th>
+              <th>Subtotal</th>
+              <th>Estado</th>
+              <th>Detalle</th>
+            </tr>
+          </thead>
+          <tbody id="import-gast-rows-body"></tbody>
+        </table>
+      </div>
+      <p class="text-muted small">
+        Solo las filas <strong>válidas</strong> se crearán al confirmar. Las
+        inválidas/duplicadas se omiten -- corrija el archivo y vuelva a
+        subirlo si quiere incluirlas.
+      </p>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary" id="import-gast-btn-cancelar">
+          Cancelar
+        </button>
+        <button type="button" class="btn btn-primary" id="import-gast-btn-confirmar">
+          <i class="bi bi-check-lg me-1"></i>Confirmar importación
+        </button>
+      </div>
+    </div>
+
+    <div id="import-gast-paso-3" class="d-none">
+      <div class="alert alert-success" id="import-gast-resultado-final"></div>
+      <button type="button" class="btn btn-primary" data-bs-dismiss="offcanvas">Cerrar</button>
+    </div>
+
+  </div>
+</div>

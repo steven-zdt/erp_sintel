@@ -1,0 +1,123 @@
+{% load static %}
+{# offcanvas_importar_listado_dian.html -- LOOP 4/13 del plan de importacion de #}
+{# listados DIAN (CSV/XLS/XLSX). Flujo propio e independiente del XML UBL:     #}
+{# seleccionar archivo -> previsualizar -> validar (matching) -> confirmar.     #}
+{# Un listado DIAN es un MANIFIESTO para conciliar, NUNCA sustituye al XML UBL. #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-importar-listado-dian"
+     aria-labelledby="offcanvas-importar-listado-dian-label" style="width: 560px;">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="offcanvas-importar-listado-dian-label">
+      <i class="bi bi-filetype-csv me-2"></i>Importar Listado DIAN
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div class="alert alert-info small py-2 mb-3" role="note">
+      <i class="bi bi-info-circle me-1"></i>
+      Este listado (Histórico DIAN) es un <strong>manifiesto</strong> para conciliar
+      facturas ya emitidas/recibidas. No reemplaza el XML UBL: las facturas creadas
+      desde aquí quedan <strong>pendientes de completar</strong> hasta recibir su XML.
+    </div>
+
+    <div id="listado-dian-feedback" class="alert d-none mb-3" role="alert" aria-live="polite"></div>
+
+    {# ── Paso 1: seleccion de archivo ─────────────────────────────────── #}
+    <div id="listado-dian-paso-archivo">
+      <label for="listado-dian-input-file" class="form-label fw-semibold small">
+        Archivo del listado (CSV, XLS o XLSX)
+      </label>
+      <input type="file" class="form-control form-control-sm mb-2" id="listado-dian-input-file"
+             accept=".csv,.xls,.xlsx">
+      <label for="listado-dian-input-sheet" class="form-label small text-muted">
+        Hoja de Excel (opcional -- solo si el archivo es .xls/.xlsx con varias hojas)
+      </label>
+      <input type="text" class="form-control form-control-sm mb-3" id="listado-dian-input-sheet"
+             placeholder="Ej: Hoja1 (déjelo vacío para usar la primera hoja)">
+      <button type="button" class="btn btn-primary btn-sm w-100" id="btn-listado-dian-previsualizar">
+        <i class="bi bi-eye me-1"></i>Previsualizar
+      </button>
+    </div>
+
+    {# ── Paso 2: resumen del batch (preview/validate) ─────────────────── #}
+    <div id="listado-dian-paso-resumen" class="d-none mt-3">
+      <div class="card border-0 bg-light mb-3">
+        <div class="card-body p-3">
+          <dl class="row mb-0 small">
+            <dt class="col-5 text-muted">Archivo</dt>
+            <dd class="col-7 text-truncate" id="ld-r-filename">—</dd>
+            <dt class="col-5 text-muted">Formato</dt>
+            <dd class="col-7" id="ld-r-format">—</dd>
+            <dt class="col-5 text-muted">Filas</dt>
+            <dd class="col-7" id="ld-r-rows">—</dd>
+            <dt class="col-5 text-muted">Rango de fechas</dt>
+            <dd class="col-7" id="ld-r-daterange">—</dd>
+            <dt class="col-5 text-muted">NIT emisor(es)</dt>
+            <dd class="col-7" id="ld-r-emisores">—</dd>
+            <dt class="col-5 text-muted">NIT receptor(es)</dt>
+            <dd class="col-7" id="ld-r-receptores">—</dd>
+            <dt class="col-5 text-muted">Columnas reconocidas</dt>
+            <dd class="col-7" id="ld-r-columnas-ok">—</dd>
+            <dt class="col-5 text-muted">Columnas no reconocidas</dt>
+            <dd class="col-7" id="ld-r-columnas-faltan">—</dd>
+            <dt class="col-5 text-muted">Estado</dt>
+            <dd class="col-7"><span class="badge" id="ld-r-status">—</span></dd>
+          </dl>
+        </div>
+      </div>
+
+      <div class="row g-2 mb-3 text-center" id="listado-dian-contadores">
+        <div class="col-3">
+          <div class="border rounded p-2">
+            <div class="fw-bold" id="ld-c-matched">0</div>
+            <div class="text-muted" style="font-size:0.68rem;">Coincidencias</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="border rounded p-2">
+            <div class="fw-bold" id="ld-c-duplicate">0</div>
+            <div class="text-muted" style="font-size:0.68rem;">Duplicados</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="border rounded p-2">
+            <div class="fw-bold" id="ld-c-pending">0</div>
+            <div class="text-muted" style="font-size:0.68rem;">Pendientes</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="border rounded p-2">
+            <div class="fw-bold text-danger" id="ld-c-invalid">0</div>
+            <div class="text-muted" style="font-size:0.68rem;">Con error</div>
+          </div>
+        </div>
+      </div>
+
+      <div id="listado-dian-progreso" class="d-none mb-3">
+        <div class="progress" style="height: 6px;">
+          <div class="progress-bar progress-bar-striped progress-bar-animated" style="width: 100%"></div>
+        </div>
+        <div class="text-muted small mt-1" id="listado-dian-progreso-texto">Procesando en segundo plano...</div>
+      </div>
+
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary btn-sm flex-shrink-0" id="btn-listado-dian-reiniciar">
+          <i class="bi bi-arrow-left me-1"></i>Otro archivo
+        </button>
+        <button type="button" class="btn btn-outline-primary btn-sm flex-grow-1 d-none" id="btn-listado-dian-validar">
+          <i class="bi bi-check2-square me-1"></i>Validar (buscar coincidencias)
+        </button>
+        <button type="button" class="btn btn-success btn-sm flex-grow-1 d-none" id="btn-listado-dian-confirmar">
+          <i class="bi bi-cloud-check me-1"></i>Confirmar importación
+        </button>
+      </div>
+    </div>
+
+    {# ── Paso 3: resultado final ──────────────────────────────────────── #}
+    <div id="listado-dian-paso-resultado" class="d-none mt-3">
+      <div class="alert alert-success small" id="listado-dian-resultado-mensaje"></div>
+      <button type="button" class="btn btn-outline-secondary btn-sm w-100" id="btn-listado-dian-finalizar">
+        <i class="bi bi-arrow-left me-1"></i>Importar otro listado
+      </button>
+    </div>
+  </div>
+</div>

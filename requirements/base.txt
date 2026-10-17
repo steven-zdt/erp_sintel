@@ -1,0 +1,48 @@
+# ERP SINTEL - dependencias de ejecucion (Python 3.15)
+# Sin django-tenants. Versiones verificadas en Python 3.15.0 (2026-10-15);
+# rangos acotados al siguiente minor/major para actualizaciones seguras.
+# Nota: PyYAML (dependencia de drf-spectacular) no publica wheel cp315 en Windows;
+# instalar con:  set PYYAML_FORCE_LIBYAML=0  &&  pip install -r requirements/dev.txt
+# (construye la version puro-Python, funcionalmente equivalente).
+
+# Nucleo (Django 5.2 LTS no soporta Python 3.15; se usa 6.1)
+Django>=6.1.2,<6.2
+psycopg[binary]>=3.3,<4.0
+python-dotenv>=1.2,<2.0
+
+# API
+djangorestframework>=3.18,<3.19
+djangorestframework-simplejwt[crypto]>=5.5.1,<6.0
+django-filter>=26.2,<27
+drf-spectacular>=0.30,<0.31
+
+# UI server-rendered (grillas django-tables2 + HTMX)
+django-tables2>=3.0,<4.0
+
+# Asincronia
+celery[redis]>=5.6,<6.0
+redis>=6.4,<7.0
+
+# Servidor / estaticos
+gunicorn>=26.2,<27.0
+whitenoise>=6.12,<7.0
+
+# Archivos e imagenes
+Pillow>=12.3,<13.0
+
+# Ingesta de documentos (facturas XML UBL, extractos, importadores Excel/CSV)
+lxml>=6.1,<7.0
+pandas>=3.0,<4.0
+openpyxl>=3.1,<4.0
+xlrd>=2.0,<3.0
+pdfminer.six>=20260107
+beautifulsoup4>=4.15,<5.0
+python-docx>=1.2,<2.0
+
+# PDF (cotizaciones, comprobantes)
+xhtml2pdf>=0.2.24,<0.3
+
+# DIAN (pipeline presente, emision bloqueada en codigo)
+requests>=2.34,<3.0
+zeep>=4.3,<5.0
+cryptography>=50.0,<51.0

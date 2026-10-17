@@ -1,0 +1,65 @@
+{% load static %}
+{# assets_inventario.html - Assets del módulo Inventario v3.5 - Nucleus #}
+
+{# DataTables 3.x (solo listado de Productos -- Categorias/Servicios/ActivosFijos siguen en django-tables2/HTMX) #}
+{% include 'inventario/assets_inventario_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+{# ⚠️ v3.5: Namespace unificado window.Sintel.Inventario #}
+<script src="{% static 'inventario/js/inventario.api.js' %}"></script>
+<script src="{% static 'inventario/js/inventario.utils.js' %}"></script>
+
+{# ⚠️ v3.5: Feature-Sliced JS Assets #}
+<script src="{% static 'inventario/js/features/inventario_editor.js' %}"></script>
+<script src="{% static 'inventario/js/features/categorias_editor.js' %}"></script>
+<script src="{% static 'inventario/js/features/categorias_list.js' %}"></script>
+<script src="{% static 'inventario/js/features/productos_editor.js' %}"></script>
+<script src="{% static 'inventario/js/features/productos_list.js' %}"></script>
+<script src="{% static 'inventario/js/features/servicios_editor.js' %}"></script>
+<script src="{% static 'inventario/js/features/servicios_list.js' %}"></script>
+<script src="{% static 'inventario/js/features/activos_editor.js' %}"></script>
+<script src="{% static 'inventario/js/features/activos_list.js' %}"></script>
+<script src="{% static 'inventario/js/features/movimientos_editor.js' %}"></script>
+<script src="{% static 'inventario/js/features/movimientos_list.js' %}"></script>
+<script src="{% static 'inventario/js/features/inventario_movimiento_facturas.js' %}"></script>
+
+{# Dependencias de Proyectos para integración con Timeline (v3.9.7) -- solo si la app esta migrada #}
+{% if "proyectos" in modulos %}
+<script src="{% static 'proyectos/js/proyectos.api.js' %}"></script>
+<script src="{% static 'proyectos/js/features/proyectos_editor.js' %}"></script>
+{% endif %}
+
+{# Reinicialización HTMX para Offcanvas #}
+<script>
+    if (typeof htmx !== 'undefined') {
+        document.addEventListener('htmx:afterSwap', function(event) {
+            const targetId = event.detail.target.id;
+            
+            const initOffcanvas = function(offcanvasId, logMessage, callback) {
+                requestAnimationFrame(() => {
+                    const offcanvasEl = document.getElementById(offcanvasId);
+                    if (offcanvasEl) {
+                        console.log(logMessage);
+                        if (typeof callback === 'function') callback();
+                    }
+                });
+            };
+            
+            if (targetId === 'offcanvas-container-movimientos') {
+                initOffcanvas('offcanvas-container-movimientos', '[inventario.assets] Offcanvas movimientos', function() {
+                    // MovimientosEditor.init() ya lo dispara el <script> inline de
+                    // offcanvas_movimiento.html al inyectarse el HTML — llamarlo
+                    // otra vez aqui duplicaba form.reset()/preRellenarModoEdicion()
+                    // (doble GET de items en modo edicion).
+                    if (window.MovimientoFacturasAutocomplete) {
+                        const offcanvasEl = document.getElementById('offcanvas-movimientos');
+                        if (offcanvasEl) {
+                            new window.MovimientoFacturasAutocomplete();
+                        }
+                    }
+                });
+            }
+            // ... Otros listeners se actualizarán conforme se refactorice el JS
+        });
+    }
+</script>

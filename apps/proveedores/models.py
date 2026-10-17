@@ -1,0 +1,535 @@
+"""
+Modelo de datos para el modulo Proveedores.
+
+SSoT: AUDITORIA_FLUJO_PROVEEDORES.md
+Herencia: BaseModel (created_at, updated_at)
+UUID Lookup Field: AGENTS.md SS14
+"""
+
+import uuid
+
+from django.db import models
+
+from apps.core.models import BaseModel
+
+
+class Proveedor(BaseModel):
+    """Proveedor / Acreedor bajo normativa fiscal colombiana."""
+
+    TIPO_PERSONA = [
+        ("NATURAL", "Persona natural"),
+        ("JURIDICA", "Persona juridica"),
+    ]
+    TIPO_DOCUMENTO = [
+        ("NIT", "NIT"),
+        ("CC", "Cedula de ciudadania"),
+        ("CE", "Cedula de extranjeria"),
+        ("PA", "Pasaporte"),
+    ]
+    REGIMEN = [
+        ("SIMPLE", "Regimen Simple"),
+        ("ORDINARIO", "Regimen Ordinario"),
+        ("NO_RESP", "No responsable de IVA"),
+    ]
+    TIPO_CUENTA_BANCARIA = [
+        ("AHORROS", "Ahorros"),
+        ("CORRIENTE", "Corriente"),
+    ]
+
+    # --- UUID Lookup Field (AGENTS.md SS14) ---
+    uuid = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        db_index=True,
+        editable=False,
+    )
+
+    # --- Identificacion Legal ---
+    tipo_persona = models.CharField(
+        max_length=10,
+        choices=TIPO_PERSONA,
+        default="JURIDICA",
+    )
+    tipo_documento = models.CharField(
+        max_length=5,
+        choices=TIPO_DOCUMENTO,
+        default="NIT",
+    )
+    numero_documento = models.CharField(
+        max_length=32,
+        help_text="Sin digito de verificacion",
+    )
+    digito_verificacion = models.CharField(
+        max_length=1,
+        blank=True,
+        null=True,
+    )
+    razon_social = models.CharField(
+        max_length=200,
+        help_text="Nombre legal completo",
+    )
+    nombre_comercial = models.CharField(
+        max_length=200,
+        blank=True,
+        help_text="Nombre de marca o fantasia",
+    )
+
+    # --- Tributario (Critico para Colombia) ---
+    regimen_tributario = models.CharField(
+        max_length=15,
+        choices=REGIMEN,
+        default="ORDINARIO",
+    )
+    actividad_economica_ciiu = models.CharField(
+        max_length=10,
+        blank=True,
+        help_text="Codigo CIIU Principal",
+    )
+    responsable_iva = models.BooleanField(default=True)
+    gran_contribuyente = models.BooleanField(default=False)
+    autoretenedor = models.BooleanField(default=False)
+
+    # --- Retenciones (v3.5.0) ---
+    es_retenedor = models.BooleanField(
+        default=False,
+        verbose_name="Es Agente Retenedor",
+    )
+    aplica_retefuente = models.BooleanField(
+        default=False,
+        verbose_name="Aplica Retencion en la Fuente",
+    )
+    retefuente_porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        verbose_name="Porcentaje Retefuente",
+    )
+    aplica_reteica = models.BooleanField(
+        default=False,
+        verbose_name="Aplica Retencion de ICA",
+    )
+    reteica_porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=3,
+        default=0,
+        verbose_name="Porcentaje ReteICA",
+    )
+    aplica_reteiva = models.BooleanField(
+        default=False,
+        verbose_name="Aplica Retencion de IVA",
+    )
+    reteiva_porcentaje = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=0,
+        verbose_name="Porcentaje ReteIVA",
+    )
+
+    # --- Contacto y Ubicacion ---
+    email_contacto = models.EmailField(blank=True)
+    telefono_contacto = models.CharField(max_length=50, blank=True)
+    direccion = models.CharField(max_length=255, blank=True)
+    ciudad = models.CharField(max_length=100, blank=True)
+    departamento = models.CharField(max_length=100, blank=True)
+
+    # --- Informacion Comercial ---
+    plazo_pago_dias = models.PositiveIntegerField(
+        default=30,
+        help_text="Dias de credito estandar",
+    )
+
+    # --- Informacion Bancaria ---
+    banco = models.CharField(max_length=100, blank=True)
+    tipo_cuenta = models.CharField(
+        max_length=20,
+        choices=TIPO_CUENTA_BANCARIA,
+        blank=True,
+    )
+    numero_cuenta = models.CharField(max_length=50, blank=True)
+
+    # --- Estado ---
+    activo = models.BooleanField(default=True)
+    observaciones = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "Proveedor"
+        verbose_name_plural = "Proveedores"
+        ordering = ["razon_social"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tipo_documento", "numero_documento"],
+                name="uniq_proveedor_documento",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["activo"]),
+            models.Index(fields=["numero_documento"]),
+            models.Index(fields=["razon_social"]),
+        ]
+
+    def __str__(self):
+        return f"{self.razon_social} ({self.numero_documento})"
+
+
+class CuentasPagar(BaseModel):
+    """
+    Cuentas por pagar a proveedores.
+
+    Registra el estado de pago de cada factura de compra emitida por un proveedor.
+    Permite saber exactamente cuanto debe la empresa a cada proveedor.
+
+    Bounded Context (AGENTS.md SS2):
+    - factura_uuid es referencia blanda a la app Facturas (sin FK directa).
+    - La lectura de datos de factura se hace via FacturaInterAppAPI.
+
+    Reglas de negocio (calculadas en save()):
+    - saldo = valor_total - valor_pagado
+    - estado SIN_PAGO  → valor_pagado == 0
+    - estado PARCIAL   → 0 < valor_pagado < valor_total
+    - estado PAGADA    → valor_pagado >= valor_total
+    """
+
+    ESTADO_PAGO = [
+        ("SIN_PAGO", "Sin pago"),
+        ("PARCIAL", "Pago parcial"),
+        ("PAGADA", "Pagada"),
+    ]
+
+    uuid = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        db_index=True,
+        editable=False,
+    )
+
+    proveedor = models.ForeignKey(
+        Proveedor,
+        on_delete=models.CASCADE,
+        related_name="cuentas_pagar",
+        db_index=True,
+        help_text="Proveedor acreedor de la deuda",
+    )
+
+    # --- Factura de origen (Bounded Context) ---
+    numero_factura = models.CharField(
+        max_length=50,
+        help_text="Numero de factura de compra o documento equivalente",
+    )
+    # Referencia blanda — sin FK directa a app facturas
+    factura_uuid = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="UUID de la Factura COMPRA de origen (soft reference, sin FK).",
+    )
+    # Referencia blanda — sin FK directa a app compras. Poblado cuando la
+    # CxP se genera automaticamente al aprobar una Orden de Compra que no
+    # tiene (o todavia no tiene) una Factura electronica asociada -- ver
+    # OrdenCompraBusinessService._sincronizar_cuenta_por_pagar().
+    orden_compra_uuid = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="UUID de la Orden de Compra de origen (soft reference, sin FK).",
+    )
+    fecha_emision = models.DateField(
+        help_text="Fecha de expedicion de la factura de compra",
+    )
+    fecha_vencimiento = models.DateField(
+        db_index=True,
+        help_text="Fecha limite pactada para el pago",
+    )
+
+    # --- Control financiero ---
+    valor_total = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Valor total de la factura incluyendo impuestos y retenciones",
+    )
+    valor_pagado = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        default=0,
+        help_text="Monto acumulado de abonos o pagos realizados",
+    )
+    saldo = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        default=0,
+        editable=False,
+        help_text="Saldo remanente = valor_total - valor_pagado (calculado automaticamente)",
+    )
+
+    estado_pago = models.CharField(
+        max_length=15,
+        choices=ESTADO_PAGO,
+        default="SIN_PAGO",
+        db_index=True,
+    )
+
+    # --- Trazabilidad del pago ---
+    fecha_ultimo_pago = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Fecha del ultimo abono registrado",
+    )
+    referencia_pago = models.CharField(
+        max_length=100,
+        blank=True,
+        help_text="Numero de comprobante o referencia del ultimo pago",
+    )
+    observaciones = models.TextField(blank=True)
+
+    class Meta:
+        verbose_name = "Cuentas por Pagar"
+        verbose_name_plural = "Cuentas por Pagar"
+        ordering = ["fecha_vencimiento", "numero_factura"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["proveedor", "numero_factura"],
+                name="uniq_cuentas_pagar_factura_proveedor",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["estado_pago"]),
+            models.Index(fields=["proveedor", "estado_pago"]),
+            models.Index(fields=["numero_factura"]),
+            models.Index(fields=["fecha_vencimiento"]),
+            models.Index(fields=["factura_uuid"]),
+            models.Index(fields=["orden_compra_uuid"]),
+        ]
+
+    def __str__(self):
+        return f"Factura {self.numero_factura} — {self.proveedor.razon_social} — {self.estado_pago}"
+
+    def save(self, *args, **kwargs):
+        """
+        Calcula saldo y actualiza estado_pago antes de persistir.
+        AGENTS.md: logica minima de calculo en save() — sin efectos secundarios.
+        """
+        from decimal import Decimal
+
+        # 1. Sanitizar valor_pagado primero (ANTES de calcular saldo)
+        if self.valor_pagado is None or self.valor_pagado < Decimal("0"):
+            self.valor_pagado = Decimal("0")
+
+        # 2. Calcular saldo con valor_pagado ya sanitizado
+        self.saldo = self.valor_total - self.valor_pagado
+
+        # 3. Derivar estado segun saldos
+        if self.valor_pagado == Decimal("0"):
+            self.estado_pago = "SIN_PAGO"
+        elif self.saldo <= Decimal("0"):
+            self.saldo = Decimal("0")
+            self.estado_pago = "PAGADA"
+        else:
+            self.estado_pago = "PARCIAL"
+
+        super().save(*args, **kwargs)
+
+
+class Representante(BaseModel):
+    """
+    Representante legal o encargado autorizado de un Proveedor.
+
+    SSoT: apps.proveedores (Proveedor FK)
+    Patrón: 1 Proveedor → N Representantes (pero normalmente 1 es principal)
+    """
+
+    TIPO_DOCUMENTO = [
+        ("CC", "Cedula de ciudadania"),
+        ("CE", "Cedula de extranjeria"),
+        ("PA", "Pasaporte"),
+        ("NIT", "NIT"),
+    ]
+
+    # --- UUID Lookup Field (AGENTS.md SS14) ---
+    uuid = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        db_index=True,
+        editable=False,
+    )
+
+    # --- SSoT: Proveedor (parent) ---
+    proveedor = models.ForeignKey(
+        Proveedor,
+        on_delete=models.CASCADE,
+        related_name="representantes",
+        db_index=True,
+        help_text="Proveedor al que representa",
+    )
+
+    # --- Identificacion ---
+    tipo_documento = models.CharField(
+        max_length=5,
+        choices=TIPO_DOCUMENTO,
+        default="CC",
+        help_text="Tipo de documento de identificacion",
+    )
+    numero_documento = models.CharField(
+        max_length=32,
+        help_text="Numero de documento (sin digito verificador)",
+    )
+    nombre_completo = models.CharField(
+        max_length=255,
+        help_text="Nombre completo de la persona",
+    )
+
+    # --- Contacto ---
+    email_contacto = models.EmailField(
+        blank=True,
+        help_text="Email de contacto directo",
+    )
+    telefono_contacto = models.CharField(
+        max_length=50,
+        blank=True,
+        help_text="Numero de telefono de contacto",
+    )
+
+    # --- Organizacional ---
+    cargo = models.CharField(
+        max_length=100,
+        default="Representante Legal",
+        help_text="Titulo o rol en la organizacion",
+    )
+    es_principal = models.BooleanField(
+        default=True,
+        help_text="Si es True, es el representante principal para correspondencia oficial",
+    )
+
+    class Meta:
+        verbose_name = "Representante"
+        verbose_name_plural = "Representantes"
+        ordering = ["-es_principal", "nombre_completo"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["proveedor", "numero_documento"],
+                name="uniq_representante_proveedor_doc",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["es_principal"]),
+            models.Index(fields=["numero_documento"]),
+            models.Index(fields=["email_contacto"]),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre_completo} ({self.numero_documento}) — {self.proveedor.razon_social}"
+
+
+class ProveedorImportBatch(BaseModel):
+    """
+    Expediente de UNA importacion de proveedores desde Excel/CSV (alta masiva).
+
+    PLAN_IMPORTAR_EXPORTAR_PROVEEDORES_EXCEL_CSV_LOOP.md (LOOP 1) -- mismo
+    patron Batch+Row que `EmpleadoImportBatch`/`EmpleadoImportRow`
+    (apps/empleados/models.py). Alcance confirmado: solo alta del
+    registro base Proveedor, sin Representante (exigir_representante=False,
+    mismo criterio ya sancionado para creacion automatizada).
+    """
+
+    class Status(models.TextChoices):
+        PREVIEW = "PREVIEW", "Previsualizado"
+        VALIDATING = "VALIDATING", "Validando"
+        READY = "READY", "Listo para importar"
+        PROCESSING = "PROCESSING", "Procesando"
+        COMPLETED = "COMPLETED", "Completado"
+        PARTIAL = "PARTIAL", "Completado con errores"
+        FAILED = "FAILED", "Fallido"
+        CANCELED = "CANCELED", "Cancelado"
+
+    uuid = models.UUIDField(
+        default=uuid.uuid4,
+        editable=False,
+        unique=True,
+        db_index=True,
+        help_text="Identificador unico universal (usado en API URLs)",
+    )
+
+    filename = models.CharField(max_length=255, verbose_name="Nombre de archivo")
+    format = models.CharField(max_length=10, help_text="csv|xls|xlsx")
+    sha256 = models.CharField(
+        max_length=64,
+        db_index=True,
+        help_text="Hash del archivo original, usado para idempotencia (igual que empleados/facturas).",
+    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PREVIEW)
+
+    rows_total = models.PositiveIntegerField(default=0)
+    rows_valid = models.PositiveIntegerField(default=0)
+    rows_invalid = models.PositiveIntegerField(default=0)
+    rows_created = models.PositiveIntegerField(default=0, verbose_name="Proveedores creados")
+    rows_duplicate = models.PositiveIntegerField(default=0)
+
+    created_by = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="lotes_importacion_proveedores",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "Lote de Importación de Proveedores"
+        verbose_name_plural = "Lotes de Importación de Proveedores"
+        db_table = "proveedores_import_batch"
+        indexes = [
+            models.Index(fields=["status"], name="prov_imp_batch_status"),
+        ]
+        constraints = [
+            models.UniqueConstraint(fields=["sha256"], name="prov_imp_batch_unique_sha"),
+        ]
+
+    def __str__(self):
+        return f"ProveedorImportBatch({self.filename}, {self.status}, {self.rows_total} filas)"
+
+
+class ProveedorImportRow(BaseModel):
+    """Una fila normalizada dentro de un ProveedorImportBatch."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pendiente"
+        VALID = "VALID", "Válida"
+        INVALID = "INVALID", "Inválida"
+        DUPLICATE_ROW = "DUPLICATE_ROW", "Documento ya existe"
+        CREATED = "CREATED", "Proveedor creado"
+        FAILED = "FAILED", "Error al procesar"
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    batch = models.ForeignKey(ProveedorImportBatch, on_delete=models.CASCADE, related_name="rows")
+    row_number = models.PositiveIntegerField()
+
+    raw_data = models.JSONField(help_text="Fila tal cual vino del archivo original.")
+    normalized_data = models.JSONField(default=dict, blank=True)
+
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    matched_proveedor = models.ForeignKey(
+        Proveedor,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="filas_importacion",
+        help_text="Solo se llena cuando status=CREATED.",
+    )
+    error_code = models.CharField(max_length=50, blank=True, default="")
+    error_message = models.TextField(blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Fila de Importación de Proveedores"
+        verbose_name_plural = "Filas de Importación de Proveedores"
+        db_table = "proveedores_import_row"
+        indexes = [
+            models.Index(fields=["batch", "row_number"], name="prov_imp_row_batch_rownum"),
+            models.Index(fields=["batch", "status"], name="prov_imp_row_batch_status"),
+        ]
+        ordering = ["batch", "row_number"]
+
+    def __str__(self):
+        return f"ProveedorImportRow(batch={self.batch_id}, row={self.row_number}, status={self.status})"

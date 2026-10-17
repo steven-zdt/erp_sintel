@@ -1,0 +1,83 @@
+{% load static %}
+{# proyectos_list.html - Submodulos: Proyectos + Nueva Tarea #}
+
+<div id="tab-proyectos-content" class="ui-module ui-proyectos" role="region" aria-label="Modulo de Proyectos">
+
+  <ul class="nav nav-pills gap-2 mb-3" id="proyectos-subnav" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active"
+              id="tab-proyectos-list"
+              data-bs-toggle="tab"
+              data-bs-target="#tab-pane-proyectos-list"
+              type="button"
+              role="tab"
+              aria-controls="tab-pane-proyectos-list"
+              aria-selected="true">
+        <i class="bi bi-folder2-open me-1"></i>Proyectos
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link"
+              id="tab-proyectos-nueva-tarea"
+              data-bs-toggle="tab"
+              data-bs-target="#tab-pane-proyectos-nueva-tarea"
+              type="button"
+              role="tab"
+              aria-controls="tab-pane-proyectos-nueva-tarea"
+              aria-selected="false">
+        <i class="bi bi-list-task me-1"></i>Nueva tarea
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content" id="proyectos-subtab-content">
+    <div class="tab-pane fade show active" id="tab-pane-proyectos-list" role="tabpanel" aria-labelledby="tab-proyectos-list" tabindex="0">
+
+      {# === Toolbar === #}
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3" id="toolbar-proyectos">
+        <div class="d-flex gap-2 flex-wrap align-items-center">
+          <button type="button" class="btn btn-primary btn-sm"
+                  hx-get="/api/v1/proyectos/gestor-offcanvas/"
+                  hx-target="#offcanvas-container-proyectos"
+                  hx-swap="innerHTML"
+                  hx-on::after-request="if(event.detail.successful){ window.Sintel?.Core?.mostrarOffcanvasSeguro('offcanvas-proyecto'); }"
+            <i class="bi bi-folder-plus me-1"></i>Nuevo Proyecto
+          </button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.ProyectosModule?.refresh()" title="Refrescar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+        </div>
+      </div>
+
+      {# === Filtros por Fase -- DataTables (columnSearch), ver proyectos_list.js === #}
+      <div class="d-flex gap-2 flex-wrap mb-3" id="filtros-fase-proyectos">
+        <button class="btn btn-sm btn-outline-dark active" data-fase="">
+          <i class="bi bi-grid-3x3-gap me-1"></i>Todos
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" data-fase="BORRADOR">Borrador</button>
+        <button class="btn btn-sm btn-outline-info" data-fase="INICIO">Inicio</button>
+        <button class="btn btn-sm btn-outline-primary" data-fase="PLANEACION">Planeacion</button>
+        <button class="btn btn-sm btn-outline-warning" data-fase="EJECUCION">Ejecucion</button>
+        <button class="btn btn-sm btn-outline-success" data-fase="CIERRE">Cierre</button>
+      </div>
+
+      {# KPIs -- siguen server-rendered via HTMX (kpis_proyectos.html) #}
+      <div id="proyectos-kpis-panel"
+           hx-get="{% url 'proyectos:proyecto-tabla' %}"
+           hx-trigger="load, proyecto-updated from:body"
+           hx-target="this"
+           hx-swap="innerHTML"></div>
+
+      {# Tabla -- esqueleto estatico, poblado via ajax por proyectos_list.js #}
+      {% include 'proyectos/partials/tabla_proyectos.html' %}
+    </div>
+
+    <div class="tab-pane fade" id="tab-pane-proyectos-nueva-tarea" role="tabpanel" aria-labelledby="tab-proyectos-nueva-tarea" tabindex="0">
+      {% include 'proyectos/partials/nueva_tarea_panel.html' %}
+    </div>
+  </div>
+
+</div>
+
+{# Contenedor HTMX para Offcanvas #}
+<div id="offcanvas-container-proyectos"></div>

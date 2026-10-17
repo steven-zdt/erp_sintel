@@ -1,0 +1,21 @@
+{# assets_gastos.html - Carga de assets para módulo Gastos #}
+{% load static %}
+
+{# DataTables 3.x (Documentos Soporte + Resoluciones DIAN) #}
+{% include 'gastos/assets_gastos_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+<!-- Gastos API -->
+<script src="{% static 'gastos/js/gastos.api.js' %}"></script>
+
+<!-- Accounting API (Dependency for v3.7.1 Pull Model) -->
+<script src="{% static 'contabilidad/js/cuenta/cuenta.api.js' %}"></script>
+
+<!-- Gastos Utils (cache proveedores/cuentas) -->
+<script src="{% static 'gastos/js/gastos.utils.js' %}"></script>
+
+<!-- Feature Modules -->
+<script src="{% static 'gastos/js/features/gasto_list.js' %}"></script>
+<script src="{% static 'gastos/js/features/gasto_editor.js' %}"></script>
+<script src="{% static 'gastos/js/features/resolucion_editor.js' %}"></script>
+<script src="{% static 'gastos/js/features/gasto_import.js' %}"></script>

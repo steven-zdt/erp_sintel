@@ -1,0 +1,192 @@
+{# offcanvas_editar_contrato.html - Offcanvas para EDITAR Contrato v2.61 #}
+{# ⚠️ v2.61: Feature-Sliced Architecture - Template dedicado SOLO para edición #}
+{# ⚠️ HTMX + Offcanvas con Zero Trust #}
+{% load l10n %}
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-contrato-editar" aria-labelledby="offcanvas-contrato-editar-label" style="width: 90%; max-width: 800px;">
+  <div class="offcanvas-header border-bottom bg-light">
+    <h5 class="offcanvas-title" id="offcanvas-contrato-editar-label">
+      <i class="bi bi-pencil-square me-2"></i>
+      <span>Editar Contrato</span>
+      {% if contrato %}
+        <small class="text-muted d-block mt-1">{{ contrato.empleado.nombre_completo }}</small>
+      {% endif %}
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    {# ⚠️ Contenedor de feedback para UIManager (manejo de errores 400) #}
+    <div id="form-contrato-editar-feedback" class="alert d-none mb-3" role="alert"></div>
+    
+    {# Formulario declarativo — HTMX esta en el boton de guardar para deteccion confiable #}
+    <form id="form-contrato-editar" onsubmit="return false;" enctype="multipart/form-data">
+      {% csrf_token %}
+      <input type="hidden" id="contrato-editar-id" name="id" value="{% if contrato %}{{ contrato.id }}{% endif %}">
+      <input type="hidden" id="contrato-editar-empleado-id" name="empleado" value="{% if contrato %}{{ contrato.empleado.id }}{% endif %}">
+      
+      {# Tipo y Estado #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-file-earmark-text me-2"></i>Tipo y Estado
+        </h6>
+        {# PLAN_REDISENO_UX_NOMINA (F3) -- mismo aviso que offcanvas_crear_   #}
+        {# contrato.html: reactivar ESTE contrato a Activo desactivaria en   #}
+        {# silencio el contrato activo actual del empleado (otro distinto). #}
+        {% if otro_contrato_activo %}
+        <div class="alert alert-warning py-2 px-3 mb-3 small">
+          <i class="bi bi-exclamation-triangle me-1"></i>
+          Este empleado ya tiene otro contrato activo (<strong>{{ otro_contrato_activo.cargo }}</strong>,
+          desde {{ otro_contrato_activo.fecha_inicio|date:"d/m/Y" }}). Si guardas este contrato como
+          <strong>Activo</strong>, ese otro contrato pasará a <strong>Inactivo</strong> automáticamente.
+        </div>
+        {% endif %}
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="contrato-editar-tipo" class="form-label text-danger fw-bold">Tipo de Contrato *</label>
+            <select class="form-select" id="contrato-editar-tipo" name="tipo" required>
+              <option value="">Seleccione un tipo</option>
+              <option value="FIJO" {% if contrato and contrato.tipo == "FIJO" %}selected{% endif %}>Término Fijo</option>
+              <option value="INDEF" {% if contrato and contrato.tipo == "INDEF" %}selected{% endif %}>Indefinido</option>
+              <option value="OBRA" {% if contrato and contrato.tipo == "OBRA" %}selected{% endif %}>Obra o Labor</option>
+              <option value="PRESTACION" {% if contrato and contrato.tipo == "PRESTACION" %}selected{% endif %}>Prestación de Servicios</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label for="contrato-editar-estado" class="form-label text-danger fw-bold">Estado *</label>
+            <select class="form-select" id="contrato-editar-estado" name="estado" required>
+              <option value="ACTIVO" {% if contrato and contrato.estado == "ACTIVO" %}selected{% endif %}>Activo</option>
+              <option value="INACTIVO" {% if contrato and contrato.estado == "INACTIVO" %}selected{% endif %}>Inactivo</option>
+              <option value="HISTORICO" {% if contrato and contrato.estado == "HISTORICO" %}selected{% endif %}>Histórico</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      
+      {# Fechas #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-calendar me-2"></i>Fechas
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="contrato-editar-fecha_inicio" class="form-label text-danger fw-bold">Fecha Inicio *</label>
+            <input type="date" class="form-control" id="contrato-editar-fecha_inicio" name="fecha_inicio" 
+                   value="{% if contrato %}{{ contrato.fecha_inicio|date:'Y-m-d' }}{% endif %}" 
+                   required>
+          </div>
+          <div class="col-md-6">
+            <label for="contrato-editar-fecha_fin" class="form-label">Fecha Fin</label>
+            <div class="input-group">
+              <input type="date" class="form-control" id="contrato-editar-fecha_fin" name="fecha_fin" 
+                     value="{% if contrato and contrato.fecha_fin %}{{ contrato.fecha_fin|date:'Y-m-d' }}{% endif %}">
+              <div class="input-group-text">
+                <input class="form-check-input mt-0" type="checkbox" id="contrato-editar-indefinido" aria-label="Contrato Indefinido" {% if not contrato.fecha_fin %}checked{% endif %}>
+                <label class="form-check-label ms-2 small" for="contrato-editar-indefinido">Indefinido</label>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      {# Información del Cargo #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-briefcase me-2"></i>Información del Cargo
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <label for="contrato-editar-cargo" class="form-label text-danger fw-bold">Cargo *</label>
+            <input type="text" class="form-control" id="contrato-editar-cargo" name="cargo" 
+                   value="{% if contrato %}{{ contrato.cargo }}{% endif %}" 
+                   placeholder="Cargo del empleado" required>
+          </div>
+        </div>
+      </div>
+      
+      {# Valores Económicos #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-currency-dollar me-2"></i>Valores Económicos (COP)
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label for="contrato-editar-salario_mensual" class="form-label text-danger fw-bold">Salario Mensual (COP) *</label>
+            <input type="number" class="form-control" id="contrato-editar-salario_mensual" name="salario_mensual" 
+                   value="{% if contrato %}{{ contrato.salario_mensual|unlocalize }}{% endif %}" 
+                   step="0.01" min="0" required>
+            <small class="form-text text-muted">Valor en Pesos Colombianos</small>
+          </div>
+          <div class="col-md-6">
+            <label for="contrato-editar-auxilio_transporte" class="form-label">Auxilio de Transporte (COP)</label>
+            <input type="number" class="form-control" id="contrato-editar-auxilio_transporte" name="auxilio_transporte"
+                   value="{% if contrato %}{{ contrato.auxilio_transporte|default:0|unlocalize }}{% else %}0{% endif %}"
+                   step="0.01" min="0">
+            <small class="form-text text-muted">Valor en Pesos Colombianos</small>
+          </div>
+          <div class="col-md-6">
+            <label for="contrato-editar-horas_semanales" class="form-label text-danger fw-bold">Jornada Semanal *</label>
+            <select class="form-select" id="contrato-editar-horas_semanales" name="horas_semanales" required>
+              {% with hs=contrato.horas_semanales|default:42 %}
+              <option value="42" {% if hs == 42 %}selected{% endif %}>42 h/semana — Estándar Colombia 2026</option>
+              <option value="40" {% if hs == 40 %}selected{% endif %}>40 h/semana</option>
+              <option value="44" {% if hs == 44 %}selected{% endif %}>44 h/semana</option>
+              <option value="48" {% if hs == 48 %}selected{% endif %}>48 h/semana</option>
+              <option value="36" {% if hs == 36 %}selected{% endif %}>36 h/semana</option>
+              {% endwith %}
+            </select>
+            <small class="form-text text-muted">Ley 2101/2021 — base para cálculo de H.E. y recargos</small>
+          </div>
+          <div class="col-md-12">
+            <label for="contrato-editar-prestamos_empresa" class="form-label">Préstamos de la Empresa (COP)</label>
+            <input type="number" class="form-control" id="contrato-editar-prestamos_empresa" name="prestamos_empresa" 
+                   value="{% if contrato %}{{ contrato.prestamos_empresa|default:0|unlocalize }}{% else %}0{% endif %}" 
+                   step="0.01" min="0" 
+                   placeholder="Préstamos o deudas que la empresa tiene con el empleado (puede ser 0)">
+            <small class="form-text text-muted">Valor en Pesos Colombianos</small>
+          </div>
+        </div>
+      </div>
+      
+      {# Archivo PDF #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-file-pdf me-2"></i>Documento
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <label for="contrato-editar-archivo_pdf" class="form-label">Archivo PDF del Contrato</label>
+            <input type="file" class="form-control" id="contrato-editar-archivo_pdf" name="archivo_pdf" accept=".pdf" 
+                   aria-label="Subir archivo PDF del contrato">
+            <small class="form-text text-muted">Copia digital del contrato firmado (PDF) - Opcional</small>
+            {% if contrato and contrato.archivo_pdf %}
+              <div class="mt-2">
+                <small class="text-muted">Archivo actual: <a href="{{ contrato.archivo_pdf.url }}" target="_blank">Ver PDF</a></small>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+    </form>
+  </div>
+  {# ⚠️ Offcanvas Footer para botones de acción #}
+  <div class="offcanvas-footer border-top bg-light p-3">
+    <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
+        <i class="bi bi-x-lg me-1"></i>Cancelar
+      </button>
+      {# v2026-10-06: ver el comentario equivalente en offcanvas_crear_contrato.html -- #}
+      {# hx-target hacia el mismo contenedor que observa setupOffcanvasLoadListener()  #}
+      {# re-abria este offcanvas en pleno cierre tras cada guardado exitoso.           #}
+      <button type="button" class="btn btn-success" id="btn-guardar-contrato-editar"
+              hx-patch="/api/v1/empleados/contratos/{{ contrato.uuid }}/"
+              hx-swap="none"
+              hx-include="#form-contrato-editar"
+              hx-encoding="multipart/form-data"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-on::before-request="this.disabled=true; this.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Guardando...';"
+              hx-on::response-error="let data={};try{data=JSON.parse(event.detail.xhr.responseText);}catch(e){}window.UIManager&&window.UIManager.handleError&&window.UIManager.handleError({ok:false,status:event.detail.xhr.status,data:data},'[contratos.editar]',{errorContainerSelector:'#form-contrato-editar-feedback'});">
+        <i class="bi bi-check-lg me-1"></i>Actualizar Contrato
+      </button>
+    </div>
+  </div>
+</div>

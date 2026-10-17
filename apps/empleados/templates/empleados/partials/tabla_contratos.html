@@ -1,0 +1,27 @@
+{# tabla_contratos.html — DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md) #}
+{# Esqueleto ESTATICO: ya no se sirve via HTMX/django-tables2 -- se incluye  #}
+{# una sola vez en empleados_list.html y contrato_list.js puebla <tbody>    #}
+{# via ajax contra POST /api/v1/empleados/contratos/dt/. Indices de columna #}
+{# deben coincidir 1:1 con fields_map/column_filters de                    #}
+{# ContratoViewSet.dt() (apps/empleados/api/viewsets.py).            #}
+{# La fila de filtros por columna NO va aqui como HTML estatico: DataTables#}
+{# reescribe el <thead> completo al iniciarse y la destruiria.             #}
+
+<div class="border rounded shadow-sm bg-white">
+  <div class="w-100" style="max-width:100%; overflow-x:auto;">
+    <table id="tabla-contratos" class="table table-hover align-middle mb-0 w-100">
+      <thead>
+        <tr>
+          <th>Empleado</th>
+          <th>Tipo Contrato</th>
+          <th>Inicio</th>
+          <th>Fin</th>
+          <th>Salario</th>
+          <th>Estado</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>

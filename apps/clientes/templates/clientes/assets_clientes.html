@@ -1,0 +1,17 @@
+{% load static %}
+
+{# DataTables 3.x (solo grilla "Clientes" -- Contactos/Historial siguen con Tabulator) #}
+{% include 'clientes/assets_clientes_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+{# BLOQUE 1: API Wrappers - DEBE cargarse PRIMERO (requerido por features) #}
+<script src="{% static 'clientes/js/clientes.api.js' %}"></script>
+
+{# BLOQUE 2: Features - Módulos Refactorizados #}
+<script src="{% static 'clientes/js/clientes.utils.js' %}"></script>
+<script src="{% static 'clientes/js/clientes.list.js' %}"></script>
+<script src="{% static 'clientes/js/clientes.editor.js' %}"></script>
+<script src="{% static 'clientes/js/clientes.detalle.js' %}"></script>
+<script src="{% static 'clientes/js/clientes.contactos.js' %}"></script>
+<script src="{% static 'clientes/js/clientes.cartera.js' %}"></script>
+

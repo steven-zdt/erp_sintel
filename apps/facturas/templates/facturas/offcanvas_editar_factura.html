@@ -1,0 +1,670 @@
+{# offcanvas_editar_factura.html v3.10.2 — Tabs + Fichas enriquecidas #}
+{# Campos XML: siempre readonly (fuente de verdad del XML importado)  #}
+{# Campos manuales: siempre editables independientemente del estado   #}
+{% load static %}
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-factura"
+     aria-labelledby="offcanvas-factura-label" style="width: 95%; max-width: 1060px;">
+
+  {# ── HEADER ─────────────────────────────────────────────────────── #}
+  <div class="offcanvas-header border-bottom" style="background: linear-gradient(135deg,#1e3a5f 0%,#2563a8 100%);">
+    <div class="d-flex flex-column">
+      <h5 class="offcanvas-title text-white mb-1" id="offcanvas-factura-label">
+        <i class="bi bi-receipt me-2"></i>
+        {% if factura %}{{ factura.numero }}{% else %}Nueva Factura{% endif %}
+      </h5>
+      {% if factura %}
+      <div class="d-flex gap-2 flex-wrap">
+        {# Badge Estado #}
+        {% with e=factura.estado %}
+        <span class="badge
+          {% if e == 'BORRADOR' %}bg-secondary
+          {% elif e == 'ENVIADA' %}bg-info text-dark
+          {% elif e == 'ACEPTADA' %}bg-success
+          {% elif e == 'RECHAZADA' %}bg-danger
+          {% else %}bg-dark{% endif %}">
+          <i class="bi bi-circle-fill me-1" style="font-size:.55rem;vertical-align:middle;"></i>
+          {{ factura.get_estado_display }}
+        </span>
+        {% endwith %}
+        {# Badge Estado Pago #}
+        {% if factura.estado_pago %}
+        {% with p=factura.estado_pago %}
+        <span class="badge
+          {% if p == 'PAGADA' %}bg-success
+          {% elif p == 'PAGO_PARCIAL' %}bg-warning text-dark
+          {% else %}bg-danger{% endif %}">
+          <i class="bi bi-cash me-1"></i>{{ factura.get_estado_pago_display }}
+        </span>
+        {% endwith %}
+        {% endif %}
+        {# Badge Naturaleza #}
+        {% if factura.naturaleza %}
+        <span class="badge {% if factura.naturaleza == 'VENTA' %}bg-primary{% else %}bg-warning text-dark{% endif %}">
+          {% if factura.naturaleza == 'VENTA' %}<i class="bi bi-arrow-up-right me-1"></i>Venta
+          {% else %}<i class="bi bi-arrow-down-left me-1"></i>Compra{% endif %}
+        </span>
+        {% endif %}
+        {# Badge Moneda #}
+        <span class="badge bg-light text-dark border">{{ factura.moneda|default:"COP" }}</span>
+      </div>
+      {% endif %}
+    </div>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body p-0 d-flex flex-column" style="overflow:hidden;">
+
+    <div id="form-factura-feedback" class="alert alert-danger d-none mx-3 mt-3 mb-0 py-2 small" role="alert"></div>
+    {% if error %}
+    <div class="alert alert-warning mx-3 mt-3 mb-0 small" role="alert">
+      <i class="bi bi-exclamation-triangle me-2"></i>{{ error }}
+    </div>
+    {% endif %}
+
+    <form id="form-factura" method="POST" onsubmit="return false;"
+          class="d-flex flex-column flex-grow-1" style="overflow:hidden;"
+          data-naturaleza="{% if factura %}{{ factura.naturaleza }}{% endif %}">
+      <input type="hidden" id="factura-id" name="id" value="{% if factura %}{{ factura.uuid }}{% endif %}">
+
+      {# ── NAV TABS ─────────────────────────────────────────────────── #}
+      <ul class="nav nav-tabs px-3 pt-2 bg-light border-bottom flex-shrink-0" id="factura-editor-tabs">
+        <li class="nav-item">
+          <a class="nav-link active small fw-semibold" data-bs-toggle="tab" href="#ftab-general">
+            <i class="bi bi-sliders me-1"></i>General
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-partes">
+            <i class="bi bi-people me-1"></i>Emisor / Receptor
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-comercial">
+            <i class="bi bi-link-45deg me-1"></i>Comercial
+            {% if factura and factura.cliente_uuid or factura and factura.proveedor_uuid %}
+            <span class="badge bg-success rounded-pill ms-1" style="font-size:.6rem;">●</span>
+            {% endif %}
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-items">
+            <i class="bi bi-list-ul me-1"></i>Ítems
+            {% if factura and factura.items.exists %}
+            <span class="badge bg-secondary rounded-pill ms-1" style="font-size:.6rem;">{{ factura.items.count }}</span>
+            {% endif %}
+          </a>
+        </li>
+        <li class="nav-item">
+          <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-dian">
+            <i class="bi bi-shield-check me-1"></i>DIAN
+            {% if factura and factura.dian_validation_code %}
+            <span class="badge bg-success rounded-pill ms-1" style="font-size:.6rem;">✓</span>
+            {% endif %}
+          </a>
+        </li>
+      </ul>
+
+      {# ── TAB CONTENT ──────────────────────────────────────────────── #}
+      <div class="tab-content flex-grow-1 overflow-auto px-3 py-3">
+
+        {# ═══ TAB: GENERAL ════════════════════════════════════════════ #}
+        <div class="tab-pane fade show active" id="ftab-general">
+          <div class="alert alert-light border small py-2 mb-3">
+            <i class="bi bi-lock-fill text-secondary me-1"></i><strong>Campos XML</strong> son solo lectura.
+            <i class="bi bi-pencil-fill text-primary ms-2 me-1"></i><strong>Campos azules</strong> son editables.
+          </div>
+
+          {# Fila 1: identificación #}
+          <div class="row g-3 mb-3">
+            <div class="col-md-4">
+              <label for="factura-numero" class="form-label small text-muted mb-1">Número de Factura</label>
+              <input type="text" class="form-control form-control-sm bg-light"
+                     id="factura-numero" name="numero"
+                     value="{% if factura %}{{ factura.numero }}{% endif %}" readonly>
+            </div>
+            <div class="col-md-4">
+              <label for="factura-tipo" class="form-label small text-muted mb-1">Tipo</label>
+              <input type="hidden" name="tipo" value="{% if factura %}{{ factura.tipo }}{% endif %}">
+              <select class="form-select form-select-sm bg-light" id="factura-tipo" disabled>
+                {% for value, label in tipos_factura %}
+                  <option value="{{ value }}" {% if factura and factura.tipo == value %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-md-4">
+              <label for="factura-fecha-emision" class="form-label small text-muted mb-1">Fecha de Emisión</label>
+              <input type="datetime-local" class="form-control form-control-sm bg-light"
+                     id="factura-fecha-emision" name="fecha_emision"
+                     value="{% if factura and factura.fecha_emision %}{{ factura.fecha_emision|date:'Y-m-d\TH:i' }}{% endif %}" readonly>
+            </div>
+          </div>
+
+          {# Fila 2: estados + categoría (EDITABLES) #}
+          <div class="card border-primary mb-3">
+            <div class="card-header bg-primary bg-opacity-10 border-primary py-2 d-flex align-items-center gap-2">
+              <i class="bi bi-pencil-square text-primary"></i>
+              <span class="small fw-semibold text-primary">Gestión Manual</span>
+              <span class="badge bg-primary ms-auto">Editable</span>
+            </div>
+            <div class="card-body py-3">
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label for="factura-estado" class="form-label small fw-semibold">Estado</label>
+                  <input type="hidden" name="estado" value="{% if factura %}{{ factura.estado }}{% endif %}">
+                  <select class="form-select form-select-sm select-shield" id="factura-estado" data-target="estado">
+                    {% for value, label in estados %}
+                      <option value="{{ value }}" {% if factura and factura.estado == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label for="factura-estado-pago" class="form-label small fw-semibold">Estado de Pago</label>
+                  <input type="hidden" name="estado_pago" value="{% if factura %}{{ factura.estado_pago }}{% endif %}">
+                  <select class="form-select form-select-sm select-shield" id="factura-estado-pago" data-target="estado_pago">
+                    {% for value, label in estados_pago %}
+                      <option value="{{ value }}" {% if factura and factura.estado_pago == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label for="factura-categoria" class="form-label small fw-semibold">Categoría</label>
+                  <input type="hidden" name="categoria" value="{% if factura %}{{ factura.categoria }}{% endif %}">
+                  <select class="form-select form-select-sm select-shield" id="factura-categoria" data-target="categoria">
+                    {% for value, label in categorias %}
+                      <option value="{{ value }}" {% if factura and factura.categoria == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label for="factura-fecha-vencimiento" class="form-label small fw-semibold">Fecha de Vencimiento</label>
+                  <input type="date" class="form-control form-control-sm"
+                         id="factura-fecha-vencimiento" name="fecha_vencimiento"
+                         value="{% if factura and factura.fecha_vencimiento %}{{ factura.fecha_vencimiento|date:'Y-m-d' }}{% endif %}">
+                </div>
+                <div class="col-md-4">
+                  <label for="factura-forma-pago" class="form-label small fw-semibold">Forma de Pago</label>
+                  <input type="text" class="form-control form-control-sm"
+                         id="factura-forma-pago" name="forma_pago"
+                         value="{% if factura %}{{ factura.forma_pago }}{% endif %}"
+                         placeholder="Ej: Transferencia">
+                </div>
+                <div class="col-md-4">
+                  <label for="factura-payment-due-date" class="form-label small fw-semibold">Fecha Límite de Pago</label>
+                  <input type="date" class="form-control form-control-sm"
+                         id="factura-payment-due-date" name="payment_due_date"
+                         value="{% if factura and factura.payment_due_date %}{{ factura.payment_due_date|date:'Y-m-d' }}{% endif %}">
+                </div>
+                <div class="col-md-4">
+                  <label for="factura-medio-pago-codigo" class="form-label small fw-semibold">Código Medio de Pago</label>
+                  <input type="text" class="form-control form-control-sm"
+                         id="factura-medio-pago-codigo" name="medio_pago_codigo"
+                         value="{% if factura %}{{ factura.medio_pago_codigo }}{% endif %}"
+                         placeholder="Ej: 10 = Efectivo, 01 = Transferencia">
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+
+        {# ═══ TAB: EMISOR / RECEPTOR ══════════════════════════════════ #}
+        <div class="tab-pane fade" id="ftab-partes">
+          <div class="row g-3">
+            {# Emisor #}
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
+                  <span class="small fw-semibold"><i class="bi bi-building me-1"></i>Emisor</span>
+                  <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+                </div>
+                <div class="card-body py-3">
+                  <div class="row g-2">
+                    <div class="col-12">
+                      <label for="factura-emisor-nit" class="form-label small text-muted mb-1">NIT</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-emisor-nit" name="emisor_nit" value="{% if factura %}{{ factura.emisor_nit }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-12">
+                      <label for="factura-emisor-razon-social" class="form-label small text-muted mb-1">Razón Social</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-emisor-razon-social" name="emisor_razon_social" value="{% if factura %}{{ factura.emisor_razon_social }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-12">
+                      <label for="factura-emisor-direccion" class="form-label small text-muted mb-1">Dirección</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-emisor-direccion" name="emisor_direccion" value="{% if factura %}{{ factura.emisor_direccion }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-6">
+                      <label for="factura-emisor-email" class="form-label small text-muted mb-1">Email</label>
+                      <input type="email" class="form-control form-control-sm bg-light"
+                             id="factura-emisor-email" name="emisor_email" value="{% if factura %}{{ factura.emisor_email }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-6">
+                      <label for="factura-emisor-telefono" class="form-label small text-muted mb-1">Teléfono</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-emisor-telefono" name="emisor_telefono" value="{% if factura %}{{ factura.emisor_telefono }}{% endif %}" readonly>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            {# Receptor #}
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
+                  <span class="small fw-semibold"><i class="bi bi-person-badge me-1"></i>Receptor</span>
+                  <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+                </div>
+                <div class="card-body py-3">
+                  <div class="row g-2">
+                    <div class="col-12">
+                      <label for="factura-receptor-nit" class="form-label small text-muted mb-1">NIT</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-receptor-nit" name="receptor_nit" value="{% if factura %}{{ factura.receptor_nit }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-12">
+                      <label for="factura-receptor-razon-social" class="form-label small text-muted mb-1">Razón Social</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-receptor-razon-social" name="receptor_razon_social" value="{% if factura %}{{ factura.receptor_razon_social }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-12">
+                      <label for="factura-receptor-direccion" class="form-label small text-muted mb-1">Dirección</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-receptor-direccion" name="receptor_direccion" value="{% if factura %}{{ factura.receptor_direccion }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-6">
+                      <label for="factura-receptor-email" class="form-label small text-muted mb-1">Email</label>
+                      <input type="email" class="form-control form-control-sm bg-light"
+                             id="factura-receptor-email" name="receptor_email" value="{% if factura %}{{ factura.receptor_email }}{% endif %}" readonly>
+                    </div>
+                    <div class="col-6">
+                      <label for="factura-receptor-telefono" class="form-label small text-muted mb-1">Teléfono</label>
+                      <input type="text" class="form-control form-control-sm bg-light"
+                             id="factura-receptor-telefono" name="receptor_telefono" value="{% if factura %}{{ factura.receptor_telefono }}{% endif %}" readonly>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {# ═══ TAB: COMERCIAL ══════════════════════════════════════════ #}
+        <div class="tab-pane fade" id="ftab-comercial">
+
+          {# ── CLIENTE (naturaleza VENTA) ─────────────────────────── #}
+          {% if factura and factura.naturaleza == 'VENTA' %}
+          <div class="card border-primary mb-3">
+            <div class="card-header bg-primary bg-opacity-10 border-primary py-2 d-flex align-items-center gap-2">
+              <i class="bi bi-person-check text-primary"></i>
+              <span class="small fw-semibold text-primary">Cliente</span>
+              <span id="badge-cliente-vinculado" class="badge ms-auto {% if factura.cliente_uuid %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                {% if factura.cliente_uuid %}Vinculado{% else %}Sin vincular{% endif %}
+              </span>
+            </div>
+            <div class="card-body py-3">
+              <label for="factura-cliente_search" class="form-label small fw-semibold mb-1">Buscar o crear cliente</label>
+              <div class="position-relative mb-1">
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                  <input type="text" class="form-control" id="factura-cliente_search"
+                         placeholder="Nombre, NIT o email..." autocomplete="off"
+                         value="{{ cliente_info.label|default:'' }}">
+                  <input type="hidden" id="factura-cliente_uuid" name="cliente_uuid"
+                         value="{{ factura.cliente_uuid|default:'' }}">
+                  <button type="button" class="btn btn-outline-primary btn-sm" id="btn-quick-crear-cliente"
+                          title="Crear nuevo cliente">
+                    <i class="bi bi-plus-lg me-1"></i>Nuevo
+                  </button>
+                </div>
+                <div id="factura-cliente-suggestions"
+                     class="list-group position-absolute shadow-sm d-none"
+                     style="z-index:1060;width:100%;top:100%;left:0;max-height:190px;overflow-y:auto;"></div>
+              </div>
+              <div class="form-text mb-3">
+                <i class="bi bi-info-circle me-1"></i>Escribe 2+ caracteres para buscar. Usa <strong>Nuevo</strong> si el cliente no existe aún.
+              </div>
+
+              {# Ficha dinámica del cliente — actualizada por JS al seleccionar #}
+              <div id="ficha-cliente-container">
+                {% if cliente_info %}
+                <div class="card bg-light border-0">
+                  <div class="card-body py-2 px-3">
+                    <div class="d-flex align-items-start gap-3">
+                      <div class="rounded-circle bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
+                           style="width:42px;height:42px;">
+                        <i class="bi bi-person-fill text-primary fs-5"></i>
+                      </div>
+                      <div class="flex-grow-1 min-width-0">
+                        <div class="fw-semibold">{{ cliente_info.razon_social }}</div>
+                        {% if cliente_info.nombre_comercial %}
+                        <div class="text-muted small">{{ cliente_info.nombre_comercial }}</div>
+                        {% endif %}
+                        <div class="row g-2 mt-1">
+                          <div class="col-sm-6">
+                            <span class="text-muted small"><i class="bi bi-card-text me-1"></i>Doc:</span>
+                            <span class="small fw-semibold">{{ cliente_info.numero_documento }}</span>
+                          </div>
+                          {% if cliente_info.email %}
+                          <div class="col-sm-6 text-truncate">
+                            <span class="text-muted small"><i class="bi bi-envelope me-1"></i></span>
+                            <span class="small">{{ cliente_info.email }}</span>
+                          </div>
+                          {% endif %}
+                          {% if cliente_info.telefono %}
+                          <div class="col-sm-6">
+                            <span class="text-muted small"><i class="bi bi-telephone me-1"></i></span>
+                            <span class="small">{{ cliente_info.telefono }}</span>
+                          </div>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                {% else %}
+                <div class="text-muted small text-center py-3 border rounded bg-light">
+                  <i class="bi bi-person-x fs-4 d-block mb-1 text-secondary"></i>
+                  Sin cliente vinculado. Busca o crea uno.
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endif %}
+
+          {# ── PROVEEDOR (naturaleza COMPRA) ─────────────────────── #}
+          {% if factura and factura.naturaleza == 'COMPRA' %}
+          <div class="card border-warning mb-3">
+            <div class="card-header bg-warning bg-opacity-10 border-warning py-2 d-flex align-items-center gap-2">
+              <i class="bi bi-truck text-warning"></i>
+              <span class="small fw-semibold" style="color:#856404;">Proveedor</span>
+              <span id="badge-proveedor-vinculado" class="badge ms-auto {% if factura.proveedor_uuid %}bg-success{% else %}bg-warning text-dark{% endif %}">
+                {% if factura.proveedor_uuid %}Vinculado{% else %}Sin vincular{% endif %}
+              </span>
+            </div>
+            <div class="card-body py-3">
+              <label for="factura-proveedor_search" class="form-label small fw-semibold mb-1">Buscar o crear proveedor</label>
+              <div class="position-relative mb-1">
+                <div class="input-group input-group-sm">
+                  <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+                  <input type="text" class="form-control" id="factura-proveedor_search"
+                         placeholder="Nombre, NIT..." autocomplete="off"
+                         value="{{ proveedor_info.label|default:'' }}">
+                  <input type="hidden" id="factura-proveedor_uuid" name="proveedor_uuid"
+                         value="{{ factura.proveedor_uuid|default:'' }}">
+                  <button type="button" class="btn btn-outline-warning btn-sm" id="btn-quick-crear-proveedor"
+                          style="color:#856404;" title="Crear nuevo proveedor">
+                    <i class="bi bi-plus-lg me-1"></i>Nuevo
+                  </button>
+                </div>
+                <div id="factura-proveedor-suggestions"
+                     class="list-group position-absolute shadow-sm d-none"
+                     style="z-index:1060;width:100%;top:100%;left:0;max-height:190px;overflow-y:auto;"></div>
+              </div>
+              <div class="form-text mb-3">
+                <i class="bi bi-info-circle me-1"></i>Escribe 2+ caracteres para buscar. Usa <strong>Nuevo</strong> si el proveedor no existe aún.
+              </div>
+
+              {# Ficha dinámica del proveedor — actualizada por JS al seleccionar #}
+              <div id="ficha-proveedor-container">
+                {% if proveedor_info %}
+                <div class="card bg-light border-0">
+                  <div class="card-body py-2 px-3">
+                    <div class="d-flex align-items-start gap-3">
+                      <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0"
+                           style="width:42px;height:42px;background:rgba(133,100,4,.12);">
+                        <i class="bi bi-truck fs-5" style="color:#856404;"></i>
+                      </div>
+                      <div class="flex-grow-1 min-width-0">
+                        <div class="fw-semibold">{{ proveedor_info.razon_social }}</div>
+                        {% if proveedor_info.nombre_comercial %}
+                        <div class="text-muted small">{{ proveedor_info.nombre_comercial }}</div>
+                        {% endif %}
+                        <div class="row g-2 mt-1">
+                          <div class="col-sm-6">
+                            <span class="text-muted small"><i class="bi bi-card-text me-1"></i>Doc:</span>
+                            <span class="small fw-semibold">{{ proveedor_info.numero_documento }}</span>
+                          </div>
+                          {% if proveedor_info.email %}
+                          <div class="col-sm-6 text-truncate">
+                            <span class="text-muted small"><i class="bi bi-envelope me-1"></i></span>
+                            <span class="small">{{ proveedor_info.email }}</span>
+                          </div>
+                          {% endif %}
+                          {% if proveedor_info.telefono %}
+                          <div class="col-sm-6">
+                            <span class="text-muted small"><i class="bi bi-telephone me-1"></i></span>
+                            <span class="small">{{ proveedor_info.telefono }}</span>
+                          </div>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+                {% else %}
+                <div class="text-muted small text-center py-3 border rounded bg-light">
+                  <i class="bi bi-truck fs-4 d-block mb-1 text-secondary"></i>
+                  Sin proveedor vinculado. Busca o crea uno.
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% endif %}
+
+          {# ── COTIZACIÓN ───────────────────────────────────────────── #}
+          <div class="card border-info mb-3">
+            <div class="card-header bg-info bg-opacity-10 border-info py-2 d-flex align-items-center gap-2">
+              <i class="bi bi-file-earmark-text text-info"></i>
+              <span class="small fw-semibold text-info">Cotización Asociada</span>
+              {% if factura and factura.cotizacion_uuid %}
+              <span class="badge bg-info text-dark ms-auto">Vinculada</span>
+              {% else %}
+              <span class="badge bg-light text-muted border ms-auto">Opcional</span>
+              {% endif %}
+            </div>
+            <div class="card-body py-3">
+              <label for="factura-cotizacion_uuid" class="form-label small fw-semibold mb-1">
+                Cotización asociada
+              </label>
+              <select class="form-select form-select-sm" id="factura-cotizacion_uuid" name="cotizacion_uuid"
+                      data-current="{% if factura and factura.cotizacion_uuid %}{{ factura.cotizacion_uuid }}{% endif %}"
+                      data-current-label="{% if factura and factura.cotizacion_numero %}{{ factura.cotizacion_numero }}{% endif %}">
+                <option value="">— Sin cotización vinculada —</option>
+                {% if factura and factura.cotizacion_uuid %}
+                  <option value="{{ factura.cotizacion_uuid }}" selected>
+                    {{ factura.cotizacion_numero|default:"Cotización vinculada" }}
+                  </option>
+                {% endif %}
+              </select>
+              <div class="form-text mt-1 small">
+                <i class="bi bi-info-circle me-1"></i>
+                Relación no estricta: la factura conserva su historial si la cotización se elimina.
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        {# ═══ TAB: ÍTEMS ══════════════════════════════════════════════ #}
+        <div class="tab-pane fade" id="ftab-items">
+
+          {# Tabla de ítems #}
+          <div class="card mb-3">
+            <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
+              <span class="small fw-semibold"><i class="bi bi-list-ul me-1"></i>Ítems de la Factura</span>
+              <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+            </div>
+            <div class="card-body p-0">
+              <div class="table-responsive">
+                <table class="table table-sm table-hover mb-0" id="tabla-items-factura">
+                  <thead class="table-light">
+                    <tr class="small">
+                      <th class="ps-3">#</th>
+                      <th>Código</th>
+                      <th>Descripción</th>
+                      <th class="text-center">Cant.</th>
+                      <th>Unidad</th>
+                      <th class="text-end">Valor Unit.</th>
+                      <th class="text-end">IVA</th>
+                      <th class="text-end pe-3">Total</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-items-factura">
+                    {% if factura and factura.items.exists %}
+                      {% for item in factura.items.all %}
+                        <tr data-item-id="{{ item.id }}">
+                          <td class="ps-3 text-muted small">{{ forloop.counter }}</td>
+                          <td><code class="small">{{ item.codigo|default:"—" }}</code></td>
+                          <td class="small">{{ item.descripcion }}</td>
+                          <td class="text-center small">{{ item.cantidad }}</td>
+                          <td class="text-muted small">{{ item.unidad_medida }}</td>
+                          <td class="text-end small">${{ item.valor_unitario|floatformat:2 }}</td>
+                          <td class="text-end small">
+                            {% if item.porcentaje_iva %}
+                            <span class="badge bg-light text-dark border">{{ item.porcentaje_iva|floatformat:0 }}%</span>
+                            {% else %}—{% endif %}
+                          </td>
+                          <td class="text-end fw-semibold pe-3 small">${{ item.total|floatformat:2 }}</td>
+                        </tr>
+                      {% endfor %}
+                    {% else %}
+                      <tr id="row-sin-items">
+                        <td colspan="8" class="text-center text-muted py-4 small">
+                          <i class="bi bi-inbox fs-4 d-block mb-1 text-secondary"></i>
+                          Sin ítems cargados
+                        </td>
+                      </tr>
+                    {% endif %}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {# Totales #}
+          <div class="card">
+            <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
+              <span class="small fw-semibold"><i class="bi bi-calculator me-1"></i>Resumen de Totales</span>
+              <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+            </div>
+            <div class="card-body py-3">
+              <div class="row justify-content-end">
+                <div class="col-md-5">
+                  <table class="table table-sm mb-0">
+                    <tbody>
+                      <tr>
+                        <td class="text-end text-muted small">Subtotal</td>
+                        <td class="text-end small fw-semibold" id="factura-subtotal">
+                          {% if factura %}${{ factura.subtotal|floatformat:2 }}{% else %}$0.00{% endif %}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td class="text-end text-muted small">Impuestos (IVA)</td>
+                        <td class="text-end small" id="factura-impuestos">
+                          {% if factura %}${{ factura.impuestos|floatformat:2 }}{% else %}$0.00{% endif %}
+                        </td>
+                      </tr>
+                      <tr class="table-primary">
+                        <td class="text-end fw-bold">Total</td>
+                        <td class="text-end fw-bold fs-5" id="factura-total">
+                          {% if factura %}${{ factura.total|floatformat:2 }}{% else %}$0.00{% endif %}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+
+        {# ═══ TAB: DIAN ════════════════════════════════════════════════ #}
+        <div class="tab-pane fade" id="ftab-dian">
+          {% if factura and factura.cufe %}
+          <div class="card border-success mb-3">
+            <div class="card-header bg-success bg-opacity-10 border-success py-2">
+              <span class="small fw-semibold text-success">
+                <i class="bi bi-shield-check me-1"></i>Validación DIAN
+              </span>
+            </div>
+            <div class="card-body py-3">
+              <div class="row g-3">
+                {% if factura.dian_validation_code %}
+                <div class="col-md-4">
+                  <label class="form-label small text-muted mb-1">Código Validación</label>
+                  <div class="form-control form-control-sm bg-light small">{{ factura.dian_validation_code }}</div>
+                </div>
+                {% endif %}
+                {% if factura.dian_validation_fecha %}
+                <div class="col-md-4">
+                  <label class="form-label small text-muted mb-1">Fecha Validación</label>
+                  <div class="form-control form-control-sm bg-light small">{{ factura.dian_validation_fecha|date:"d/m/Y" }}</div>
+                </div>
+                {% endif %}
+                {% if factura.dian_validation_desc %}
+                <div class="col-12">
+                  <label class="form-label small text-muted mb-1">Descripción</label>
+                  <div class="form-control form-control-sm bg-light small h-auto py-2">{{ factura.dian_validation_desc }}</div>
+                </div>
+                {% endif %}
+                <div class="col-12">
+                  <label for="factura-cufe" class="form-label small text-muted mb-1">CUFE</label>
+                  <div class="input-group input-group-sm">
+                    <input type="text" class="form-control bg-light font-monospace small"
+                           id="factura-cufe" value="{{ factura.cufe }}" readonly>
+                    <button class="btn btn-outline-secondary btn-sm" type="button"
+                            onclick="navigator.clipboard.writeText('{{ factura.cufe }}');this.innerHTML='<i class=\'bi bi-check-lg\'></i>';"
+                            title="Copiar CUFE">
+                      <i class="bi bi-clipboard"></i>
+                    </button>
+                  </div>
+                </div>
+                {% if factura.qr_url %}
+                <div class="col-12">
+                  <label for="factura-qr-url" class="form-label small text-muted mb-1">URL QR DIAN</label>
+                  <div class="input-group input-group-sm">
+                    <input type="text" class="form-control bg-light small" id="factura-qr-url" value="{{ factura.qr_url }}" readonly>
+                    <a href="{{ factura.qr_url }}" target="_blank" class="btn btn-outline-primary btn-sm" title="Abrir en DIAN">
+                      <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                  </div>
+                </div>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+          {% else %}
+          <div class="text-center text-muted py-5">
+            <i class="bi bi-shield-x fs-1 d-block mb-2 text-secondary"></i>
+            <p class="mb-0 small">Esta factura aún no tiene información de validación DIAN.</p>
+          </div>
+          {% endif %}
+        </div>
+
+      </div>{# /tab-content #}
+
+      {# ── FOOTER fijo ───────────────────────────────────────────────── #}
+      <div class="d-flex justify-content-between align-items-center gap-2 px-3 py-3 border-top bg-light flex-shrink-0">
+        <span class="text-muted small">
+          {% if factura %}<i class="bi bi-clock-history me-1"></i>Última actualización: —{% endif %}
+        </span>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="offcanvas">
+            <i class="bi bi-x-circle me-1"></i>Cancelar
+          </button>
+          <button type="submit" class="btn btn-sm btn-primary" id="btn-guardar-factura">
+            <i class="bi bi-check-circle me-1"></i>Guardar Cambios
+          </button>
+        </div>
+      </div>
+
+    </form>
+  </div>
+</div>
+
+<script src="{% static 'facturas/js/features/facturas_editor.js' %}"></script>

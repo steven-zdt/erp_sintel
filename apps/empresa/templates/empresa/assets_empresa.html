@@ -1,0 +1,43 @@
+{% load static %}
+{# assets_empresa.html - Assets del módulo Empresa #}
+{# Fase 5-BIS: MailInboxConfig sigue en django-tables2 + HTMX. #}
+{# Empresa/Sede/Area migradas a DataTables 3.x client-side (2026-09-24, #}
+{# solo UI -- ver empresa_datatable.js/sede_datatable.js/area_datatable.js). #}
+{% include 'empresa/assets_empresa_datatables.html' %}
+{# ⚠️ ORDEN CRÍTICO: Los scripts DEBEN cargarse en este orden exacto (sin async/defer) #}
+{# 1. assets_core.html (incluye DOMUtils, http(), etc.) - ya cargado en workspace.html #}
+{# 2. empresa.api.js (define window.empresaAPI) - Capa de Datos (opcional, legacy) #}
+{# 3. features/empresa_list.js - Feature: Listado (delegacion de eventos) #}
+{# 4. features/empresa_editor.js - Feature: Editor y Offcanvas #}
+
+{# BLOQUE 1: Feature-Sliced Architecture #}
+{# Feature 1: Listado #}
+<script src="{% static 'empresa/js/features/empresa_list.js' %}"></script>
+<script src="{% static 'empresa/js/features/empresa_datatable.js' %}"></script>
+
+{# Feature 2: Editor y Offcanvas #}
+<script src="{% static 'empresa/js/features/empresa_editor.js' %}"></script>
+
+{# Feature 3: Sede #}
+<script src="{% static 'empresa/js/features/sede_list.js' %}"></script>
+<script src="{% static 'empresa/js/features/sede_editor.js' %}"></script>
+<script src="{% static 'empresa/js/features/sede_datatable.js' %}"></script>
+
+{# Feature 4: Area #}
+<script src="{% static 'empresa/js/features/area_list.js' %}"></script>
+<script src="{% static 'empresa/js/features/area_editor.js' %}"></script>
+<script src="{% static 'empresa/js/features/area_datatable.js' %}"></script>
+
+{% comment %}
+  Remediacion polling descontrolado (auditoria 2026-08-06, hallazgo C7): el listener
+  "htmx:afterSettle" que existia aqui refrescaba las 4 tablas (Empresa/Sede/Area/
+  MailInboxConfig) cada vez que CUALQUIERA de ellas se asentaba dentro de
+  #ui-empresa-list -- pero esas mismas 4 tablas viven DENTRO de #ui-empresa-list,
+  asi que cada refresco disparaba su propio settle, que volvia a disparar los 4
+  refrescos, en un bucle sin fin (~47 peticiones/segundo sostenidas). Cada modulo
+  (empresa_list.js, sede_list.js, area_list.js, mailinboxconfig_list.js) ya dispara
+  su propio evento "*-updated" sobre body tras una accion real de guardado
+  (empresaGuardada/sedeGuardada/areaGuardada/mailinboxConfigGuardado), que es lo unico que
+  sus respectivos hx-trigger="load, *-updated from:body" necesitan -- este listener
+  generico era enteramente redundante ademas de ser la causa del bucle.
+{% endcomment %}

@@ -1,0 +1,87 @@
+{# offcanvas_importar_empleados.html -- PLAN_IMPORTAR_EXPORTAR_EMPLEADOS_EXCEL_CSV_LOOP.md (LOOP 7) #}
+{# Wizard de 3 pasos: (1) subir archivo -> preview+validacion, (2) revisar filas, (3) confirmar #}
+
+<style>
+  #offcanvas-importar-empleados {
+    width: 760px !important;
+  }
+  #offcanvas-importar-empleados .import-row-status {
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-importar-empleados"
+  aria-labelledby="offcanvas-importar-empleados-label">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="offcanvas-importar-empleados-label">
+      <i class="bi bi-upload me-2"></i>Importar Empleados desde Excel/CSV
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body">
+
+    {# PASO 1: subir archivo #}
+    <div id="import-emp-paso-1">
+      <p class="text-muted small mb-3">
+        Suba un archivo <strong>.xlsx</strong> o <strong>.csv</strong> con los
+        datos iniciales de los empleados a crear.
+        <a href="/api/v1/empleados/import/plantilla/" class="ms-1">
+          <i class="bi bi-download me-1"></i>Descargar plantilla
+        </a>
+      </p>
+      <div class="mb-3">
+        <input type="file" class="form-control" id="import-emp-file" accept=".xlsx,.xls,.csv">
+      </div>
+      <div id="import-emp-error" class="alert alert-danger d-none small"></div>
+      <button type="button" class="btn btn-primary" id="import-emp-btn-subir">
+        <i class="bi bi-cloud-upload me-1"></i>Subir y validar
+      </button>
+    </div>
+
+    {# PASO 2: revisar resultado de validacion #}
+    <div id="import-emp-paso-2" class="d-none">
+      <div class="d-flex gap-2 mb-3">
+        <span class="badge bg-success">Válidas: <span id="import-emp-count-valid">0</span></span>
+        <span class="badge bg-danger">Inválidas: <span id="import-emp-count-invalid">0</span></span>
+        <span class="badge bg-warning text-dark">Duplicadas: <span id="import-emp-count-dup">0</span></span>
+        <span class="badge bg-secondary">Total: <span id="import-emp-count-total">0</span></span>
+      </div>
+      <div class="table-responsive mb-3" style="max-height: 360px; overflow-y: auto;">
+        <table class="table table-sm table-hover">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Documento</th>
+              <th>Nombre</th>
+              <th>Estado</th>
+              <th>Detalle</th>
+            </tr>
+          </thead>
+          <tbody id="import-emp-rows-body"></tbody>
+        </table>
+      </div>
+      <p class="text-muted small">
+        Solo las filas <strong>válidas</strong> se crearán al confirmar. Las
+        inválidas/duplicadas se omiten -- corrija el archivo y vuelva a
+        subirlo si quiere incluirlas.
+      </p>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-secondary" id="import-emp-btn-cancelar">
+          Cancelar
+        </button>
+        <button type="button" class="btn btn-primary" id="import-emp-btn-confirmar">
+          <i class="bi bi-check-lg me-1"></i>Confirmar importación
+        </button>
+      </div>
+    </div>
+
+    {# PASO 3: resultado final #}
+    <div id="import-emp-paso-3" class="d-none">
+      <div class="alert alert-success" id="import-emp-resultado-final"></div>
+      <button type="button" class="btn btn-primary" data-bs-dismiss="offcanvas">Cerrar</button>
+    </div>
+
+  </div>
+</div>

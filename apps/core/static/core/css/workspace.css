@@ -1,0 +1,557 @@
+/* Workspace CSS - Estilos extraídos de workspace.html */
+
+:root {
+  --bg: #ffffff;          /* white */
+  --bg-soft: #f9fafb;     /* gray-50 */
+  --panel: #ffffff;       /* white panel */
+  --text: #1f2937;        /* gray-800 */
+  --muted: #6b7280;       /* gray-500 */
+  --brand: #06b6d4;       /* cyan-500 */
+  --brand-2: #0891b2;     /* cyan-600 */
+  --ok: #22c55e;          /* green-500 */
+  --warn: #f59e0b;        /* amber-500 */
+  --err: #ef4444;         /* red-500 */
+  --border: #e5e7eb;      /* gray-200 */
+  --accent: #d1d5db;      /* gray-300 */
+}
+
+/* Layout base */
+.ws-shell { 
+  display: grid; 
+  grid-template-columns: 260px 1fr; 
+  gap: 0; 
+  min-height: calc(100vh - 64px); 
+  background: var(--bg-soft); 
+  color: var(--text); 
+}
+
+.ws-aside {
+  border-right: 1px solid var(--border);
+  background: var(--panel);
+  position: sticky;
+  top: 0;
+  height: calc(100vh - 64px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-shadow: 1px 0 3px rgba(0,0,0,0.05);
+}
+
+.ws-main {
+  padding: 24px;
+  background: var(--bg-soft);
+  /* Causa real (2026-09-24, verificado con Playwright): .ws-shell es un
+     grid de 2 columnas (260px 1fr) -- por spec, un item de grid tiene
+     min-width:auto implicito, asi que contenido ancho (tablas/filas de
+     KPIs) empujaba TODA la pagina mas ancha que el viewport en vez de
+     scrollear solo dentro de si mismo (overflow-x:auto en
+     .dataTables_wrapper, ver assets_datatables_cdn.html, nunca llegaba a
+     activarse porque el contenedor padre nunca se comprimia). min-width:0
+     hace que .ws-main respete el ancho real de la columna 1fr. */
+  min-width: 0;
+}
+
+/* Header lateral */
+.brand { 
+  display: flex; 
+  align-items: center; 
+  gap: .6rem; 
+  padding: 16px 16px 12px 16px; 
+  border-bottom: 1px solid var(--border);
+}
+
+.brand .dot { 
+  width: 10px; 
+  height: 10px; 
+  border-radius: 50%; 
+  background: linear-gradient(135deg, var(--brand), var(--brand-2)); 
+}
+
+.brand h2 { 
+  font-size: 14px; 
+  letter-spacing: .08em; 
+  text-transform: uppercase; 
+  color: var(--muted); 
+  margin: 0; 
+}
+
+/* Nav */
+.nav { 
+  list-style: none; 
+  padding: 8px; 
+  margin: 0; 
+}
+
+.nav li {
+  margin: 2px 0;
+}
+
+/* Encabezado de grupo conceptual (Inicio / Configuración / Relaciones / Operación / Finanzas) */
+.nav-section-header {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted);
+  padding: 16px 12px 4px 12px;
+}
+
+.nav-section-header:first-child {
+  padding-top: 8px;
+}
+
+.nav button, .nav a {
+  width: 100%; 
+  text-align: left; 
+  background: transparent; 
+  color: var(--text); 
+  border: 1px solid transparent;
+  padding: 10px 12px; 
+  border-radius: 10px; 
+  display: flex; 
+  align-items: center; 
+  gap: .6rem; 
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.nav button:hover, .nav a:hover { 
+  background: var(--bg-soft); 
+  border-color: var(--accent); 
+}
+
+.nav button[aria-current="page"], .nav a[aria-current="page"] { 
+  background: #e0f2fe; 
+  border-color: var(--brand-2); 
+  color: var(--brand-2); 
+}
+
+.nav .pill { 
+  font-size: 10px; 
+  color: var(--muted); 
+  margin-left: auto; 
+  background: var(--bg-soft); 
+  border: 1px solid var(--accent); 
+  border-radius: 999px; 
+  padding: 2px 6px; 
+}
+
+/* Header main */
+.ws-top { 
+  display: flex; 
+  align-items: center; 
+  justify-content: space-between; 
+  margin-bottom: 16px;
+}
+
+.ws-top h1 { 
+  font-size: 18px; 
+  margin: 0; 
+  color: var(--text); 
+}
+
+.ws-actions { 
+  display: flex; 
+  gap: 8px;
+}
+
+.btn { 
+  border: 1px solid var(--accent); 
+  color: var(--text); 
+  background: transparent; 
+  padding: 8px 12px; 
+  border-radius: 8px; 
+  cursor: pointer;
+}
+
+.btn:hover { 
+  border-color: var(--brand-2); 
+  color: var(--brand-2); 
+  background: var(--bg-soft); 
+}
+
+.btn.primary { 
+  background: linear-gradient(135deg, var(--brand), var(--brand-2)); 
+  color: white; 
+  border-color: transparent; 
+}
+
+.btn.primary:hover { 
+  filter: brightness(0.95); 
+}
+
+/* Panels */
+.panel { 
+  background: var(--panel); 
+  border: 1px solid var(--border); 
+  border-radius: 14px; 
+  padding: 16px; 
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1); 
+}
+
+.grid-2 { 
+  display: grid; 
+  grid-template-columns: 1fr 1fr; 
+  gap: 16px; 
+}
+
+.grid-3 { 
+  display: grid; 
+  grid-template-columns: 1fr 1fr 1fr; 
+  gap: 16px; 
+}
+
+.field { 
+  display: flex; 
+  flex-direction: column; 
+  gap: 6px; 
+}
+
+.field label { 
+  font-size: 12px; 
+  color: var(--muted); 
+}
+
+.field input, .field select { 
+  background: white; 
+  color: var(--text); 
+  border: 1px solid var(--accent); 
+  border-radius: 8px; 
+  padding: 10px 12px; 
+}
+
+.field input:focus, .field select:focus { 
+  outline: none; 
+  border-color: var(--brand-2); 
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.1); 
+}
+
+.help { 
+  font-size: 12px; 
+  color: var(--muted); 
+}
+
+.status { 
+  margin-top: 10px; 
+  font-size: 12px; 
+  color: var(--muted); 
+}
+
+.status.ok { 
+  color: var(--ok); 
+}
+
+.status.warn { 
+  color: var(--warn);
+}
+
+.status.err { 
+  color: var(--err);
+}
+
+/* Table minimal */
+table { 
+  width: 100%; 
+  border-collapse: collapse; 
+  font-size: 14px; 
+  background: white; 
+}
+
+th, td { 
+  text-align: left; 
+  padding: 10px 8px; 
+  border-bottom: 1px solid var(--border);
+}
+
+th { 
+  color: var(--muted); 
+  font-weight: 600; 
+  background: var(--bg-soft);
+}
+
+/* Responsive */
+@media (max-width: 1024px) {
+  .ws-shell { 
+    grid-template-columns: 1fr; 
+  }
+  .ws-aside { 
+    position: static; 
+    height: auto; 
+  }
+}
+
+/* Mobile nav toggle */
+.mobile-top { 
+  display: none; 
+  padding: 10px 16px; 
+  background: var(--panel); 
+  border-bottom: 1px solid var(--border);
+}
+
+.hamburger { 
+  background: transparent; 
+  border: 1px solid var(--accent); 
+  color: var(--text); 
+  border-radius: 8px; 
+  padding: 8px 12px; 
+}
+
+@media (max-width: 1024px) {
+  .mobile-top { 
+    display: flex; 
+    align-items: center; 
+    justify-content: space-between; 
+  }
+  .ws-aside[data-collapsed="true"] { 
+    display: none; 
+  }
+}
+
+/* Account dropdown (estilo Amazon) */
+#account-dropdown-container { 
+  position: relative; 
+}
+
+#account-dropdown-menu { 
+  min-width: 200px;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+#account-dropdown-menu a, #account-dropdown-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  text-decoration: none;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+#account-dropdown-menu button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+#account-dropdown-toggle {
+  cursor: pointer;
+}
+
+/* ===== Modo carnet (solo lectura / edición) ===== */
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.kfield {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  transition: all 0.2s ease;
+}
+
+.kfield.readonly {
+  background: var(--bg-soft);
+  border: 1px solid var(--accent);
+}
+
+.kfield.editable {
+  background: var(--panel);
+  border: 1px solid var(--brand-2);
+}
+
+.klabel {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.kvalue {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  padding: 8px 0;
+  font-size: 14px;
+  width: 100%;
+}
+
+.kfield.readonly .kvalue[readonly],
+.kfield.readonly .kvalue[disabled] {
+  color: var(--text);
+  opacity: 0.9;
+  cursor: default;
+}
+
+.kfield.editable .kvalue {
+  color: var(--text);
+  cursor: text;
+  border-bottom: 1px solid var(--border);
+  padding: 8px 4px;
+}
+
+.kfield.editable .kvalue:focus {
+  outline: none;
+  border-bottom-color: var(--brand-2);
+}
+
+/* Quitar aspecto de input al estar readonly */
+.kvalue[readonly], .kvalue[disabled] {
+  border: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  pointer-events: none;
+}
+
+/* En edición, permitir interacción */
+.kfield.editable .kvalue:not([readonly]):not([disabled]) {
+  pointer-events: auto;
+}
+
+/* Botonera contextual por vista */
+.actions-row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Grid para campos (compatible con grid-2 existente) */
+.kgrid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.kcol {
+  display: contents;
+}
+
+/* Campo de logo en modo readonly */
+.kfield.readonly #em_logo,
+.kfield.readonly #em_logo_remove {
+  display: none;
+}
+
+/* ===== Utilidades para reemplazar estilos inline ===== */
+
+/* Spacing */
+.mt-0 {
+  margin-top: 0;
+}
+
+.mt-2 {
+  margin-top: 8px;
+}
+
+.mt-3 {
+  margin-top: 12px;
+}
+
+.mt-4 {
+  margin-top: 16px;
+}
+
+.mt-6 {
+  margin-top: 24px;
+}
+
+.pt-6 {
+  padding-top: 24px;
+}
+
+/* Display */
+.d-none {
+  display: none;
+}
+
+.d-flex {
+  display: flex;
+}
+
+.d-flex-center-gap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.flex-1 {
+  flex: 1;
+}
+
+/* Grid */
+.kcol-full {
+  grid-column: 1 / -1;
+}
+
+/* Sizing */
+.max-w-120 {
+  max-width: 120px;
+  max-height: 120px;
+}
+
+.max-w-320 {
+  max-width: 320px;
+}
+
+.min-w-340 {
+  min-width: 340px;
+}
+
+/* Logo preview */
+.logo-preview {
+  max-width: 120px;
+  max-height: 120px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--bg-soft);
+}
+
+/* Card body separator */
+.card-body-separator {
+  border-top: 1px solid var(--border);
+  margin-top: 24px;
+  padding-top: 24px;
+}
+
+/* Z-index */
+.z-1080 {
+  z-index: 1080;
+}
+
+/* Avatar preview */
+#pf_avatar_preview {
+  margin-top: 8px;
+}
+
+/* Logo remove button */
+#em_logo_remove {
+  margin-top: 8px;
+}
+
+/* SINTEL v3.5: Offcanvas XL para formularios complejos */
+.offcanvas-xl {
+    width: 800px !important;
+}
+
+@media (max-width: 800px) {
+    .offcanvas-xl {
+        width: 100% !important;
+    }
+}

@@ -1,0 +1,49 @@
+{% load static %}
+{# list.html - Modulo Perfil - Feature-Sliced Architecture #}
+{# Alineado con patron estandar de workspace (gastos, empleados, etc.) #}
+<div id="workspace-perfil" class="ui-module ui-perfil">
+
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <div class="btn-group shadow-sm">
+            <button class="btn btn-primary px-3"
+                    type="button"
+                    id="btn-perfil-crear"
+                    title="Crear nuevo perfil"
+                    style="display: none;"
+                    hx-get="/api/v1/perfil/perfiles/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-perfil"
+                    hx-swap="innerHTML"
+                    hx-indicator="#spinner"
+                    hx-on::after-request="if(event.detail.successful){ window.Sintel?.Core?.mostrarOffcanvasSeguro('offcanvas-perfil-crear'); }">
+                <i class="bi bi-person-plus me-1"></i> Nuevo Perfil
+            </button>
+            <button class="btn btn-outline-secondary" id="btn-refrescar-perfil" title="Refrescar datos">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+        </div>
+        <div id="perfil-list-feedback" class="small fw-bold text-end"></div>
+    </div>
+
+    {# Busqueda client-side DataTables (2026-09-24, ver perfil.list.js) #}
+    <div class="mb-3">
+        <input type="text" id="search-perfil" class="form-control" placeholder="Buscar por nombre, cargo o departamento...">
+    </div>
+
+    {% comment %}
+    Tabla DataTables 3.x client-side (2026-09-24) -- esqueleto estatico,
+    poblado via ajax por perfil.list.js. id="perfiles-panel" se preserva
+    a proposito: la delegacion de eventos de perfil.page.js
+    (#perfiles-panel button[data-action]) sigue funcionando sin cambios.
+    {% endcomment %}
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-0">
+            <div id="perfiles-panel" style="min-height: 400px;">
+                <table id="tabla-perfiles" class="table table-hover align-middle mb-0" style="width:100%"></table>
+            </div>
+        </div>
+    </div>
+
+    {# Contenedor para Offcanvas (HTMX) #}
+    <div id="offcanvas-container-perfil"></div>
+
+</div>

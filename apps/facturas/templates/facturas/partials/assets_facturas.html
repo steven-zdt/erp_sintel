@@ -1,0 +1,21 @@
+{% load static %}
+{# assets_facturas.html - Assets del módulo Facturas v2.95 #}
+{# Arquitectura modular FSD: Feature-Sliced Design #}
+{# Estructura estandar (FE-A7): apps/facturas/static/facturas/js/ #}
+{#                                                                  #}
+{# ORDEN CRÍTICO (sin async/defer):                               #}
+{# 1. facturas.api.js      - API Facade, requiere Sintel.Core.Http #}
+{# 2. facturas.components.js - Componentes reutilizables           #}
+{# 3. features/*.js        - Features modulares (list, editor, etc)#}
+{# 4. facturas_main.js     - Orquestador principal                #}
+
+{% include 'facturas/partials/assets_facturas_datatables.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+<script src="{% static 'facturas/js/facturas.api.js' %}"></script>
+<script src="{% static 'facturas/js/facturas.components.js' %}"></script>
+<script src="{% static 'facturas/js/features/facturas_list.js' %}"></script>
+<script src="{% static 'facturas/js/features/facturas_editor.js' %}"></script>
+<script src="{% static 'facturas/js/features/ver_detalle_factura.js' %}"></script>
+<script src="{% static 'facturas/js/features/import_listado_dian.js' %}"></script>
+<script src="{% static 'facturas/js/facturas_main.js' %}"></script>

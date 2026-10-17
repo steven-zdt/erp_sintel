@@ -1,0 +1,345 @@
+{# offcanvas_editar_gasto.html - Offcanvas para EDITAR gasto v2.62 #}
+{# Feature-Sliced: Template modular solo para edición #}
+{# HTMX: Auto-inicialización del offcanvas #}
+
+{# CSS scoped: solo afecta este offcanvas, no interfiere con otros estilos #}
+<style>
+  #offcanvas-gasto-editar {
+    width: 680px !important;
+  }
+  #offcanvas-gasto-editar .offcanvas-body {
+    padding: 1.5rem;
+  }
+  #offcanvas-gasto-editar .section-divider {
+    margin-bottom: 1.75rem;
+  }
+  #offcanvas-gasto-editar .form-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 0.3rem;
+    letter-spacing: 0.01em;
+  }
+  #offcanvas-gasto-editar .form-control,
+  #offcanvas-gasto-editar .form-select {
+    font-size: 0.875rem;
+    border-radius: 6px;
+    border-color: #dee2e6;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  #offcanvas-gasto-editar .form-control:focus,
+  #offcanvas-gasto-editar .form-select:focus {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
+  }
+  #offcanvas-gasto-editar .section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #0d6efd;
+    border-bottom: 2px solid #e9ecef;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+  }
+  #offcanvas-gasto-editar .offcanvas-footer {
+    border-top: 1px solid #dee2e6;
+    padding: 1rem 1.5rem;
+    background: #f8f9fa;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-gasto-editar"
+     aria-labelledby="offcanvas-gasto-label">
+    <div class="offcanvas-header border-bottom py-3 px-4">
+        <h5 class="offcanvas-title fw-semibold" id="offcanvas-gasto-label">
+            <i class="bi bi-pencil-fill text-primary me-2"></i>Editar Gasto
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+
+    <div class="offcanvas-body">
+        {# Contenedor de errores para Error Boundary Pattern #}
+        <div id="form-gasto-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+        <div id="gasto-feedback" class="alert d-none" role="alert" aria-live="polite"></div>
+
+        <form id="gasto-form" data-mode="edit" data-uuid="{{ instance.uuid }}">
+            {% csrf_token %}
+
+            {# ── Sección: Origen y Resolución ───────────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-file-earmark-text me-1"></i>Origen y Resolución
+                </p>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="resolucion" class="form-label">Resolución DIAN *</label>
+                        <select class="form-select" id="resolucion" name="resolucion" required
+                                data-selected="{{ instance.resolucion.id }}">
+                            <option value="">Cargando...</option>
+                            {% if instance.resolucion %}
+                            <option value="{{ instance.resolucion.id }}" selected>{{ instance.resolucion.prefijo|default:'' }} {{ instance.resolucion.numero_resolucion }}</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="fecha" class="form-label">Fecha Emisión *</label>
+                        <input type="date" class="form-control" id="fecha" name="fecha"
+                               value="{{ instance.fecha|date:'Y-m-d' }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label for="numero_documento_proveedor" class="form-label">Doc. Soporte Ext. *</label>
+                        <input type="text" class="form-control" id="numero_documento_proveedor"
+                               name="numero_documento_proveedor" value="{{ instance.numero_documento_proveedor }}"
+                               placeholder="Ej: FAC-123" required>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Proveedor ────────────────────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-person-badge me-1"></i>Información del Proveedor
+                </p>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="proveedor_uuid" class="form-label">Proveedor *</label>
+                        <select class="form-select" id="proveedor_uuid" name="proveedor_uuid" required
+                                data-selected="{{ instance.proveedor.id }}">
+                            <option value="">Seleccione...</option>
+                            {% if instance.proveedor %}
+                            <option value="{{ instance.proveedor.id }}" selected>{{ instance.proveedor.razon_social }}</option>
+                            {% endif %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="row bg-light p-3 mx-0 rounded border g-2 small mt-2">
+                    <div class="col-md-6">
+                        <span class="text-muted d-block">NIT/Documento</span>
+                        <strong id="vendedor_nit_display">{{ instance.proveedor.numero_documento }}</strong>
+                    </div>
+                    <div class="col-md-6">
+                        <span class="text-muted d-block">Teléfono</span>
+                        <strong id="vendedor_telefono_display">{{ instance.proveedor.telefono_contacto|default:'N/A' }}</strong>
+                    </div>
+                    <div class="col-12 mt-2">
+                        <span class="text-muted d-block">Dirección</span>
+                        <strong id="vendedor_direccion_display">{{ instance.proveedor.direccion|default:'N/A' }}</strong>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Valores Financieros ──────────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-currency-dollar me-1"></i>Valores Financieros
+                </p>
+                <div class="row g-3">
+
+                    {# --- Input editable de monto (Base Gravable) --- #}
+                    <div class="col-12">
+                        <label for="subtotal" class="form-label">Base Gravable (Subtotal) *</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" class="form-control" id="subtotal" name="subtotal"
+                                   step="0.01" min="0.01" required placeholder="Ej: 500000"
+                                   value="{{ instance.subtotal|default:0 }}">
+                        </div>
+                    </div>
+
+                    {# --- Retenciones aplicadas (Selects) --- #}
+                    <div class="col-12">
+                        <label class="form-label">Retenciones aplicadas</label>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label for="retefuente_select" class="form-label small">Retefuente</label>
+                                <select class="form-select form-select-sm" id="retefuente_select">
+                                    <option value="0.00" {% if not retenciones_fracciones.RETEFUENTE or retenciones_fracciones.RETEFUENTE == '0.00' %}selected{% endif %}>0% - Sin Retefuente</option>
+                                    <option value="0.04" {% if retenciones_fracciones.RETEFUENTE == '0.04' %}selected{% endif %}>4% - Servicios (Declarantes)</option>
+                                    <option value="0.06" {% if retenciones_fracciones.RETEFUENTE == '0.06' %}selected{% endif %}>6% - Servicios (No Declarantes)</option>
+                                    <option value="0.10" {% if retenciones_fracciones.RETEFUENTE == '0.10' %}selected{% endif %}>10% - Honorarios y Consultoria (No declarante)</option>
+                                    <option value="0.11" {% if retenciones_fracciones.RETEFUENTE == '0.11' %}selected{% endif %}>11% - Honorarios y Consultoria (Declarante)</option>
+                                </select>
+                                <div class="mt-2 p-2 bg-light rounded">
+                                    <div class="d-flex justify-content-between">
+                                        <small class="text-muted">Monto estimado:</small>
+                                        <span class="badge bg-secondary" id="retefuente_pct_badge">0%</span>
+                                    </div>
+                                    <strong id="retefuente_display" class="d-block mt-1">$0.00</strong>
+                                </div>
+                                <input type="hidden" id="retefuente_porcentaje" value="{{ retenciones_fracciones.RETEFUENTE|default:'0.00' }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label for="reteica_select" class="form-label small">ReteICA</label>
+                                <select class="form-select form-select-sm" id="reteica_select">
+                                    <option value="0.00" {% if not retenciones_fracciones.RETEICA or retenciones_fracciones.RETEICA == '0.00' %}selected{% endif %}>0% - Exento</option>
+                                    <option value="0.0069" {% if retenciones_fracciones.RETEICA == '0.0069' %}selected{% endif %}>0.69%</option>
+                                    <option value="0.00966" {% if retenciones_fracciones.RETEICA == '0.00966' %}selected{% endif %}>0.966%</option>
+                                    <option value="0.01104" {% if retenciones_fracciones.RETEICA == '0.01104' %}selected{% endif %}>1.104%</option>
+                                </select>
+                                <div class="mt-2 p-2 bg-light rounded">
+                                    <div class="d-flex justify-content-between">
+                                        <small class="text-muted">Monto estimado:</small>
+                                        <span class="badge bg-secondary" id="reteica_pct_badge">0%</span>
+                                    </div>
+                                    <strong id="reteica_display" class="d-block mt-1">$0.00</strong>
+                                </div>
+                                <input type="hidden" id="reteica_porcentaje" value="{{ retenciones_fracciones.RETEICA|default:'0.00' }}">
+                            </div>
+                        </div>
+                    </div>
+
+                    {# --- Total Retenciones --- #}
+                    <div class="col-12">
+                        <div class="p-3 bg-warning bg-opacity-10 rounded border border-warning">
+                            <small class="text-muted d-block">Total Retenciones:</small>
+                            <strong id="total_retenciones_display" class="fs-5">$0.00</strong>
+                        </div>
+                    </div>
+
+                    {# --- Total Neto (readonly visual) --- #}
+                    <div class="col-12">
+                        <div class="card bg-primary text-white border-0">
+                            <div class="card-body py-2 px-3 d-flex justify-content-between align-items-center">
+                                <span class="small">Total Neto Estimado:</span>
+                                <h4 class="mb-0" id="total_display">$0.00</h4>
+                                <input type="hidden" id="total" name="total" value="{{ instance.total|default:0 }}">
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+
+            {# ── Sección: Clasificación ───────────────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-tag me-1"></i>Clasificación
+                </p>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="categoria_contable" class="form-label">Categoría Contable</label>
+                        <select class="form-select" id="categoria_contable" name="categoria_contable">
+                            <option value="">Seleccione categoría...</option>
+                            <option value="ARRENDAMIENTOS" {% if instance.categoria_contable == 'ARRENDAMIENTOS' %}selected{% endif %}>Arrendamientos</option>
+                            <option value="SERVICIOS_PUBLICOS" {% if instance.categoria_contable == 'SERVICIOS_PUBLICOS' %}selected{% endif %}>Servicios Públicos</option>
+                            <option value="PAPELERIA_UTILES" {% if instance.categoria_contable == 'PAPELERIA_UTILES' %}selected{% endif %}>Papelería y Útiles</option>
+                            <option value="MANTENIMIENTO_REPARACIONES" {% if instance.categoria_contable == 'MANTENIMIENTO_REPARACIONES' %}selected{% endif %}>Mantenimiento y Reparaciones</option>
+                            <option value="EQUIPOS_HERRAMIENTAS" {% if instance.categoria_contable == 'EQUIPOS_HERRAMIENTAS' %}selected{% endif %}>Equipos y Herramientas</option>
+                            <option value="LICENCIAS_SOFTWARE" {% if instance.categoria_contable == 'LICENCIAS_SOFTWARE' %}selected{% endif %}>Licencias y Software</option>
+                            <option value="HOSTING_DOMINIO" {% if instance.categoria_contable == 'HOSTING_DOMINIO' %}selected{% endif %}>Hosting y Dominios</option>
+                            <option value="TRANSPORTE_FLETES" {% if instance.categoria_contable == 'TRANSPORTE_FLETES' %}selected{% endif %}>Transporte y Fletes</option>
+                            <option value="COMBUSTIBLE" {% if instance.categoria_contable == 'COMBUSTIBLE' %}selected{% endif %}>Combustible</option>
+                            <option value="VIATICOS" {% if instance.categoria_contable == 'VIATICOS' %}selected{% endif %}>Viáticos</option>
+                            <option value="PUBLICIDAD_MARKETING" {% if instance.categoria_contable == 'PUBLICIDAD_MARKETING' %}selected{% endif %}>Publicidad y Marketing</option>
+                            <option value="SEGUROS" {% if instance.categoria_contable == 'SEGUROS' %}selected{% endif %}>Seguros</option>
+                            <option value="IMPUESTOS_TASAS" {% if instance.categoria_contable == 'IMPUESTOS_TASAS' %}selected{% endif %}>Impuestos, Tasas y Contribuciones</option>
+                            <option value="HONORARIOS" {% if instance.categoria_contable == 'HONORARIOS' %}selected{% endif %}>Honorarios</option>
+                            <option value="SERVICIOS_PROFESIONALES" {% if instance.categoria_contable == 'SERVICIOS_PROFESIONALES' %}selected{% endif %}>Servicios Profesionales</option>
+                            <option value="ASEO_CAFETERIA" {% if instance.categoria_contable == 'ASEO_CAFETERIA' %}selected{% endif %}>Aseo y Cafetería</option>
+                            <option value="VIGILANCIA_SEGURIDAD" {% if instance.categoria_contable == 'VIGILANCIA_SEGURIDAD' %}selected{% endif %}>Vigilancia y Seguridad</option>
+                            <option value="CAPACITACION" {% if instance.categoria_contable == 'CAPACITACION' %}selected{% endif %}>Capacitación</option>
+                            <option value="GASTOS_FINANCIEROS" {% if instance.categoria_contable == 'GASTOS_FINANCIEROS' %}selected{% endif %}>Gastos Financieros</option>
+                            <option value="COMISIONES_BANCARIAS" {% if instance.categoria_contable == 'COMISIONES_BANCARIAS' %}selected{% endif %}>Comisiones Bancarias</option>
+                            <option value="SUSCRIPCIONES" {% if instance.categoria_contable == 'SUSCRIPCIONES' %}selected{% endif %}>Suscripciones</option>
+                            <option value="ELEMENTOS_PROTECCION" {% if instance.categoria_contable == 'ELEMENTOS_PROTECCION' %}selected{% endif %}>Elementos de Protección</option>
+                            <option value="MATERIALES_INSUMOS" {% if instance.categoria_contable == 'MATERIALES_INSUMOS' %}selected{% endif %}>Materiales e Insumos</option>
+                            <option value="ADECUACIONES_INSTALACIONES" {% if instance.categoria_contable == 'ADECUACIONES_INSTALACIONES' %}selected{% endif %}>Adecuaciones e Instalaciones</option>
+                            <option value="COMUNICACIONES" {% if instance.categoria_contable == 'COMUNICACIONES' %}selected{% endif %}>Comunicaciones</option>
+                            <option value="ENERGIA" {% if instance.categoria_contable == 'ENERGIA' %}selected{% endif %}>Energía</option>
+                            <option value="LIMPEZA_ASEO" {% if instance.categoria_contable == 'LIMPEZA_ASEO' %}selected{% endif %}>Limpieza y Aseo</option>
+                            <option value="TECNOLOGIA_INFORMATICA" {% if instance.categoria_contable == 'TECNOLOGIA_INFORMATICA' %}selected{% endif %}>Tecnología e Informática</option>
+                            <option value="GASTOS_LEGALES" {% if instance.categoria_contable == 'GASTOS_LEGALES' %}selected{% endif %}>Gastos Legales</option>
+                            <option value="TRIBUTARIOS" {% if instance.categoria_contable == 'TRIBUTARIOS' %}selected{% endif %}>Gastos Tributarios</option>
+                            <option value="OTROS" {% if instance.categoria_contable == 'OTROS' %}selected{% endif %}>Otros Gastos</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Asignación a Kardex/Inventario (Opcional) — Pull Model v3.8+ ── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-box-seam me-1"></i>Movimiento de Inventario (Opcional)
+                </p>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="movimiento_inventario_search" class="form-label">Buscar Movimiento</label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="movimiento_inventario_search"
+                                   placeholder="Buscar por producto, servicio, activo, código..." autocomplete="off"
+                                   {% if instance.movimiento_referencia %}
+                                   data-current-label="{{ instance.movimiento_referencia.item_tipo|default:'' }}: {{ instance.movimiento_referencia.item_nombre|default:'' }} ({{ instance.movimiento_referencia.tipo_display|default:'' }})"
+                                   {% endif %}>
+                            <input type="hidden" id="movimiento_inventario_uuid" name="movimiento_inventario_uuid"
+                                   value="{{ instance.movimiento_inventario_uuid|default:'' }}">
+                            <div id="movimiento-inventario-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050;"></div>
+                        </div>
+                        <small class="text-muted">Vincule este gasto a un movimiento de inventario.</small>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Proyecto (Opcional) — GASTOS_PROYECTOS_01 ───── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-kanban me-1"></i>Proyecto (Opcional)
+                </p>
+                <div class="row g-3">
+                    {% if "proyectos" in modulos %}
+                    <div class="col-12">
+                        <label for="proyecto_search" class="form-label">Buscar Proyecto</label>
+                        <div class="position-relative">
+                            <input type="text" class="form-control" id="proyecto_search"
+                                   placeholder="Buscar por código o nombre del proyecto..." autocomplete="off"
+                                   {% if instance.proyecto_codigo %}data-current-label="{{ instance.proyecto_codigo }}"{% endif %}>
+                            <input type="hidden" id="proyecto_uuid" name="proyecto_uuid" value="{{ instance.proyecto_uuid|default:'' }}">
+                            <div id="proyecto-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050;"></div>
+                        </div>
+                        <small class="text-muted">Asocie este gasto a un proyecto para que impacte su costo real. No es obligatorio.</small>
+                    </div>
+                    {% endif %}
+                    <div class="col-12">
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="facturable" name="facturable" {% if instance.facturable %}checked{% endif %}>
+                            <label class="form-check-label" for="facturable">Gasto facturable</label>
+                        </div>
+                        <small class="text-muted">Active esta opción si este gasto se factura al cliente (impacta el valor cotizado). Por defecto es un costo interno no facturable.</small>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Detalles y Observaciones ────────────────────── #}
+            <div class="section-divider">
+                <p class="section-title">
+                    <i class="bi bi-chat-left-text me-1"></i>Detalles y Observaciones
+                </p>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <label for="descripcion" class="form-label">Descripción del Gasto</label>
+                        <textarea class="form-control" id="descripcion" name="descripcion"
+                                  rows="2" placeholder="Breve descripción del servicio o producto">{{ instance.descripcion|default:'' }}</textarea>
+                    </div>
+                    <div class="col-12">
+                        <label for="observaciones" class="form-label">Observaciones Internas</label>
+                        <textarea class="form-control" id="observaciones" name="observaciones"
+                                  rows="2" placeholder="Notas adicionales para contabilidad">{{ instance.observaciones|default:'' }}</textarea>
+                    </div>
+                </div>
+            </div>
+
+        </form>
+    </div>
+
+    <div class="offcanvas-footer">
+        <div class="d-flex justify-content-end gap-2">
+            <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm px-4" id="btn-guardar-gasto" form="gasto-form">
+                <i class="bi bi-save me-1"></i>Actualizar Gasto
+            </button>
+        </div>
+    </div>
+</div>
+
+{# Zero JS in HTML - All logic handled in gasto_editor.js #}

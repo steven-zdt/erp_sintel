@@ -1,0 +1,598 @@
+{# offcanvas_form.html - Offcanvas del módulo Proveedores v3.7 #}
+{# Feature-Sliced: Template modular para crear / editar / detalle #}
+{# Estándar visual: alineado con offcanvas_crear_cliente.html v2.62 #}
+
+{# CSS scoped: solo afecta #offcanvas-proveedor, no interfiere con otros estilos #}
+<style>
+  #offcanvas-proveedor {
+    width: 720px !important;
+  }
+  #offcanvas-proveedor .offcanvas-body {
+    padding: 1.5rem;
+  }
+  #offcanvas-proveedor .section-divider {
+    margin-bottom: 1.75rem;
+  }
+  #offcanvas-proveedor .form-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #495057;
+    margin-bottom: 0.3rem;
+    letter-spacing: 0.01em;
+  }
+  #offcanvas-proveedor .form-control,
+  #offcanvas-proveedor .form-select {
+    font-size: 0.875rem;
+    border-radius: 6px;
+    border-color: #dee2e6;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  #offcanvas-proveedor .form-control:focus,
+  #offcanvas-proveedor .form-select:focus {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
+  }
+  #offcanvas-proveedor .section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding-bottom: 0.5rem;
+    margin-bottom: 1rem;
+    border-bottom: 2px solid #e9ecef;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  #offcanvas-proveedor .section-title.s-primary   { color: #0d6efd; border-color: #cfe2ff; }
+  #offcanvas-proveedor .section-title.s-success   { color: #198754; border-color: #d1e7dd; }
+  #offcanvas-proveedor .section-title.s-info      { color: #0dcaf0; border-color: #cff4fc; }
+  #offcanvas-proveedor .section-title.s-warning   { color: #dc8500; border-color: #fff3cd; }
+  #offcanvas-proveedor .section-title.s-secondary { color: #6c757d; border-color: #e9ecef; }
+  #offcanvas-proveedor .switch-card {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 6px;
+    background: #f8f9fa;
+    border: 1px solid #dee2e6;
+    height: 100%;
+  }
+  #offcanvas-proveedor .retencion-panel {
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+    padding: 1rem;
+  }
+  #offcanvas-proveedor .offcanvas-footer {
+    border-top: 1px solid #dee2e6;
+    padding: 1rem 1.5rem;
+    background: #f8f9fa;
+    flex-shrink: 0;
+  }
+</style>
+
+<div class="offcanvas offcanvas-end d-flex flex-column" tabindex="-1"
+     id="offcanvas-proveedor" aria-labelledby="offcanvas-proveedor-label"
+     {% if modo_detalle and proveedor %}data-proveedor-uuid="{{ proveedor.uuid }}"{% endif %}>
+
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title fw-semibold" id="offcanvas-proveedor-label">
+      <i class="bi bi-building-fill text-primary me-2"></i>
+      <span id="offcanvas-proveedor-titulo">
+        {% if modo_detalle %}Detalle de Proveedor{% elif proveedor %}Editar Proveedor{% else %}Nuevo Proveedor{% endif %}
+      </span>
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  {% if modo_detalle %}
+  <ul class="nav nav-tabs px-3 pt-2 border-bottom-0" id="prov-detalle-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tab-prov-info-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-prov-info" type="button" role="tab" aria-selected="true">
+        <i class="bi bi-card-text me-1"></i>Información
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-compras-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-compras" type="button" role="tab" aria-selected="false">
+        <i class="bi bi-file-invoice-dollar me-1"></i>Facturas de Compra
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-representantes-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-representantes" type="button" role="tab" aria-selected="false">
+        <i class="bi bi-person-check me-1"></i>Representantes
+      </button>
+    </li>
+  </ul>
+  {% endif %}
+
+  <div class="offcanvas-body flex-grow-1 overflow-y-auto{% if modo_detalle %} tab-content p-0{% endif %}">
+    {% if modo_detalle %}<div class="tab-pane fade show active p-3" id="tab-prov-info" role="tabpanel" tabindex="0">{% endif %}
+    <div id="form-proveedor-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    <form id="form-proveedor" method="POST" onsubmit="return false;">
+      <input type="hidden" id="proveedor-id" name="id"
+             value="{% if proveedor %}{{ proveedor.uuid }}{% endif %}">
+
+      <fieldset {% if modo_detalle %}disabled{% endif %}>
+
+        {# ── 1. Identificación Legal ─────────────────────────────────── #}
+        <div class="section-divider">
+          <p class="section-title s-primary">
+            <i class="bi bi-card-text"></i>Identificación Legal
+          </p>
+          <div class="row g-3">
+            <div class="col-6">
+              <label for="proveedor-tipo_persona" class="form-label">
+                Tipo Persona <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" id="proveedor-tipo_persona" name="tipo_persona" required>
+                <option value="">Seleccionar...</option>
+                {% for value, label in tipo_persona_choices %}
+                  <option value="{{ value }}"
+                    {% if proveedor and proveedor.tipo_persona == value %}selected
+                    {% elif not proveedor and value == "JURIDICA" %}selected{% endif %}>
+                    {{ label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label for="proveedor-tipo_documento" class="form-label">
+                Tipo Documento <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" id="proveedor-tipo_documento" name="tipo_documento" required>
+                <option value="">Seleccionar...</option>
+                {% for value, label in tipo_documento_choices %}
+                  <option value="{{ value }}"
+                    {% if proveedor and proveedor.tipo_documento == value %}selected
+                    {% elif not proveedor and value == "NIT" %}selected{% endif %}>
+                    {{ label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-5">
+              <label for="proveedor-numero_documento" class="form-label">
+                Número Documento <span class="text-danger">*</span>
+              </label>
+              <input type="text" class="form-control" id="proveedor-numero_documento" name="numero_documento"
+                     value="{% if proveedor %}{{ proveedor.numero_documento }}{% endif %}"
+                     placeholder="Sin dígito de verificación" required>
+            </div>
+            <div class="col-2">
+              <label for="proveedor-digito_verificacion" class="form-label">Díg. Verif.</label>
+              <input type="text" class="form-control text-center" id="proveedor-digito_verificacion"
+                     name="digito_verificacion"
+                     value="{% if proveedor %}{{ proveedor.digito_verificacion|default:'' }}{% endif %}"
+                     maxlength="1" placeholder="-">
+            </div>
+            <div class="col-5">
+              <label for="proveedor-razon_social" class="form-label">
+                Razón Social <span class="text-danger">*</span>
+              </label>
+              <input type="text" class="form-control" id="proveedor-razon_social" name="razon_social"
+                     value="{% if proveedor %}{{ proveedor.razon_social }}{% endif %}"
+                     placeholder="Nombre legal completo" required>
+            </div>
+            <div class="col-12">
+              <label for="proveedor-nombre_comercial" class="form-label">Nombre Comercial</label>
+              <input type="text" class="form-control" id="proveedor-nombre_comercial" name="nombre_comercial"
+                     value="{% if proveedor %}{{ proveedor.nombre_comercial|default:'' }}{% endif %}"
+                     placeholder="Nombre de fantasía (opcional)">
+            </div>
+          </div>
+        </div>
+
+        {# ── 1.5 Representante (solo al CREAR -- Regla de Oro: todo Proveedor #}
+        {#     debe tener al menos un Representante. Ver                     #}
+        {#     ProveedorBusinessService.crear_proveedor().)                  #}
+        {% if not proveedor %}
+        <div class="section-divider" id="seccion-representante">
+          <p class="section-title s-info">
+            <i class="bi bi-person-check"></i>Representante
+          </p>
+
+          {# NATURAL: representante = el usuario actual, precargado. Solo se #}
+          {# pide numero de documento -- el sistema no lo tiene registrado.  #}
+          <div id="representante-natural-panel" class="d-none">
+            <div class="alert alert-info py-2 px-3 mb-3 small">
+              <i class="bi bi-info-circle me-1"></i>
+              Se le registrará a usted como representante principal de este proveedor.
+            </div>
+            <div class="row g-3">
+              <div class="col-12">
+                <div class="p-2 bg-light rounded border">
+                  <span class="text-muted small d-block">Representante principal</span>
+                  <span class="fw-semibold" id="representante-natural-nombre-display">
+                    {% if usuario_actual %}{{ usuario_actual.nombre_completo }}{% endif %}
+                  </span>
+                </div>
+              </div>
+              <div class="col-6">
+                <label for="representante-natural-tipo_documento" class="form-label">
+                  Tipo Documento <span class="text-danger">*</span>
+                </label>
+                <select class="form-select" id="representante-natural-tipo_documento">
+                  <option value="CC" selected>Cédula de ciudadanía</option>
+                  <option value="CE">Cédula de extranjería</option>
+                  <option value="PA">Pasaporte</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <label for="representante-natural-numero_documento" class="form-label">
+                  Número Documento <span class="text-danger">*</span>
+                </label>
+                <input type="text" class="form-control" id="representante-natural-numero_documento"
+                       placeholder="Su número de documento">
+              </div>
+            </div>
+          </div>
+
+          {# JURIDICA: representante legal completo, obligatorio. #}
+          <div id="representante-juridica-panel" class="d-none">
+            <div class="alert alert-warning py-2 px-3 mb-3 small">
+              <i class="bi bi-exclamation-triangle me-1"></i>
+              Obligatorio para Persona Jurídica.
+            </div>
+            <div class="row g-3">
+              <div class="col-6">
+                <label for="representante-juridica-tipo_documento" class="form-label">
+                  Tipo Documento <span class="text-danger">*</span>
+                </label>
+                <select class="form-select" id="representante-juridica-tipo_documento">
+                  <option value="CC" selected>Cédula de ciudadanía</option>
+                  <option value="CE">Cédula de extranjería</option>
+                  <option value="PA">Pasaporte</option>
+                </select>
+              </div>
+              <div class="col-6">
+                <label for="representante-juridica-numero_documento" class="form-label">
+                  Número Documento <span class="text-danger">*</span>
+                </label>
+                <input type="text" class="form-control" id="representante-juridica-numero_documento"
+                       placeholder="Número de documento">
+              </div>
+              <div class="col-12">
+                <label for="representante-juridica-nombre_completo" class="form-label">
+                  Nombre Completo <span class="text-danger">*</span>
+                </label>
+                <input type="text" class="form-control" id="representante-juridica-nombre_completo"
+                       placeholder="Nombre completo del representante legal">
+              </div>
+              <div class="col-6">
+                <label for="representante-juridica-email_contacto" class="form-label">Email</label>
+                <input type="email" class="form-control" id="representante-juridica-email_contacto"
+                       placeholder="correo@ejemplo.com">
+              </div>
+              <div class="col-6">
+                <label for="representante-juridica-telefono_contacto" class="form-label">Teléfono</label>
+                <input type="text" class="form-control" id="representante-juridica-telefono_contacto"
+                       placeholder="+57 300 000 0000">
+              </div>
+              <div class="col-12">
+                <label for="representante-juridica-cargo" class="form-label">Cargo</label>
+                <input type="text" class="form-control" id="representante-juridica-cargo"
+                       value="Representante Legal">
+              </div>
+            </div>
+          </div>
+        </div>
+        {% endif %}
+
+        {# ── 2. Información Tributaria ────────────────────────────────── #}
+        <div class="section-divider">
+          <p class="section-title s-success">
+            <i class="bi bi-receipt"></i>Información Tributaria
+          </p>
+          <div class="row g-3">
+            <div class="col-6">
+              <label for="proveedor-regimen_tributario" class="form-label">
+                Régimen Tributario <span class="text-danger">*</span>
+              </label>
+              <select class="form-select" id="proveedor-regimen_tributario" name="regimen_tributario" required>
+                <option value="">Seleccionar...</option>
+                {% for value, label in regimen_choices %}
+                  <option value="{{ value }}"
+                    {% if proveedor and proveedor.regimen_tributario == value %}selected
+                    {% elif not proveedor and value == "ORDINARIO" %}selected{% endif %}>
+                    {{ label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-6">
+              <label for="proveedor-actividad_economica_ciiu" class="form-label">Código CIIU</label>
+              <input type="text" class="form-control" id="proveedor-actividad_economica_ciiu"
+                     name="actividad_economica_ciiu"
+                     value="{% if proveedor %}{{ proveedor.actividad_economica_ciiu|default:'' }}{% endif %}"
+                     maxlength="10" placeholder="Ej. 4669">
+            </div>
+
+            {# Switches tributarios — 2 por fila #}
+            <div class="col-6">
+              <div class="switch-card">
+                <input class="form-check-input flex-shrink-0 mt-0" type="checkbox" role="switch"
+                       id="proveedor-responsable_iva" name="responsable_iva"
+                       {% if proveedor and proveedor.responsable_iva or not proveedor %}checked{% endif %}>
+                <label class="form-check-label small fw-semibold" for="proveedor-responsable_iva">Responsable IVA</label>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="switch-card">
+                <input class="form-check-input flex-shrink-0 mt-0" type="checkbox" role="switch"
+                       id="proveedor-gran_contribuyente" name="gran_contribuyente"
+                       {% if proveedor and proveedor.gran_contribuyente %}checked{% endif %}>
+                <label class="form-check-label small fw-semibold" for="proveedor-gran_contribuyente">Gran Contribuyente</label>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="switch-card">
+                <input class="form-check-input flex-shrink-0 mt-0" type="checkbox" role="switch"
+                       id="proveedor-autoretenedor" name="autoretenedor"
+                       {% if proveedor and proveedor.autoretenedor %}checked{% endif %}>
+                <label class="form-check-label small fw-semibold" for="proveedor-autoretenedor">Autoretenedor</label>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="switch-card">
+                <input class="form-check-input flex-shrink-0 mt-0" type="checkbox" role="switch"
+                       id="proveedor-es_retenedor" name="es_retenedor"
+                       {% if proveedor and proveedor.es_retenedor %}checked{% endif %}>
+                <label class="form-check-label small fw-semibold" for="proveedor-es_retenedor">Agente Retenedor</label>
+              </div>
+            </div>
+
+            {# Panel de Retenciones (visible solo si es_retenedor) #}
+            <div class="col-12">
+              <div id="contenedor-retenciones"
+                   class="{% if not proveedor or not proveedor.es_retenedor %}d-none{% endif %}">
+                <div class="retencion-panel">
+                  <p class="small fw-semibold text-success mb-3">
+                    <i class="bi bi-percent me-1"></i>Detalle de Retenciones
+                  </p>
+                  <div class="row g-3">
+                    <div class="col-4">
+                      <div class="p-2 bg-white rounded border">
+                        <div class="form-check form-switch mb-2">
+                          <input class="form-check-input" type="checkbox" role="switch"
+                                 id="proveedor-aplica_retefuente" name="aplica_retefuente"
+                                 {% if proveedor and proveedor.aplica_retefuente %}checked{% endif %}>
+                          <label class="form-check-label small fw-semibold" for="proveedor-aplica_retefuente">Retefuente</label>
+                        </div>
+                        <div class="input-group input-group-sm">
+                          <input type="number" step="0.01" min="0" max="100" class="form-control"
+                                 id="proveedor-retefuente_porcentaje" name="retefuente_porcentaje"
+                                 value="{% if proveedor %}{{ proveedor.retefuente_porcentaje|default:'0' }}{% else %}0{% endif %}"
+                                 placeholder="0.00">
+                          <span class="input-group-text">%</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="col-4">
+                      <div class="p-2 bg-white rounded border">
+                        <div class="form-check form-switch mb-2">
+                          <input class="form-check-input" type="checkbox" role="switch"
+                                 id="proveedor-aplica_reteica" name="aplica_reteica"
+                                 {% if proveedor and proveedor.aplica_reteica %}checked{% endif %}>
+                          <label class="form-check-label small fw-semibold" for="proveedor-aplica_reteica">ReteICA</label>
+                        </div>
+                        <div class="input-group input-group-sm">
+                          <input type="number" step="0.001" min="0" max="100" class="form-control"
+                                 id="proveedor-reteica_porcentaje" name="reteica_porcentaje"
+                                 value="{% if proveedor %}{{ proveedor.reteica_porcentaje|default:'0' }}{% else %}0{% endif %}"
+                                 placeholder="0.000">
+                          <span class="input-group-text">%</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="col-4">
+                      <div class="p-2 bg-white rounded border">
+                        <div class="form-check form-switch mb-2">
+                          <input class="form-check-input" type="checkbox" role="switch"
+                                 id="proveedor-aplica_reteiva" name="aplica_reteiva"
+                                 {% if proveedor and proveedor.aplica_reteiva %}checked{% endif %}>
+                          <label class="form-check-label small fw-semibold" for="proveedor-aplica_reteiva">ReteIVA</label>
+                        </div>
+                        <div class="input-group input-group-sm">
+                          <input type="number" step="0.01" min="0" max="100" class="form-control"
+                                 id="proveedor-reteiva_porcentaje" name="reteiva_porcentaje"
+                                 value="{% if proveedor %}{{ proveedor.reteiva_porcentaje|default:'0' }}{% else %}0{% endif %}"
+                                 placeholder="0.00">
+                          <span class="input-group-text">%</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {# ── 3. Contacto y Ubicación ──────────────────────────────────── #}
+        <div class="section-divider">
+          <p class="section-title s-info">
+            <i class="bi bi-geo-alt"></i>Contacto y Ubicación
+          </p>
+          <div class="row g-3">
+            <div class="col-6">
+              <label for="proveedor-email_contacto" class="form-label">Email de Contacto</label>
+              <input type="email" class="form-control" id="proveedor-email_contacto" name="email_contacto"
+                     value="{% if proveedor %}{{ proveedor.email_contacto|default:'' }}{% endif %}"
+                     placeholder="correo@empresa.com">
+            </div>
+            <div class="col-6">
+              <label for="proveedor-telefono_contacto" class="form-label">Teléfono</label>
+              <input type="text" class="form-control" id="proveedor-telefono_contacto" name="telefono_contacto"
+                     value="{% if proveedor %}{{ proveedor.telefono_contacto|default:'' }}{% endif %}"
+                     placeholder="+57 300 000 0000">
+            </div>
+            <div class="col-7">
+              <label for="proveedor-direccion" class="form-label">Dirección</label>
+              <input type="text" class="form-control" id="proveedor-direccion" name="direccion"
+                     value="{% if proveedor %}{{ proveedor.direccion|default:'' }}{% endif %}"
+                     placeholder="Calle, carrera, número, barrio">
+            </div>
+            <div class="col-3">
+              <label for="proveedor-ciudad" class="form-label">Ciudad</label>
+              <input type="text" class="form-control" id="proveedor-ciudad" name="ciudad"
+                     value="{% if proveedor %}{{ proveedor.ciudad|default:'' }}{% endif %}"
+                     placeholder="Ciudad">
+            </div>
+            <div class="col-2">
+              <label for="proveedor-departamento" class="form-label">Dpto.</label>
+              <input type="text" class="form-control" id="proveedor-departamento" name="departamento"
+                     value="{% if proveedor %}{{ proveedor.departamento|default:'' }}{% endif %}"
+                     placeholder="Depto.">
+            </div>
+            <div class="col-12 pt-1">
+              <label class="form-label d-block">Estado</label>
+              <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch"
+                       id="proveedor-activo" name="activo"
+                       {% if proveedor and proveedor.activo or not proveedor %}checked{% endif %}>
+                <label class="form-check-label small fw-medium" for="proveedor-activo">Activo</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {# ── 4. Información Comercial y Bancaria ──────────────────────── #}
+        <div class="section-divider">
+          <p class="section-title s-warning">
+            <i class="bi bi-bank"></i>Información Comercial y Bancaria
+          </p>
+          <div class="row g-3">
+            <div class="col-3">
+              <label for="proveedor-plazo_pago_dias" class="form-label">Plazo de Pago</label>
+              <div class="input-group">
+                <input type="number" class="form-control" id="proveedor-plazo_pago_dias" name="plazo_pago_dias"
+                       value="{% if proveedor %}{{ proveedor.plazo_pago_dias|default:30 }}{% else %}30{% endif %}"
+                       min="0" placeholder="30">
+                <span class="input-group-text">días</span>
+              </div>
+            </div>
+            <div class="col-5">
+              <label for="proveedor-banco" class="form-label">Banco</label>
+              <input type="text" class="form-control" id="proveedor-banco" name="banco"
+                     value="{% if proveedor %}{{ proveedor.banco|default:'' }}{% endif %}"
+                     placeholder="Nombre del banco">
+            </div>
+            <div class="col-4">
+              <label for="proveedor-tipo_cuenta" class="form-label">Tipo de Cuenta</label>
+              <select class="form-select" id="proveedor-tipo_cuenta" name="tipo_cuenta">
+                <option value="">Seleccionar...</option>
+                {% for value, label in tipo_cuenta_choices %}
+                  <option value="{{ value }}"
+                    {% if proveedor and proveedor.tipo_cuenta == value %}selected{% endif %}>
+                    {{ label }}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="col-12">
+              <label for="proveedor-numero_cuenta" class="form-label">Número de Cuenta</label>
+              <input type="text" class="form-control" id="proveedor-numero_cuenta" name="numero_cuenta"
+                     value="{% if proveedor %}{{ proveedor.numero_cuenta|default:'' }}{% endif %}"
+                     placeholder="Número de cuenta bancaria">
+            </div>
+          </div>
+        </div>
+
+        {# ── 5. Observaciones ─────────────────────────────────────────── #}
+        <div class="mb-2">
+          <p class="section-title s-secondary">
+            <i class="bi bi-file-text"></i>Observaciones
+          </p>
+          <textarea class="form-control" id="proveedor-observaciones" name="observaciones" rows="3"
+                    placeholder="Notas o condiciones adicionales del proveedor">{% if proveedor %}{{ proveedor.observaciones|default:'' }}{% endif %}</textarea>
+        </div>
+
+      </fieldset>
+    </form>
+    {% if modo_detalle %}</div>{# /tab-prov-info #}
+
+    {# ── TAB: FACTURAS DE COMPRA ──────────────────────────────── #}
+    <div class="tab-pane fade p-3" id="tab-compras" role="tabpanel" tabindex="0">
+
+      {# Filtro rápido de estado #}
+      <div class="d-flex gap-2 flex-wrap mb-3" id="historial-compras-filtros-estado">
+        <button class="btn btn-sm btn-outline-dark active"    data-compras-estado="">Todas</button>
+        <button class="btn btn-sm btn-outline-success"        data-compras-estado="ACEPTADA">Aceptadas</button>
+        <button class="btn btn-sm btn-outline-warning"        data-compras-estado="ENVIADA">Pendientes</button>
+        <button class="btn btn-sm btn-outline-danger"         data-compras-estado="ANULADA">Anuladas</button>
+      </div>
+
+      {# KPIs inline #}
+      <div class="d-flex gap-3 mb-3 flex-wrap" id="historial-compras-kpis">
+        <div class="text-center">
+          <div id="ckpi-total" class="fs-5 fw-bold lh-1">—</div>
+          <div class="small text-muted">Facturas</div>
+        </div>
+        <div class="text-center">
+          <div id="ckpi-monto" class="fs-5 fw-bold lh-1 text-success">—</div>
+          <div class="small text-muted">Total compras</div>
+        </div>
+        <div class="text-center">
+          <div id="ckpi-pendiente" class="fs-5 fw-bold lh-1 text-warning">—</div>
+          <div class="small text-muted">Por pagar</div>
+        </div>
+      </div>
+
+      {# Grid #}
+      <div id="historial-compras-grid" style="min-height:200px;"></div>
+      <div id="historial-compras-empty" class="text-center py-4" style="display:none;">
+        <i class="bi bi-inbox text-muted" style="font-size:2rem;"></i>
+        <p class="mt-2 text-muted small">No hay facturas de compra para este proveedor</p>
+      </div>
+
+    </div>{# /tab-compras #}
+
+    {# Tab: Representantes #}
+    <div class="tab-pane fade p-3" id="tab-representantes" role="tabpanel" tabindex="0">
+      {% include "proveedores/partials/list_representantes.html" %}
+    </div>{# /tab-representantes #}
+
+    {% endif %}
+  </div>
+
+  <div class="offcanvas-footer">
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">
+        {% if modo_detalle %}Cerrar{% else %}Cancelar{% endif %}
+      </button>
+      {% if not modo_detalle %}
+        <button type="button" class="btn btn-primary btn-sm px-4" id="btn-guardar-proveedor">
+          <i class="bi bi-save me-1"></i>{% if proveedor %}Actualizar{% else %}Crear{% endif %} Proveedor
+        </button>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+
+{# Assets para Representantes v3.17.0 #}
+{% if modo_detalle %}
+  {% include "proveedores/partials/assets_representantes.html" %}
+  <script>
+    document.addEventListener('DOMContentLoaded', function() {
+      const proveedorUuid = document.getElementById('offcanvas-proveedor')?.dataset.proveedorUuid;
+      if (proveedorUuid) {
+        // Cargar tabla de representantes cuando se abre el tab
+        const tabRepresentantesBtn = document.getElementById('tab-representantes-btn');
+        if (tabRepresentantesBtn) {
+          tabRepresentantesBtn.addEventListener('shown.bs.tab', function() {
+            window.Sintel.Proveedores.Representante.cargarTabla(proveedorUuid);
+          });
+          // Cargar también en el contexto del form
+          document.getElementById('form-representante').dataset.proveedorUuid = proveedorUuid;
+        }
+      }
+    });
+  </script>
+{% endif %}

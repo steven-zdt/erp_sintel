@@ -1,0 +1,66 @@
+"""
+ViewSet para Dashboard v3.9.4 — Endpoints de métricas consolidadas.
+
+- GET  /api/v1/dashboard/                 metricas consolidadas
+- GET  /api/v1/dashboard/metricas/        alias
+- POST /api/v1/dashboard/invalidar-cache/ invalida cache (ADMIN)
+- GET  /api/v1/dashboard/kpis-por-sede/   KPIs por sede (?fecha_inicio=&fecha_fin=)
+
+El Centro de Aprobaciones vive en /api/v1/dashboard/aprobaciones/ (apps.approvals).
+"""
+
+import logging
+
+from django.utils.dateparse import parse_date
+from rest_framework import status, viewsets
+from rest_framework.decorators import action
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+
+from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.permissions import IsAdminRole
+from apps.dashboard.api.serializers import DashboardMetricasSerializer, KpiSedeSerializer
+from apps.dashboard.services import DashboardServiceMixin
+
+logger = logging.getLogger(__name__)
+
+
+class DashboardViewSet(DashboardServiceMixin, ServiceErrorMixin, viewsets.ViewSet):
+    """Dashboard Ejecutivo (sin modelo propio expuesto: todo sale del Service Layer)."""
+
+    permission_classes = [IsAuthenticated]
+    serializer_class = DashboardMetricasSerializer
+
+    def list(self, request, *args, **kwargs):
+        try:
+            metricas = self.service_obtener_metricas()
+            return Response(DashboardMetricasSerializer(metricas).data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @action(detail=False, methods=["get"])
+    def metricas(self, request):
+        return self.list(request)
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="invalidar-cache",
+        permission_classes=[IsAuthenticated, IsAdminRole],
+    )
+    def invalidar_cache(self, request):
+        self.service_invalidar_cache()
+        return Response({"detail": "Cache invalidado correctamente"}, status=status.HTTP_200_OK)
+
+    @action(
+        detail=False, methods=["get"], url_path="kpis-por-sede", serializer_class=KpiSedeSerializer
+    )
+    def kpis_por_sede(self, request):
+        try:
+            rows = self.service_kpis_por_sede(
+                fecha_inicio=parse_date(request.query_params.get("fecha_inicio") or ""),
+                fecha_fin=parse_date(request.query_params.get("fecha_fin") or ""),
+            )
+            return Response(KpiSedeSerializer(rows, many=True).data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)

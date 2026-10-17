@@ -1,0 +1,128 @@
+{% load static %}
+{# Dashboard Ejecutivo — Partial para Workspace v3.9.5 #}
+{# No incluir DOCTYPE ni <html>/<body> — se usa dentro del workspace #}
+
+<style>
+.dashboard-kpi-icon {
+    width: 44px; height: 44px;
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 10px; font-size: 1.35rem; flex-shrink: 0;
+}
+.dashboard-metric-box {
+    background: var(--bs-body-bg, #f8f9fa);
+    border: 1px solid var(--bs-border-color, #dee2e6);
+    border-radius: 8px;
+    padding: 0.55rem 0.75rem;
+    text-align: center;
+}
+.dashboard-metric-box .metric-val  { font-size: 1.15rem; font-weight: 700; line-height: 1.2; }
+.dashboard-metric-box .metric-lbl  { font-size: 0.72rem; color: #6c757d; white-space: nowrap; }
+.dashboard-widget-card {
+    border: none !important;
+    border-radius: 14px !important;
+    box-shadow: 0 1px 6px rgba(0,0,0,.07) !important;
+    transition: box-shadow .2s, transform .2s;
+}
+.dashboard-widget-card:hover {
+    box-shadow: 0 4px 16px rgba(0,0,0,.12) !important;
+    transform: translateY(-2px);
+}
+.dashboard-widget-placeholder {
+    background: linear-gradient(90deg,#f0f0f0 25%,#e0e0e0 50%,#f0f0f0 75%);
+    background-size: 200% 100%;
+    animation: dash-shimmer 1.4s infinite;
+    border-radius: 14px;
+    min-height: 160px;
+}
+@keyframes dash-shimmer {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+#btn-refresh-dashboard { transition: transform .3s; }
+#btn-refresh-dashboard.spinning i { animation: dash-spin .7s linear infinite; }
+@keyframes dash-spin { to { transform: rotate(360deg); } }
+</style>
+
+{# ── Header ───────────────────────────────────────────────────────── #}
+<div class="d-flex flex-wrap justify-content-between align-items-start mb-4 gap-2">
+  <div>
+    <h4 class="mb-1 fw-bold">
+      <i class="bi bi-speedometer2 text-primary me-2"></i>Centro de Comando Ejecutivo
+    </h4>
+    <p class="text-muted small mb-0" id="dashboard-empresa-info">
+      <i class="bi bi-building me-1"></i>Cargando empresa...
+    </p>
+  </div>
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <small class="text-muted" id="dashboard-timestamp">
+      <i class="bi bi-clock-history me-1"></i>—
+    </small>
+    <button class="btn btn-outline-primary btn-sm" id="btn-refresh-dashboard" title="Actualizar métricas">
+      <i class="bi bi-arrow-clockwise me-1"></i>Actualizar
+    </button>
+  </div>
+</div>
+
+{# ── Error container ───────────────────────────────────────────────── #}
+<div id="dashboard-error"></div>
+
+{# ── Widgets fila 1: Facturas · Clientes · Empleados · Inventario ─────────────── #}
+<div class="row g-3 mb-3">
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div id="widget-facturas" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div id="widget-clientes" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div id="widget-empleados" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+  <div class="col-12 col-sm-6 col-xl-3">
+    <div id="widget-inventario" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+</div>
+
+{# ── Widgets fila 2: Proveedores · Gastos · Proyectos ───────────────── #}
+<div class="row g-3">
+  <div class="col-12 col-md-4">
+    <div id="widget-proveedores" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div id="widget-gastos" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+  <div class="col-12 col-md-4">
+    <div id="widget-proyectos" class="dashboard-widget-placeholder" style="min-height:168px;"></div>
+  </div>
+</div>
+
+{# ── KPIs por Sede ───────────────────────────────────────────────── #}
+<div class="row mt-3">
+  <div class="col-12">
+    <div class="card dashboard-widget-card">
+      <div class="card-body p-3">
+        <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
+          <div class="d-flex align-items-center">
+            <div class="dashboard-kpi-icon bg-info bg-opacity-10 text-info me-3">
+              <i class="bi bi-geo-alt-fill"></i>
+            </div>
+            <div>
+              <h6 class="card-title mb-0 fw-semibold">Rendimiento por Sede</h6>
+              <small class="text-muted">Desglose transversal de ingresos, gastos y proyectos por sede</small>
+            </div>
+          </div>
+          <div class="d-flex align-items-center gap-2">
+            <input type="date" id="sede-filtro-inicio" class="form-control form-control-sm" style="width: 140px;" placeholder="Fecha inicio">
+            <input type="date" id="sede-filtro-fin" class="form-control form-control-sm" style="width: 140px;" placeholder="Fecha fin">
+            <button class="btn btn-primary btn-sm" id="btn-filtrar-sede" title="Filtrar por rango de fechas">
+              <i class="bi bi-funnel"></i>
+            </button>
+          </div>
+        </div>
+        <div id="table-kpis-sede" class="mt-2" style="min-height: 120px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{% include 'dashboard/partials/centro_aprobaciones.html' %}
+

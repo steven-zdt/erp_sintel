@@ -1,0 +1,33 @@
+<div class="offcanvas-header">
+  <h5 class="offcanvas-title">Detalle de Plantilla</h5>
+  <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+</div>
+<div class="offcanvas-body">
+  {% if configuracion %}
+  <dl class="row mb-3">
+    <dt class="col-sm-5">Nombre</dt>
+    <dd class="col-sm-7">{{ configuracion.nombre_configuracion }}</dd>
+    <dt class="col-sm-5">Estado</dt>
+    <dd class="col-sm-7">{% if configuracion.es_activo %}Activa{% else %}Inactiva{% endif %}</dd>
+    <dt class="col-sm-5">Dias de validez</dt>
+    <dd class="col-sm-7">{{ configuracion.dias_validez }}</dd>
+    <dt class="col-sm-5">Prefijo</dt>
+    <dd class="col-sm-7">{{ configuracion.prefijo_secuencia }}</dd>
+    <dt class="col-sm-5">Sufijo</dt>
+    <dd class="col-sm-7">{{ configuracion.sufijo_secuencia }}</dd>
+    <dt class="col-sm-5">Semilla inicial</dt>
+    <dd class="col-sm-7">{{ configuracion.semilla_inicial }}</dd>
+    <dt class="col-sm-5">Ultimo numero</dt>
+    <dd class="col-sm-7">{{ configuracion.ultimo_numero }}</dd>
+  </dl>
+  <div class="mt-4 border-top pt-3">
+    <button class="btn btn-primary w-100" 
+            hx-get="/ui/cotizaciones/partials/configuracion/editar/{{ configuracion.uuid }}/" 
+            hx-target="#offcanvas-container">
+      <i class="bi bi-pencil me-1"></i>Editar Plantilla
+    </button>
+  </div>
+  {% else %}
+  <div class="alert alert-warning mb-0">No se encontro la configuracion solicitada.</div>
+  {% endif %}
+</div>

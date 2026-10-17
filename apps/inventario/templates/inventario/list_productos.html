@@ -1,0 +1,41 @@
+{# list_productos.html - Módulo Productos v3.10.4 - Presentación Compacta #}
+<style>
+  #prod-kpis .kpi-card { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px; padding: 8px 14px; }
+  #prod-kpis .kpi-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em; color: #6c757d; }
+  #prod-kpis .kpi-val { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
+</style>
+
+<div class="ui-module h-100 d-flex flex-column">
+  <div id="feedback-productos-list" class="alert d-none mb-2" role="alert"></div>
+
+  {# Toolbar -- sin buscador propio: DataTables trae el suyo #}
+  <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
+    <div class="d-flex gap-1">
+      <button type="button" class="btn btn-sm btn-outline-secondary"
+              onclick="window.Sintel?.Inventario?.Productos?.List?.recargar()"
+              title="Recargar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <button type="button" class="btn btn-sm btn-primary" id="btn-nuevo-producto"
+              hx-get="/api/v1/inventario/productos/gestor-offcanvas/"
+              hx-target="#offcanvas-container-inventario"
+              hx-swap="innerHTML"
+              hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-inventario'); }">
+        <i class="bi bi-plus-lg me-1"></i>Nuevo Producto
+      </button>
+    </div>
+  </div>
+
+  {# KPIs -- siguen server-rendered via HTMX (kpis_productos.html) #}
+  <div id="productos-kpis-panel"
+       hx-get="{% url 'inventario:producto-tabla' %}"
+       hx-trigger="load, producto-updated from:body"
+       hx-target="this"
+       hx-swap="innerHTML">
+  </div>
+
+  {# Tabla -- esqueleto estatico, poblado via ajax por productos_list.js #}
+  <div class="flex-grow-1">
+    {% include 'inventario/partials/tabla_productos.html' %}
+  </div>
+</div>

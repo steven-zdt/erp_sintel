@@ -1,0 +1,30 @@
+{# assets_cotizaciones.html - Recursos JS/CSS para Cotizaciones v2.62.0 #}
+{% load static %}
+<link rel="stylesheet" href="{% static 'cotizaciones/css/cotizaciones.css' %}">
+
+{# DataTables 3.x + ColumnControl (solo Cotizaciones principal -- Productos/ #}
+{# Servicios/Configuracion dentro del offcanvas siguen en Tabulator, no     #}
+{# migrados en esta pasada) #}
+{% include 'core/partials/assets_datatables_cdn.html' %}
+<script src="{% static 'core/js/common/datatables.factory.js' %}"></script>
+
+<!-- CORE JS -->
+<script src="{% static 'cotizaciones/js/cotizaciones.module.js' %}"></script>
+<script src="{% static 'cotizaciones/js/cotizaciones.api.js' %}"></script>
+<script src="{% static 'cotizaciones/js/cotizaciones.utils.js' %}"></script>
+<script src="{% static 'cotizaciones/js/cotizaciones.table.js' %}"></script>
+<script src="{% static 'cotizaciones/js/cotizaciones.ui.js' %}"></script>
+
+<!-- FEATURE JS (FSD) -->
+<script src="{% static 'cotizaciones/js/features/cotizacion_list.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/cotizacion_editor.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/producto_list.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/producto_editor.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/servicio_list.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/servicio_editor.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/item_editor.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/configuracion_list.js' %}"></script>
+<script src="{% static 'cotizaciones/js/features/configuracion_editor.js' %}"></script>
+
+<!-- ORQUESTADOR -->
+<script src="{% static 'cotizaciones/js/cotizaciones.main.js' %}"></script>

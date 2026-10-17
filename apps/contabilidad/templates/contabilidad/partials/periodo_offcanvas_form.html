@@ -1,0 +1,74 @@
+{% load static %}
+{# periodo_offcanvas_form.html - Formulario Offcanvas para PeriodoContable v2.60 #}
+{# ⚠️ Feature-Sliced Design: Template dedicado exclusivamente para PeriodoContable #}
+{# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/periodos-contables/render-offcanvas/crear/ o /editar/ #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-periodo-{% if periodo %}editar{% else %}crear{% endif %}" 
+     aria-labelledby="offcanvas-periodo-{% if periodo %}editar{% else %}crear{% endif %}-label" 
+     style="width: 90%; max-width: 600px;">
+  <div class="offcanvas-header border-bottom bg-primary text-white">
+    <h5 class="offcanvas-title" id="offcanvas-periodo-{% if periodo %}editar{% else %}crear{% endif %}-label">
+      <i class="bi bi-{% if periodo %}pencil-square{% else %}plus-circle{% endif %} me-2"></i>
+      {% if periodo %}Editar{% else %}Crear{% endif %} Periodo Contable
+    </h5>
+    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  
+  <div class="offcanvas-body">
+    {# ⚠️ v2.60: Contenedor de errores para Error Boundary Pattern #}
+    <div id="feedback-periodo-{% if periodo %}edit{% else %}create{% endif %}" class="alert alert-danger d-none mb-3" role="alert"></div>
+    
+    {# ⚠️ v2.60: Componente modular de manejo de errores HTMX #}
+    {% include 'core/partials/error_handler.html' %}
+    
+    <form id="form-periodo-{% if periodo %}editar{% else %}crear{% endif %}" novalidate>
+      {% if periodo %}<input type="hidden" id="input-id" name="id" value="{{ periodo.id }}">{% endif %}
+      
+      <div class="row g-3">
+        <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DEL PERIODO</h6></div>
+        
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Periodo (YYYY-MM) *</label>
+          <input type="text" class="form-control" id="input-periodo" name="periodo" required 
+                 placeholder="Ej: 2024-01" maxlength="7" pattern="\d{4}-\d{2}"
+                 value="{% if periodo %}{{ periodo.periodo|default:'' }}{% endif %}">
+          <small class="text-muted">Formato: YYYY-MM (ej: 2024-01)</small>
+        </div>
+        
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Estado</label>
+          <select class="form-select" id="select-estado" name="estado">
+            <option value="ABIERTO" {% if not periodo or periodo.estado == 'ABIERTO' %}selected{% endif %}>Abierto</option>
+            <option value="CERRADO" {% if periodo and periodo.estado == 'CERRADO' %}selected{% endif %}>Cerrado</option>
+          </select>
+        </div>
+        
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Fecha Inicio *</label>
+          <input type="date" class="form-control" id="input-fecha-inicio" name="fecha_inicio" required
+                 value="{% if periodo and periodo.fecha_inicio %}{{ periodo.fecha_inicio|date:'Y-m-d' }}{% endif %}">
+        </div>
+        
+        <div class="col-md-6">
+          <label class="form-label small fw-bold">Fecha Fin *</label>
+          <input type="date" class="form-control" id="input-fecha-fin" name="fecha_fin" required
+                 value="{% if periodo and periodo.fecha_fin %}{{ periodo.fecha_fin|date:'Y-m-d' }}{% endif %}">
+        </div>
+        
+        <div class="col-12">
+          <label class="form-label small fw-bold">Observaciones</label>
+          <textarea class="form-control" id="input-observaciones" name="observaciones" rows="3" 
+                    placeholder="Notas sobre el periodo contable">{% if periodo %}{{ periodo.observaciones|default:'' }}{% endif %}</textarea>
+        </div>
+      </div>
+    </form>
+  </div>
+  
+  <div class="offcanvas-footer border-top p-3 bg-light">
+    <div class="d-flex gap-2 justify-content-end">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-guardar-periodo-{% if periodo %}editar{% else %}crear{% endif %}">
+        <i class="bi bi-save me-2"></i>Guardar Periodo
+      </button>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,21 @@
+{# tabla_productos.html — DataTables 3.x (mismo patron ya validado en      #}
+{# Ventas/Bancos/Facturas/Clientes/Proveedores/Compras/Gastos/Empleados/   #}
+{# Proyectos, ver docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md).     #}
+{# Esqueleto ESTATICO, poblado via ajax por productos_list.js contra       #}
+{# POST /api/v1/inventario/productos/dt/. Indices de columna deben         #}
+{# coincidir 1:1 con fields_map/column_filters de ProductoViewSet.dt().    #}
+
+<div class="w-100" style="max-width:100%; overflow-x:auto;">
+  <table id="tabla-productos" class="table table-hover align-middle mb-0 w-100">
+    <thead>
+      <tr>
+        <th>Producto</th>
+        <th>Stock</th>
+        <th>Precio / Costo</th>
+        <th>Estado</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>

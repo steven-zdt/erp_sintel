@@ -1,0 +1,48 @@
+{% load static %}
+{# list_retenciones.html — Listado de Retenciones #}
+{# Read-only: retenciones son generadas via RetencionesService (Pull Model) #}
+{# Fase 5-BIS: tabla server-rendered (django-tables2 + HTMX), reemplaza Tabulator #}
+<div id="ui-contabilidad-retencion" class="ui-module ui-contabilidad">
+
+  {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="toolbar-contabilidad-retencion">
+
+    <select id="filter-tipo-retencion" class="form-select form-select-sm" style="width: auto;">
+      <option value="">Todos los Tipos</option>
+      <option value="RETEFUENTE">Retefuente</option>
+      <option value="RETEICA">ReteICA</option>
+      <option value="RETEIVA">ReteIVA</option>
+    </select>
+
+    <select id="filter-naturaleza-retencion" class="form-select form-select-sm" style="width: auto;">
+      <option value="">Todas las Naturalezas</option>
+      <option value="VENTA">Venta (cliente retiene)</option>
+      <option value="COMPRA">Compra (retenida al proveedor)</option>
+    </select>
+
+    <select id="filter-reversada-retencion" class="form-select form-select-sm" style="width: auto;">
+      <option value="">Todos los Estados</option>
+      <option value="false">Activas</option>
+      <option value="true">Reversadas</option>
+    </select>
+
+    <button id="btn-refrescar-retencion" class="btn btn-sm btn-outline-secondary" title="Refrescar">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+
+  </div>
+
+  {# Feedback #}
+  <div id="feedback-retencion" class="alert d-none mb-2" role="alert" aria-live="polite"></div>
+
+  {# Tabla -- esqueleto estatico, poblado via ajax por retencion_list.js #}
+  {% include 'contabilidad/partials/tabla_retenciones.html' %}
+
+  {# Nota informativa #}
+  <div class="mt-2 text-muted small">
+    <i class="bi bi-info-circle me-1"></i>
+    Las retenciones son generadas automaticamente por el sistema al registrar facturas y gastos.
+    VENTA = retencion aplicada por el cliente. COMPRA = retenida al proveedor.
+  </div>
+
+</div>

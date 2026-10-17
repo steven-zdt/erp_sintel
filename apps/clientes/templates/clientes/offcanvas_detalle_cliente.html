@@ -1,0 +1,205 @@
+{# offcanvas_detalle_cliente.html - Detalle Cliente v3.10 (con Historial Facturas) #}
+{# Zero JS in HTML — toda la lógica en clientes.list.js #}
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cliente"
+     style="width: min(600px, 100vw);"
+     data-cliente-id="{{ cliente.id }}"
+     data-cliente-uuid="{{ cliente.uuid }}"
+     aria-labelledby="offcanvas-cliente-label">
+
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="offcanvas-cliente-label">
+      <i class="bi bi-person-badge me-2 text-primary"></i>
+      {{ cliente.razon_social }}
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  {# ── Tabs ────────────────────────────────────────────────────── #}
+  <ul class="nav nav-tabs px-3 pt-2 border-bottom-0" id="cliente-detalle-tabs" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="tab-info-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-info" type="button" role="tab" aria-selected="true">
+        <i class="bi bi-card-text me-1"></i>Información
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-facturas-btn" data-bs-toggle="tab"
+              data-bs-target="#tab-facturas" type="button" role="tab" aria-selected="false">
+        <i class="bi bi-file-invoice-dollar me-1"></i>Facturas
+      </button>
+    </li>
+  </ul>
+
+  <div class="offcanvas-body tab-content p-0 overflow-auto" id="cliente-detalle-tab-content">
+
+    {# ── TAB: INFORMACIÓN ─────────────────────────────────────── #}
+    <div class="tab-pane fade show active p-3" id="tab-info" role="tabpanel" tabindex="0">
+
+      {# Identificación #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-card-text me-2"></i>Identificación
+        </h6>
+        <div class="row g-3">
+          <div class="col-6">
+            <span class="text-muted d-block small">Tipo Persona</span>
+            <strong>{{ cliente.get_tipo_persona_display }}</strong>
+          </div>
+          <div class="col-6">
+            <span class="text-muted d-block small">Tipo Documento</span>
+            <strong>{{ cliente.get_tipo_documento_display }}</strong>
+          </div>
+          <div class="col-6">
+            <span class="text-muted d-block small">Número Documento</span>
+            <strong>{{ cliente.numero_documento }}</strong>
+          </div>
+          <div class="col-6">
+            <span class="text-muted d-block small">Régimen Tributario</span>
+            <strong>{{ cliente.get_regimen_tributario_display }}</strong>
+          </div>
+          {% if cliente.nombre_comercial %}
+          <div class="col-12">
+            <span class="text-muted d-block small">Nombre Comercial</span>
+            <strong>{{ cliente.nombre_comercial }}</strong>
+          </div>
+          {% endif %}
+          <div class="col-6">
+            <span class="text-muted d-block small">Estado</span>
+            {% if cliente.activo %}
+              <span class="badge bg-success">Activo</span>
+            {% else %}
+              <span class="badge bg-secondary">Inactivo</span>
+            {% endif %}
+          </div>
+          <div class="col-6">
+            <span class="text-muted d-block small">Retenedor</span>
+            {% if cliente.es_retenedor %}
+              <span class="badge bg-warning text-dark">Si</span>
+            {% else %}
+              <span class="badge bg-light text-muted border">No</span>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {# Contacto y Ubicación #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-geo-alt me-2"></i>Contacto y Ubicación
+        </h6>
+        <div class="row g-3">
+          {% if cliente.email %}
+          <div class="col-12">
+            <span class="text-muted d-block small">Email</span>
+            <a href="mailto:{{ cliente.email }}" class="text-decoration-none">{{ cliente.email }}</a>
+          </div>
+          {% endif %}
+          <div class="col-6">
+            <span class="text-muted d-block small">Teléfono</span>
+            <strong>{{ cliente.telefono|default:'—' }}</strong>
+          </div>
+          <div class="col-6">
+            <span class="text-muted d-block small">Ciudad</span>
+            <strong>{{ cliente.ciudad|default:'—' }}</strong>
+          </div>
+          {% if cliente.direccion %}
+          <div class="col-12">
+            <span class="text-muted d-block small">Dirección</span>
+            <strong>{{ cliente.direccion }}</strong>
+          </div>
+          {% endif %}
+        </div>
+      </div>
+
+      {# Personas de Contacto #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-people me-2"></i>Personas de Contacto
+        </h6>
+        {% if contactos %}
+          {% for contacto in contactos %}
+          <div class="card mb-2 border-0 bg-light">
+            <div class="card-body p-3">
+              <div class="d-flex justify-content-between align-items-start mb-1">
+                <strong class="small">{{ contacto.nombre_completo }}</strong>
+                {% if contacto.is_principal %}
+                  <span class="badge bg-primary ms-1">Principal</span>
+                {% endif %}
+                {% if contacto.es_representante_legal %}
+                  <span class="badge bg-info text-dark ms-1">Representante Legal</span>
+                {% endif %}
+              </div>
+              <div class="small text-muted">
+                {% if contacto.cargo %}{{ contacto.cargo }} &mdash; {% endif %}
+                {{ contacto.email }}{% if contacto.telefono %} · {{ contacto.telefono }}{% endif %}
+              </div>
+            </div>
+          </div>
+          {% endfor %}
+        {% else %}
+          <p class="text-muted small">No hay contactos registrados</p>
+        {% endif %}
+      </div>
+
+      {# Observaciones #}
+      {% if cliente.observaciones %}
+      <div class="mb-3">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-file-text me-2"></i>Observaciones
+        </h6>
+        <p class="small">{{ cliente.observaciones }}</p>
+      </div>
+      {% endif %}
+
+    </div>
+
+    {# ── TAB: HISTORIAL FACTURAS ──────────────────────────────── #}
+    <div class="tab-pane fade p-3" id="tab-facturas" role="tabpanel" tabindex="0"
+         data-historial-cliente-uuid="{{ cliente.uuid }}">
+
+      {# Filtro rápido de estado #}
+      <div class="d-flex gap-2 flex-wrap mb-3" id="historial-filtros-estado">
+        <button class="btn btn-sm btn-outline-dark active" data-historial-estado="">Todas</button>
+        <button class="btn btn-sm btn-outline-success"  data-historial-estado="ACEPTADA">Aceptadas</button>
+        <button class="btn btn-sm btn-outline-warning"  data-historial-estado="PENDIENTE">Pendientes</button>
+        <button class="btn btn-sm btn-outline-danger"   data-historial-estado="ANULADA">Anuladas</button>
+      </div>
+
+      {# Resumen KPIs inline #}
+      <div class="d-flex gap-3 mb-3 flex-wrap" id="historial-kpis">
+        <div class="text-center">
+          <div id="hkpi-total" class="fs-5 fw-bold lh-1">—</div>
+          <div class="small text-muted">Facturas</div>
+        </div>
+        <div class="text-center">
+          <div id="hkpi-monto" class="fs-5 fw-bold lh-1 text-success">—</div>
+          <div class="small text-muted">Total facturado</div>
+        </div>
+        <div class="text-center">
+          <div id="hkpi-pendiente" class="fs-5 fw-bold lh-1 text-warning">—</div>
+          <div class="small text-muted">Pendiente cobro</div>
+        </div>
+      </div>
+
+      {# Grid #}
+      <div id="historial-facturas-spinner" class="text-center py-4" style="display:none;">
+        <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+        <span class="ms-2 small text-muted">Cargando facturas...</span>
+      </div>
+      <div id="historial-facturas-grid" style="min-height:200px;"></div>
+      <div id="historial-facturas-empty" class="text-center py-4" style="display:none;">
+        <i class="bi bi-inbox text-muted" style="font-size:2rem;"></i>
+        <p class="mt-2 text-muted small">No hay facturas para este cliente</p>
+      </div>
+
+    </div>
+
+  </div>
+
+  <div class="offcanvas-footer border-top p-3 bg-light">
+    <div class="d-flex justify-content-end gap-2">
+      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+    </div>
+  </div>
+</div>

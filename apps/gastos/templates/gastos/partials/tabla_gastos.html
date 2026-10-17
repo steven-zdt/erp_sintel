@@ -1,0 +1,23 @@
+{# tabla_gastos.html — DataTables 3.x (mismo patron ya validado en Ventas/  #}
+{# Bancos/Facturas/Clientes/Proveedores/Compras, ver                       #}
+{# docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md). Esqueleto ESTATICO, #}
+{# poblado via ajax por gasto_list.js contra POST /api/v1/gastos/dt/.      #}
+{# Indices de columna deben coincidir 1:1 con fields_map/column_filters de #}
+{# GastoViewSet.dt().                                                      #}
+
+<div class="w-100" style="max-width:100%; overflow-x:auto;">
+  <table id="tabla-gastos" class="table table-hover align-middle mb-0 w-100">
+    <thead>
+      <tr>
+        <th>Documento</th>
+        <th>Fecha</th>
+        <th>Vendedor / Proveedor</th>
+        <th>Clasificación</th>
+        <th>Total</th>
+        <th>Estado</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+</div>

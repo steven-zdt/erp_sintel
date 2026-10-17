@@ -1,0 +1,179 @@
+"""
+Serializadores para Cotizaciones v2.62.0 - SINTEL FSD
+"""
+
+import logging
+
+from rest_framework import serializers
+
+from apps.clientes.models import Cliente
+from apps.core.api.utils import UUIDOrPKRelatedField
+from apps.empresa.models import Sede
+
+from ..configuracion.models import ConfiguracionCotizacion
+from ..models import Cotizacion, CotizacionItem, Producto, Servicio
+
+logger = logging.getLogger(__name__)
+
+
+class ProductoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Producto
+        fields = [
+            "id",
+            "uuid",
+            "codigo",
+            "nombre",
+            "marca",
+            "referencia",
+            "unidad",
+            "precio_venta",
+            "activo",
+            "created_at",
+        ]
+        read_only_fields = ["uuid", "created_at"]
+        # Sin empresa en uniq_producto_codigo, DRF agregaria un UniqueValidator
+        # que se adelanta al mensaje de negocio de ProductoBusinessService.registrar().
+        extra_kwargs = {"codigo": {"validators": []}}
+
+
+class ServicioSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Servicio
+        fields = ["id", "uuid", "nombre", "precio_venta", "activo", "created_at"]
+        read_only_fields = ["uuid", "created_at"]
+
+
+class CotizacionItemNestedSerializer(serializers.ModelSerializer):
+    """Items embebidos en CotizacionSerializer. Sin campo cotizacion - lo asigna el servicio."""
+
+    id = serializers.IntegerField(required=False, allow_null=True)
+
+    class Meta:
+        model = CotizacionItem
+        fields = [
+            "id",
+            "uuid",
+            "tipo_item",
+            "descripcion",
+            "marca",
+            "referencia",
+            "unidad",
+            "cantidad",
+            "costo_unitario",
+            "porcentaje_utilidad",
+            "precio_unitario_venta",
+            "subtotal_linea",
+            "orden",
+        ]
+        read_only_fields = ["uuid", "precio_unitario_venta", "subtotal_linea"]
+
+
+class CotizacionItemSerializer(serializers.ModelSerializer):
+    """Standalone para CRUD directo de items via CotizacionItemViewSet."""
+
+    class Meta:
+        model = CotizacionItem
+        fields = [
+            "id",
+            "uuid",
+            "cotizacion",
+            "tipo_item",
+            "descripcion",
+            "marca",
+            "referencia",
+            "unidad",
+            "cantidad",
+            "costo_unitario",
+            "porcentaje_utilidad",
+            "precio_unitario_venta",
+            "subtotal_linea",
+            "orden",
+        ]
+        read_only_fields = ["uuid", "precio_unitario_venta", "subtotal_linea"]
+
+
+class CotizacionListSerializer(serializers.ModelSerializer):
+    cliente_nombre = serializers.ReadOnlyField(source="cliente.nombre_comercial")
+    cliente_razon_social = serializers.ReadOnlyField(source="cliente.razon_social")
+    estado_display = serializers.CharField(source="get_estado_display", read_only=True)
+
+    # DT-SEDE-04: sede para KPIs por sede
+    sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
+
+    class Meta:
+        model = Cotizacion
+        fields = [
+            "id",
+            "uuid",
+            "numero_cotizacion",
+            "codigo_unico",
+            "tipo_cotizacion",
+            "estado",
+            "estado_display",
+            "fecha_emision",
+            "fecha_vencimiento",
+            "total_con_impuestos",
+            "cliente",
+            "cliente_nombre",
+            "cliente_razon_social",
+            "created_at",
+            "sede_nombre",  # DT-SEDE-04
+        ]
+        read_only_fields = fields
+
+
+class CotizacionSerializer(serializers.ModelSerializer):
+    items = CotizacionItemNestedSerializer(many=True, required=False)
+    cliente_nombre = serializers.ReadOnlyField(source="cliente.nombre_comercial")
+    configuracion_nombre = serializers.ReadOnlyField(source="configuracion.nombre_configuracion")
+    estado_display = serializers.CharField(source="get_estado_display", read_only=True)
+    cliente = UUIDOrPKRelatedField(queryset=Cliente.objects.filter(activo=True))
+    configuracion = UUIDOrPKRelatedField(queryset=ConfiguracionCotizacion.objects.all())
+
+    # DT-SEDE-04: sede para KPIs por sede
+    sede = UUIDOrPKRelatedField(
+        queryset=Sede.objects.only("id", "uuid", "nombre"),
+        required=False,
+        allow_null=True,
+        help_text="UUID de la sede que emite la cotizacion (opcional)",
+    )
+    sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
+
+    class Meta:
+        model = Cotizacion
+        fields = [
+            "uuid",
+            "numero_cotizacion",
+            "codigo_unico",
+            "cliente",
+            "cliente_nombre",
+            "configuracion",
+            "configuracion_nombre",
+            "tipo_cotizacion",
+            "estado",
+            "estado_display",
+            "fecha_emision",
+            "fecha_vencimiento",
+            "porcentaje_aiu_admin",
+            "porcentaje_aiu_imprevistos",
+            "porcentaje_aiu_utilidad",
+            "iva_porcentaje",
+            "total_con_impuestos",
+            "dias_totales",
+            "dias_infraestructura",
+            "dias_instalacion",
+            "dias_configuracion",
+            "dias_pruebas",
+            "sede",
+            "sede_nombre",  # DT-SEDE-04
+            "items",
+        ]
+        read_only_fields = [
+            "numero_cotizacion",
+            "codigo_unico",
+            "total_con_impuestos",
+            "estado_display",
+            "fecha_vencimiento",
+            "sede_nombre",
+        ]

@@ -1,0 +1,105 @@
+"""
+Mixins base del Service Layer para ViewSets.
+
+En crm_sintel SintelDSVMixin resolvia `empresa_id` desde el perfil del
+usuario y BaseServiceMixin lo pasaba a cada selector. En single-tenant los
+selectores ya no reciben empresa; solo se conserva el acceso a servicios y
+el mapeo uniforme de errores.
+"""
+
+import logging
+
+from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
+from rest_framework import status
+from rest_framework.exceptions import PermissionDenied as DRFPermissionDenied
+from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.response import Response
+
+logger = logging.getLogger(__name__)
+
+
+class ServiceErrorMixin:
+    """Mapeo estandarizado de excepciones de servicios a respuestas DRF."""
+
+    def handle_service_error(self, exc: Exception) -> Response:
+        if isinstance(exc, DRFValidationError):
+            return Response(exc.detail, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+
+        if isinstance(exc, DjangoValidationError):
+            # Ej. un uuid mal formado en la URL (`filter(uuid="None")`): es un
+            # error del cliente, no un 500.
+            return Response(
+                {"error": "invalid", "message": exc.messages},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if isinstance(exc, ObjectDoesNotExist | Http404):
+            return Response(
+                {"error": "not_found", "message": "El recurso solicitado no existe."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if isinstance(exc, DRFPermissionDenied):
+            return Response(
+                {"error": "forbidden", "message": exc.detail},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        logger.error("[ServiceError] %s: %s", type(exc).__name__, exc, exc_info=True)
+        return Response(
+            {"error": "internal_service_error", "message": str(exc), "type": type(exc).__name__},
+            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+
+
+class SintelServiceMixin:
+    """Inyecta una instancia perezosa de `service_class` en el ViewSet."""
+
+    service_class = None
+    _service_inst = None
+
+    @property
+    def service(self):
+        if self._service_inst is None:
+            if self.service_class is None:
+                raise AttributeError(f"{self.__class__.__name__} debe definir service_class.")
+            self._service_inst = self.service_class()
+        return self._service_inst
+
+
+class BaseServiceMixin:
+    """
+    Acceso estandar a Selector, CRUDService y BusinessService.
+
+    Uso:
+        class GastoViewSet(BaseServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+            selector_class = GastoSelector
+            crud_service_class = GastoCRUDService
+            business_service_class = GastoBusinessService
+
+    El selector expone `get_list(search=None)` y `get_detail(lookup_value)`.
+    """
+
+    selector_class = None
+    crud_service_class = None
+    business_service_class = None
+
+    def get_qs_list(self):
+        if self.selector_class is None:
+            raise NotImplementedError(f"{self.__class__.__name__} debe definir selector_class")
+        search = self.request.query_params.get("search") if hasattr(self, "request") else None
+        return self.selector_class.get_list(search=search)
+
+    def get_qs_detail(self):
+        if self.selector_class is None:
+            raise NotImplementedError(f"{self.__class__.__name__} debe definir selector_class")
+        lookup_url_kwarg = self.lookup_url_kwarg or self.lookup_field or "pk"
+        return self.selector_class.get_detail(self.kwargs.get(lookup_url_kwarg))
+
+    def _get_sede(self):
+        """Sede activa del request (ver apps.core.services.sede_context)."""
+        from apps.core.services.sede_context import resolve_sede_activa
+
+        return resolve_sede_activa(getattr(self, "request", None))
