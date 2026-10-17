@@ -68,7 +68,9 @@ REGLAS_DEFECTO = [
     },
     {
         "tipo_transaccion": "VENTA_FACTURA",
-        "concepto": "CXC",
+        # Concepto que emite ExtractorFacturas. En el CRM se sembraba "CXC" (sin
+        # consumidor) y ninguna factura de venta llegaba al libro por el pull.
+        "concepto": "CXC_CLIENTES",
         "cuenta_codigo": "130505",
         "descripcion": "Clientes — Cuentas por Cobrar",
     },

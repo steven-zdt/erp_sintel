@@ -86,12 +86,17 @@ class ExtractorGastos(AbstractExtractor):
         )
 
         # 2. Retentions (CREDIT) — Pull Model v3.7.1: leer desde Retencion via @property
+        # RETEIVA: procesar_gasto la descuenta del total; sin esta linea el asiento
+        # de un proveedor con ReteIVA no cuadraba (bug heredado del CRM).
         retefuente = doc.total_retefuente or Decimal("0")
         reteica = doc.total_reteica or Decimal("0")
+        reteiva = doc.total_reteiva or Decimal("0")
         if retefuente > 0:
             lineas.append(LineaTransaccion(concepto="RETEFUENTE", monto=retefuente, lado="HABER"))
         if reteica > 0:
             lineas.append(LineaTransaccion(concepto="RETEICA", monto=reteica, lado="HABER"))
+        if reteiva > 0:
+            lineas.append(LineaTransaccion(concepto="RETEIVA", monto=reteiva, lado="HABER"))
 
         # 3. Balancing line (CREDIT) — ReglaContable resuelve cuenta via NIT proveedor
         lineas.append(

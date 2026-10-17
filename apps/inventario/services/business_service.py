@@ -124,12 +124,19 @@ class KardexService:
 
         producto = (
             Producto.objects.select_for_update()
-            .only("id", "stock_actual")
+            .only("id", "stock_actual", "costo_promedio")
             .filter(pk=producto_id, activo=True)
             .first()
         )
         if not producto:
             raise ValidationError("El producto no existe o esta inactivo.")
+
+        # Salida sin costo (baja/consumo manual desde la API): se valora al costo
+        # promedio, igual que ventas y notas credito. Con costo 0 el Modelo Pull
+        # generaba un asiento vacio que fallaba en cada corrida.
+        costo_unitario = Decimal(str(costo_unitario or "0"))
+        if tipo in KardexService.TIPOS_SALIDA and costo_unitario <= 0:
+            costo_unitario = producto.costo_promedio
 
         tipos_validos = (
             KardexService.TIPOS_ENTRADA + KardexService.TIPOS_SALIDA + KardexService.TIPOS_TRASLADO
@@ -150,7 +157,7 @@ class KardexService:
                     producto=producto,
                     tipo=tipo,
                     cantidad=cantidad,
-                    costo_unitario=Decimal(str(costo_unitario or "0")),
+                    costo_unitario=costo_unitario,
                     origen_referencia=origen_referencia,
                     cliente_referencia=cliente_referencia,
                     observaciones=observaciones,

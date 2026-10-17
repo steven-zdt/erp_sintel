@@ -50,6 +50,50 @@ class KardexServiceStockCalculationTests(SintelTestCase):
         self.producto.refresh_from_db()
         self.assertEqual(self.producto.stock_actual, Decimal("6.000"))
 
+    def test_salida_sin_costo_se_valora_al_costo_promedio(self):
+        # Fase 3: una baja manual sin costo quedaba en 0 y el Modelo Pull
+        # generaba un asiento vacio que fallaba en cada corrida.
+        self.producto.costo_promedio = Decimal("1500.00")
+        self.producto.save()
+        KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=MovimientoInventario.TipoMovimiento.ENTRADA_COMPRA,
+            cantidad=Decimal("10"),
+            costo_unitario=Decimal("1500.00"),
+        )
+        baja = KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=MovimientoInventario.TipoMovimiento.SALIDA_BAJA,
+            cantidad=Decimal("2"),
+        )
+        self.assertEqual(baja.costo_unitario, Decimal("1500.00"))
+
+    def test_salida_con_costo_explicito_lo_conserva(self):
+        self.producto.costo_promedio = Decimal("1500.00")
+        self.producto.save()
+        KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=MovimientoInventario.TipoMovimiento.ENTRADA_COMPRA,
+            cantidad=Decimal("10"),
+        )
+        consumo = KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=MovimientoInventario.TipoMovimiento.SALIDA_CONSUMO,
+            cantidad=Decimal("1"),
+            costo_unitario=Decimal("1200.00"),
+        )
+        self.assertEqual(consumo.costo_unitario, Decimal("1200.00"))
+
+    def test_entrada_sin_costo_no_toma_el_promedio(self):
+        self.producto.costo_promedio = Decimal("1500.00")
+        self.producto.save()
+        entrada = KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=MovimientoInventario.TipoMovimiento.ENTRADA_AJUSTE,
+            cantidad=Decimal("1"),
+        )
+        self.assertEqual(entrada.costo_unitario, Decimal("0"))
+
     def test_salida_con_stock_insuficiente_es_rechazada(self):
         with self.assertRaises(ValidationError):
             KardexService.registrar_movimiento(
