@@ -198,9 +198,7 @@ def test_clientes_create_validaciones(client, admin_user, empresa):
         data=cliente_data,
         content_type="application/json",
     )
-    assert (
-        resp.status_code == 400
-    ), "Should reject duplicate document (Zero Trust anti-duplicidad)"
+    assert resp.status_code == 400, "Should reject duplicate document (Zero Trust anti-duplicidad)"
 
 
 @pytest.mark.django_db

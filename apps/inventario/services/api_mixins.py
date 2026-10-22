@@ -93,9 +93,7 @@ class ProductoServiceMixin:
     def service_producto_get_stock(self, pk):
         """Retorna solo campos de stock (id, nombre, stock_actual)."""
         producto = (
-            Producto.objects.filter(uuid=pk)
-            .only("id", "uuid", "nombre", "stock_actual")
-            .first()
+            Producto.objects.filter(uuid=pk).only("id", "uuid", "nombre", "stock_actual").first()
         )
         if not producto:
             from rest_framework.exceptions import NotFound
@@ -118,9 +116,7 @@ class ProductoServiceMixin:
         movimientos = MovimientoInventarioSelector.get_kardex_for_producto(producto.id)
         return producto, movimientos
 
-    def service_producto_get_offcanvas_context(
-        self, id_instancia=None, tipo_formulario="producto"
-    ):
+    def service_producto_get_offcanvas_context(self, id_instancia=None, tipo_formulario="producto"):
         """Centraliza la carga de datos para formularios HTMX de productos."""
         producto = None
         if id_instancia:
@@ -236,6 +232,10 @@ class MovimientoServiceMixin:
         producto = data.get("producto")
         activo_fijo = data.get("activo_fijo")
 
+        if data["tipo"] in KardexService.TIPOS_TRASLADO:
+            raise ValidationError(
+                "Los movimientos de traslado se generan solo desde un traslado entre sedes."
+            )
         if producto:
             movimiento = KardexService.registrar_movimiento(
                 producto_id=producto.id,

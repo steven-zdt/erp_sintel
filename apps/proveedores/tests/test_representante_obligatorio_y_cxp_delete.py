@@ -84,17 +84,21 @@ class ProveedorRepresentanteObligatorioTests(SintelTestCase):
         self.assertEqual(rep.nombre_completo, "Representante Legal Uno")
         self.assertTrue(rep.es_principal)
 
-    def test_natural_sin_numero_documento_representante_es_rechazado(self):
-        with self.assertRaises(ValidationError):
-            self.service.crear_proveedor(
-                data={
-                    "tipo_persona": "NATURAL",
-                    "tipo_documento": "CC",
-                    "numero_documento": "900900904",
-                    "razon_social": "Persona Natural Uno",
-                },
-            )
-        self.assertFalse(Proveedor.objects.filter(numero_documento="900900904").exists())
+    def test_natural_sin_numero_documento_representante_usa_el_del_proveedor(self):
+        # PRV-06 (Lote 5): la persona natural es su propio representante
+        proveedor = self.service.crear_proveedor(
+            data={
+                "tipo_persona": "NATURAL",
+                "tipo_documento": "CC",
+                "numero_documento": "900900904",
+                "razon_social": "Persona Natural Uno",
+            },
+            usuario=self.perfil,
+        )
+        rep = Representante.objects.get(proveedor=proveedor)
+        self.assertEqual(rep.numero_documento, "900900904")
+        self.assertEqual(rep.tipo_documento, "CC")
+        self.assertTrue(rep.es_principal)
 
     def test_natural_autogenera_representante_desde_usuario_real(self):
         proveedor = self.service.crear_proveedor(

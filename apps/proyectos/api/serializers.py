@@ -295,9 +295,15 @@ class ItemPresupuestoSerializer(NormalizationMixin, serializers.ModelSerializer)
     categoria_display = serializers.CharField(source="get_categoria_display", read_only=True)
     origen_display = serializers.CharField(source="get_origen_display", read_only=True)
 
+    # Solo entrada: el proyecto padre (obligatorio al crear; ver _proyecto_de_entrada).
+    proyecto_uuid = serializers.UUIDField(
+        write_only=True, required=False, help_text="UUID del proyecto (obligatorio al crear)."
+    )
+
     class Meta:
         model = ItemPresupuestoProyecto
         fields = [
+            "proyecto_uuid",
             "id",
             "uuid",
             "proyecto_id",
@@ -325,9 +331,30 @@ class ItemPresupuestoSerializer(NormalizationMixin, serializers.ModelSerializer)
             "cotizacion_item_uuid",
         ]
 
+    # subtotal = max_digits 15, 2 decimales -> maximo 9 999 999 999 999,99
+    SUBTOTAL_MAXIMO = Decimal("10000000000000")
+
     def validate(self, attrs):
         """Zero Trust: Normalizacion de datos."""
         attrs = self.normalize_data(attrs)
+        # cantidad (10 digitos) x valor_unitario (15 digitos) puede superar el campo `subtotal`
+        # (15 digitos): sin esta validacion el INSERT fallaba con DataError -> 500.
+        instancia = self.instance
+        cantidad = attrs.get("cantidad", getattr(instancia, "cantidad", None))
+        valor = attrs.get("valor_unitario", getattr(instancia, "valor_unitario", None))
+        if cantidad is not None and cantidad <= 0:
+            raise serializers.ValidationError({"cantidad": "La cantidad debe ser mayor a 0."})
+        if valor is not None and valor < 0:
+            raise serializers.ValidationError(
+                {"valor_unitario": "El valor unitario no puede ser negativo."}
+            )
+        if cantidad is not None and valor is not None:
+            if abs(Decimal(cantidad) * Decimal(valor)) >= self.SUBTOTAL_MAXIMO:
+                raise serializers.ValidationError(
+                    {
+                        "valor_unitario": "El subtotal (cantidad x valor unitario) excede el maximo permitido."
+                    }
+                )
         return attrs
 
 
@@ -340,9 +367,15 @@ class CotizacionCostoProyectoSerializer(NormalizationMixin, serializers.ModelSer
 
     categoria_display = serializers.CharField(source="get_categoria_display", read_only=True)
 
+    # Solo entrada: el proyecto padre (obligatorio al crear; ver _proyecto_de_entrada).
+    proyecto_uuid = serializers.UUIDField(
+        write_only=True, required=False, help_text="UUID del proyecto (obligatorio al crear)."
+    )
+
     class Meta:
         model = CotizacionCostoProyecto
         fields = [
+            "proyecto_uuid",
             "id",
             "uuid",
             "proyecto_id",
@@ -377,9 +410,15 @@ class InversionProyectoInicioSerializer(NormalizationMixin, serializers.ModelSer
 
     categoria_display = serializers.CharField(source="get_categoria_display", read_only=True)
 
+    # Solo entrada: el proyecto padre (obligatorio al crear; ver _proyecto_de_entrada).
+    proyecto_uuid = serializers.UUIDField(
+        write_only=True, required=False, help_text="UUID del proyecto (obligatorio al crear)."
+    )
+
     class Meta:
         model = InversionProyectoInicio
         fields = [
+            "proyecto_uuid",
             "id",
             "uuid",
             "proyecto_id",
@@ -589,6 +628,8 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
             "costo_planeado_total",
             "utilidad_planeada",
             "margen_planeado",
+            # Se asigna al confirmar el cierre (cambiar_fase_proyecto), nunca a mano.
+            "fecha_cierre_real",
         ]
         extra_kwargs = {
             # Configuracion Write-Only para evitar redundancia en la respuesta JSON
@@ -638,8 +679,8 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
                 ProyectoCotizacionPlaneacionService,
             )
 
-            obj._cotizacion_resumen_cache = ProyectoCotizacionPlaneacionService.obtener_resumen_cotizacion(
-                obj
+            obj._cotizacion_resumen_cache = (
+                ProyectoCotizacionPlaneacionService.obtener_resumen_cotizacion(obj)
             )
         return obj._cotizacion_resumen_cache
 
@@ -724,6 +765,25 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
         Phase-based validation: Only require responsables for their designated phase and later.
         """
         attrs = self.normalize_data(attrs)
+
+        # Rangos de negocio: fechas coherentes, contrato no negativo, avance 0-100.
+        instancia = self.instance
+        inicio = attrs.get("fecha_inicio", getattr(instancia, "fecha_inicio", None))
+        fin = attrs.get("fecha_fin_estimada", getattr(instancia, "fecha_fin_estimada", None))
+        if inicio and fin and fin < inicio:
+            raise serializers.ValidationError(
+                {"fecha_fin_estimada": "La fecha fin estimada no puede ser anterior al inicio."}
+            )
+        valor = attrs.get("valor_contrato_proyectado")
+        if valor is not None and valor < 0:
+            raise serializers.ValidationError(
+                {"valor_contrato_proyectado": "El valor del contrato no puede ser negativo."}
+            )
+        avance = attrs.get("porcentaje_avance")
+        if avance is not None and not 0 <= avance <= 100:
+            raise serializers.ValidationError(
+                {"porcentaje_avance": "El porcentaje de avance debe estar entre 0 y 100."}
+            )
 
         # Get the project's current phase (from instance if updating, from attrs if creating)
         proyecto = self.instance if self.instance else None
@@ -942,9 +1002,15 @@ class TareaDiariaSerializer(NormalizationMixin, serializers.ModelSerializer):
     atrasada = serializers.SerializerMethodField()
     dias_atraso = serializers.SerializerMethodField()
 
+    # Solo entrada: el proyecto padre (obligatorio al crear; ver _proyecto_de_entrada).
+    proyecto_uuid = serializers.UUIDField(
+        write_only=True, required=False, help_text="UUID del proyecto (obligatorio al crear)."
+    )
+
     class Meta:
         model = TareaDiariaProyecto
         fields = [
+            "proyecto_uuid",
             "id",
             "uuid",
             "proyecto_id",
@@ -968,6 +1034,7 @@ class TareaDiariaSerializer(NormalizationMixin, serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "uuid",
+            "estado",  # cambia solo por la accion cambiar-estado
             "estado_display",
             "prioridad_display",
             "atrasada",
@@ -1029,9 +1096,7 @@ class TareaCortaSerializer(NormalizationMixin, serializers.ModelSerializer):
 
     cliente_uuid = serializers.UUIDField(source="cliente.uuid", read_only=True, allow_null=True)
     cliente = UUIDOrPKRelatedField(
-        queryset=_Cliente.objects.only(
-            "id", "uuid", "razon_social", "numero_documento"
-        ),
+        queryset=_Cliente.objects.only("id", "uuid", "razon_social", "numero_documento"),
         required=True,
         write_only=True,
     )
@@ -1039,9 +1104,7 @@ class TareaCortaSerializer(NormalizationMixin, serializers.ModelSerializer):
     cliente_info = serializers.SerializerMethodField(read_only=True)
     empleado_uuid = serializers.UUIDField(source="empleado.uuid", read_only=True, allow_null=True)
     empleado = UUIDOrPKRelatedField(
-        queryset=_Empleado.objects.only(
-            "id", "uuid", "primer_nombre", "primer_apellido"
-        ),
+        queryset=_Empleado.objects.only("id", "uuid", "primer_nombre", "primer_apellido"),
         required=True,
         write_only=True,
     )

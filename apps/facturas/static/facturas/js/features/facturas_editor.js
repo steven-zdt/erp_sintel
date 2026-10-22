@@ -32,10 +32,18 @@
         rows.forEach((row, index) => {
             const codigo = row.querySelector('td:nth-child(2)')?.textContent?.trim() || '';
             const descripcion = row.querySelector('td:nth-child(3)')?.textContent?.trim() || '';
-            const cantidad = parseFloat(row.querySelector('td:nth-child(4)')?.textContent?.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
+            // El texto de la celda puede venir en formato es-CO ("1.234,50") o plano ("1234.5").
+            const numeroCelda = (n) => {
+                const t = (row.querySelector(`td:nth-child(${n})`)?.textContent || '').replace(/[^\d.,-]/g, '');
+                const normal = t.includes(',') || /^-?\d{1,3}(\.\d{3})+$/.test(t)
+                    ? t.replace(/\./g, '').replace(',', '.')
+                    : t;
+                return parseFloat(normal) || 0;
+            };
+            const cantidad = numeroCelda(4);
             const unidad = row.querySelector('td:nth-child(5)')?.textContent?.trim() || 'UND';
-            const valorUnitario = parseFloat(row.querySelector('td:nth-child(6)')?.textContent?.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
-            const porcentajeIva = parseFloat(row.querySelector('td:nth-child(7)')?.textContent?.replace(/[^\d.,]/g, '').replace(',', '.')) || 0;
+            const valorUnitario = numeroCelda(6);
+            const porcentajeIva = numeroCelda(7);
             const itemId = row.getAttribute('data-item-id');
 
             if (descripcion && cantidad > 0 && valorUnitario > 0) {
@@ -120,9 +128,9 @@
         if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
             return w.DOMUtils.formatCurrency(num, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
         }
-        return new Intl.NumberFormat('en-US', {
+        return new Intl.NumberFormat('es-CO', {
             style: 'currency',
-            currency: 'USD',
+            currency: 'COP',
             minimumFractionDigits: 0,
             maximumFractionDigits: 2
         }).format(num);

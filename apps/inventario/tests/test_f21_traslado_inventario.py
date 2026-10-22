@@ -43,6 +43,15 @@ class TrasladoInventarioF21TestsBase(SintelTestCase):
             sede_id=self.barranquilla.id,
         )
 
+        from apps.perfil.models import Perfil
+        from apps.usuarios.models import User
+
+        # I-09: quien solicita no aprueba su propio traslado
+        usuario_aprobador = User.objects.create_user(
+            username="aprobador_f21", email="aprobador_f21@sintel.net.co", password="x", rol="ADMIN"
+        )
+        self.aprobador, _ = Perfil.objects.get_or_create(user=usuario_aprobador)
+
     def _stock(self, sede):
         return StockPorSedeSelector.calcular_stock_sede(self.producto.id, sede.id)
 
@@ -65,13 +74,11 @@ class TrasladoHappyPathTests(TrasladoInventarioF21TestsBase):
 
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
-            usuario_id=self.perfil.id,
+            usuario_id=self.aprobador.id,
         )
         self.assertEqual(traslado.estado, TrasladoInventario.Estado.APROBADO)
 
-        traslado = TrasladoInventarioService.enviar(
-            traslado_uuid=traslado.uuid
-        )
+        traslado = TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
         self.assertEqual(traslado.estado, TrasladoInventario.Estado.EN_TRANSITO)
 
         # Durante el transito: Bogota=70, en_transito=30, Barranquilla=20 (total=120, sin doble conteo).
@@ -119,21 +126,50 @@ class TrasladoValidacionesTests(TrasladoInventarioF21TestsBase):
                 usuario_id=self.perfil.id,
             )
 
-    def test_cantidad_mayor_a_stock_disponible_en_origen_es_rechazado_al_enviar(self):
+    def test_cantidad_mayor_a_stock_disponible_en_origen_es_rechazado_al_solicitar(self):
+        with self.assertRaises(ValidationError):
+            TrasladoInventarioService.solicitar(
+                producto_id=self.producto.id,
+                cantidad=Decimal("500"),
+                sede_origen_id=self.bogota.id,
+                sede_destino_id=self.barranquilla.id,
+                usuario_id=self.perfil.id,
+            )
+
+    def test_stock_que_baja_despues_de_aprobar_es_rechazado_al_enviar(self):
         traslado = TrasladoInventarioService.solicitar(
             producto_id=self.producto.id,
-            cantidad=Decimal("500"),
+            cantidad=Decimal("80"),
             sede_origen_id=self.bogota.id,
             sede_destino_id=self.barranquilla.id,
             usuario_id=self.perfil.id,
         )
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
+            usuario_id=self.aprobador.id,
+        )
+        # entre la aprobacion y el envio la sede origen consume stock
+        KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=MovimientoInventario.TipoMovimiento.SALIDA_CONSUMO,
+            cantidad=Decimal("50"),
+            sede_id=self.bogota.id,
+        )
+        with self.assertRaises(ValidationError):
+            TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
+
+    def test_el_solicitante_no_aprueba_su_propio_traslado(self):
+        traslado = TrasladoInventarioService.solicitar(
+            producto_id=self.producto.id,
+            cantidad=Decimal("10"),
+            sede_origen_id=self.bogota.id,
+            sede_destino_id=self.barranquilla.id,
             usuario_id=self.perfil.id,
         )
         with self.assertRaises(ValidationError):
-            TrasladoInventarioService.enviar(
-                traslado_uuid=traslado.uuid
+            TrasladoInventarioService.aprobar(
+                traslado_uuid=traslado.uuid,
+                usuario_id=self.perfil.id,
             )
 
         # No debe haber generado ningun movimiento de salida.
@@ -155,9 +191,7 @@ class TrasladoValidacionesTests(TrasladoInventarioF21TestsBase):
             usuario_id=self.perfil.id,
         )
         with self.assertRaises(ValidationError):
-            TrasladoInventarioService.enviar(
-                traslado_uuid=traslado.uuid
-            )
+            TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
 
     def test_cancelar_en_transito_es_rechazado(self):
         traslado = TrasladoInventarioService.solicitar(
@@ -169,15 +203,11 @@ class TrasladoValidacionesTests(TrasladoInventarioF21TestsBase):
         )
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
-            usuario_id=self.perfil.id,
+            usuario_id=self.aprobador.id,
         )
-        traslado = TrasladoInventarioService.enviar(
-            traslado_uuid=traslado.uuid
-        )
+        traslado = TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
         with self.assertRaises(ValidationError):
-            TrasladoInventarioService.cancelar(
-                traslado_uuid=traslado.uuid
-            )
+            TrasladoInventarioService.cancelar(traslado_uuid=traslado.uuid)
 
     def test_cancelar_en_solicitado_es_permitido(self):
         traslado = TrasladoInventarioService.solicitar(
@@ -187,9 +217,7 @@ class TrasladoValidacionesTests(TrasladoInventarioF21TestsBase):
             sede_destino_id=self.barranquilla.id,
             usuario_id=self.perfil.id,
         )
-        traslado = TrasladoInventarioService.cancelar(
-            traslado_uuid=traslado.uuid
-        )
+        traslado = TrasladoInventarioService.cancelar(traslado_uuid=traslado.uuid)
         self.assertEqual(traslado.estado, TrasladoInventario.Estado.CANCELADO)
 
 
@@ -204,17 +232,13 @@ class TrasladoIdempotenciaTests(TrasladoInventarioF21TestsBase):
         )
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
-            usuario_id=self.perfil.id,
+            usuario_id=self.aprobador.id,
         )
-        return TrasladoInventarioService.enviar(
-            traslado_uuid=traslado.uuid
-        )
+        return TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
 
     def test_enviar_dos_veces_no_duplica_movimiento_salida(self):
         traslado = self._traslado_en_transito()
-        traslado2 = TrasladoInventarioService.enviar(
-            traslado_uuid=traslado.uuid
-        )
+        traslado2 = TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
         self.assertEqual(traslado2.estado, TrasladoInventario.Estado.EN_TRANSITO)
         self.assertEqual(
             MovimientoInventario.objects.filter(

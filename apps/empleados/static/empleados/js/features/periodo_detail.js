@@ -80,7 +80,7 @@
         if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
             return w.DOMUtils.formatCurrency(n, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
         }
-        return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+        return n.toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
     }
 
     function _esc(s) {
@@ -372,7 +372,10 @@
             _render(res.data);
             _cargarTablasEmpleados(uuid);
         } else {
-            body.innerHTML = `<div class="alert alert-danger">No se pudo cargar el período: ${res.data?.detail || 'error desconocido'}</div>`;
+            const alerta = document.createElement('div');
+            alerta.className = 'alert alert-danger';
+            alerta.textContent = `No se pudo cargar el período: ${res.data?.detail || 'error desconocido'}`;
+            body.replaceChildren(alerta);
         }
     }
 

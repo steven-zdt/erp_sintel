@@ -1,6 +1,7 @@
 import datetime
 import logging
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, status
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -15,7 +16,9 @@ from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 from apps.ventas.api.serializers import (
     ResolucionFacturacionSerializer,
+    VentaActualizacionSerializer,
     VentaDetailSerializer,
+    VentaEntradaSerializer,
     VentaListSerializer,
 )
 from apps.ventas.models import ResolucionFacturacion, Venta
@@ -103,6 +106,7 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
     # CRUD
     # ------------------------------------------------------------------
 
+    @extend_schema(request=VentaEntradaSerializer, responses={201: VentaDetailSerializer})
     def create(self, request, *args, **kwargs):
         payload = request.data if isinstance(request.data, dict) else dict(request.data)
         ok, result, status_code = self.service_crear_borrador(payload)
@@ -111,6 +115,7 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
         out = VentaDetailSerializer(result, context=self.get_serializer_context())
         return Response(out.data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(request=VentaActualizacionSerializer, responses={200: VentaDetailSerializer})
     def partial_update(self, request, *args, **kwargs):
         """
         REGRESION (2026-09-12, hallazgo V-2): VentaDetailSerializer marcaba
@@ -130,9 +135,16 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
         out = VentaDetailSerializer(result, context=self.get_serializer_context())
         return Response(out.data, status=status.HTTP_200_OK)
 
+    @extend_schema(request=VentaActualizacionSerializer, responses={200: VentaDetailSerializer})
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)
 
+    @extend_schema(
+        description=(
+            "Anula la venta (solo en BORRADOR): no la borra, queda en estado ANULADA "
+            "y sigue consultable. Responde 204."
+        )
+    )
     def destroy(self, request, *args, **kwargs):
         venta = self.get_object()
         ok, result, status_code = self.service_anular_venta(str(venta.uuid))
@@ -206,7 +218,11 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
         if not ok:
             return Response(result, status=status_code)
         out = VentaDetailSerializer(result, context=self.get_serializer_context())
-        return Response(out.data, status=status.HTTP_200_OK)
+        data = dict(out.data)
+        advertencias = getattr(result, "_advertencias", None)
+        if advertencias:
+            data["advertencias"] = advertencias
+        return Response(data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=["get", "patch"], url_path="gestion-pago")
     def gestion_pago(self, request, uuid=None):
@@ -345,9 +361,7 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
         y validar facturas" -- la Factura origen (SSoT fiscal) nunca se
         modifica; queda de nuevo disponible como pendiente de sincronizar."""
         venta = self.get_object()
-        ok, result, status_code = self.service_eliminar_venta_sincronizada(
-            str(venta.uuid)
-        )
+        ok, result, status_code = self.service_eliminar_venta_sincronizada(str(venta.uuid))
         if not ok:
             return Response(result, status=status_code)
         return Response(result, status=status.HTTP_200_OK)
@@ -401,8 +415,11 @@ class ResolucionFacturacionViewSet(
     # ------------------------------------------------------------------
 
     def create(self, request, *args, **kwargs):
-        payload = request.data if isinstance(request.data, dict) else dict(request.data)
-        ok, result, status_code = self.service_crear_resolucion(payload)
+        # Validar antes del servicio: con el payload crudo, un campo faltante salia
+        # como KeyError ({"detail": "'fecha_desde'"}).
+        entrada = ResolucionFacturacionSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        ok, result, status_code = self.service_crear_resolucion(dict(entrada.validated_data))
         if not ok:
             return Response(result, status=status_code)
         out = ResolucionFacturacionSerializer(result, context=self.get_serializer_context())
@@ -411,9 +428,7 @@ class ResolucionFacturacionViewSet(
     def partial_update(self, request, *args, **kwargs):
         resolucion = self.get_object()
         payload = request.data if isinstance(request.data, dict) else dict(request.data)
-        ok, result, status_code = self.service_actualizar_resolucion(
-            str(resolucion.uuid), payload
-        )
+        ok, result, status_code = self.service_actualizar_resolucion(str(resolucion.uuid), payload)
         if not ok:
             return Response(result, status=status_code)
         out = ResolucionFacturacionSerializer(result, context=self.get_serializer_context())
@@ -483,9 +498,7 @@ class ResolucionFacturacionViewSet(
     )
     def render_offcanvas_editar(self, request):
         resolucion_uuid = request.query_params.get("uuid")
-        resolucion = ResolucionFacturacion.objects.filter(
-            uuid=resolucion_uuid
-        ).first()
+        resolucion = ResolucionFacturacion.objects.filter(uuid=resolucion_uuid).first()
         return Response(
             {"resolucion": resolucion},
             template_name="ventas/offcanvas_editar_resolucion.html",

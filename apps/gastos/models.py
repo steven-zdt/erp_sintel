@@ -320,7 +320,7 @@ class DocumentoSoporte(BaseModel):
     @property
     def total_retefuente(self) -> Decimal:
         """Lee RETEFUENTE desde Contabilidad.Retencion (v3.7.1 Pull Model)."""
-        if not self.pk:
+        if not self.pk or self.anulado:  # anulado: sus retenciones se reversaron (neto cero)
             return Decimal("0.00")
         try:
             Retencion = self._get_retencion_model()
@@ -344,7 +344,7 @@ class DocumentoSoporte(BaseModel):
     @property
     def total_reteica(self) -> Decimal:
         """Lee RETEICA desde Contabilidad.Retencion (v3.7.1 Pull Model)."""
-        if not self.pk:
+        if not self.pk or self.anulado:
             return Decimal("0.00")
         try:
             Retencion = self._get_retencion_model()
@@ -365,7 +365,7 @@ class DocumentoSoporte(BaseModel):
     @property
     def total_reteiva(self) -> Decimal:
         """Lee RETEIVA desde Contabilidad.Retencion (v3.7.1 Pull Model)."""
-        if not self.pk:
+        if not self.pk or self.anulado:
             return Decimal("0.00")
         try:
             Retencion = self._get_retencion_model()

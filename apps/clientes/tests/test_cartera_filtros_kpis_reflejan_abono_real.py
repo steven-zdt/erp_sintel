@@ -29,7 +29,9 @@ from apps.facturas.models import Factura
 
 
 @pytest.mark.django_db
-def test_factura_pagada_solo_via_abono_manual_aparece_en_filtros_y_kpis(client, admin_user, empresa):
+def test_factura_pagada_solo_via_abono_manual_aparece_en_filtros_y_kpis(
+    client, admin_user, empresa
+):
     client.force_login(admin_user)
 
     empresa = Empresa.objects.first()
@@ -77,7 +79,6 @@ def test_factura_pagada_solo_via_abono_manual_aparece_en_filtros_y_kpis(client, 
     # Factura.estado_pago nunca se toco -- exactamente el escenario real.
     factura.refresh_from_db()
     assert factura.estado_pago == Factura.EstadoPago.NO_PAGADA
-
 
     # 1) El filtro ?estado_pago=PAGADA debe incluirla.
     resp_pagada = client.get("/api/v1/clientes/cartera/?estado_pago=PAGADA")

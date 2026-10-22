@@ -219,11 +219,7 @@ class ProductoSelector:
         """
         QuerySet optimizado para LISTAR Productos (tabla Tabulator).
         """
-        qs = (
-            Producto.objects.all()
-            .select_related("categoria")
-            .only(*PRODUCTO_LIST_FIELDS)
-        )
+        qs = Producto.objects.all().select_related("categoria").only(*PRODUCTO_LIST_FIELDS)
         if search:
             qs = qs.filter(
                 Q(codigo__icontains=search)
@@ -261,11 +257,7 @@ class ServicioSelector:
         """
         QuerySet optimizado para LISTAR Servicios (tabla Tabulator).
         """
-        qs = (
-            Servicio.objects.all()
-            .select_related("categoria")
-            .only(*SERVICIO_LIST_FIELDS)
-        )
+        qs = Servicio.objects.all().select_related("categoria").only(*SERVICIO_LIST_FIELDS)
         if search:
             qs = qs.filter(
                 Q(codigo__icontains=search)
@@ -303,11 +295,7 @@ class ActivoFijoSelector:
         """
         QuerySet optimizado para LISTAR Activos Fijos (tabla Tabulator).
         """
-        qs = (
-            ActivoFijo.objects.all()
-            .select_related("categoria")
-            .only(*ACTIVO_LIST_FIELDS)
-        )
+        qs = ActivoFijo.objects.all().select_related("categoria").only(*ACTIVO_LIST_FIELDS)
         if search:
             qs = qs.filter(
                 Q(codigo__icontains=search)
@@ -465,9 +453,7 @@ class StockPorSedeSelector:
         return entradas - salidas
 
     @staticmethod
-    def calcular_en_transito(
-        producto_id: int, sede_origen_id: int = None
-    ) -> Decimal:
+    def calcular_en_transito(producto_id: int, sede_origen_id: int = None) -> Decimal:
         """
         Cantidad en transito de un producto: suma de TrasladoInventario en
         estado EN_TRANSITO. Se resuelve contra el estado real del traslado
@@ -535,9 +521,9 @@ class TrasladoInventarioSelector:
 
     @staticmethod
     def get_detail(traslado_uuid: str):
-        return TrasladoInventario.objects.filter(
-            uuid=traslado_uuid
-        ).select_related("producto", "sede_origen", "sede_destino", "area_origen", "area_destino")
+        return TrasladoInventario.objects.filter(uuid=traslado_uuid).select_related(
+            "producto", "sede_origen", "sede_destino", "area_origen", "area_destino"
+        )
 
 
 class CategoriaItemSelector:
@@ -557,19 +543,13 @@ class CategoriaItemSelector:
         QuerySet optimizado para DETALLE de Categoria.
         """
         return (
-            CategoriaItem.objects.filter(uuid=categoria_uuid)
-            .only(*CATEGORIA_DETAIL_FIELDS)
-            .get()
+            CategoriaItem.objects.filter(uuid=categoria_uuid).only(*CATEGORIA_DETAIL_FIELDS).get()
         )
 
     @staticmethod
     def get_by_id(categoria_id: int):
         """Obtiene una categoria por PK interno solo para payloads ya validados."""
-        return (
-            CategoriaItem.objects.filter(pk=categoria_id)
-            .only(*CATEGORIA_DETAIL_FIELDS)
-            .get()
-        )
+        return CategoriaItem.objects.filter(pk=categoria_id).only(*CATEGORIA_DETAIL_FIELDS).get()
 
 
 class HistorialServicioSelector:

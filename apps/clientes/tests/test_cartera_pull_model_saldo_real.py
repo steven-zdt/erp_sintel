@@ -74,9 +74,7 @@ def test_list_y_kpis_reflejan_abono_parcial_real_de_cartera(client, admin_user, 
     assert Decimal(row["saldo"]) == Decimal("700000.00")
     assert row["estado_pago"] == "PARCIAL"
 
-    resp_kpis = client.get(
-        "/api/v1/clientes/cartera/kpis/"
-    )
+    resp_kpis = client.get("/api/v1/clientes/cartera/kpis/")
     assert resp_kpis.status_code == 200
     kpis = resp_kpis.json()
     # Antes del fix: pendiente_monto contaba el total completo (1.000.000).

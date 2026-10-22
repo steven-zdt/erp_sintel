@@ -8,16 +8,20 @@ Referencia: https://www.django-rest-framework.org/api-guide/viewsets/
 """
 
 import calendar
-import contextlib
 import logging
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -92,8 +96,33 @@ from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 logger = logging.getLogger(__name__)
+
+
+def _a_bool(valor) -> bool:
+    """Booleano de un JSON o formulario; cualquier otra cosa es un 400 (no se guarda 'abc')."""
+    if isinstance(valor, bool):
+        return valor
+    texto = str(valor).strip().lower()
+    if texto in ("true", "1", "on", "si"):
+        return True
+    if texto in ("false", "0", "off", "no"):
+        return False
+    raise DjangoValidationError({"activo": "Valor booleano invalido."})
+
+
+def _status_de_error(exc: Exception) -> int:
+    """Status para los `except Exception` heredados que respondian 500 a todo
+    (un asiento inexistente daba 500). Mismo criterio que ServiceErrorMixin."""
+    if isinstance(exc, ObjectDoesNotExist | Http404):
+        return status.HTTP_404_NOT_FOUND
+    if isinstance(exc, DRFValidationError):
+        return status.HTTP_422_UNPROCESSABLE_ENTITY
+    if isinstance(exc, DjangoValidationError):
+        return status.HTTP_400_BAD_REQUEST
+    return status.HTTP_500_INTERNAL_SERVER_ERROR
 
 
 def _decimal_from_value(value):
@@ -205,14 +234,12 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
 
     def create(self, request, *args, **kwargs):
         try:
-            payload = request.data.copy()
-            # Inyección DSV
+            # DSV: el serializer valida tipo, nivel, codigo, nombre y resuelve el padre.
+            entrada = CuentaContableDetailSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            resultado = self.service.crear_cuenta(dict(entrada.validated_data))
 
-            # TODO: v3.5: business_service.crear_cuenta aún no existe,
-            # se usa crud_service directo por ahora o se añade al business
-            resultado = self.service.crud.crear_cuenta(payload)
-
-            cuenta = CuentaContable.objects.get(id=resultado.id)
+            cuenta = CuentaContable.objects.get(id=resultado["id"])
             serializer = CuentaContableDetailSerializer(cuenta, context={"request": request})
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
@@ -222,12 +249,14 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
         try:
             # WARNING: BUGFIX: self.get_object().id (no kwargs.get('pk')) para
             # forzar la resolucion via get_mutation_queryset().
-            cuenta_id = self.get_object().id
-            payload = request.data.copy()
+            instancia = self.get_object()
+            cuenta_id = instancia.id
+            # PUT y PATCH se tratan como parciales: solo se persiste lo enviado.
+            entrada = CuentaContableDetailSerializer(instancia, data=request.data, partial=True)
+            entrada.is_valid(raise_exception=True)
+            resultado = self.service.actualizar_cuenta(cuenta_id, dict(entrada.validated_data))
 
-            resultado = self.service.crud.actualizar_cuenta(cuenta_id, payload)
-
-            cuenta = CuentaContable.objects.get(id=resultado.id)
+            cuenta = CuentaContable.objects.get(id=resultado["id"])
             serializer = CuentaContableDetailSerializer(cuenta, context={"request": request})
             return Response(serializer.data, status=status.HTTP_200_OK)
         except Exception as e:
@@ -279,7 +308,7 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
             )
         except Exception as e:
             logger.error(f"Error en render_offcanvas_editar: {e}")
-            return Response({"detail": [str(e)]}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({"detail": [str(e)]}, status=_status_de_error(e))
 
     @action(
         detail=True,
@@ -302,7 +331,7 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
             return Response(
                 {"error": str(e)},
                 template_name="contabilidad/partials/cuenta_offcanvas_detalle.html",
-                status=500,
+                status=_status_de_error(e),
             )
 
     @action(detail=False, methods=["post"], url_path="sincronizar")
@@ -331,7 +360,7 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
             return Response(serializer.data)
         except Exception as e:
             logger.error(f"Error en cuentas_proveedor: {e}")
-            return Response({"detail": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({"detail": str(e)}, status=_status_de_error(e))
 
 
 class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
@@ -379,7 +408,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             return Response(serializer.data)
         except Exception as e:
             logger.error(f"Error en retrieve: {e}")
-            return Response({"detail": [str(e)]}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({"detail": [str(e)]}, status=_status_de_error(e))
 
     @action(detail=False, methods=["post"], url_path="dt")
     def dt(self, request):
@@ -450,17 +479,13 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
                 {"error": "missing_id", "message": "UUID requerido"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        deleted, _ = AsientoContable.objects.filter(uuid=identifier).delete()
-        if not deleted:
-            # Fallback: intentar por PK entero
-            with contextlib.suppress(ValueError, TypeError):
-                deleted, _ = AsientoContable.objects.filter(pk=int(identifier)).delete()
-        if not deleted:
-            return Response(
-                {"error": "not_found", "message": f"Asiento {identifier} no existe"},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-        return Response(status=status.HTTP_204_NO_CONTENT)
+        try:
+            asiento = get_asiento_by_identifier(identifier)
+            # Solo BORRADOR: un asiento aprobado/cerrado se reversa, no se borra
+            self.service.eliminar_asiento(asiento.id)
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception as e:
+            return self.handle_service_error(e)
 
     @action(detail=True, methods=["post"], url_path="aprobar")
     def aprobar(self, request, **kwargs):
@@ -566,10 +591,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
     def render_offcanvas_editar(self, request, uuid=None):
         """HTMX: Carga offcanvas de edición."""
         try:
-            asiento = AsientoContableSelector.get_qs_detail().filter(uuid=uuid).first()
-
-            if not asiento:
-                return Response({"error": "Asiento no encontrado"}, status=404)
+            asiento = get_asiento_by_identifier(uuid)
 
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(
@@ -581,7 +603,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             return Response(
                 {"error": str(e)},
                 template_name="contabilidad/partials/asiento_offcanvas_editar.html",
-                status=500,
+                status=_status_de_error(e),
             )
 
     @action(
@@ -593,10 +615,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
     def render_offcanvas_detalle(self, request, uuid=None):
         """HTMX: Carga offcanvas de detalle."""
         try:
-            asiento = AsientoContableSelector.get_qs_detail().filter(uuid=uuid).first()
-
-            if not asiento:
-                return Response({"error": "Asiento no encontrado"}, status=404)
+            asiento = get_asiento_by_identifier(uuid)
 
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(
@@ -608,7 +627,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             return Response(
                 {"error": str(e)},
                 template_name="contabilidad/partials/asiento_offcanvas_detalle.html",
-                status=500,
+                status=_status_de_error(e),
             )
 
 
@@ -646,7 +665,7 @@ class MovimientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Bas
         try:
             payload = request.data.copy()
 
-            resultado = self.service.crud.crear_movimiento(payload)
+            resultado = self.service.crear_movimiento(payload)
 
             serializer = MovimientoContableDetailSerializer(resultado, context={"request": request})
             return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -660,7 +679,7 @@ class MovimientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Bas
             mov_id = self.get_object().id
             payload = request.data.copy()
 
-            resultado = self.service.crud.actualizar_movimiento(mov_id, payload)
+            resultado = self.service.actualizar_movimiento(mov_id, payload)
 
             serializer = MovimientoContableDetailSerializer(resultado, context={"request": request})
             return Response(serializer.data, status=status.HTTP_200_OK)
@@ -670,7 +689,7 @@ class MovimientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Bas
     def destroy(self, request, *args, **kwargs):
         try:
             mov_id = self.get_object().id
-            self.service.crud.eliminar_movimiento(mov_id)
+            self.service.eliminar_movimiento(mov_id)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
@@ -820,7 +839,9 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         try:
             periodo_identifier = kwargs.get("uuid") or kwargs.get("pk")
             periodo = get_periodo_by_identifier(periodo_identifier)
-            resultado = self.service.actualizar_periodo(periodo.id, request.data)
+            resultado = self.service.actualizar_periodo(
+                periodo.id, request.data, cerrado_por=PerfilCRUDService.perfil_de(request.user)
+            )
             periodo = PeriodoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = PeriodoContableDetailSerializer(periodo, context={"request": request})
             return Response(serializer.data)
@@ -842,7 +863,9 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         try:
             periodo_identifier = kwargs.get("uuid") or kwargs.get("pk")
             periodo = get_periodo_by_identifier(periodo_identifier)
-            resultado = self.service.cerrar_periodo(periodo.id, request.data)
+            resultado = self.service.cerrar_periodo(
+                periodo.id, request.data, cerrado_por=PerfilCRUDService.perfil_de(request.user)
+            )
             periodo_obj = PeriodoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = PeriodoContableDetailSerializer(periodo_obj, context={"request": request})
             return Response(serializer.data)
@@ -877,7 +900,7 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             )
         except Exception as e:
             logger.error(f"Error en render_offcanvas_editar: {e}")
-            return Response({"detail": [str(e)]}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({"detail": [str(e)]}, status=_status_de_error(e))
 
     @action(
         detail=True,
@@ -897,7 +920,7 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             )
         except Exception as e:
             logger.error(f"Error en render_offcanvas_detalle: {e}")
-            return Response({"detail": [str(e)]}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response({"detail": [str(e)]}, status=_status_de_error(e))
 
 
 class TipoComprobanteViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
@@ -959,6 +982,11 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
     permission_classes = [IsAdminOrReadOnly]
     pagination_class = None
     http_method_names = ["get", "post", "head", "options"]
+
+    # POST solo existe para la accion contabilizar-manual; la lista no se crea por API.
+    @extend_schema(exclude=True)
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
 
     def get_serializer_class(self):
         return DocumentoPendienteSerializer
@@ -1574,9 +1602,23 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
         )
         return DataTableServer(spec).handle(request)
 
-    def perform_create(self, serializer):
-        """Crea el registro."""
-        serializer.save()
+    # Solo lectura (C-13): nacen del Pull contable y de la sincronizacion del tercero; crear,
+    # editar o borrar a mano descuadra los reportes. POST sigue habilitado solo para `dt/`.
+    @extend_schema(exclude=True)
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @extend_schema(exclude=True)
+    def update(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @extend_schema(exclude=True)
+    def partial_update(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @extend_schema(exclude=True)
+    def destroy(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
 
     @action(detail=False, methods=["get"], url_path="obtener-por-tercero")
     def obtener_por_tercero(self, request):
@@ -1626,7 +1668,7 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
             logger.exception("Error obteniendo retenciones")
             return Response(
                 {"error": "internal_error", "message": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                status=_status_de_error(e),
             )
 
     @action(detail=False, methods=["get"], url_path="obtener-por-documento")
@@ -1660,6 +1702,12 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        if not str(doc_id).isdigit():
+            return Response(
+                {"error": "invalid_id", "message": "El parametro id debe ser numerico."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         try:
             retenciones = RetencionesService.listar_retenciones_por_documento(
                 documento_origen_app=app,
@@ -1673,7 +1721,7 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
             logger.exception("Error listando retenciones")
             return Response(
                 {"error": "internal_error", "message": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                status=_status_de_error(e),
             )
 
 
@@ -1900,11 +1948,17 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
     def create(self, request, *args, **kwargs):
         data = request.data.copy()
         try:
-            plantilla = PlantillaContable.objects.create(
+            plantilla = PlantillaContable(
                 nombre=data.get("nombre") or None,
                 tipo_transaccion=data.get("tipo_transaccion") or None,
-                activo=data.get("activo", True),
+                activo=_a_bool(data.get("activo", True)),
             )
+            if not plantilla.nombre or not plantilla.tipo_transaccion:
+                raise DjangoValidationError(
+                    {"nombre": "Nombre y tipo de transaccion son obligatorios."}
+                )
+            plantilla.full_clean()
+            plantilla.save()
             serializer = PlantillaContableDetailSerializer(plantilla)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
@@ -1919,7 +1973,8 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
             if "tipo_transaccion" in data:
                 plantilla.tipo_transaccion = data["tipo_transaccion"] or None
             if "activo" in data:
-                plantilla.activo = data["activo"]
+                plantilla.activo = _a_bool(data["activo"])
+            plantilla.full_clean()
             plantilla.save()
             serializer = PlantillaContableDetailSerializer(plantilla)
             return Response(serializer.data)
@@ -1943,15 +1998,33 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
         if not cuenta_id:
             return Response({"detail": "cuenta_contable es obligatorio"}, status=400)
         try:
-            linea = LineaPlantilla.objects.create(
+            cuenta = CuentaContable.objects.filter(id=cuenta_id, activa=True).first()
+            if cuenta is None or cuenta.nivel != 6:
+                raise DjangoValidationError(
+                    {"cuenta_contable": "La cuenta debe existir, estar activa y ser nivel 6."}
+                )
+            try:
+                porcentaje = Decimal(str(data.get("porcentaje_aplicar", "100.00")))
+                orden = int(data.get("orden", 1))
+            except InvalidOperation, ValueError:
+                raise DjangoValidationError(
+                    {"porcentaje_aplicar": "Porcentaje u orden no numerico."}
+                ) from None
+            linea = LineaPlantilla(
                 plantilla=plantilla,
-                cuenta_contable_id=cuenta_id,
+                cuenta_contable=cuenta,
                 naturaleza=data.get("naturaleza", "DEBE"),
                 origen_valor=data.get("origen_valor", "SALDO_BASE"),
-                porcentaje_aplicar=Decimal(str(data.get("porcentaje_aplicar", "100.00"))),
-                orden=int(data.get("orden", 1)),
+                porcentaje_aplicar=porcentaje,
+                orden=orden,
                 descripcion=data.get("descripcion", ""),
             )
+            if not 0 < porcentaje <= 100:
+                raise DjangoValidationError(
+                    {"porcentaje_aplicar": "El porcentaje debe estar entre 0,01 y 100."}
+                )
+            linea.full_clean()
+            linea.save()
             return Response(LineaPlantillaSerializer(linea).data, status=status.HTTP_201_CREATED)
         except Exception as e:
             return self.handle_service_error(e)
@@ -1996,7 +2069,7 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
             )
         except Exception as e:
             logger.error("PlantillaContableViewSet.render_offcanvas_editar: %s", e)
-            return Response({"error": str(e)}, status=500)
+            return Response({"error": str(e)}, status=_status_de_error(e))
 
     @action(
         detail=True,
@@ -2015,7 +2088,7 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
             )
         except Exception as e:
             logger.error("PlantillaContableViewSet.render_offcanvas_detalle: %s", e)
-            return Response({"error": str(e)}, status=500)
+            return Response({"error": str(e)}, status=_status_de_error(e))
 
 
 # Lista de ViewSets para registro automático en el router

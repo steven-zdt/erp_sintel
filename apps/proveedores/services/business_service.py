@@ -108,49 +108,29 @@ class ProveedorBusinessService:
         except LookupError, ValueError:
             return None
 
-    def _sanitize_retenciones(self, payload: dict) -> dict:
+    def _sanitize_retenciones(self, payload: dict, instancia=None) -> dict:
         """
         Zero Trust: Limpia flags y porcentajes de retención si el proveedor no es retenedor.
 
-        PROVEEDORES-01 (H2): estos campos son `read_only` en
-        `ProveedorDetailSerializer` (nunca vienen en `validated_data` desde la
-        API real -- el calculo real de retenciones vive en
-        `contabilidad.ConfiguracionRetenciones`, no aqui). Si ninguno de ellos
-        viene en el payload, este metodo no debe inyectar valores por defecto:
-        hacerlo resetearia silenciosamente datos historicos en CADA edicion
-        normal del proveedor (ej. solo cambiar el email). Solo se sanea cuando
-        el caller efectivamente envio alguno (ruta legacy de `services.py`).
+        Las retenciones se capturan en el proveedor (segun su RUT). Si el payload no trae
+        ninguno de estos campos no se inyectan valores por defecto (reiniciaria los datos en
+        cada edicion normal, ej. solo cambiar el email); lo que no llega se toma de la
+        instancia.
         """
-        campos_retencion = (
-            "aplica_retefuente",
-            "retefuente_porcentaje",
-            "aplica_reteica",
-            "reteica_porcentaje",
-            "aplica_reteiva",
-            "reteiva_porcentaje",
-        )
-        if "es_retenedor" not in payload and not any(c in payload for c in campos_retencion):
-            return payload
+        from apps.contabilidad.services.retenciones_service import RetencionesService
 
-        es_retenedor = payload.get("es_retenedor", False)
+        return RetencionesService.depurar_retenciones_tercero(payload, instancia)
 
-        if not es_retenedor:
-            payload["aplica_retefuente"] = False
-            payload["retefuente_porcentaje"] = 0
-            payload["aplica_reteica"] = False
-            payload["reteica_porcentaje"] = 0
-            payload["aplica_reteiva"] = False
-            payload["reteiva_porcentaje"] = 0
-        else:
-            # Sanitización fina: si la flag individual es False, el porcentaje debe ser 0
-            if not payload.get("aplica_retefuente", False):
-                payload["retefuente_porcentaje"] = 0
-            if not payload.get("aplica_reteica", False):
-                payload["reteica_porcentaje"] = 0
-            if not payload.get("aplica_reteiva", False):
-                payload["reteiva_porcentaje"] = 0
+    @staticmethod
+    def _sincronizar_retenciones(proveedor, data: dict) -> None:
+        """Refleja las retenciones del proveedor en Contabilidad (`ConfiguracionRetenciones`),
+        que es lo que lee Gastos al procesar un documento soporte."""
+        from apps.contabilidad.services.retenciones_service import RetencionesService
 
-        return payload
+        if any(campo in data for campo in RetencionesService.CAMPOS_RETENCION_TERCERO):
+            RetencionesService.sincronizar_configuracion_tercero(
+                tercero=proveedor, tipo_tercero="PROVEEDOR", naturaleza="COMPRA"
+            )
 
     # ==============================================================================
     # 2. CRUD ORCHESTRATION
@@ -234,6 +214,12 @@ class ProveedorBusinessService:
             )
 
         tipo_persona = data.get("tipo_persona", "JURIDICA")
+        if tipo_persona == "NATURAL" and exigir_representante:
+            # La persona natural es su propio representante: su documento es el del proveedor.
+            representante_data = dict(representante_data or {})
+            if not str(representante_data.get("numero_documento", "")).strip():
+                representante_data["numero_documento"] = num_doc
+                representante_data.setdefault("tipo_documento", tipo_doc or "CC")
         if not exigir_representante:
             pass
         elif tipo_persona == "JURIDICA":
@@ -267,6 +253,7 @@ class ProveedorBusinessService:
             )
 
         proveedor = self.crud.create(data)
+        self._sincronizar_retenciones(proveedor, data)
 
         if representante_data or (exigir_representante and tipo_persona == "NATURAL"):
             rep_payload = ProveedorBusinessService._construir_payload_representante(
@@ -278,7 +265,7 @@ class ProveedorBusinessService:
 
     def actualizar_proveedor(self, proveedor, data):
         """Orquesta la actualización de un proveedor con validaciones."""
-        data = self._sanitize_retenciones(data)
+        data = self._sanitize_retenciones(data, proveedor)
 
         # Defensa-en-profundidad (FASE 3): excluye el UUID actual para evitar falso positivo
         num_doc = ProveedorBusinessService.normalize_document_number(
@@ -300,7 +287,9 @@ class ProveedorBusinessService:
                 }
             )
 
-        return self.crud.update(proveedor, data)
+        proveedor = self.crud.update(proveedor, data)
+        self._sincronizar_retenciones(proveedor, data)
+        return proveedor
 
     def inactivar_proveedor(self, proveedor):
         """Cambia el estado del proveedor a inactivo."""
@@ -321,6 +310,16 @@ class ProveedorBusinessService:
                 {
                     "error": "active_record",
                     "message": "No se puede eliminar un proveedor activo. Márquelo como 'Inactivo' primero.",
+                }
+            )
+
+        # El historial de cuentas por pagar (CASCADE) no se pierde por borrar al proveedor.
+        if proveedor.cuentas_pagar.exists():
+            raise ValidationError(
+                {
+                    "error": "tiene_cuentas_por_pagar",
+                    "message": "No se puede eliminar el proveedor porque tiene cuentas por pagar "
+                    "registradas; eliminarlo borraria ese historial.",
                 }
             )
 
@@ -737,6 +736,24 @@ class RepresentanteBusinessService:
                     ]
                 }
             )
+
+        if data.get("es_principal") is False and representante.es_principal:
+            hay_otro = (
+                Representante.objects.filter(
+                    proveedor_id=representante.proveedor_id, es_principal=True
+                )
+                .exclude(uuid=representante_uuid)
+                .exists()
+            )
+            if not hay_otro:
+                raise ValidationError(
+                    {
+                        "es_principal": [
+                            "El proveedor debe conservar un representante principal; "
+                            "marque primero a otro como principal."
+                        ]
+                    }
+                )
 
         if data.get("es_principal") is True:
             Representante.objects.filter(

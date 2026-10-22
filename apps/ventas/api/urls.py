@@ -13,4 +13,4 @@ router.register(r"", VentaViewSet, basename="venta")
 urlpatterns = router.urls
 
 if urlpatterns:
-    logger.info("[OK] Ventas URLs registradas: %s", len(urlpatterns))
+    logger.debug("[OK] Ventas URLs registradas: %s", len(urlpatterns))

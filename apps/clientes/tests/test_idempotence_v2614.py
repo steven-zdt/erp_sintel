@@ -126,9 +126,9 @@ class TestHTTPStatusCodes:
             payload,
             format="json",
         )
-        assert (
-            response1.status_code == 201
-        ), f"Expected 201, got {response1.status_code}: {response1.data}"
+        assert response1.status_code == 201, (
+            f"Expected 201, got {response1.status_code}: {response1.data}"
+        )
         data1 = response1.json()
         cliente_id = data1.get("id")
         assert cliente_id is not None, "Should return created cliente ID"
@@ -182,8 +182,7 @@ class TestHTTPStatusCodes:
             payload,
             format="json",
         )
-        assert (
-            response2.status_code == 400
-        ), f"Expected 400, got {response2.status_code}: {response2.data}"
+        assert response2.status_code == 400, (
+            f"Expected 400, got {response2.status_code}: {response2.data}"
+        )
         assert "numero_documento" in response2.json()
-

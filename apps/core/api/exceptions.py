@@ -7,11 +7,21 @@ distinguir el tipo de error.
 Referencia: https://www.django-rest-framework.org/api-guide/exceptions/
 """
 
+import logging
+
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DataError, IntegrityError
 from django.db.models.deletion import ProtectedError, RestrictedError
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.views import exception_handler as drf_exception_handler
+
+logger = logging.getLogger(__name__)
+
+
+def _vista(context) -> str:
+    vista = (context or {}).get("view")
+    return type(vista).__name__ if vista is not None else "?"
 
 
 class RegistroEnUso(APIException):
@@ -35,6 +45,18 @@ def _registro_en_uso(exc) -> RegistroEnUso:
     return RegistroEnUso(detalle)
 
 
+class DatoInvalido(APIException):
+    status_code = status.HTTP_400_BAD_REQUEST
+    default_code = "dato_invalido"
+    default_detail = "Algun valor numerico o de texto excede el tamano o el rango permitido."
+
+
+class ConflictoDeIntegridad(APIException):
+    status_code = status.HTTP_409_CONFLICT
+    default_code = "conflicto_integridad"
+    default_detail = "El registro entra en conflicto con datos existentes (duplicado o referencia)."
+
+
 def exception_handler(exc, context):
     # full_clean() en modelos/servicios lanza el ValidationError de Django:
     # es un error de entrada (400), no un 500.
@@ -43,6 +65,13 @@ def exception_handler(exc, context):
         exc = ValidationError(detail)
     elif isinstance(exc, ProtectedError | RestrictedError):
         exc = _registro_en_uso(exc)
+    elif isinstance(exc, DataError):
+        # numeric field overflow, varchar demasiado largo: dato del cliente, no del servidor
+        logger.warning("DataError en %s: %s", _vista(context), exc)
+        exc = DatoInvalido()
+    elif isinstance(exc, IntegrityError):
+        logger.warning("IntegrityError en %s: %s", _vista(context), exc)
+        exc = ConflictoDeIntegridad()
 
     response = drf_exception_handler(exc, context)
     if response is None:

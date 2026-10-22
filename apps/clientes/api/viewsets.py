@@ -36,6 +36,7 @@ from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.api.utils import render_template_safe
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 logger = logging.getLogger(__name__)
 
@@ -84,24 +85,21 @@ class ClienteViewSet(
         )
         prefetch = Prefetch("contactos", queryset=contactos_qs, to_attr="contactos_prefetched")
 
-        return (
-            Cliente.objects.only(
-                "id",
-                "tipo_persona",
-                "tipo_documento",
-                "numero_documento",
-                "razon_social",
-                "nombre_comercial",
-                "regimen_tributario",
-                "email",
-                "telefono",
-                "direccion",
-                "ciudad",
-                "activo",
-                "observaciones",
-            )
-            .prefetch_related(prefetch)
-        )
+        return Cliente.objects.only(
+            "id",
+            "tipo_persona",
+            "tipo_documento",
+            "numero_documento",
+            "razon_social",
+            "nombre_comercial",
+            "regimen_tributario",
+            "email",
+            "telefono",
+            "direccion",
+            "ciudad",
+            "activo",
+            "observaciones",
+        ).prefetch_related(prefetch)
 
     def list(self, request):
         """
@@ -298,7 +296,7 @@ class ClienteViewSet(
                 contactos = self.contacto_selector.get_contacto_list(cliente_id=cliente.id)
                 context["contactos"] = contactos
                 template_name = "clientes/offcanvas_editar_cliente.html"
-            except (Cliente.DoesNotExist, NotFound):
+            except Cliente.DoesNotExist, NotFound:
                 logger.warning(f"[offcanvas] Cliente {cliente_id} no encontrado o IDOR")
                 return Response(
                     {"error": "cliente_not_found", "detail": f"Cliente {cliente_id} no existe"},
@@ -458,14 +456,20 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
             contacto, data=request.data, partial=True, context=self.get_serializer_context()
         )
         serializer.is_valid(raise_exception=True)
-        contacto = self.contacto_crud.update_contacto(contacto, serializer.validated_data)
+        try:
+            contacto = self.contacto_crud.update_contacto(contacto, serializer.validated_data)
+        except ValidationError as e:
+            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
         output = self.get_serializer(contacto, context=self.get_serializer_context())
         return Response(output.data, status=status.HTTP_200_OK)
 
     def destroy(self, request, *args, **kwargs):
         """DSV + Delegate deletion."""
         contacto = self.get_object()
-        self.contacto_crud.delete_contacto(contacto)
+        try:
+            self.contacto_crud.delete_contacto(contacto)
+        except ValidationError as e:
+            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(
@@ -483,7 +487,12 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
 
         cliente_id = request.query_params.get("cliente_id")
         if cliente_id:
-            cliente = Cliente.objects.filter(id=cliente_id).only("id", "razon_social").first()
+            try:
+                cliente = (
+                    Cliente.objects.filter(id=int(cliente_id)).only("id", "razon_social").first()
+                )
+            except (TypeError, ValueError):
+                cliente = None
             if not cliente:
                 return Response(
                     {"error": "cliente_not_found", "detail": "Cliente no encontrado"},
@@ -495,9 +504,7 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
 
         context = {"cliente": cliente, "contactos": contactos}
 
-        return render_template_safe(
-            context, "clientes/contactos_offcanvas.html", request=request
-        )
+        return render_template_safe(context, "clientes/contactos_offcanvas.html", request=request)
 
     @action(
         detail=False,
@@ -523,7 +530,7 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
                 )
                 if cliente:
                     context["cliente"] = cliente
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 pass
 
         return render_template_safe(
@@ -600,24 +607,21 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         return obj
 
     def get_queryset(self):
-        return (
-            Cartera.objects.select_related("cliente")
-            .only(
-                "id",
-                "uuid",
-                "cliente__id",
-                "cliente__uuid",
-                "cliente__razon_social",
-                "cliente__numero_documento",
-                "numero_factura",
-                "factura_uuid",
-                "fecha_emision",
-                "fecha_vencimiento",
-                "valor_total",
-                "valor_pagado",
-                "estado_pago",
-                "observaciones",
-            )
+        return Cartera.objects.select_related("cliente").only(
+            "id",
+            "uuid",
+            "cliente__id",
+            "cliente__uuid",
+            "cliente__razon_social",
+            "cliente__numero_documento",
+            "numero_factura",
+            "factura_uuid",
+            "fecha_emision",
+            "fecha_vencimiento",
+            "valor_total",
+            "valor_pagado",
+            "estado_pago",
+            "observaciones",
         )
 
     def list(self, request, *args, **kwargs):
@@ -700,7 +704,7 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         if request.method == "POST":
             serializer = CarteraNotaInputSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
-            perfil = getattr(request.user, "perfil", None)
+            perfil = PerfilCRUDService.perfil_de(request.user)
             try:
                 self.cartera_service.agregar_nota(
                     cartera_uuid=cartera.uuid,
@@ -794,7 +798,7 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         data = {k: v for k, v in request.data.items() if k in ALLOWED}
         if not data:
             return Response(
-                {"detail": f'Solo se permiten editar: {", ".join(sorted(ALLOWED))}'},
+                {"detail": f"Solo se permiten editar: {', '.join(sorted(ALLOWED))}"},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 

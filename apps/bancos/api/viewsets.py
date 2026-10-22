@@ -1,10 +1,11 @@
 import logging
 
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
@@ -42,7 +43,7 @@ from apps.bancos.services.selectors import (
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
@@ -62,6 +63,15 @@ TIPOS_CUENTA_CHOICES = [
     ("AHORROS", "Ahorros"),
     ("CORRIENTE", "Corriente"),
 ]
+
+
+def _page_size(request, por_defecto: int, maximo: int) -> int:
+    """`page_size` de los autocomplete: entero entre 1 y `maximo` (invalido -> por defecto)."""
+    try:
+        valor = int(request.query_params.get("page_size", por_defecto))
+    except TypeError, ValueError:
+        return por_defecto
+    return max(1, min(valor, maximo))
 
 
 class CuentaBancariaViewSet(CuentaBancariaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
@@ -212,7 +222,10 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
 
     queryset = ExtractoBancario.objects.none()
     serializer_class = ExtractoBancarioDetailSerializer
-    http_method_names = ["get", "post", "put", "patch", "delete", "head", "options"]
+    # Sin put/patch: un extracto es el archivo de un mes de una cuenta (cuenta/mes/anio/archivo
+    # sostienen la conciliacion); se corrige subiendo otro, no editando. Antes PATCH respondia
+    # 200 sin guardar nada (serializer de detalle de solo lectura) y Swagger lo prometia.
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
@@ -281,7 +294,10 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
     def destroy(self, request, *args, **kwargs):
         try:
             instance = self.get_object()
-            self.service_eliminar_extracto(instance)
+            forzar = str(
+                request.query_params.get("forzar") or request.data.get("forzar") or ""
+            ).strip().lower() in ("true", "1", "si", "yes", "on")
+            self.service_eliminar_extracto(instance, forzar=forzar)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
@@ -297,7 +313,11 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
         """
         try:
             extracto = self.get_object()
-            forzar = bool(request.data.get("forzar", False))
+            forzar = request.data.get("forzar", False)
+            if isinstance(forzar, str):
+                # multipart/form: "false" es texto, y bool("false") seria True (borraria conciliaciones)
+                forzar = forzar.strip().lower() in ("true", "1", "si", "yes", "on")
+            forzar = bool(forzar)
             resultado = self.service_procesar_extracto(extracto, forzar=forzar)
             resultado["message"] = (
                 f"Se procesaron {resultado['transacciones_importadas']} transacciones exitosamente."
@@ -437,7 +457,22 @@ class TransaccionBancariaViewSet(
     search_fields = ["descripcion", "sucursal", "dcto"]
     ordering_fields = ["fecha", "valor", "saldo", "conciliado", "created_at"]
     ordering = ["-fecha", "-created_at"]
-    permission_classes = [IsAuthenticated]
+    # Conciliar/aplicar es operativo: ADMIN y OPERADOR; VISOR solo lee.
+    permission_classes = [IsOperadorOrAdminOrReadOnly]
+
+    # POST/PATCH quedan habilitados solo para las acciones (conciliar, aplicaciones...):
+    # las transacciones nacen del ETL del extracto, nunca por el CRUD generico.
+    @extend_schema(exclude=True)
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @extend_schema(exclude=True)
+    def update(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
+
+    @extend_schema(exclude=True)
+    def partial_update(self, request, *args, **kwargs):
+        raise MethodNotAllowed(request.method)
 
     def get_queryset(self):
         if not hasattr(self, "action") or self.action is None:
@@ -590,7 +625,7 @@ class TransaccionBancariaViewSet(
 
         q = request.query_params.get("q", "").strip()
         naturaleza = request.query_params.get("naturaleza", "").upper()
-        page_size = min(int(request.query_params.get("page_size", 15)), 30)
+        page_size = _page_size(request, 15, 30)
 
         qs = (
             Factura.objects.filter()
@@ -673,7 +708,7 @@ class TransaccionBancariaViewSet(
         from apps.proveedores.models import Proveedor
 
         q = request.query_params.get("q", "").strip()
-        page_size = min(int(request.query_params.get("page_size", 10)), 20)
+        page_size = _page_size(request, 10, 20)
 
         qs = Proveedor.objects.filter(activo=True).only(
             "id",
@@ -725,7 +760,7 @@ class TransaccionBancariaViewSet(
         from apps.clientes.models import Cliente
 
         q = request.query_params.get("q", "").strip()
-        page_size = min(int(request.query_params.get("page_size", 10)), 20)
+        page_size = _page_size(request, 10, 20)
 
         qs = Cliente.objects.filter(activo=True).only(
             "id",
@@ -783,7 +818,7 @@ class MovimientoBancarioAplicacionViewSet(
     filter_backends = [filters.OrderingFilter]
     ordering_fields = ["fecha_aplicacion", "monto_aplicado", "created_at"]
     ordering = ["-fecha_aplicacion", "-created_at"]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]
 
     def get_queryset(self):
         if not hasattr(self, "action") or self.action is None:

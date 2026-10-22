@@ -5,7 +5,7 @@ Modelos de la empresa (single-tenant).
 - Sede / Area: catalogos organizacionales simples (decision D2 del plan:
   sin alcance organizacional por usuario).
 
-MailInboxConfig (ingesta de correo) se migra en la Fase 6 del plan.
+- MailInboxConfig: buzones de correo para la ingesta de facturas (Fase 6).
 """
 
 import uuid as uuid_module
@@ -175,3 +175,105 @@ class Area(BaseModel):
 
     def __str__(self):
         return f"{self.nombre} ({self.sede.nombre})"
+
+
+class MailInboxConfig(BaseModel):
+    """
+    Buzon de correo para la ingesta de facturas (Fase 6).
+
+    Las contrasenas se guardan cifradas con Fernet (services/security/crypto.py):
+    las cifra MailInboxConfigService y solo las descifra mailbox_provider, el
+    unico punto desde donde maildigester obtiene credenciales.
+
+    Sin los campos "legacy" del CRM (host, port, ssl, username, password,
+    mailbox, ...): BD nueva, solo imap_* y smtp_*.
+    """
+
+    PROVIDER_CUSTOM = "custom"
+    PROVIDER_GMAIL = "gmail"
+    PROVIDER_CHOICES = (
+        (PROVIDER_CUSTOM, _("Personalizado")),
+        (PROVIDER_GMAIL, _("Gmail")),
+    )
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    nombre = models.CharField(
+        max_length=100,
+        verbose_name=_("Nombre"),
+        help_text=_("Alias legible para identificar esta configuracion"),
+    )
+    email_address = models.EmailField(
+        blank=True,
+        null=True,
+        verbose_name=_("Email principal"),
+        help_text=_("Direccion principal (usuario IMAP/SMTP por defecto)"),
+    )
+    provider = models.CharField(
+        max_length=16,
+        choices=PROVIDER_CHOICES,
+        default=PROVIDER_CUSTOM,
+        verbose_name=_("Proveedor"),
+        help_text=_("Gmail fuerza imap.gmail.com:993 SSL; Personalizado usa los campos IMAP"),
+    )
+
+    # IMAP (recepcion)
+    imap_host = models.CharField(max_length=255, default="imap.gmail.com", blank=True)
+    imap_port = models.PositiveIntegerField(default=993, blank=True, null=True)
+    imap_ssl = models.BooleanField(default=True, help_text=_("SSL/TLS implicito (puerto 993)"))
+    imap_starttls = models.BooleanField(
+        default=False, help_text=_("STARTTLS en lugar de SSL implicito (puerto 143)")
+    )
+    imap_username = models.CharField(
+        max_length=255, blank=True, help_text=_("Por defecto: email_address")
+    )
+    # Token Fernet: ~1.4x la contrasena + ~100 caracteres.
+    imap_password = models.CharField(
+        max_length=512,
+        blank=True,
+        help_text=_("Cifrada. Gmail con 2FA requiere App Password"),
+    )
+    imap_mailbox = models.CharField(max_length=120, default="INBOX", blank=True)
+    imap_mark_as_seen = models.BooleanField(
+        default=True, help_text=_("Marcar mensajes como leidos tras procesarlos")
+    )
+    imap_move_processed_to = models.CharField(
+        max_length=120,
+        blank=True,
+        null=True,
+        help_text=_("Carpeta destino para mensajes procesados (opcional)"),
+    )
+    imap_max_attachment_mb = models.PositiveIntegerField(
+        default=50, blank=True, null=True, help_text=_("Limite de adjuntos en MB (1-50)")
+    )
+
+    # SMTP (envio; opcional)
+    smtp_host = models.CharField(max_length=255, default="smtp.gmail.com", blank=True, null=True)
+    smtp_port = models.PositiveIntegerField(default=587, blank=True, null=True)
+    smtp_ssl = models.BooleanField(default=False, help_text=_("SSL implicito (puerto 465)"))
+    smtp_starttls = models.BooleanField(default=True, help_text=_("STARTTLS (puerto 587)"))
+    smtp_username = models.CharField(
+        max_length=255, blank=True, null=True, help_text=_("Por defecto: email_address")
+    )
+    smtp_password = models.CharField(
+        max_length=512,
+        blank=True,
+        null=True,
+        help_text=_("Cifrada. Por defecto se usa la contrasena IMAP"),
+    )
+
+    is_active = models.BooleanField(default=True, verbose_name=_("Activa"))
+
+    class Meta:
+        verbose_name = _("Configuracion de buzon de correo")
+        verbose_name_plural = _("Configuraciones de buzones de correo")
+        ordering = ("-updated_at",)
+        indexes = [
+            models.Index(fields=["provider"]),
+            models.Index(fields=["email_address"]),
+            models.Index(fields=["is_active"]),
+        ]
+
+    def __str__(self):
+        if self.provider == self.PROVIDER_GMAIL:
+            return f"{self.nombre} (Gmail: {self.email_address or self.imap_username})"
+        return f"{self.nombre} ({self.imap_username}@{self.imap_host}:{self.imap_port})"

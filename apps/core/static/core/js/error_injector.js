@@ -185,7 +185,7 @@
         
         // 3c. Buscar en el offcanvas de cuentas si está cargado
         if (!container || !msgDiv) {
-            const offcanvasCuenta = d.getElementById('offcanvas-cuenta-crear') || d.getElementById('offcanvas-cuenta-editar');
+            const offcanvasCuenta = d.getElementById('offcanvas-cuenta-contable-crear') || d.getElementById('offcanvas-cuenta-contable-editar');
             if (offcanvasCuenta) {
                 container = offcanvasCuenta.querySelector(`#${ERROR_CONTAINER_ID}`) || offcanvasCuenta.querySelector(`#error-container-cuenta`);
                 if (container) {

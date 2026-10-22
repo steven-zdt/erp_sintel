@@ -38,12 +38,12 @@ router.register(r"", EmpleadoViewSet, basename="empleado")
 urlpatterns = router.urls
 
 # Log de confirmacion y depuracion
-logger.info("OK: URLs de empleados configuradas correctamente")
+logger.debug("OK: URLs de empleados configuradas correctamente")
 if urlpatterns:
-    logger.info(f"OK: URLs generadas: {len(urlpatterns)} patrones")
+    logger.debug(f"OK: URLs generadas: {len(urlpatterns)} patrones")
     for url_pattern in urlpatterns:
         pattern_name = getattr(url_pattern, "name", "N/A")
         pattern_str = str(url_pattern.pattern)
-        logger.info(f"   - {pattern_str} -> {pattern_name}")
+        logger.debug(f"   - {pattern_str} -> {pattern_name}")
 else:
     logger.error("ERROR: ERROR CRITICO: El router de empleados no genero ninguna URL")

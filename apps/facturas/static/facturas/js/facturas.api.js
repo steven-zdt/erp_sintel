@@ -33,7 +33,6 @@
   const Http = window.Sintel.Core.Http;
 
   const API_BASE = '/api/v1';
-  const CORE_API_BASE = '/api/v1/core';
   // [INFO] v2.61.2: Base URL directa para facturas (Gateway Directo)
   const FACTURAS_API_BASE = '/api/v1/facturas';
 
@@ -303,29 +302,11 @@
   }
 
   /**
-   * Pre-visualiza facturas desde buzón de correo sin persistirlas (solo metadatos)
-   * ⚠️ PRE-VISUALIZACIÓN: Extrae metadatos pero NO persiste las facturas
-   * @param {number} configId - ID de la configuración de buzón
-   * @param {number} limitMessages - Límite de mensajes a procesar (default: 50)
-   * @param {string|null} dateFrom - Fecha inicial ISO "YYYY-MM-DD" (opcional -- rango de fechas)
-   * @param {string|null} dateTo - Fecha final ISO "YYYY-MM-DD" (opcional -- rango de fechas)
-   * @returns {Promise<{ok: boolean, status: number, data: any}>}
-   */
-  async function previewMailbox(configId, limitMessages = 50, dateFrom = null, dateTo = null) {
-    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/preview/`, {
-      config_id: configId,
-      limit_messages: limitMessages,
-      date_from: dateFrom,
-      date_to: dateTo,
-    });
-  }
-
-  /**
    * Encola una ejecucion asincrona (Celery) de ingesta de correo -> Document Intake Service.
    * ⚠️ MAIL-18 BUGFIX: apuntaba a /api/v1/core/maildigester/run/, un endpoint que nunca
    * llego a existir (comentado "No existe" en apps/core/api/urls.py) -- 404 garantizado.
    * El endpoint real, vivo, es POST /api/v1/facturas/ingesta-correo/run/.
-   * @param {number} configId - ID de la configuración de buzón
+   * @param {string} configId - uuid de la configuración de buzón
    * @param {number} limitMessages - Límite de mensajes a procesar (default: 50)
    * @param {string|null} dateFrom - Fecha inicial ISO "YYYY-MM-DD" (opcional -- rango de fechas)
    * @param {string|null} dateTo - Fecha final ISO "YYYY-MM-DD" (opcional -- rango de fechas)
@@ -333,7 +314,7 @@
    */
   async function syncMailbox(configId, limitMessages = 50, dateFrom = null, dateTo = null) {
     return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/run/`, {
-      config_id: configId,
+      config_uuid: configId,
       limit_messages: limitMessages,
       date_from: dateFrom,
       date_to: dateTo,
@@ -362,7 +343,7 @@
 
   /**
    * MAIL-18: detalle por documento de una ejecucion de ingesta (DocumentProcessing).
-   * @param {number} runId - ID de MailIngestionRun
+   * @param {string} runId - uuid de MailIngestionRun
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
    */
   async function listRunDocuments(runId) {
@@ -375,7 +356,7 @@
    * sin revision ("Procesar Bandeja Completa"). Esta encola una busqueda que
    * NUNCA persiste Facturas directamente -- solo deja candidatos listos para
    * seleccion manual. date_from/date_to son obligatorios aqui.
-   * @param {number} configId - ID de la configuración de buzón
+   * @param {string} configId - uuid de la configuración de buzón
    * @param {string} dateFrom - Fecha inicial ISO "YYYY-MM-DD"
    * @param {string} dateTo - Fecha final ISO "YYYY-MM-DD"
    * @param {number} limitMessages - Tamaño de lote interno (default: 50)
@@ -383,7 +364,7 @@
    */
   async function searchMailCandidates(configId, dateFrom, dateTo, limitMessages = 50) {
     return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/search/`, {
-      config_id: configId,
+      config_uuid: configId,
       date_from: dateFrom,
       date_to: dateTo,
       limit_messages: limitMessages,
@@ -394,7 +375,7 @@
    * Detalle de un run (status/counts/summary/search_criteria) -- para sondear
    * el progreso de una busqueda en curso (mismo patron de polling que ya usa
    * procesarBandejaCompleta() sobre listMailRuns(), pero por ID directo).
-   * @param {number} runId - ID de MailIngestionRun
+   * @param {string} runId - uuid de MailIngestionRun
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
    */
   async function getMailRunDetail(runId) {
@@ -405,7 +386,7 @@
    * Lista paginada de candidatos de un run de busqueda (staging). Nunca
    * incluye xml_text/dto -- ver getCandidateXML() para ver/descargar el XML
    * de un candidato individual.
-   * @param {number} runId - ID de MailIngestionRun
+   * @param {string} runId - uuid de MailIngestionRun
    * @param {{status?: string, page?: number, page_size?: number}} params
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
    */
@@ -424,7 +405,7 @@
    * Ve/descarga el XML de un candidato individual.
    * ⚠️ Mismo patron que getDocumentXML(): fetch manual (no Http.request) para
    * poder ramificar por content-type real de la respuesta.
-   * @param {number} candidateId - ID de MailIngestionCandidate
+   * @param {string} candidateId - uuid de MailIngestionCandidate
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
    */
   async function getCandidateXML(candidateId) {
@@ -453,15 +434,15 @@
   /**
    * Importa los candidatos seleccionados por el usuario (re-validados en
    * servidor) -- nunca manda XML/DTO/totales, solo los IDs seleccionados.
-   * @param {number} runId - ID de MailIngestionRun
-   * @param {number[]} candidateIds - IDs de MailIngestionCandidate a importar
+   * @param {string} runId - uuid de MailIngestionRun
+   * @param {string[]} candidateIds - uuids de MailIngestionCandidate a importar
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
    */
   async function importSelectedCandidates(runId, candidateIds) {
     return await Http.request(
       'POST',
       `${API_BASE}/facturas/ingesta-correo/runs/${runId}/import-selected/`,
-      { candidate_ids: candidateIds }
+      { candidate_uuids: candidateIds }
     );
   }
 
@@ -477,7 +458,6 @@
       deleteDocument,
       deleteFactura,
       createFacturaFromDTO,
-      previewMailbox,  // ⚠️ NUEVO: Pre-visualización de facturas desde correo
       syncMailbox,
       listMailConfigs,
       listMailRuns,

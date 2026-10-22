@@ -8,7 +8,6 @@ WARNING: v3.5: UI URLs para HTMX y templates.
 
 from django.urls import path
 
-from apps.empleados.api.viewsets import EmpleadoViewSet
 from apps.empleados.views import (
     LiquidacionDetailTableView,
     NominaDetailTableView,
@@ -17,18 +16,7 @@ from apps.empleados.views import (
 
 app_name = "empleados"
 
-# ViewSet instanciado para métodos de acción
-empleado_viewset = EmpleadoViewSet()
-
 urlpatterns = [
-    # Offcanvas para crear/editar empleados
-    path(
-        "gestor-offcanvas/",
-        EmpleadoViewSet.as_view({"get": "gestor_offcanvas"}),
-        name="empleado-gestor-offcanvas",
-    ),
-    # Lista de empleados (UI)
-    path("", EmpleadoViewSet.as_view({"get": "list", "post": "create"}), name="empleado-list"),
     # Directorio de Empleados/Contratos/Resoluciones DIAN/Periodos de Nomina
     # y los Master de Nominas/Liquidaciones migraron a DataTables -- POST
     # /api/v1/empleados/{dt,contratos/dt,resoluciones-dian/dt,periodos-nomina/dt,

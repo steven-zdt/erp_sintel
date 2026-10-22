@@ -75,8 +75,8 @@
    * ⚠️ Error Boundary: Errores delegados a UIManager
    */
   async function handleSave(mode) {
-    const formId = mode === 'create' ? '#form-cuenta-crear' : '#form-cuenta-editar';
-    const offcanvasId = mode === 'create' ? '#offcanvas-cuenta-crear' : '#offcanvas-cuenta-editar';
+    const formId = mode === 'create' ? '#form-cuenta-contable-crear' : '#form-cuenta-contable-editar';
+    const offcanvasId = mode === 'create' ? '#offcanvas-cuenta-contable-crear' : '#offcanvas-cuenta-contable-editar';
     
     if (!w.CuentaAPI) {
       console.error(MOD, 'CuentaAPI no está disponible');
@@ -91,12 +91,12 @@
       if (mode === 'create') {
         result = await w.CuentaAPI.create(data);
       } else {
-        const id = d.querySelector('#input-id')?.value;
+        const id = d.querySelector(`${formId} [name="uuid"]`)?.value;
         if (!id) {
           console.error(MOD, 'ID de cuenta no encontrado para actualización');
           return;
         }
-        result = await w.CuentaAPI.update(parseInt(id), data);
+        result = await w.CuentaAPI.update(id, data); // el hidden name="uuid" del propio formulario
       }
 
       // Éxito: Recargar tabla y cerrar offcanvas
@@ -225,7 +225,7 @@
   // partials/cuenta_offcanvas_form.html) trae su PROPIO <script> inline con su
   // propia funcion guardarCuenta() -- que ademas SI valida campos requeridos y
   // maneja estado de carga -- adjuntada directamente al mismo boton
-  // #btn-guardar-cuenta-crear/editar cada vez que el offcanvas se abre.
+  // #btn-guardar-cuenta-contable-crear/editar cada vez que el offcanvas se abre.
   // Los listeners delegados que este modulo adjuntaba aqui (attachEditorListeners,
   // ahora eliminado) competian con esa funcion: un solo click disparaba AMBAS
   // implementaciones, generando 2 peticiones POST por click (una con los datos

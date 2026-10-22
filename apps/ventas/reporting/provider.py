@@ -86,14 +86,19 @@ class VentasReportProvider:
         qs = scope.filter(Venta)
 
         filters = request.filters
+        # fecha_emision es DateField: `__date` solo existe para DateTimeField (daba 500).
         if filters.get("fecha_inicio"):
-            qs = qs.filter(fecha_emision__date__gte=filters["fecha_inicio"])
+            qs = qs.filter(fecha_emision__gte=filters["fecha_inicio"])
         if filters.get("fecha_fin"):
-            qs = qs.filter(fecha_emision__date__lte=filters["fecha_fin"])
+            qs = qs.filter(fecha_emision__lte=filters["fecha_fin"])
         if filters.get("cliente_id"):
             qs = qs.filter(cliente_id=filters["cliente_id"])
         if filters.get("estado"):
             qs = qs.filter(estado=filters["estado"])
+        else:
+            # Una venta anulada no es venta: sin pedir el estado explicitamente no suma
+            # (igual que los KPIs del listado). Se ven con filters={"estado": "ANULADA"}.
+            qs = qs.exclude(estado="ANULADA")
 
         group_by = request.group_by or ("fecha",)
         measures = request.measures or tuple(m.name for m in _MEASURES)

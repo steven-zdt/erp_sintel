@@ -4,6 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
@@ -456,6 +457,11 @@ class OrdenCompraBusinessService:
             # daba 1 en vez de 0 tras un rechazo por presupuesto).
             transaction.set_rollback(True)
             return False, e.detail, 400
+        except DjangoValidationError as e:
+            # full_clean del modelo (p. ej. `fecha` faltante en crear-orden, cuyo cuerpo
+            # `orden` no pasa por un serializer): error de datos, no 500.
+            transaction.set_rollback(True)
+            return False, getattr(e, "message_dict", {"detail": e.messages}), 400
         except Exception as e:
             transaction.set_rollback(True)
             logger.error(f"Error en crear_orden_compra: {e}", exc_info=True)
@@ -737,10 +743,22 @@ class OrdenCompraBusinessService:
                     400,
                 )
 
+            # Generar la orden ya saca la requisicion de APROBADA (EN_PROCESO_COMPRA ->
+            # PARCIALMENTE_ATENDIDA/ATENDIDA): exigir APROBADA dejaba sin aprobar toda OC
+            # creada con "Generar orden". Bloquean las que nunca se aprobaron o se cancelaron.
+            from apps.compras.requisiciones.models import RequisicionCompra
+            from apps.compras.requisiciones.services.selectors import (
+                ESTADOS_DISPONIBLES_PARA_COMPRA,
+            )
+
+            estados_aprobados = {
+                *ESTADOS_DISPONIBLES_PARA_COMPRA,
+                RequisicionCompra.Estado.ATENDIDA,
+            }
             requisiciones_no_aprobadas = [
                 vinculo.requisicion
                 for vinculo in orden.requisiciones_vinculadas.select_related("requisicion").all()
-                if vinculo.requisicion.estado != "APROBADA"
+                if vinculo.requisicion.estado not in estados_aprobados
             ]
             if requisiciones_no_aprobadas:
                 numeros = ", ".join(r.numero_documento for r in requisiciones_no_aprobadas)

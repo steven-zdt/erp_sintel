@@ -149,6 +149,25 @@ def parse_to_dto(file_bytes: bytes, filename: str | None = None) -> dict[str, An
         raise ValueError(f"Tipo de documento XML no soportado: {root_tag}")
 
 
+_NS_UBL_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+
+
+def _party_ubl(root: etree._Element, rol: str) -> etree._Element | None:
+    """Party de AccountingSupplierParty/AccountingCustomerParty, preferente del namespace UBL cac.
+
+    Algunos proveedores tecnologicos agregan un elemento homonimo en un namespace propio
+    (p. ej. dentro de un Header de extension) ANTES del estandar y sin PartyTaxScheme: tomar
+    el primero por local-name() dejaba NIT y razon social vacios.
+    """
+    party = first(
+        root,
+        f".//*[local-name()='{rol}' and namespace-uri()='{_NS_UBL_CAC}']//*[local-name()='Party']",
+    )
+    if party is None:
+        party = first(root, f".//*[local-name()='{rol}']//*[local-name()='Party']")
+    return party
+
+
 def _decimal_desde_xml(texto: str | None, default: str = "0.00") -> Decimal:
     """
     Parsea un valor numerico crudo de un nodo XML UBL/DIAN a Decimal.
@@ -275,9 +294,7 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
             fecha_emision = f"{fecha_emision}-05:00"  # UTC-5 (Colombia)
 
     # Emisor
-    supplier_party = first(
-        invoice_root, ".//*[local-name()='AccountingSupplierParty']//*[local-name()='Party']"
-    )
+    supplier_party = _party_ubl(invoice_root, "AccountingSupplierParty")
     emisor_nit = ""
     emisor_razon_social = ""
     emisor_direccion = ""
@@ -335,9 +352,7 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
     emisor_actividad_ciiu = sanitize_text(emisor_actividad_ciiu)
 
     # Receptor
-    customer_party = first(
-        invoice_root, ".//*[local-name()='AccountingCustomerParty']//*[local-name()='Party']"
-    )
+    customer_party = _party_ubl(invoice_root, "AccountingCustomerParty")
     receptor_nit = ""
     receptor_razon_social = ""
     receptor_direccion = ""
@@ -660,9 +675,7 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
             fecha_emision = f"{fecha_emision}-05:00"
 
     # Emisor
-    supplier_party = first(
-        credit_note_root, ".//*[local-name()='AccountingSupplierParty']//*[local-name()='Party']"
-    )
+    supplier_party = _party_ubl(credit_note_root, "AccountingSupplierParty")
     emisor_nit = ""
     emisor_razon_social = ""
     emisor_direccion = ""
@@ -713,9 +726,7 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
     emisor_telefono = sanitize_text(emisor_telefono)
 
     # Receptor
-    customer_party = first(
-        credit_note_root, ".//*[local-name()='AccountingCustomerParty']//*[local-name()='Party']"
-    )
+    customer_party = _party_ubl(credit_note_root, "AccountingCustomerParty")
     receptor_nit = ""
     receptor_razon_social = ""
     receptor_direccion = ""

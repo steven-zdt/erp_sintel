@@ -7,6 +7,8 @@ v2.62: FLEXIBILIDAD OPERATIVA - Inmutabilidad deshabilitada.
 - Edicion permitida en campos monetarios y legales segun requerimiento.
 """
 
+from decimal import Decimal, InvalidOperation
+
 from rest_framework import serializers
 
 from apps.core.api.utils import UUIDOrPKRelatedField
@@ -324,7 +326,54 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
 
             if not Proyecto.objects.filter(uuid=proyecto_uuid).exists():
                 raise serializers.ValidationError({"proyecto_uuid": "El proyecto no existe."})
+
+        # DSV del movimiento de inventario (el alta ya lo valida en el servicio)
+        movimiento_uuid = attrs.get("movimiento_inventario_uuid")
+        if movimiento_uuid:
+            from apps.inventario.models import MovimientoInventario
+
+            if not MovimientoInventario.objects.filter(uuid=movimiento_uuid).exists():
+                raise serializers.ValidationError(
+                    {"movimiento_inventario_uuid": "El movimiento de inventario no existe."}
+                )
+
+        self._rechazar_cambios_en_campos_emitidos()
         return attrs
+
+    # El documento soporte ya tiene numeracion DIAN, retenciones y total calculados con estos
+    # datos: el formulario de edicion los reenvia, pero cambiarlos aqui no recalcula nada. En
+    # vez de responder 200 y descartar el cambio en silencio, se rechaza con el motivo.
+    CAMPOS_EMITIDOS = ("proveedor", "resolucion_dian", "fecha", "subtotal")
+
+    def _rechazar_cambios_en_campos_emitidos(self) -> None:
+        instancia = self.instance
+        if instancia is None or not hasattr(self, "initial_data"):
+            return
+        enviado = self.initial_data
+        actuales = {
+            "proveedor": {str(instancia.proveedor_id), str(instancia.proveedor.uuid)},
+            "resolucion_dian": {str(instancia.resolucion_dian_id)},
+        }
+        errores = {}
+        for campo in self.CAMPOS_EMITIDOS:
+            if campo not in enviado or enviado[campo] in (None, ""):
+                continue
+            valor = enviado[campo]
+            if campo in actuales:
+                cambio = str(valor) not in actuales[campo]
+            elif campo == "fecha":
+                cambio = str(valor)[:10] != str(instancia.fecha)
+            else:  # subtotal
+                try:
+                    cambio = Decimal(str(valor)) != instancia.subtotal
+                except InvalidOperation:
+                    cambio = True
+            if cambio:
+                errores[campo] = (
+                    "No se puede modificar en un documento soporte emitido: anulelo y cree uno nuevo."
+                )
+        if errores:
+            raise serializers.ValidationError(errores)
 
     class Meta:
         model = DocumentoSoporte
@@ -448,3 +497,21 @@ class GastoImportBatchSerializer(serializers.ModelSerializer):
             "metadata",
         )
         read_only_fields = fields
+
+
+class GastoEntradaSerializer(DocumentoSoporteDetailSerializer):
+    """Solo esquema OpenAPI de POST /api/v1/gastos/: la vista pasa el payload crudo al
+    servicio (procesar_gasto), que exige `resolucion_dian` y toma `subtotal`; ninguno de
+    los dos es campo escribible del serializer de detalle y Swagger no los mostraba."""
+
+    resolucion_dian = serializers.IntegerField(help_text="ID de la resolucion DIAN (obligatorio).")
+    subtotal = serializers.DecimalField(max_digits=15, decimal_places=2)
+    fecha = serializers.DateField(help_text="Fecha del documento del proveedor.")
+
+    class Meta(DocumentoSoporteDetailSerializer.Meta):
+        fields = (
+            *DocumentoSoporteDetailSerializer.Meta.fields,
+            "resolucion_dian",
+            "subtotal",
+            "fecha",
+        )

@@ -161,23 +161,14 @@ class ProveedorDetailSerializer(ProveedorNormalizationMixin, serializers.ModelSe
             "regimen_tributario_display",
             "tipo_cuenta_display",
         )
-        # PROVEEDORES-01 (H2): los campos de retencion son de solo lectura --
-        # el calculo real de retenciones vive en contabilidad.ConfiguracionRetenciones
-        # (indexado por NIT, patron Pull ADR-001), ningun flujo real lee estos
-        # campos del Proveedor. Se mantienen en el modelo (dato historico, no se
-        # borra la columna) pero dejan de aceptarse como entrada en create/update
-        # para no sugerir que editarlos tiene algun efecto.
+        # Las retenciones se capturan al crear/editar el proveedor (segun su RUT) y
+        # ProveedorBusinessService las sincroniza a contabilidad.ConfiguracionRetenciones,
+        # que es lo que consumen Gastos y demas modulos (antes eran de solo lectura y el
+        # formulario las enviaba sin efecto).
         read_only_fields = (
             "id",
             "created_at",
             "updated_at",
-            "es_retenedor",
-            "aplica_retefuente",
-            "retefuente_porcentaje",
-            "aplica_reteica",
-            "reteica_porcentaje",
-            "aplica_reteiva",
-            "reteiva_porcentaje",
         )
 
     def validate(self, attrs):
@@ -353,6 +344,11 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
 
     proveedor_nombre = serializers.CharField(source="proveedor.razon_social", read_only=True)
     estado_pago_display = serializers.CharField(source="get_estado_pago_display", read_only=True)
+    # El proveedor entra por uuid (la vista lo resuelve); antes el serializer exigia
+    # ademas `proveedor` por PK y Swagger pedia el mismo dato dos veces.
+    proveedor_uuid = serializers.UUIDField(
+        write_only=True, required=False, help_text="UUID del proveedor (obligatorio al crear)."
+    )
 
     class Meta:
         model = CuentasPagar
@@ -362,6 +358,7 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
         fields = (
             "uuid",
             "proveedor",
+            "proveedor_uuid",
             "proveedor_nombre",
             "numero_factura",
             "factura_uuid",
@@ -377,10 +374,14 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
             "created_at",
             "updated_at",
         )
+        # valor_pagado solo cambia por registrar-abono (antes un PATCH lo fijaba a mano y
+        # dejaba la deuda PAGADA sin pago registrado).
         read_only_fields = (
             "uuid",
+            "proveedor",
             "factura_uuid",
             "orden_compra_uuid",
+            "valor_pagado",
             "saldo",
             "estado_pago",
             "estado_pago_display",
@@ -391,6 +392,21 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
     def validate(self, attrs):
         """Aplica NormalizationMixin y valida coherencia de fechas."""
         attrs = self.normalize_data(attrs)
+
+        valor_total = attrs.get("valor_total")
+        if valor_total is not None and valor_total <= 0:
+            raise serializers.ValidationError(
+                {"valor_total": "El valor total debe ser mayor a cero."}
+            )
+        if (
+            self.instance is not None
+            and valor_total is not None
+            and valor_total != self.instance.valor_total
+            and self.instance.valor_pagado > 0
+        ):
+            raise serializers.ValidationError(
+                {"valor_total": "No se puede cambiar el valor de una obligacion con pagos registrados."}
+            )
 
         fecha_emision = attrs.get("fecha_emision") or (
             self.instance.fecha_emision if self.instance else None
@@ -416,7 +432,10 @@ class CuentasPagarAbonoSerializer(serializers.Serializer):
     """
 
     monto = serializers.DecimalField(
-        max_digits=18, decimal_places=2, min_value=Decimal("0.01"), help_text="Monto a abonar a la factura"
+        max_digits=18,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        help_text="Monto a abonar a la factura",
     )
     observaciones = serializers.CharField(required=False, allow_blank=True, default="")
 
@@ -455,13 +474,22 @@ class RepresentanteDetailSerializer(ProveedorNormalizationMixin, serializers.Mod
         source="get_tipo_documento_display", read_only=True
     )
     proveedor_nombre = serializers.CharField(source="proveedor.razon_social", read_only=True)
+    # Solo entrada: proveedor padre (obligatorio al crear; antes no se declaraba
+    # y Swagger no lo documentaba).
+    proveedor_uuid = serializers.UUIDField(
+        write_only=True, required=False, help_text="UUID del proveedor (obligatorio al crear)."
+    )
 
     class Meta:
         model = Representante
         # Sin UniqueTogetherValidator automatico: la unicidad la validan
         # validate()/Service Layer con sus propios mensajes y codigos (409).
         validators = []
-        fields = tuple(DETAIL_FIELDS_REPRESENTANTE) + ("tipo_documento_display", "proveedor_nombre")
+        fields = tuple(DETAIL_FIELDS_REPRESENTANTE) + (
+            "tipo_documento_display",
+            "proveedor_nombre",
+            "proveedor_uuid",
+        )
         read_only_fields = (
             "uuid",
             "id",
@@ -529,3 +557,29 @@ class ProveedorImportBatchSerializer(serializers.ModelSerializer):
             "metadata",
         )
         read_only_fields = fields
+
+
+# ---------------------------------------------------------------------------
+# Solo esquema OpenAPI: POST /api/v1/proveedores/ acepta `representante` (dict) fuera
+# del modelo; la vista lo extrae de request.data y Swagger no lo documentaba.
+# ---------------------------------------------------------------------------
+
+
+class RepresentantePrincipalEntradaSerializer(serializers.Serializer):
+    tipo_documento = serializers.CharField(required=False, help_text="Por defecto CC.")
+    numero_documento = serializers.CharField()
+    nombre_completo = serializers.CharField(
+        required=False, help_text="Obligatorio si tipo_persona=JURIDICA; NATURAL usa el usuario."
+    )
+    email_contacto = serializers.EmailField(required=False)
+    telefono_contacto = serializers.CharField(required=False)
+    cargo = serializers.CharField(required=False)
+
+
+class ProveedorEntradaSerializer(ProveedorDetailSerializer):
+    representante = RepresentantePrincipalEntradaSerializer(
+        required=False, help_text="Representante principal (obligatorio en la creacion)."
+    )
+
+    class Meta(ProveedorDetailSerializer.Meta):
+        fields = (*ProveedorDetailSerializer.Meta.fields, "representante")

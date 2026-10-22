@@ -17,6 +17,7 @@ from rest_framework.exceptions import ValidationError
 from ..models import AsignacionPersonal, HistorialFaseProyecto, ItemPedido, Proyecto, TareaCorta
 from .crud_service import delete_tarea_corta, save_proyecto, save_tarea_corta
 from .documentos_service import documentos_obligatorios_faltantes
+from .margenes import calcular_margen
 
 try:
     from apps.clientes.models import Cliente as _Cliente
@@ -108,10 +109,7 @@ def calcular_indicadores_financieros(proyecto):
     valor_contrato = proyecto.valor_contrato_proyectado or Decimal("0.00")
     utilidad_estimada = valor_contrato - costo_total
 
-    if valor_contrato > 0:
-        margen_rentabilidad = (utilidad_estimada / valor_contrato) * Decimal("100.00")
-    else:
-        margen_rentabilidad = Decimal("0.00")
+    margen_rentabilidad = calcular_margen(utilidad_estimada, valor_contrato)
 
     # Actualizacion optimizada via crud_service
     proyecto.costo_mano_obra_real = costo_mano_obra
@@ -776,11 +774,21 @@ class TareasCortasBusinessService:
         return tarea
 
     @staticmethod
+    def _validar_abierta(tarea_corta):
+        """P-02: una tarea COMPLETADA/CANCELADA es historial; para tocarla se reabre."""
+        if tarea_corta.estado in (TareaCorta.Estado.COMPLETADA, TareaCorta.Estado.CANCELADA):
+            raise ValidationError(
+                f"Una tarea {tarea_corta.estado} no se edita ni se elimina; "
+                "reabrala primero con cambiar-estado."
+            )
+
+    @staticmethod
     @transaction.atomic
     def actualizar_tarea_corta(tarea_corta, data):
         """
         Actualiza los campos editables de una TareaCorta.
         """
+        TareasCortasBusinessService._validar_abierta(tarea_corta)
         permitidos = [
             "fecha_inicio",
             "fecha_fin",
@@ -835,5 +843,6 @@ class TareasCortasBusinessService:
         """
         Elimina una TareaCorta.
         """
+        TareasCortasBusinessService._validar_abierta(tarea_corta)
         delete_tarea_corta(tarea_corta)
         return True

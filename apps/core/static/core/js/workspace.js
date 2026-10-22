@@ -101,8 +101,34 @@
     }
   }
   
+  // Menu lateral en pantallas angostas (<= 1024px, mismo corte que workspace.css):
+  // sin esto el #navToggle no hacia nada y el menu (estatico, a todo el ancho)
+  // empujaba el modulo ~1.300px hacia abajo.
+  const MQ_ANGOSTO = window.matchMedia('(max-width: 1024px)');
+
+  function setMenuColapsado(colapsado) {
+    const aside = document.getElementById('sidebar');
+    const toggle = document.getElementById('navToggle');
+    if (!aside) return;
+    aside.dataset.collapsed = colapsado ? 'true' : 'false';
+    if (toggle) toggle.setAttribute('aria-expanded', colapsado ? 'false' : 'true');
+  }
+
+  function initMenuMovil() {
+    const toggle = document.getElementById('navToggle');
+    if (!toggle) return;
+    // Con un modulo abierto el menu arranca cerrado; en la bienvenida, abierto.
+    setMenuColapsado(Boolean(window.location.hash));
+    toggle.addEventListener('click', function() {
+      const aside = document.getElementById('sidebar');
+      setMenuColapsado(aside && aside.dataset.collapsed !== 'true');
+    });
+  }
+
   // Bind eventos del sidebar
   document.addEventListener('DOMContentLoaded', function() {
+    initMenuMovil();
+
     // Ensure API calls include credentials so HttpOnly cookies are sent
     (function setupFetchForCookies(){
       try {
@@ -140,7 +166,12 @@
         // Actualizar estado activo en sidebar (aria-current, ya estilizado en workspace.css)
         navLinks.forEach(l => l.removeAttribute('aria-current'));
         this.setAttribute('aria-current', 'page');
-        
+
+        if (MQ_ANGOSTO.matches) {
+          setMenuColapsado(true);
+          window.scrollTo(0, 0);
+        }
+
         // Actualizar hash en URL (sin parámetros de descuento)
         const url = new URL(window.location.href);
         const paramsToRemove = ['aplicar_descuento', 'porcentaje_descuento'];
@@ -174,7 +205,8 @@
     window.addEventListener('popstate', function() {
       // ⚠️ LIMPIEZA: Eliminar parámetros de descuento en navegación
       limpiarParametrosDescuento();
-      
+      if (MQ_ANGOSTO.matches) setMenuColapsado(Boolean(window.location.hash));
+
       if (window.location.hash) {
         const hash = window.location.hash.substring(1);
         showTab(hash);

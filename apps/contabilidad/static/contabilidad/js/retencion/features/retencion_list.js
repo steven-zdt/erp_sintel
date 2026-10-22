@@ -46,7 +46,7 @@
 
   function renderMonto(value) {
     var n = parseFloat(value) || 0;
-    return '<span>$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
+    return '<span>$' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
   }
 
   function renderDocumentoOrigen(data, type, row) {

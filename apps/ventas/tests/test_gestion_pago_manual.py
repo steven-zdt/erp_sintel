@@ -40,7 +40,7 @@ class GestionPagoManualTests(SintelTestCase):
             fecha_emision="2026-06-01T10:00:00Z",
             emisor_nit=self.empresa.nit,
             emisor_razon_social=self.empresa.razon_social,
-            receptor_nit="900123456",
+            receptor_nit="GP-CLI-1",  # el receptor es el cliente de la venta
             receptor_razon_social="Cliente Externo",
             naturaleza=Factura.Naturaleza.VENTA,
             estado=Factura.Estado.ACEPTADA,

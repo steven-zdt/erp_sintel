@@ -335,6 +335,7 @@ class CarteraDetailSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "uuid",
+            "valor_pagado",  # solo cambia por registrar-abono (CL-01)
             "saldo",
             "estado_pago",
             "estado_pago_display",
@@ -358,8 +359,10 @@ class CarteraDetailSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"valor_pagado": "El valor pagado no puede superar el valor total."}
             )
-        fecha_emision = attrs.get("fecha_emision")
-        fecha_vencimiento = attrs.get("fecha_vencimiento")
+        fecha_emision = attrs.get("fecha_emision") or getattr(self.instance, "fecha_emision", None)
+        fecha_vencimiento = attrs.get("fecha_vencimiento") or getattr(
+            self.instance, "fecha_vencimiento", None
+        )
         if fecha_emision and fecha_vencimiento and fecha_vencimiento < fecha_emision:
             raise serializers.ValidationError(
                 {

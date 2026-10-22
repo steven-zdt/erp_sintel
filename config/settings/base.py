@@ -242,6 +242,9 @@ SPECTACULAR_SETTINGS = {
         "NaturalezaFacturaEnum": "apps.facturas.models.Factura.Naturaleza",
         "TipoFacturaEnum": "apps.facturas.models.Factura.TipoFactura",
         "CategoriaFacturaEnum": "apps.facturas.models.Factura.Categoria",
+        "StatusMailIngestionRunEnum": "apps.facturas.models.MailIngestionRun.Status",
+        "StatusMailIngestionCandidateEnum": "apps.facturas.models.MailIngestionCandidate.Status",
+        "StatusDocumentProcessingEnum": "apps.facturas.models.DocumentProcessing.Status",
         # TareaDiariaProyecto.Estado y TareaCorta.Estado comparten valores y labels.
         "EstadoTareaProyectoEnum": "apps.proyectos.models.TareaDiariaProyecto.Estado",
         "CategoriaRecursoProyectoEnum": "apps.proyectos.models.ItemPresupuestoProyecto.Categoria",
@@ -256,8 +259,8 @@ SPECTACULAR_SETTINGS = {
         "TipoDocumentoSolicitudAprobacionEnum": "apps.approvals.models.SolicitudAprobacion.TipoDocumento",
         "PrioridadSolicitudAprobacionEnum": "apps.approvals.models.SolicitudAprobacion.Prioridad",
         "TipoResolucionFacturacionEnum": "apps.ventas.models.ResolucionFacturacion.TipoDocumento",
-        "TipoItemCotizacionEnum":"apps.cotizaciones.models.CotizacionItem.TipoItem",
-        "TipoItemRequisicionEnum":"apps.compras.requisiciones.models.RequisicionCompraItem.TipoItem",
+        "TipoItemCotizacionEnum": "apps.cotizaciones.models.CotizacionItem.TipoItem",
+        "TipoItemRequisicionEnum": "apps.compras.requisiciones.models.RequisicionCompraItem.TipoItem",
         "EstadoEmpleadoEnum": "apps.empleados.models.Empleado.ESTADOS",
         "EstadoContratoEnum": "apps.empleados.models.Contrato.ESTADOS",
         "EstadoLiquidacionPrestacionEnum": "apps.empleados.models.LiquidacionPrestacion.ESTADOS",
@@ -314,12 +317,58 @@ DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL") or EMAIL_HOST_USER or "no-r
 SERVER_EMAIL = os.getenv("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
 
 # ============================================================================
+# Cache y sesiones en Redis (django-redis)
+# ============================================================================
+# Base 1 (Celery usa la 0). IGNORE_EXCEPTIONS: si Redis cae, la cache da miss
+# (dashboard, throttling de DRF) y las sesiones cached_db siguen desde la BD:
+# ninguna peticion responde 500 por Redis.
+# Solo se activa si REDIS_CACHE_URL esta definida (docker-compose la define):
+# sin Redis, en Windows cada conexion espera el timeout en vez de ser rechazada
+# y cada peticion tardaria segundos; ahi se usa cache local y sesiones en BD.
+REDIS_CACHE_URL = os.getenv("REDIS_CACHE_URL", "")
+if REDIS_CACHE_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django_redis.cache.RedisCache",
+            "LOCATION": REDIS_CACHE_URL,
+            "KEY_PREFIX": "erp",
+            "OPTIONS": {
+                "CLIENT_CLASS": "django_redis.client.DefaultClient",
+                "SOCKET_CONNECT_TIMEOUT": 2,
+                "SOCKET_TIMEOUT": 2,
+                "IGNORE_EXCEPTIONS": True,
+            },
+        }
+    }
+    DJANGO_REDIS_LOG_IGNORED_EXCEPTIONS = True
+    SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    SESSION_ENGINE = "django.contrib.sessions.backends.db"
+
+# ============================================================================
 # Celery / Redis
 # https://docs.celeryq.dev/en/stable/django/first-steps-with-django.html
 # ============================================================================
-REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
+# Sin Redis, el result backend reintentaba 20 veces con espera y cada .delay()
+# bloqueaba la peticion 1-2 min: se acota para fallar en segundos.
+CELERY_BROKER_CONNECTION_TIMEOUT = 3
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 3, "socket_timeout": 5}
+CELERY_TASK_PUBLISH_RETRY_POLICY = {
+    "max_retries": 2,
+    "interval_start": 0,
+    "interval_step": 0.5,
+    "interval_max": 1,
+}
+CELERY_REDIS_SOCKET_CONNECT_TIMEOUT = 3
+CELERY_REDIS_SOCKET_TIMEOUT = 5
+CELERY_RESULT_BACKEND_TRANSPORT_OPTIONS = {
+    "retry_policy": {"max_retries": 2, "interval_start": 0, "interval_step": 0.5, "interval_max": 1}
+}
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
@@ -328,7 +377,23 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 30 * 60
 CELERY_TASK_SOFT_TIME_LIMIT = 25 * 60
 CELERY_TASK_DEFAULT_QUEUE = "default"
+# autodiscover_tasks() solo recorre INSTALLED_APPS: las tareas de services/ se
+# importan explicito o el worker las rechaza como "unregistered task" (le pasaba
+# a send_webhook_event de integration_events antes de la Fase 6).
+CELERY_IMPORTS = (
+    "services.document_ingest.tasks",
+    "services.integration_events.tasks",
+    "services.maildigester.tasks",
+)
 CELERY_BEAT_SCHEDULE: dict = {
+    # Facturas: limpieza del staging de candidatos de la ingesta por correo.
+    "facturas-limpiar-candidatos-ingesta-antiguos": {
+        "task": "apps.facturas.tasks.limpiar_candidatos_ingesta_antiguos",
+        "schedule": crontab(hour=4, minute=0),
+        # En el CRM "kwargs" estaba dentro de "options" (Celery lo ignoraba).
+        "kwargs": {"dias": 7},
+        "options": {"expires": 3600},
+    },
     # Dashboard: snapshot diario de metricas y retencion de 90 dias.
     "dashboard-crear-snapshots-diarios": {
         "task": "apps.dashboard.tasks.crear_snapshot_metricas_diarias",
@@ -362,8 +427,15 @@ PROVEEDOR_IMPORT_MAX_SIZE_MB = int(os.getenv("PROVEEDOR_IMPORT_MAX_SIZE_MB", "10
 GASTO_IMPORT_MAX_SIZE_MB = int(os.getenv("GASTO_IMPORT_MAX_SIZE_MB", "10"))
 EMPLEADO_IMPORT_MAX_SIZE_MB = int(os.getenv("EMPLEADO_IMPORT_MAX_SIZE_MB", "10"))
 
-# Mail Digest (Fase 6 del plan).
+# Mail Digest (Fase 6 del plan). MAILDIGESTER_ENABLED muestra en Facturas los
+# botones de ingesta por correo (agrega "maildigester" a `modulos`).
+MAILDIGESTER_ENABLED = env_bool("MAILDIGESTER_ENABLED", True)
 MAILDIGESTER_SEARCH_MAX_MESSAGES = int(os.getenv("MAILDIGESTER_SEARCH_MAX_MESSAGES", "2000"))
+# Clave Fernet de las contrasenas IMAP/SMTP (services/security/crypto.py).
+# Obligatoria en produccion; en DEBUG sin ella se usa una clave local en .cache/.
+MAILCFG_FERNET_KEY = os.getenv("MAILCFG_FERNET_KEY", "")
+# Timeout (s) de conexion IMAP: evita que "Probar conexion" bloquee la peticion.
+MAILDIGESTER_IMAP_TIMEOUT = int(os.getenv("MAILDIGESTER_IMAP_TIMEOUT", "30"))
 
 # Eventos de integracion hacia n8n (vacio = deshabilitado).
 N8N_WEBHOOK_URL = os.getenv("N8N_WEBHOOK_URL", "")

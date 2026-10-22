@@ -2,11 +2,11 @@
 {# periodo_offcanvas_form.html - Formulario Offcanvas para PeriodoContable v2.60 #}
 {# ⚠️ Feature-Sliced Design: Template dedicado exclusivamente para PeriodoContable #}
 {# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/periodos-contables/render-offcanvas/crear/ o /editar/ #}
-<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-periodo-{% if periodo %}editar{% else %}crear{% endif %}" 
-     aria-labelledby="offcanvas-periodo-{% if periodo %}editar{% else %}crear{% endif %}-label" 
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-periodo-contable-{% if periodo %}editar{% else %}crear{% endif %}" 
+     aria-labelledby="offcanvas-periodo-contable-{% if periodo %}editar{% else %}crear{% endif %}-label" 
      style="width: 90%; max-width: 600px;">
   <div class="offcanvas-header border-bottom bg-primary text-white">
-    <h5 class="offcanvas-title" id="offcanvas-periodo-{% if periodo %}editar{% else %}crear{% endif %}-label">
+    <h5 class="offcanvas-title" id="offcanvas-periodo-contable-{% if periodo %}editar{% else %}crear{% endif %}-label">
       <i class="bi bi-{% if periodo %}pencil-square{% else %}plus-circle{% endif %} me-2"></i>
       {% if periodo %}Editar{% else %}Crear{% endif %} Periodo Contable
     </h5>
@@ -20,8 +20,8 @@
     {# ⚠️ v2.60: Componente modular de manejo de errores HTMX #}
     {% include 'core/partials/error_handler.html' %}
     
-    <form id="form-periodo-{% if periodo %}editar{% else %}crear{% endif %}" novalidate>
-      {% if periodo %}<input type="hidden" id="input-id" name="id" value="{{ periodo.id }}">{% endif %}
+    <form id="form-periodo-contable-{% if periodo %}editar{% else %}crear{% endif %}" novalidate>
+      {% if periodo %}<input type="hidden" id="input-id" name="uuid" value="{{ periodo.uuid }}">{% endif %}
       
       <div class="row g-3">
         <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DEL PERIODO</h6></div>
@@ -66,7 +66,7 @@
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
       <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="btn-guardar-periodo-{% if periodo %}editar{% else %}crear{% endif %}">
+      <button type="button" class="btn btn-primary" id="btn-guardar-periodo-contable-{% if periodo %}editar{% else %}crear{% endif %}">
         <i class="bi bi-save me-2"></i>Guardar Periodo
       </button>
     </div>

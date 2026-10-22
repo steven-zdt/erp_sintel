@@ -1,0 +1,44 @@
+# Override de desarrollo:
+#   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
+# runserver con recarga, codigo montado, dependencias de dev (pytest, ruff) y
+# Postgres/Redis publicados solo en 127.0.0.1 para herramientas locales.
+
+x-dev: &dev
+  build:
+    context: .
+    args:
+      REQUIREMENTS: requirements/dev.txt
+  image: erp-sintel:dev
+  environment:
+    DJANGO_SETTINGS_MODULE: config.settings.dev
+    DATABASE_HOST: db
+    REDIS_URL: redis://redis:6379/0
+    REDIS_CACHE_URL: redis://redis:6379/1
+  volumes:
+    - .:/app
+    - media:/app/media
+    - media_private:/app/media_private
+
+services:
+  db:
+    ports:
+      - "127.0.0.1:5432:5432"
+
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  migrate:
+    <<: *dev
+
+  web:
+    <<: *dev
+    command: ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/health/ || exit 1"]
+
+  worker:
+    <<: *dev
+
+  beat:
+    <<: *dev

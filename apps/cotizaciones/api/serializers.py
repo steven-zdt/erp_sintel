@@ -44,7 +44,26 @@ class ServicioSerializer(serializers.ModelSerializer):
         read_only_fields = ["uuid", "created_at"]
 
 
-class CotizacionItemNestedSerializer(serializers.ModelSerializer):
+class RangosItemMixin:
+    """Rangos de negocio de una linea de cotizacion (nested y standalone)."""
+
+    def validate_cantidad(self, value):
+        if value is None or value <= 0:
+            raise serializers.ValidationError("La cantidad debe ser mayor a 0.")
+        return value
+
+    def validate_costo_unitario(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El costo unitario no puede ser negativo.")
+        return value
+
+    def validate_porcentaje_utilidad(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El porcentaje de utilidad no puede ser negativo.")
+        return value
+
+
+class CotizacionItemNestedSerializer(RangosItemMixin, serializers.ModelSerializer):
     """Items embebidos en CotizacionSerializer. Sin campo cotizacion - lo asigna el servicio."""
 
     id = serializers.IntegerField(required=False, allow_null=True)
@@ -69,7 +88,7 @@ class CotizacionItemNestedSerializer(serializers.ModelSerializer):
         read_only_fields = ["uuid", "precio_unitario_venta", "subtotal_linea"]
 
 
-class CotizacionItemSerializer(serializers.ModelSerializer):
+class CotizacionItemSerializer(RangosItemMixin, serializers.ModelSerializer):
     """Standalone para CRUD directo de items via CotizacionItemViewSet."""
 
     class Meta:
@@ -177,3 +196,32 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "fecha_vencimiento",
             "sede_nombre",
         ]
+
+    @staticmethod
+    def _porcentaje(value, nombre):
+        if value is not None and not 0 <= value <= 100:
+            raise serializers.ValidationError(f"{nombre} debe estar entre 0 y 100.")
+        return value
+
+    def validate_iva_porcentaje(self, value):
+        return self._porcentaje(value, "El IVA")
+
+    def validate_porcentaje_aiu_admin(self, value):
+        return self._porcentaje(value, "El AIU de administracion")
+
+    def validate_porcentaje_aiu_imprevistos(self, value):
+        return self._porcentaje(value, "El AIU de imprevistos")
+
+    def validate_porcentaje_aiu_utilidad(self, value):
+        return self._porcentaje(value, "El AIU de utilidad")
+
+    def _dias(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("Los dias no pueden ser negativos.")
+        return value
+
+    validate_dias_totales = _dias
+    validate_dias_infraestructura = _dias
+    validate_dias_instalacion = _dias
+    validate_dias_configuracion = _dias
+    validate_dias_pruebas = _dias

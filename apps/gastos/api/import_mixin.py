@@ -27,6 +27,7 @@ from apps.gastos.services.import_batch_business_service import (
 from apps.gastos.services.import_batch_selectors import GastoImportSelectors
 from apps.gastos.services.import_parser import GastoImportParsingError
 from apps.gastos.services.import_template_service import GastoImportTemplateService
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 log_up = logging.getLogger("gastos")
 
@@ -88,7 +89,7 @@ class GastoImportMixin:
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        created_by = getattr(request.user, "perfil", None)
+        created_by = PerfilCRUDService.perfil_de(request.user)
 
         try:
             batch, reused = GastoImportBusinessService.preview_batch(

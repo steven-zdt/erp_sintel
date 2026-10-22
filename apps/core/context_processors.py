@@ -3,16 +3,22 @@ Context processors globales del ERP (ver TEMPLATES en config/settings/base.py).
 """
 
 from django.apps import apps
+from django.conf import settings
 
 
 def _modulos_instalados() -> frozenset[str]:
-    return frozenset(config.label for config in apps.get_app_configs())
+    modulos = {config.label for config in apps.get_app_configs()}
+    # services.maildigester no es una app: se habilita por setting.
+    if getattr(settings, "MAILDIGESTER_ENABLED", False):
+        modulos.add("maildigester")
+    return frozenset(modulos)
 
 
 def erp(request):
     """
-    - modulos: labels de apps instaladas; workspace.html muestra solo las
-      pestanas de modulos ya migrados (`{% if "clientes" in modulos %}`).
+    - modulos: labels de apps instaladas (+ "maildigester" si MAILDIGESTER_ENABLED);
+      workspace.html muestra solo las pestanas de modulos ya migrados
+      (`{% if "clientes" in modulos %}`).
     - empresa_actual: Empresa singleton (o None) para el header.
     """
     contexto = {"modulos": _modulos_instalados()}

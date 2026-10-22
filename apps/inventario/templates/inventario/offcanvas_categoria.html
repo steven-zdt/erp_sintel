@@ -11,7 +11,7 @@
   <div class="offcanvas-body">
     <div id="form-categoria-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
     <form id="form-categoria" method="POST" onsubmit="return false;">
-      <input type="hidden" id="categoria-id" name="id" value="{% if categoria %}{{ categoria.id }}{% endif %}">
+      <input type="hidden" id="categoria-id" name="id" value="{% if categoria %}{{ categoria.uuid }}{% endif %}">
       <div class="row g-3">
         <div class="col-12">
           <label for="categoria-nombre" class="form-label text-danger fw-bold">Nombre *</label>

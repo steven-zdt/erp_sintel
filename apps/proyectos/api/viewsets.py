@@ -89,6 +89,7 @@ except ImportError:
     _FacturaInterAppAPI = None
 
 from apps.cotizaciones.models import Cotizacion as _CotizacionProyecto
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 logger = logging.getLogger(__name__)
 
@@ -243,11 +244,12 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         responsable_id = request.data.get("responsable_id", None)
         responsable_nombre = request.data.get("responsable_nombre", None)
         motivo = request.data.get("motivo", "")
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
 
-        if not nueva_fase:
+        if not nueva_fase or not isinstance(nueva_fase, str):
             return Response(
-                {"detail": 'El campo "fase" es requerido.'}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": 'El campo "fase" es requerido (texto).'},
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
         try:
@@ -297,7 +299,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         try:
             documento = self.proyecto_documentos_service.DocumentosBusinessService.crear_documento(
                 proyecto,
@@ -707,7 +709,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
     def facturas_venta_vincular(self, request, uuid=None):
         """POST /api/v1/proyectos/{uuid}/facturas-venta/vincular/ -- Body: { "factura_uuid": "..." }"""
         proyecto = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         ok, result, status_code = ProyectoFacturaVentaService.vincular_factura(
             proyecto=proyecto,
             factura_uuid=request.data.get("factura_uuid"),
@@ -743,7 +745,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         generico de apps.approvals).
         """
         proyecto = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         ok, result, status_code = ProyectoInicioAprobacionService.enviar_aprobacion(
             proyecto=proyecto, usuario=usuario
         )
@@ -762,7 +764,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         (via `IsAdminOrReadOnly` ya heredado por este ViewSet).
         """
         proyecto = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         ok, result, status_code = ProyectoInicioAprobacionService.aprobar(
             proyecto=proyecto,
             usuario=usuario,
@@ -778,7 +780,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
     def rechazar_inicio(self, request, uuid=None):
         """POST /api/v1/proyectos/{uuid}/rechazar-inicio/ -- Body: { "motivo": "..." } (requerido, Seccion 31)."""
         proyecto = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         ok, result, status_code = ProyectoInicioAprobacionService.rechazar(
             proyecto=proyecto,
             usuario=usuario,
@@ -958,6 +960,18 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         return Response({"status": "vinculado_exitosamente"})
 
 
+def _proyecto_de_entrada(serializer):
+    """Proyecto padre de un sub-recurso al crearlo (campo `proyecto_uuid` del serializer).
+
+    Antes se leia de request.data sin declararlo: Swagger no lo documentaba y si
+    faltaba la API respondia 404 "No Proyecto matches" en vez de un 400 del campo.
+    """
+    proyecto_uuid = serializer.validated_data.pop("proyecto_uuid", None)
+    if not proyecto_uuid:
+        raise ValidationError({"proyecto_uuid": ["Este campo es requerido."]})
+    return get_object_or_404(Proyecto.objects.all(), uuid=proyecto_uuid)
+
+
 class ItemPresupuestoViewSet(ServiceErrorMixin, BaseModelViewSet):
     """
     ViewSet para items de presupuesto planeado (v3.5.2).
@@ -985,17 +999,12 @@ class ItemPresupuestoViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         return qs.only(*PRESUPUESTO_ITEM_FIELDS)
 
-    def _get_proyecto(self, proyecto_uuid):
-        """Obtiene el proyecto correspondiente (DSV)."""
-        return get_object_or_404(Proyecto.objects.all(), uuid=proyecto_uuid)
-
     def perform_create(self, serializer):
         """
         Crea un nuevo item de presupuesto.
         Delegacion al service para validacion y calculo.
         """
-        proyecto_uuid = self.request.data.get("proyecto_uuid")
-        proyecto = self._get_proyecto(proyecto_uuid)
+        proyecto = _proyecto_de_entrada(serializer)
 
         serializer.instance = PresupuestoBusinessService.crear_item(
             proyecto=proyecto, data=serializer.validated_data
@@ -1018,6 +1027,7 @@ class ItemPresupuestoViewSet(ServiceErrorMixin, BaseModelViewSet):
         presupuesto reflejara el cambio (PLAN_PROYECTOS_FASE_2_COTIZACION_
         RECURSOS_PRESUPUESTO, verificacion post-implementacion).
         """
+        serializer.validated_data.pop("proyecto_uuid", None)  # el padre no cambia
         serializer.instance = PresupuestoBusinessService.actualizar_item(
             item=self.get_object(), data=serializer.validated_data
         )
@@ -1060,18 +1070,15 @@ class CotizacionCostoProyectoViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         return qs.only(*COTIZACION_COSTO_FIELDS)
 
-    def _get_proyecto(self, proyecto_uuid):
-        return get_object_or_404(Proyecto.objects.all(), uuid=proyecto_uuid)
-
     def perform_create(self, serializer):
-        proyecto_uuid = self.request.data.get("proyecto_uuid")
-        proyecto = self._get_proyecto(proyecto_uuid)
+        proyecto = _proyecto_de_entrada(serializer)
 
         serializer.instance = CotizacionCostoProyectoService.crear(
             proyecto=proyecto, data=serializer.validated_data
         )
 
     def perform_update(self, serializer):
+        serializer.validated_data.pop("proyecto_uuid", None)  # el padre no cambia
         serializer.instance = CotizacionCostoProyectoService.actualizar(
             item=self.get_object(), data=serializer.validated_data
         )
@@ -1109,18 +1116,15 @@ class InversionProyectoInicioViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         return qs.only(*INVERSION_INICIO_FIELDS)
 
-    def _get_proyecto(self, proyecto_uuid):
-        return get_object_or_404(Proyecto.objects.all(), uuid=proyecto_uuid)
-
     def perform_create(self, serializer):
-        proyecto_uuid = self.request.data.get("proyecto_uuid")
-        proyecto = self._get_proyecto(proyecto_uuid)
+        proyecto = _proyecto_de_entrada(serializer)
 
         serializer.instance = InversionProyectoInicioService.crear(
             proyecto=proyecto, data=serializer.validated_data
         )
 
     def perform_update(self, serializer):
+        serializer.validated_data.pop("proyecto_uuid", None)  # el padre no cambia
         serializer.instance = InversionProyectoInicioService.actualizar(
             item=self.get_object(), data=serializer.validated_data
         )
@@ -1166,17 +1170,12 @@ class TareaDiariaViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         return qs.only(*TAREA_FIELDS)
 
-    def _get_proyecto(self, proyecto_uuid):
-        """Obtiene el proyecto correspondiente (DSV)."""
-        return get_object_or_404(Proyecto.objects.all(), uuid=proyecto_uuid)
-
     def perform_create(self, serializer):
         """
         Crea una nueva tarea diaria.
         Delegacion al service para validaciones y calculos.
         """
-        proyecto_uuid = self.request.data.get("proyecto_uuid")
-        proyecto = self._get_proyecto(proyecto_uuid)
+        proyecto = _proyecto_de_entrada(serializer)
 
         serializer.instance = TareasDiariasBusinessService.crear_tarea(
             proyecto=proyecto,
@@ -1201,6 +1200,7 @@ class TareaDiariaViewSet(ServiceErrorMixin, BaseModelViewSet):
         esto el cliente HTTP recibia la version vieja en la respuesta aunque
         el cambio si quedaba persistido en BD.
         """
+        serializer.validated_data.pop("proyecto_uuid", None)  # el padre no cambia
         serializer.instance = TareasDiariasBusinessService.actualizar_tarea(
             tarea=self.get_object(), data=serializer.validated_data
         )
@@ -1223,7 +1223,7 @@ class TareaDiariaViewSet(ServiceErrorMixin, BaseModelViewSet):
         tarea = self.get_object()
         nuevo_estado = request.data.get("nuevo_estado")
 
-        if not nuevo_estado:
+        if not nuevo_estado or not isinstance(nuevo_estado, str):
             return Response(
                 {"detail": 'El campo "nuevo_estado" es requerido.'},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1308,7 +1308,7 @@ class TareaCortaViewSet(TareaCortaServiceMixin, ServiceErrorMixin, BaseModelView
         tarea = self.get_object()
         nuevo_estado = request.data.get("nuevo_estado")
 
-        if not nuevo_estado:
+        if not nuevo_estado or not isinstance(nuevo_estado, str):
             return Response(
                 {"detail": 'El campo "nuevo_estado" es requerido.'},
                 status=status.HTTP_400_BAD_REQUEST,

@@ -482,7 +482,7 @@
           // T-9: delega a la SSoT de endpoints (bancos.api.js).
           const res = await w.Sintel.Bancos.API.transacciones.conciliar(uuid, payload);
           if (res?.ok) {
-            _mostrarFeedback(feedback, 'success', '<i class="bi bi-check-circle me-1"></i>Vínculo guardado correctamente.');
+            _mostrarFeedback(feedback, 'success', 'Vínculo guardado correctamente.');
             _actualizarFilaBadge(container, uuid, payload, true);
           } else {
             const msg = res?.data?.detail || JSON.stringify(res?.data) || 'Error al guardar.';
@@ -810,7 +810,7 @@
   function _mostrarFeedback(el, tipo, msg) {
     if (!el) return;
     el.className = `alert alert-${tipo} py-2 px-3 small`;
-    el.innerHTML = msg;
+    el.textContent = msg;
     el.classList.remove('d-none');
     setTimeout(() => el.classList.add('d-none'), 5000);
   }
@@ -857,7 +857,7 @@
     if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
       return w.DOMUtils.formatCurrency(num, { minimumFractionDigits: 0, maximumFractionDigits: 0, showSymbol: false });
     }
-    return new Intl.NumberFormat('en-US', { minimumFractionDigits: 0 }).format(num);
+    return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 0 }).format(num);
   }
 
   // ── Guardar extracto ─────────────────────────────────────────────────

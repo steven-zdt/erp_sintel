@@ -89,9 +89,16 @@ class CotizacionItemBusinessService:
             CotizacionService,  # WARNING: IMPORT LAZY — circular: business_service imports CotizacionItemBusinessService from this module
         )
 
-        cantidad = Decimal(str(data.get("cantidad") or 0))
-        costo = Decimal(str(data.get("costo_unitario") or 0))
-        utilidad = Decimal(str(data.get("porcentaje_utilidad") or 0))
+        # En una edicion parcial (PATCH) lo que no viene conserva el valor del item: calcular con
+        # 0 dejaba precio y subtotal en 0 al cambiar, por ejemplo, solo la descripcion.
+        def _valor(campo):
+            if campo in data:
+                return data[campo] or 0
+            return (getattr(instance, campo, 0) if instance else 0) or 0
+
+        cantidad = Decimal(str(_valor("cantidad")))
+        costo = Decimal(str(_valor("costo_unitario")))
+        utilidad = Decimal(str(_valor("porcentaje_utilidad")))
 
         precio_venta, subtotal = cls.calcular_precios(cantidad, costo, utilidad)
 
@@ -149,8 +156,24 @@ class CotizacionItemServiceMixin:
     def get_qs_detail(self):
         return CotizacionItem.objects.all().only(*ITEM_LIST_FIELDS)
 
+    @staticmethod
+    def _exigir_cotizacion_editable(cotizacion):
+        """Los items siguen la regla de su cotizacion: solo BORRADOR sin aprobacion pendiente."""
+        from ..models import Cotizacion
+        from .business_service import CotizacionService
+
+        if not isinstance(cotizacion, Cotizacion):
+            cotizacion = Cotizacion.objects.get(pk=cotizacion)
+        CotizacionService.exigir_editable(cotizacion)
+
     def service_crear_item(self, serializer):
+        self._exigir_cotizacion_editable(serializer.validated_data["cotizacion"])
         return self.business_service_class.registrar(serializer.validated_data)
 
     def service_actualizar_item(self, instance, serializer):
+        self._exigir_cotizacion_editable(instance.cotizacion_id)
         return self.business_service_class.registrar(serializer.validated_data, instance=instance)
+
+    def service_eliminar_item(self, instance):
+        self._exigir_cotizacion_editable(instance.cotizacion_id)
+        return self.business_service_class.eliminar_item(instance)

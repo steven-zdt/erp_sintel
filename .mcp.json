@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "erp-postgres-ro": {
+      "type": "stdio",
+      "command": ".venv-mcp/Scripts/python.exe",
+      "args": ["scripts/mcp_postgres_ro.py"]
+    }
+  }
+}

@@ -35,6 +35,12 @@ from apps.core.models import BaseModel
 documentos_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
 
 
+def _documentos_storage() -> FileSystemStorage:
+    """Callable para los FileField: la migracion guarda esta referencia y no
+    la ruta absoluta de PRIVATE_MEDIA_ROOT (cambia segun el despliegue)."""
+    return documentos_storage
+
+
 class Proyecto(BaseModel):
     """
     Entidad Maestra de Proyectos.
@@ -437,7 +443,7 @@ class DocumentoProyecto(BaseModel):
     archivo = models.FileField(
         _("Archivo"),
         upload_to="proyectos/documentos/%Y/%m/",
-        storage=documentos_storage,
+        storage=_documentos_storage,
     )
     fecha_documento = models.DateField(_("Fecha del Documento"), null=True, blank=True)
     observaciones = models.TextField(_("Observaciones"), blank=True)
@@ -929,7 +935,7 @@ class CotizacionCostoProyecto(BaseModel):
     # valores (sin OCR/IA en esta primera version).
     archivo_pdf = models.FileField(
         upload_to="proyectos/cotizaciones_costo/%Y/%m/",
-        storage=documentos_storage,
+        storage=_documentos_storage,
         null=True,
         blank=True,
         verbose_name=_("PDF de la cotizacion"),

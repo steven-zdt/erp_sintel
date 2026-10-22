@@ -59,6 +59,19 @@ _REGLAS_INVENTARIO = (
 )
 
 
+def _otro_perfil():
+    """Perfil distinto del solicitante (I-09: nadie aprueba su propio traslado)."""
+    from apps.perfil.models import Perfil
+    from apps.usuarios.models import User
+
+    usuario, _ = User.objects.get_or_create(
+        username="aprobador_l5",
+        defaults={"email": "aprobador_l5@sintel.net.co", "rol": "ADMIN"},
+    )
+    perfil, _ = Perfil.objects.get_or_create(user=usuario)
+    return perfil
+
+
 @mock.patch("apps.ventas.services.business_service.EMISION_FISCAL_VENTA_AUTORIZADA", True)
 class CircuitoE2EF24Tests(SintelTestCase):
     def setUp(self):
@@ -135,9 +148,7 @@ class CircuitoE2EF24Tests(SintelTestCase):
             self.perfil,
         )
         assert ok, recepcion
-        ok, recepcion, code = RecepcionCompraBusinessService.confirmar_recepcion(
-            recepcion.uuid
-        )
+        ok, recepcion, code = RecepcionCompraBusinessService.confirmar_recepcion(recepcion.uuid)
         assert ok, recepcion
         return orden, item, recepcion
 
@@ -359,30 +370,22 @@ class CircuitoE2EF24Tests(SintelTestCase):
             sede_id=self.sede_barranquilla.id,
         )
         self.assertEqual(
-            StockPorSedeSelector.calcular_stock_sede(
-                producto.id, self.sede_bogota.id
-            ),
+            StockPorSedeSelector.calcular_stock_sede(producto.id, self.sede_bogota.id),
             Decimal("100"),
         )
         self.assertEqual(
-            StockPorSedeSelector.calcular_stock_sede(
-                producto.id, self.sede_barranquilla.id
-            ),
+            StockPorSedeSelector.calcular_stock_sede(producto.id, self.sede_barranquilla.id),
             Decimal("50"),
         )
 
         ok, venta, code = self._vender([self._item_producto(producto, "20")], sede=self.sede_bogota)
         self.assertTrue(ok, venta)
         self.assertEqual(
-            StockPorSedeSelector.calcular_stock_sede(
-                producto.id, self.sede_bogota.id
-            ),
+            StockPorSedeSelector.calcular_stock_sede(producto.id, self.sede_bogota.id),
             Decimal("80"),
         )
         self.assertEqual(
-            StockPorSedeSelector.calcular_stock_sede(
-                producto.id, self.sede_barranquilla.id
-            ),
+            StockPorSedeSelector.calcular_stock_sede(producto.id, self.sede_barranquilla.id),
             Decimal("50"),
         )
 
@@ -391,15 +394,11 @@ class CircuitoE2EF24Tests(SintelTestCase):
         )
         self.assertTrue(ok, venta)
         self.assertEqual(
-            StockPorSedeSelector.calcular_stock_sede(
-                producto.id, self.sede_bogota.id
-            ),
+            StockPorSedeSelector.calcular_stock_sede(producto.id, self.sede_bogota.id),
             Decimal("80"),
         )
         self.assertEqual(
-            StockPorSedeSelector.calcular_stock_sede(
-                producto.id, self.sede_barranquilla.id
-            ),
+            StockPorSedeSelector.calcular_stock_sede(producto.id, self.sede_barranquilla.id),
             Decimal("40"),
         )
 
@@ -476,7 +475,7 @@ class CircuitoE2EF24Tests(SintelTestCase):
         )
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
-            usuario_id=self.perfil.id,
+            usuario_id=_otro_perfil().id,
         )
         traslado = TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
         traslado = TrasladoInventarioService.recibir(

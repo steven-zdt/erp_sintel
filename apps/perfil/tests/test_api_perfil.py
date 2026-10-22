@@ -129,3 +129,17 @@ def test_tabla_htmx(client, usuario_admin, usuario_visor):
     resp = client.get("/ui/perfil/tabla/")
     assert resp.status_code == 200
     assert b"tabla-perfiles" in resp.content
+
+
+def test_perfil_de_crea_el_perfil_perezoso(usuario_visor):
+    """Autor/solicitante de documentos: un usuario solo-API puede no tener Perfil aun."""
+    from django.contrib.auth.models import AnonymousUser
+
+    from apps.perfil.services.crud_service import PerfilCRUDService
+
+    Perfil.objects.filter(user=usuario_visor).delete()
+    perfil = PerfilCRUDService.perfil_de(usuario_visor)
+    assert perfil is not None and perfil.user_id == usuario_visor.pk
+    assert PerfilCRUDService.perfil_de(usuario_visor) == perfil  # idempotente
+    assert PerfilCRUDService.perfil_de(AnonymousUser()) is None
+    assert PerfilCRUDService.perfil_de(None) is None

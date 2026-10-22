@@ -4,20 +4,17 @@ Filtros personalizados para formateo de moneda COP.
 # WARNING: v2.40: Filtros para formatear valores monetarios en formato colombiano
 con separadores de miles y símbolo de peso.
 
-Hallazgo real (2026-09-25, pedido explícito del usuario): el formato
-original agrupaba con PUNTO de miles y COMA decimal (ej. "$1.000.000,50")
--- la convención real que este proyecto necesita es la contraria
-(agrupación con COMA, decimales con PUNTO: "$1,000,000.50"), misma
-convención ya aplicada en el lado JS (ver dom-utils.js::formatCurrency).
-Python's f"{value:,.2f}" ya produce exactamente esa forma de forma
-nativa -- el código anterior la generaba y LUEGO la invertía a propósito;
-ahora se deja tal cual, sin invertir.
+Convención colombiana (decisión del usuario, 2026-10-21): punto de miles y coma
+decimal ("$1.000.000,50"), misma forma que el lado JS (`toLocaleString('es-CO')`).
+La lógica vive en `apps/core/formatting.py`.
 """
 
 import re
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django import template
+
+from apps.core.formatting import formatear_cop, formatear_numero_cop
 
 register = template.Library()
 
@@ -28,7 +25,7 @@ def currency_cop(value):
     Formatea un valor numérico como moneda colombiana (COP).
 
     Ejemplo:
-        {{ 1000000|currency_cop }}  -> $1,000,000.00
+        {{ 1000000|currency_cop }}  -> $1.000.000,00
 
     Args:
         value: Valor numérico (int, float, Decimal, str)
@@ -37,25 +34,17 @@ def currency_cop(value):
         str: Valor formateado como moneda COP
     """
     if value is None:
-        return "$0.00"
+        return formatear_cop(0)
 
     try:
-        # Convertir a Decimal para precisión
         if isinstance(value, str):
             # Limpiar caracteres no numéricos excepto punto y coma
             value = re.sub(r"[^\d.,-]", "", value)
             value = value.replace(",", ".")
 
-        decimal_value = Decimal(str(value))
-
-        # Formatear con separadores de miles (coma) y decimales (punto)
-        # Ejemplo: 1000000.50 -> "1,000,000.50"
-        formatted = f"{decimal_value:,.2f}"
-
-        # # WARNING: REPARACIÓN: Sin espacio entre $ y número para evitar saltos de línea en PDF
-        return f"${formatted}"
-    except ValueError, TypeError, AttributeError:
-        return "$0.00"
+        return formatear_cop(Decimal(str(value)))
+    except ValueError, TypeError, AttributeError, InvalidOperation:
+        return formatear_cop(0)
 
 
 @register.filter(name="format_cop")
@@ -65,7 +54,7 @@ def format_cop(value):
     Para usar dentro de input-group donde el $ ya esta en el span.
 
     Ejemplo:
-        {{ 1300000.50|format_cop }}  -> 1,300,001
+        {{ 1300000.50|format_cop }}  -> 1.300.001
     """
     if value is None:
         return "0"
@@ -74,8 +63,8 @@ def format_cop(value):
             value = re.sub(r"[^\d.,-]", "", value)
             value = value.replace(",", ".")
         int_val = int(round(float(Decimal(str(value)))))
-        return f"{int_val:,}"
-    except ValueError, TypeError, AttributeError:
+        return formatear_numero_cop(int_val, 0)
+    except ValueError, TypeError, AttributeError, InvalidOperation:
         return "0"
 
 

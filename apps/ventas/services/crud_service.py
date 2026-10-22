@@ -172,11 +172,20 @@ class ResolucionFacturacionCRUDService:
         )
         resolucion.full_clean()
         resolucion.save()
+        ResolucionFacturacionCRUDService._una_vigente_por_tipo(resolucion)
         logger.info(
             "[ResolucionCRUD] ResolucionFacturacion id=%s creada",
             resolucion.id,
         )
         return resolucion
+
+    @staticmethod
+    def _una_vigente_por_tipo(resolucion: ResolucionFacturacion) -> None:
+        """Solo una resolucion por tipo puede estar vigente: marcar una desmarca a las demas."""
+        if resolucion.vigente:
+            ResolucionFacturacion.objects.filter(tipo=resolucion.tipo, vigente=True).exclude(
+                pk=resolucion.pk
+            ).update(vigente=False)
 
     @staticmethod
     @transaction.atomic
@@ -194,12 +203,14 @@ class ResolucionFacturacionCRUDService:
             "rango_desde",
             "rango_hasta",
             "vigente",
+            "consecutivo_actual",  # solo lo manda el servicio al mover rango_desde sin ventas
         ]
         for campo in campos:
             if campo in data:
                 setattr(resolucion, campo, data[campo])
         resolucion.full_clean()
         resolucion.save()
+        ResolucionFacturacionCRUDService._una_vigente_por_tipo(resolucion)
         logger.info("[ResolucionCRUD] ResolucionFacturacion id=%s actualizada", resolucion.id)
         return resolucion
 

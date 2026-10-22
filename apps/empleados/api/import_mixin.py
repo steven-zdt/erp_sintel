@@ -35,6 +35,7 @@ from apps.empleados.services.import_batch_business_service import (
 from apps.empleados.services.import_batch_selectors import EmpleadoImportSelectors
 from apps.empleados.services.import_parser import EmpleadoImportParsingError
 from apps.empleados.services.import_template_service import EmpleadoImportTemplateService
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 log_up = logging.getLogger("empleados")
 
@@ -73,7 +74,10 @@ class EmpleadoImportMixin:
         file = request.FILES.get("file")
         if not file:
             return Response(
-                {"error": "missing_file", "message": "Debe seleccionar un archivo antes de continuar."},
+                {
+                    "error": "missing_file",
+                    "message": "Debe seleccionar un archivo antes de continuar.",
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -105,7 +109,7 @@ class EmpleadoImportMixin:
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        created_by = getattr(request.user, "perfil", None)
+        created_by = PerfilCRUDService.perfil_de(request.user)
 
         try:
             batch, reused = EmpleadoImportBusinessService.preview_batch(
@@ -197,7 +201,9 @@ class EmpleadoImportMixin:
             # usuario final (podria ser un mensaje crudo de Postgres/
             # Python, ademas de un info-leak menor). Mismo criterio de
             # "traducir a lenguaje de usuario" que el resto de este modulo.
-            log_up.exception("empleado_import_transition_error", extra={"batch_uuid": str(batch_uuid)})
+            log_up.exception(
+                "empleado_import_transition_error", extra={"batch_uuid": str(batch_uuid)}
+            )
             return Response(
                 {
                     "error": "internal",
@@ -270,7 +276,8 @@ class EmpleadoImportMixin:
         """GET /api/v1/empleados/import/plantilla/ -- descarga la plantilla .xlsx."""
         contenido = EmpleadoImportTemplateService.generar_xlsx()
         response = HttpResponse(
-            contenido, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            contenido,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         response["Content-Disposition"] = 'attachment; filename="plantilla_empleados.xlsx"'
         return response

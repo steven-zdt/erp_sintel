@@ -86,19 +86,14 @@ class SincronizarFacturasSelectorTests(SintelTestCase):
         self.assertNotIn(self.compra, list(pendientes))
 
     def test_no_incluye_facturas_ya_vinculadas(self):
-        FacturaVentaSyncService.sincronizar_una(
-            str(self.pendiente.uuid)
-        )
+        FacturaVentaSyncService.sincronizar_una(str(self.pendiente.uuid))
         pendientes = FacturaVentaSyncService.listar_pendientes()
         self.assertNotIn(self.pendiente, list(pendientes))
-
 
     def test_search_filtra_por_numero(self):
         pendientes = FacturaVentaSyncService.listar_pendientes(search="SYNC-01")
         self.assertIn(self.pendiente, list(pendientes))
-        pendientes_vacio = FacturaVentaSyncService.listar_pendientes(
-            search="NO-EXISTE"
-        )
+        pendientes_vacio = FacturaVentaSyncService.listar_pendientes(search="NO-EXISTE")
         self.assertNotIn(self.pendiente, list(pendientes_vacio))
 
 
@@ -125,9 +120,7 @@ class SincronizarUnaTests(SintelTestCase):
         para su idempotencia. cotizacion_uuid sigue siendo opcional -- no se
         exige ni bloquea nada, solo se propaga si ya existe."""
         cot_uuid = "11111111-1111-1111-1111-111111111111"
-        factura = _crear_factura_venta(
-            "SYNC-U-COT-01", 2010, cotizacion_uuid=cot_uuid
-        )
+        factura = _crear_factura_venta("SYNC-U-COT-01", 2010, cotizacion_uuid=cot_uuid)
         resultado = FacturaVentaSyncService.sincronizar_una(
             str(factura.uuid),
         )
@@ -169,7 +162,7 @@ class SincronizarUnaTests(SintelTestCase):
         cliente = Cliente.objects.create(
             tipo_persona="JURIDICA",
             tipo_documento="NIT",
-            numero_documento="SYNC-CLI-1",
+            numero_documento="900860947",  # NIT receptor de la factura de prueba
             razon_social="Cliente Sync SAS",
             regimen_tributario="ORDINARIO",
         )
@@ -221,7 +214,6 @@ class SincronizarUnaTests(SintelTestCase):
             "00000000-0000-0000-0000-000000000000",
         )
         self.assertEqual(resultado["estado"], "INVALIDA")
-
 
     def test_error_si_factura_sin_items(self):
         factura_sin_items = _crear_factura_venta(

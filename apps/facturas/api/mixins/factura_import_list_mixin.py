@@ -22,6 +22,7 @@ from apps.facturas.services.import_batch_business_service import (
     FacturaImportError,
 )
 from apps.facturas.services.import_batch_selectors import FacturaImportSelectors
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 log_up = logging.getLogger("facturas")
 
@@ -128,7 +129,7 @@ class FacturaImportListMixin:
             )
 
         sheet_name = request.data.get("sheet_name") or None
-        created_by = getattr(request.user, "perfil", None)
+        created_by = PerfilCRUDService.perfil_de(request.user)
         max_rows = getattr(settings, "FACTURA_IMPORT_LIST_MAX_ROWS", 50000)
 
         try:
@@ -243,9 +244,7 @@ class FacturaImportListMixin:
             log_up.info(
                 "import_list_transition_async_enqueued",
                 extra={
-                    **_batch_log_fields(
-                        batch, request_id=rid, usuario=usuario
-                    ),
+                    **_batch_log_fields(batch, request_id=rid, usuario=usuario),
                     "task": task_name,
                 },
             )
@@ -278,9 +277,7 @@ class FacturaImportListMixin:
 
         log_up.info(
             "import_list_transition_ok",
-            extra=_batch_log_fields(
-                batch, request_id=rid, usuario=usuario
-            ),
+            extra=_batch_log_fields(batch, request_id=rid, usuario=usuario),
         )
         return Response(FacturaImportBatchSerializer(batch).data, status=status.HTTP_200_OK)
 

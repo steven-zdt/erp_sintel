@@ -25,6 +25,7 @@ abren cada documento via Offcanvas) es Fase 9, DEFERRED.
 """
 
 from apps.approvals.models import SolicitudAprobacion
+from apps.core.formatting import formatear_cop
 
 
 def _serializar_solicitud(solicitud) -> dict:
@@ -297,7 +298,7 @@ class ApprovalTraceService:
             alerts.append(
                 {
                     "nivel": "ROJO",
-                    "mensaje": f"Las ordenes de compra generadas superan el valor estimado de la requisicion en ${-saldo_requisicion:,.2f}.",
+                    "mensaje": f"Las ordenes de compra generadas superan el valor estimado de la requisicion en {formatear_cop(-saldo_requisicion)}.",
                 }
             )
         if cotizacion:
@@ -308,7 +309,7 @@ class ApprovalTraceService:
                 alerts.append(
                     {
                         "nivel": "ROJO",
-                        "mensaje": f"Las requisiciones de la cotizacion {cotizacion.numero_cotizacion} superan el valor autorizado en ${-saldo_cotizacion:,.2f}.",
+                        "mensaje": f"Las requisiciones de la cotizacion {cotizacion.numero_cotizacion} superan el valor autorizado en {formatear_cop(-saldo_cotizacion)}.",
                     }
                 )
         dto["financial_summary"] = resumen

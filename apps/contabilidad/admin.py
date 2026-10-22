@@ -8,6 +8,8 @@ from decimal import Decimal
 
 from django.contrib import admin
 
+from apps.core.formatting import formatear_cop
+
 from .models import AsientoContable, CuentaContable, MovimientoContable
 
 
@@ -96,8 +98,8 @@ class AsientoContableAdmin(admin.ModelAdmin):
         """Muestra la diferencia entre debe y haber (debe ser 0 para estar cuadrado)."""
         diferencia = abs(obj.total_debe - obj.total_haber)
         if diferencia < Decimal("0.01"):
-            return f"✓ ${diferencia:,.2f}"
-        return f"ERROR: ${diferencia:,.2f}"
+            return f"✓ {formatear_cop(diferencia)}"
+        return f"ERROR: {formatear_cop(diferencia)}"
 
     diferencia_display.short_description = "Diferencia (Partida Doble)"
 

@@ -5,7 +5,7 @@ ViewSets para Configuracion de Cotizaciones v2.62.0 - SINTEL FSD
 import logging
 
 from django.db import IntegrityError
-from rest_framework import permissions, serializers, status
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
+from apps.core.api.permissions import IsAdminOrReadOnly
 
 from .models import ConfiguracionCotizacion
 from .serializers import (
@@ -24,7 +25,9 @@ from .services import ConfiguracionServiceMixin
 logger = logging.getLogger(__name__)
 
 
-class ConfiguracionCotizacionViewSet(ConfiguracionServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class ConfiguracionCotizacionViewSet(
+    ConfiguracionServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para Perfiles de Configuracion de Cotizaciones v2.62.0.
     """
@@ -33,7 +36,7 @@ class ConfiguracionCotizacionViewSet(ConfiguracionServiceMixin, ServiceErrorMixi
     # Usamos .none() como base porque el filtrado real se hace en get_queryset()
     queryset = ConfiguracionCotizacion.objects.none()
     serializer_class = ConfiguracionCotizacionDetailSerializer
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [IsAdminOrReadOnly]
     renderer_classes = [JSONRenderer]
     pagination_class = StandardResultsSetPagination
 

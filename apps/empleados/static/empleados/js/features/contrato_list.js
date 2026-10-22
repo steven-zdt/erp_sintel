@@ -60,7 +60,7 @@
     function renderSalario(value) {
         if (!value) return '<span class="text-muted">—</span>';
         var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-            ? w.DOMUtils.formatCurrency(value) : ('$' + Number(value).toLocaleString('en-US'));
+            ? w.DOMUtils.formatCurrency(value) : ('$' + Number(value).toLocaleString('es-CO'));
         return '<span class="text-success fw-semibold"><i class="bi bi-cash-coin me-1"></i>' + formatted + '</span>';
     }
 

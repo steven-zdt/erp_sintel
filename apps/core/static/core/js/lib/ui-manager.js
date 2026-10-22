@@ -100,6 +100,17 @@
       }
     }
 
+    // Respuestas {detail: "Datos invalidos", errors: {campo: [...]}}: el detalle
+    // generico solo no dice que corregir, se agregan los errores por campo.
+    const camposError = response.data?.errors;
+    if (camposError && typeof camposError === 'object' && !Array.isArray(camposError)) {
+      const porCampo = Object.entries(camposError).map(([campo, msgs]) => {
+        const texto = Array.isArray(msgs) ? msgs.map(m => (typeof m === 'object' ? JSON.stringify(m) : m)).join(', ') : String(msgs);
+        return `${campo.replace(/_/g, ' ')}: ${texto}`;
+      });
+      if (porCampo.length) errorMessage = `${errorMessage}. ${porCampo.join(' | ')}`;
+    }
+
     // ⚠️ v2.61: DEBUG - Log del mensaje final extraído
     console.log(`${context} [DEBUG] Mensaje de error final:`, errorMessage);
 
@@ -114,7 +125,8 @@
         try {
           // Configurar el contenedor como alerta de error
           errorContainer.className = 'alert alert-danger';
-          errorContainer.innerHTML = `<strong><i class="bi bi-exclamation-triangle me-2"></i>Error:</strong> ${errorMessage}`;
+          errorContainer.innerHTML = '<strong><i class="bi bi-exclamation-triangle me-2"></i>Error:</strong> ';
+          errorContainer.append(errorMessage);
           errorContainer.classList.remove('d-none');
           errorContainer.style.display = 'block';
           

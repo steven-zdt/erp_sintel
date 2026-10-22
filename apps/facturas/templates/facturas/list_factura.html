@@ -76,7 +76,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
               id="btn-refresh-facturas" data-action="refresh-facturas" title="Refrescar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
-      {# Ingesta por correo (maildigester): vuelve en la Fase 6 (decision D4). #}
+      {# Ingesta por correo: "maildigester" llega a `modulos` con settings.MAILDIGESTER_ENABLED. #}
       {% if "maildigester" in modulos %}
       <button type="button" class="btn btn-outline-success btn-sm"
               id="btn-sync-mail" data-action="sync-mail"

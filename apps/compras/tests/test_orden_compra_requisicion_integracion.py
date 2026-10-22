@@ -123,9 +123,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
         )
         self.assertTrue(ok, req)
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
-        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(
-            str(req.uuid)
-        )
+        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(str(req.uuid))
         self.assertTrue(ok, req)
         return req
 
@@ -198,6 +196,57 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
         self.assertTrue(ok, orden)
         self.assertEqual(orden.estado, "APROBADA")
 
+    def test_orden_generada_desde_requisicion_puede_aprobarse(self):
+        """ "Generar orden" (crear_orden_desde_requisicion) deja la requisicion ATENDIDA:
+        antes la aprobacion exigia APROBADA y esa OC nunca podia aprobarse."""
+        req = self._crear_requisicion_aprobada()
+        item = req.items.get()
+        oc_data = {"plantilla": str(self.plantilla.uuid), "proveedor": str(self.proveedor.uuid)}
+        lineas = [{"requisicion_item_uuid": str(item.uuid), "cantidad": "1"}]
+
+        # Sin fecha: el cuerpo `orden` no pasa por serializer -> 400 del modelo (antes 500).
+        ok, result, code = RequisicionCompraBusinessService.crear_orden_desde_requisicion(
+            str(req.uuid), oc_data, lineas, self.sede
+        )
+        self.assertFalse(ok)
+        self.assertEqual(code, 400)
+        self.assertIn("fecha", result)
+        self.assertEqual(OrdenCompra.objects.count(), 0)
+
+        ok, orden, code = RequisicionCompraBusinessService.crear_orden_desde_requisicion(
+            str(req.uuid), {**oc_data, "fecha": date.today()}, lineas, self.sede
+        )
+        self.assertTrue(ok, orden)
+        req.refresh_from_db()
+        self.assertEqual(req.estado, "ATENDIDA")
+
+        ok, orden, code = OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(
+            str(orden.uuid)
+        )
+        self.assertTrue(ok, orden)
+        self.assertEqual(orden.estado, "APROBADA")
+
+    def test_orden_con_requisicion_cancelada_no_puede_aprobarse(self):
+        req = self._crear_requisicion_aprobada()
+        data = {
+            "plantilla": str(self.plantilla.uuid),
+            "proveedor": str(self.proveedor.uuid),
+            "fecha": date.today(),
+            "requisiciones": [str(req.uuid)],
+        }
+        ok, orden, code = OrdenCompraBusinessService.crear_orden_compra(
+            data, self._items_oc(), self.sede
+        )
+        self.assertTrue(ok, orden)
+        type(req).objects.filter(pk=req.pk).update(estado="CANCELADA")
+
+        ok, result, code = OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(
+            str(orden.uuid)
+        )
+        self.assertFalse(ok)
+        self.assertEqual(code, 422)
+        self.assertEqual(result["error"], "requisicion_no_aprobada")
+
     def test_crear_orden_con_dos_requisiciones_consolida_ambas(self):
         """N:N real (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3): una
         OC puede consolidar varias requisiciones -- el monto se reparte
@@ -223,9 +272,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
                 "porcentaje_iva": "0",
             }
         ]
-        ok, orden, code = OrdenCompraBusinessService.crear_orden_compra(
-            data, items, self.sede
-        )
+        ok, orden, code = OrdenCompraBusinessService.crear_orden_compra(data, items, self.sede)
         self.assertTrue(ok, orden)
 
         vinculos = OrdenCompraRequisicion.objects.filter(orden_compra=orden)
@@ -258,9 +305,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
                 "porcentaje_iva": "0",
             }
         ]
-        ok, result, code = OrdenCompraBusinessService.crear_orden_compra(
-            data, items, self.sede
-        )
+        ok, result, code = OrdenCompraBusinessService.crear_orden_compra(data, items, self.sede)
         self.assertFalse(ok)
         self.assertEqual(code, 400)
         self.assertIn("presupuesto", result)

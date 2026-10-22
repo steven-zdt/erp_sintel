@@ -70,6 +70,19 @@ class CuentaContableDetailSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ["id", "created_at"]
 
+    def validate_codigo(self, value):
+        value = (value or "").strip()
+        if not value or not value.isalnum():
+            raise serializers.ValidationError(
+                "El codigo solo admite letras y numeros, sin espacios."
+            )
+        return value
+
+    def validate_nivel(self, value):
+        if not 1 <= value <= 6:
+            raise serializers.ValidationError("El nivel debe estar entre 1 y 6.")
+        return value
+
     def get_catalogo_referencia_detalle(self, obj) -> dict | None:
         """Retorna información detallada del catálogo NIIF si existe referencia."""
         try:
@@ -371,9 +384,11 @@ class PeriodoContableDetailSerializer(serializers.ModelSerializer):
 
     def get_cerrado_por_nombre(self, obj) -> str | None:
         """Retorna el nombre del usuario que cerró el periodo."""
-        if obj.cerrado_por:
-            return obj.cerrado_por.get_full_name() or obj.cerrado_por.username
-        return None
+        perfil = obj.cerrado_por
+        if not perfil:
+            return None
+        user = perfil.user
+        return f"{user.first_name} {user.last_name}".strip() or user.email
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -571,10 +586,27 @@ class AsistenteIAInputSerializer(serializers.Serializer):
 class ReporteFinancieroInputSerializer(serializers.Serializer):
     """Parámetros para generar reportes (Balance, P&G)."""
 
-    fecha_inicio = serializers.DateField(required=True)
-    fecha_fin = serializers.DateField(required=True)
+    fecha_inicio = serializers.DateField(required=False)
+    fecha_fin = serializers.DateField(required=False)
+    periodo = serializers.RegexField(
+        r"^\d{4}-(0[1-9]|1[0-2])$",
+        required=False,
+        error_messages={"invalid": "Formato de periodo invalido. Use YYYY-MM."},
+    )
 
     def validate(self, data):
+        import calendar
+        from datetime import date
+
+        periodo = data.pop("periodo", None)
+        if periodo:
+            anio, mes = (int(x) for x in periodo.split("-"))
+            data["fecha_inicio"] = date(anio, mes, 1)
+            data["fecha_fin"] = date(anio, mes, calendar.monthrange(anio, mes)[1])
+        if "fecha_inicio" not in data or "fecha_fin" not in data:
+            raise serializers.ValidationError(
+                "Indique `periodo` (YYYY-MM) o `fecha_inicio` y `fecha_fin`."
+            )
         if data["fecha_inicio"] > data["fecha_fin"]:
             raise serializers.ValidationError(
                 "La fecha de inicio no puede ser mayor a la fecha fin."
@@ -638,6 +670,11 @@ class ConfiguracionRetencionesListSerializer(serializers.ModelSerializer):
         ]
         read_only_fields = ["id", "uuid", "created_at"]
 
+    def validate_porcentaje_por_defecto(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError("El porcentaje debe estar entre 0 y 100.")
+        return value
+
 
 class ConfiguracionRetencionesDetailSerializer(serializers.ModelSerializer):
     """
@@ -695,6 +732,11 @@ class RetencionListSerializer(serializers.ModelSerializer):
             "created_at",
         ]
         read_only_fields = ["uuid", "created_at"]
+
+    def validate_porcentaje(self, value):
+        if value < 0 or value > 100:
+            raise serializers.ValidationError("El porcentaje debe estar entre 0 y 100.")
+        return value
 
 
 class RetencionDetailSerializer(serializers.ModelSerializer):

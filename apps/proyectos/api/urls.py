@@ -41,7 +41,7 @@ urlpatterns = router.urls
 
 # # WARNING: DEBUG: Validacion de inicializacion en el arranque del servidor
 if urlpatterns:
-    logger.info(
+    logger.debug(
         f"[OK] ProyectoViewSet (v3.3) registrado correctamente. URLs generadas: {len(urlpatterns)}"
     )
     for url_pattern in urlpatterns:

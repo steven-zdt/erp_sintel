@@ -328,7 +328,7 @@
             const valor = Number(info.liquidacion.valor_total || 0);
             const montoFmt = (window.DOMUtils && typeof window.DOMUtils.formatCurrency === 'function')
                 ? window.DOMUtils.formatCurrency(valor, { minimumFractionDigits: 0 })
-                : `$${valor.toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+                : `$${valor.toLocaleString('es-CO', { maximumFractionDigits: 0 })}`;
             window.UIManager?.notifySuccess?.(
                 `Empleado retirado. Se generó una liquidación definitiva por ${montoFmt} ` +
                 `(estado: ${info.liquidacion.estado}). Abriendo su detalle...`

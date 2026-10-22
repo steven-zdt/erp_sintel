@@ -185,12 +185,10 @@
     const btnGuardar = d.querySelector('#btn-guardar-asiento-crear, #btn-guardar-asiento-editar');
 
     const diferencia = Math.abs(totalDebe - totalHaber);
-    // en-US agrupa con coma/punto (convencion real que este proyecto
-    // necesita); currency:'USD' es solo el simbolo "$", el valor sigue
-    // siendo COP real -- mismo truco documentado en dom-utils.js.
-    const formatter = new Intl.NumberFormat('en-US', {
+    // es-CO agrupa con punto de miles y coma decimal (123.568,05); currency: 'COP' pone el simbolo "$".
+    const formatter = new Intl.NumberFormat('es-CO', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'COP',
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });

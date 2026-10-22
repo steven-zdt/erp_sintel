@@ -30,10 +30,9 @@
         if (currency === 'COP' && w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
             return w.DOMUtils.formatCurrency(num, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
         }
-        // en-US agrupa con coma/punto (convencion real que este proyecto
-        // necesita) -- se conserva `currency` dinamico tal cual (puede ser
+        // es-CO: punto de miles y coma decimal -- se conserva `currency` dinamico tal cual (puede ser
         // una moneda extranjera real de la factura, no siempre COP).
-        return new Intl.NumberFormat('en-US', {
+        return new Intl.NumberFormat('es-CO', {
             style: 'currency',
             currency: currency,
             minimumFractionDigits: 0,

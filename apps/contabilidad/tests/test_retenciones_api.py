@@ -104,23 +104,21 @@ class RetencionAPITestCase(APITestCase):
             "notas": "Test API creation",
         }
 
+        # C-13: las retenciones son de solo lectura (nacen del Pull y de la sincronizacion
+        # del tercero); crearlas a mano descuadra los reportes.
         response = self.tpost(self.api_url, payload)
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
-
-        data = response.json()
-        self.assertEqual(data["tipo"], "RETEIVA")
-        self.assertEqual(data["monto"], "150.00")
-        self.assertFalse(data["reversada"])
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+        self.assertFalse(Retencion.objects.filter(notas="Test API creation").exists())
 
     def test_destroy_retencion(self):
         """Test: DELETE /api/v1/contabilidad/retenciones/{uuid}/"""
         url = f"{self.api_url}{self.ret1.uuid}/"
         response = self.tdelete(url)
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
 
-        # Verificar que fue eliminado
+        # C-13: no se borran a mano
         retencion = Retencion.objects.filter(uuid=self.ret1.uuid).exists()
-        self.assertFalse(retencion)
+        self.assertTrue(retencion)
 
     def test_obtener_por_tercero_action(self):
         """Test: GET .../obtener-por-tercero/?nit=&tipo_tercero=&naturaleza="""

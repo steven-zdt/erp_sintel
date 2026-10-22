@@ -176,6 +176,17 @@ class KardexService:
                 )
             raise
 
+        # Costo promedio ponderado: solo las entradas con costo lo mueven. Antes
+        # nadie lo recalculaba (edicion manual) y ventas, notas credito y salidas
+        # sin costo se valoraban con un promedio desactualizado.
+        if tipo in KardexService.TIPOS_ENTRADA and costo_unitario > 0:
+            stock_previo = max(producto.stock_actual, Decimal("0"))
+            producto.costo_promedio = (
+                (stock_previo * producto.costo_promedio + cantidad * costo_unitario)
+                / (stock_previo + cantidad)
+            ).quantize(Decimal("0.01"))
+            producto.save(update_fields=["costo_promedio", "updated_at"])
+
         if tipo in KardexService.TIPOS_ENTRADA or tipo in KardexService.TIPOS_SALIDA:
             KardexService.recalcular_stock_producto(producto.id)
         return movimiento
@@ -217,6 +228,10 @@ class KardexService:
         )
         if not activo:
             raise ValidationError("El activo fijo no existe.")
+        if activo.estado in (ActivoFijo.Estado.BAJA, ActivoFijo.Estado.VENDIDO):
+            raise ValidationError(
+                f"El activo fijo esta en estado {activo.estado}; no admite mas movimientos."
+            )
 
         movimiento = MovimientoInventario.objects.create(
             activo_fijo=activo,
@@ -236,6 +251,28 @@ class KardexService:
         return movimiento
 
     @staticmethod
+    def _exigir_movimiento_manual(movimiento: MovimientoInventario) -> None:
+        """Los movimientos que nacen de un documento (recepcion de compra, traslado...) se
+        corrigen en su documento; editarlos o borrarlos aqui rompe la trazabilidad."""
+        if movimiento.documento_origen_id is not None:
+            raise ValidationError(
+                "Este movimiento lo genero un documento "
+                f"({movimiento.documento_origen_modelo}); no se edita ni se elimina desde el Kardex."
+            )
+        if movimiento.tipo in KardexService.TIPOS_TRASLADO:
+            raise ValidationError("Los movimientos de traslado no se editan ni se eliminan a mano.")
+
+    @staticmethod
+    def _recalcular_sin_negativos(producto_id: int) -> Decimal:
+        """Recalcula el stock y rechaza (la transaccion se deshace) un cambio que lo deje < 0."""
+        nuevo = KardexService.recalcular_stock_producto(producto_id)
+        if nuevo < 0:
+            raise ValidationError(
+                f"El cambio dejaria el stock en {nuevo}: ya hay salidas que dependen de este movimiento."
+            )
+        return nuevo
+
+    @staticmethod
     @transaction.atomic
     def actualizar_movimiento(
         *,
@@ -252,6 +289,17 @@ class KardexService:
         Solo actua sobre MovimientoInventario con producto_id (no Activos).
         """
         recalcular = False
+
+        KardexService._exigir_movimiento_manual(movimiento)
+        if nuevo_tipo is not None and nuevo_tipo != movimiento.tipo:
+            if not movimiento.producto_id:
+                raise ValidationError(
+                    "El tipo de un movimiento de activo fijo no se puede cambiar."
+                )
+            if nuevo_tipo not in KardexService.TIPOS_ENTRADA + KardexService.TIPOS_SALIDA:
+                raise ValidationError(f"Tipo de movimiento invalido para un producto: {nuevo_tipo}")
+        if nuevo_costo is not None and Decimal(str(nuevo_costo)) < 0:
+            raise ValidationError("El costo unitario no puede ser negativo.")
 
         if nueva_cantidad is not None:
             nueva_cantidad = Decimal(str(nueva_cantidad))
@@ -277,7 +325,7 @@ class KardexService:
         movimiento.save()
 
         if recalcular and movimiento.producto_id:
-            KardexService.recalcular_stock_producto(movimiento.producto_id)
+            KardexService._recalcular_sin_negativos(movimiento.producto_id)
 
         return movimiento
 
@@ -291,10 +339,11 @@ class KardexService:
         Elimina un movimiento y recalcula stock atomicamente.
         El recalculo ejecuta select_for_update() sobre el Producto afectado.
         """
+        KardexService._exigir_movimiento_manual(movimiento)
         producto_id = movimiento.producto_id
         movimiento.delete()
         if producto_id:
-            KardexService.recalcular_stock_producto(producto_id)
+            KardexService._recalcular_sin_negativos(producto_id)
 
 
 class TrasladoInventarioService:
@@ -342,6 +391,16 @@ class TrasladoInventarioService:
         if not sede_origen or not sede_destino:
             raise ValidationError("La sede de origen o de destino no existe.")
 
+        # I-10: no se solicita mas de lo que hay en la sede de origen (se vuelve a validar al enviar).
+        from apps.inventario.services.selectors import StockPorSedeSelector
+
+        stock_origen = StockPorSedeSelector.calcular_stock_sede(producto_id, sede_origen_id)
+        if stock_origen < cantidad:
+            raise ValidationError(
+                f"Stock insuficiente en la sede de origen. Disponible: {stock_origen}, "
+                f"solicitado: {cantidad}."
+            )
+
         from apps.inventario.models import TrasladoInventario
 
         traslado = TrasladoInventario.objects.create(
@@ -369,6 +428,11 @@ class TrasladoInventarioService:
         if traslado.estado != TrasladoInventario.Estado.SOLICITADO:
             raise ValidationError(
                 f"Solo se puede aprobar un traslado en estado SOLICITADO (actual: {traslado.estado})."
+            )
+        # I-09: segregacion de funciones: quien solicita no aprueba su propio traslado.
+        if traslado.usuario_solicita_id == usuario_id:
+            raise ValidationError(
+                "El traslado debe aprobarlo otra persona distinta de quien lo solicito."
             )
         traslado.estado = TrasladoInventario.Estado.APROBADO
         traslado.usuario_aprueba_id = usuario_id

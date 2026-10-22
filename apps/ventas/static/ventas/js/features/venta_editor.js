@@ -32,11 +32,9 @@
         if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
             return w.DOMUtils.formatCurrency(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
-        // Fallback -- mismo truco documentado en dom-utils.js::formatCurrency
-        // (en-US agrupa con coma/punto como este proyecto necesita; currency:'USD'
-        // es solo el simbolo "$", el valor sigue siendo COP real).
-        return new Intl.NumberFormat('en-US', {
-            style: 'currency', currency: 'USD',
+        // Fallback -- misma convencion de dom-utils.js::formatCurrency (es-CO agrupa con punto de miles y coma decimal (123.568,05); currency: 'COP' pone el simbolo "$").
+        return new Intl.NumberFormat('es-CO', {
+            style: 'currency', currency: 'COP',
             minimumFractionDigits: 2, maximumFractionDigits: 2
         }).format(n);
     }

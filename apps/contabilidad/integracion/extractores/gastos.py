@@ -36,6 +36,7 @@ class ExtractorGastos(AbstractExtractor):
         documentos = (
             DocumentoSoporte.objects.filter(
                 anulado=False,
+                activo=True,
             )
             .exclude(
                 id__in=ya_contabilizados,

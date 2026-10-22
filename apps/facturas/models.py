@@ -2,9 +2,8 @@
 """
 Modelos de facturación.
 
-Los modelos de ingesta por correo (MailIngestionRun, MailInboxState,
-DocumentProcessing, MailIngestionCandidate) vuelven con el maildigester en la
-Fase 6 (decision D4).
+Al final del modulo: modelos de ingesta por correo (MailIngestionRun,
+MailInboxState, DocumentProcessing, MailIngestionCandidate), Fase 6.
 SSoT histórico: snapshots de emisor/receptor al momento de emisión.
 """
 
@@ -12,6 +11,7 @@ import logging
 import uuid
 from decimal import Decimal
 
+from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils import timezone
@@ -1310,7 +1310,9 @@ class FacturaImportBatch(BaseModel):
         verbose_name=_("Creado por"),
     )
     created_at = models.DateTimeField(auto_now_add=True, verbose_name=_("Fecha de creación"))
-    finished_at = models.DateTimeField(null=True, blank=True, verbose_name=_("Fecha de finalización"))
+    finished_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_("Fecha de finalización")
+    )
 
     metadata = models.JSONField(
         default=dict,
@@ -1331,9 +1333,7 @@ class FacturaImportBatch(BaseModel):
             # cualquier momento colapsan en 1 solo expediente -- el segundo
             # intento de creacion choca contra esta constraint (IntegrityError)
             # y el caller debe recuperar el batch existente en su lugar.
-            models.UniqueConstraint(
-                fields=["sha256"], name="fact_imp_batch_unique_sha"
-            ),
+            models.UniqueConstraint(fields=["sha256"], name="fact_imp_batch_unique_sha"),
         ]
 
     def __str__(self):
@@ -1401,7 +1401,9 @@ class FacturaImportRow(BaseModel):
         related_name="filas_importacion_listado",
         verbose_name=_("Factura conciliada/creada"),
     )
-    error_code = models.CharField(max_length=50, blank=True, default="", verbose_name=_("Código de error"))
+    error_code = models.CharField(
+        max_length=50, blank=True, default="", verbose_name=_("Código de error")
+    )
     error_message = models.TextField(blank=True, default="", verbose_name=_("Mensaje de error"))
 
     created_at = models.DateTimeField(auto_now_add=True, verbose_name=_("Fecha de creación"))
@@ -1417,4 +1419,263 @@ class FacturaImportRow(BaseModel):
         ordering = ["batch", "row_number"]
 
     def __str__(self):
-        return f"FacturaImportRow(batch={self.batch_id}, row={self.row_number}, status={self.status})"
+        return (
+            f"FacturaImportRow(batch={self.batch_id}, row={self.row_number}, status={self.status})"
+        )
+
+
+# ============================================================================
+# INGESTA DE FACTURAS POR CORREO (Fase 6 -- services/maildigester)
+# ============================================================================
+# Las tareas Celery de services/maildigester/tasks.py escriben estos modelos
+# explicitamente (sin signals). Diferencias con crm_sintel: uuid publico en
+# runs y candidatos, autoria a perfil.Perfil, FK explicita al buzon en cada
+# run (el CRM solo lo guardaba en search_criteria) y MailInboxState como
+# OneToOne (antes FK + unique_together).
+
+
+class MailIngestionRun(BaseModel):
+    """Una ejecucion de ingesta (procesamiento directo) o de busqueda (staging de candidatos)."""
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "PENDING"
+        RUNNING = "RUNNING", "RUNNING"
+        SEARCHING = "SEARCHING", "SEARCHING"  # busqueda por rango de fechas en curso
+        READY_FOR_REVIEW = "READY_FOR_REVIEW", "READY_FOR_REVIEW"  # candidatos listos
+        SUCCESS = "SUCCESS", "SUCCESS"
+        PARTIAL_SUCCESS = "PARTIAL_SUCCESS", "PARTIAL_SUCCESS"  # errores, pero algo importado
+        FAILED = "FAILED", "FAILED"
+        CANCEL_REQUESTED = "CANCEL_REQUESTED", "CANCEL_REQUESTED"  # cancelacion cooperativa
+        CANCELED = "CANCELED", "CANCELED"
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    mailbox_config = models.ForeignKey(
+        "empresa.MailInboxConfig",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ingestion_runs",
+        verbose_name=_("Buzon"),
+    )
+    started_by = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mail_ingestion_runs",
+        verbose_name=_("Iniciado por"),
+    )
+    started_at = models.DateTimeField(auto_now_add=True, verbose_name=_("Iniciado"))
+    finished_at = models.DateTimeField(null=True, blank=True, verbose_name=_("Finalizado"))
+    task_id = models.CharField(max_length=128, unique=True, verbose_name=_("ID Tarea Celery"))
+    naturaleza = models.CharField(
+        max_length=10,
+        default=Factura.Naturaleza.VENTA,
+        choices=Factura.Naturaleza.choices,
+        verbose_name=_("Naturaleza"),
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+        verbose_name=_("Estado"),
+    )
+    counts = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Conteos"),
+        help_text=_("Metricas: processed, xml_detected, imported, duplicates, errors, ..."),
+    )
+    summary = models.JSONField(default=dict, blank=True, verbose_name=_("Resumen"))
+    search_criteria = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Criterios de busqueda"),
+        help_text=_(
+            "Runs de busqueda por rango de fechas: {date_from, date_to, limit_messages}. "
+            "Vacio en el procesamiento directo."
+        ),
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Ejecucion de ingesta por correo")
+        verbose_name_plural = _("Ejecuciones de ingesta por correo")
+        ordering = ("-started_at",)
+        indexes = [models.Index(fields=["started_at"])]
+
+    def __str__(self):
+        return f"MailIngestionRun(task={self.task_id}, status={self.status})"
+
+
+class MailInboxState(BaseModel):
+    """
+    Cursor incremental IMAP de un buzon: last_seen_uid NULL = primera ejecucion
+    (historico completo desde UID 1); si existe, solo se procesan UIDs mayores.
+    """
+
+    mailbox_config = models.OneToOneField(
+        "empresa.MailInboxConfig",
+        on_delete=models.CASCADE,
+        related_name="inbox_state",
+        verbose_name=_("Buzon"),
+    )
+    last_seen_uid = models.BigIntegerField(
+        null=True, blank=True, verbose_name=_("Ultimo UID procesado")
+    )
+    last_run_at = models.DateTimeField(null=True, blank=True, verbose_name=_("Ultima ejecucion"))
+    total_processed = models.PositiveIntegerField(default=0, verbose_name=_("Total procesados"))
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Estado de buzon IMAP")
+        verbose_name_plural = _("Estados de buzon IMAP")
+
+    def __str__(self):
+        uid = self.last_seen_uid if self.last_seen_uid is not None else "NULL (historico)"
+        return f"MailInboxState(config={self.mailbox_config_id}, last_uid={uid})"
+
+
+class DocumentProcessing(BaseModel):
+    """
+    Resultado del Document Intake Service para UN documento de un run: responde
+    "que paso con este XML" sin parsear MailIngestionRun.summary.
+    `status`/`source` usan el vocabulario de services.document_intake.contracts.
+    """
+
+    class Status(models.TextChoices):
+        SUCCESS = "SUCCESS", "SUCCESS"
+        DUPLICATE = "DUPLICATE", "DUPLICATE"
+        INVALID = "INVALID", "INVALID"
+        REQUIRES_REVIEW = "REQUIRES_REVIEW", "REQUIRES_REVIEW"
+        FAILED = "FAILED", "FAILED"
+        PARTIAL = "PARTIAL", "PARTIAL"
+
+    class Source(models.TextChoices):
+        EMAIL = "EMAIL", "EMAIL"
+        UPLOAD = "UPLOAD", "UPLOAD"
+        API = "API", "API"
+        IMPORT = "IMPORT", "IMPORT"
+
+    run = models.ForeignKey(
+        MailIngestionRun,
+        on_delete=models.CASCADE,
+        related_name="documents",
+        verbose_name=_("Ejecucion de ingesta"),
+    )
+    document_id = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text=_("document_id del ReceivedDocument (vacio si fallo antes del despacho)"),
+    )
+    source = models.CharField(max_length=10, choices=Source.choices, default=Source.EMAIL)
+    filename = models.CharField(max_length=255, blank=True, null=True, verbose_name=_("Archivo"))
+    document_type = models.CharField(max_length=50, blank=True, null=True)
+    handler = models.CharField(max_length=100, blank=True, null=True)
+    domain = models.CharField(max_length=50, blank=True, null=True)
+    status = models.CharField(max_length=20, choices=Status.choices, db_index=True)
+    numero = models.CharField(max_length=100, blank=True, null=True)
+    error_message = models.TextField(blank=True, null=True, verbose_name=_("Error"))
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Procesamiento de documento")
+        verbose_name_plural = _("Procesamientos de documento")
+        indexes = [models.Index(fields=["run", "status"])]
+
+    def __str__(self):
+        return f"DocumentProcessing(run={self.run_id}, {self.filename}, status={self.status})"
+
+
+class MailIngestionCandidate(BaseModel):
+    """
+    Factura detectada por una busqueda por rango de fechas, en espera de que el
+    usuario decida importarla (staging). Nunca reemplaza a Factura: la
+    idempotencia fiscal (CUFE/CUDE) sigue en guardar_desde_dto().
+    La retencion la hace la limpieza periodica de candidatos (Celery Beat).
+    """
+
+    class Status(models.TextChoices):
+        DETECTED = "DETECTED", "DETECTED"
+        READY = "READY", "READY"
+        ALREADY_IMPORTED = "ALREADY_IMPORTED", "ALREADY_IMPORTED"
+        REQUIRES_REVIEW = "REQUIRES_REVIEW", "REQUIRES_REVIEW"
+        PROCESSING = "PROCESSING", "PROCESSING"
+        IMPORTED = "IMPORTED", "IMPORTED"
+        DUPLICATE = "DUPLICATE", "DUPLICATE"
+        REJECTED = "REJECTED", "REJECTED"
+        FAILED = "FAILED", "FAILED"
+        UNSUPPORTED_FORMAT = "UNSUPPORTED_FORMAT", "UNSUPPORTED_FORMAT"  # RAR/7z
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
+    run = models.ForeignKey(
+        MailIngestionRun,
+        on_delete=models.CASCADE,
+        related_name="candidates",
+        verbose_name=_("Ejecucion de busqueda"),
+    )
+    message_uid = models.BigIntegerField(null=True, blank=True, db_index=True)
+    message_id = models.CharField(max_length=255, null=True, blank=True)
+    received_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text=_("Header Date del correo -- no confundir con fecha_emision del XML."),
+    )
+    asunto = models.CharField(max_length=500, blank=True, default="")
+    remitente = models.CharField(max_length=255, blank=True, default="")
+    source_filename = models.CharField(max_length=255, blank=True, default="")
+    internal_filename = models.CharField(
+        max_length=255,
+        null=True,
+        blank=True,
+        help_text=_("Ruta dentro del comprimido, si aplica."),
+    )
+    xml_text = models.TextField(blank=True, default="")  # vacio si UNSUPPORTED_FORMAT
+    dto = models.JSONField(
+        default=dict,
+        blank=True,
+        encoder=DjangoJSONEncoder,  # el dto trae Decimal en los totales
+        help_text=_("DTO ya parseado: evita re-parsear al importar."),
+    )
+    sha256 = models.CharField(
+        max_length=64,
+        help_text=_("Dedup DENTRO de un run; no reemplaza la idempotencia por CUFE."),
+    )
+    numero = models.CharField(max_length=100, null=True, blank=True)
+    fecha_emision = models.DateField(null=True, blank=True)
+    emisor_nit = models.CharField(max_length=30, null=True, blank=True)
+    emisor_razon_social = models.CharField(max_length=255, null=True, blank=True)
+    receptor_nit = models.CharField(max_length=30, null=True, blank=True)
+    receptor_razon_social = models.CharField(max_length=255, null=True, blank=True)
+    total = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    moneda = models.CharField(max_length=10, null=True, blank=True)
+    cufe = models.CharField(max_length=255, null=True, blank=True, db_index=True)
+    # Tri-estado (None = sin validar). Nombre heredado del CRM: lo lee facturas_main.js.
+    belongs_to_tenant = models.BooleanField(null=True, verbose_name=_("Pertenece a la empresa"))
+    validation_message = models.TextField(null=True, blank=True)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.DETECTED, db_index=True
+    )
+    document_processing = models.ForeignKey(
+        DocumentProcessing,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="candidates",
+        help_text=_("Resultado final una vez importado."),
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Candidato de ingesta por correo")
+        verbose_name_plural = _("Candidatos de ingesta por correo")
+        ordering = ("id",)
+        constraints = [
+            models.UniqueConstraint(fields=["run", "sha256"], name="mail_candidato_run_sha_unico")
+        ]
+        indexes = [models.Index(fields=["run", "status"])]
+
+    def __str__(self):
+        return (
+            f"MailIngestionCandidate(run={self.run_id}, "
+            f"{self.numero or self.source_filename}, status={self.status})"
+        )

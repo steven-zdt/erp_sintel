@@ -54,7 +54,7 @@ class UUIDOrPKRelatedField(serializers.PrimaryKeyRelatedField):
             queryset = self.get_queryset()
             try:
                 return queryset.get(uuid=data_str)
-            except (TypeError, ValueError, queryset.model.DoesNotExist):
+            except TypeError, ValueError, queryset.model.DoesNotExist:
                 self.fail("does_not_exist", pk_value=data)
         return super().to_internal_value(data)
 
@@ -256,6 +256,11 @@ class ProductoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
         attrs = self.normalize_data(attrs)
         return attrs
 
+    def validate_stock_minimo(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El stock minimo no puede ser negativo.")
+        return value
+
     def validate_categoria(self, value):
         """
         WARNING: v2.60: Validación estricta - Asegurar que la categoría exista.
@@ -451,10 +456,37 @@ class ActivoFijoDetailSerializer(NormalizationMixin, serializers.ModelSerializer
         ]
         read_only_fields = ["id", "pk", "created_at", "updated_at"]
 
+    # I-01: BAJA/VENDIDO son estados finales; solo se admite ajustar la descripcion.
+    CAMPOS_EDITABLES_EN_ESTADO_FINAL = {"descripcion"}
+
     def validate(self, attrs):
         """WARNING: Zero Trust: Normalización estricta antes de persistir."""
         attrs = self.normalize_data(attrs)
+        if self.instance is not None and self.instance.estado in (
+            ActivoFijo.Estado.BAJA,
+            ActivoFijo.Estado.VENDIDO,
+        ):
+            cambios = {
+                campo
+                for campo, valor in attrs.items()
+                if campo not in self.CAMPOS_EDITABLES_EN_ESTADO_FINAL
+                and getattr(self.instance, campo, None) != valor
+            }
+            if cambios:
+                raise serializers.ValidationError(
+                    {
+                        "estado": (
+                            f"El activo esta {self.instance.estado}: solo se puede editar la "
+                            f"descripcion (no {', '.join(sorted(cambios))})."
+                        )
+                    }
+                )
         return attrs
+
+    def validate_costo_adquisicion(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El costo de adquisicion no puede ser negativo.")
+        return value
 
     def validate_categoria(self, value):
         """
@@ -639,7 +671,12 @@ class MovimientoInventarioDetailSerializer(NormalizationMixin, serializers.Model
         """WARNING: v3.8.0: Validar exactly-one de producto/activo_fijo.
         En PATCH parcial se omite la validación si ninguno de los dos está en el payload.
         """
+        cantidad = attrs.get(
+            "cantidad"
+        )  # el normalizador la redondea a 2 decimales; el campo es de 3
         attrs = self.normalize_data(attrs)
+        if cantidad is not None:
+            attrs["cantidad"] = cantidad
 
         producto = attrs.get("producto")
         activo_fijo = attrs.get("activo_fijo")
@@ -655,6 +692,16 @@ class MovimientoInventarioDetailSerializer(NormalizationMixin, serializers.Model
             raise ValidationError("No puede seleccionar simultáneamente Producto y Activo Fijo.")
 
         return attrs
+
+    def validate_cantidad(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("La cantidad debe ser mayor a cero.")
+        return value
+
+    def validate_costo_unitario(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El costo unitario no puede ser negativo.")
+        return value
 
     def validate_producto(self, value):
         """WARNING: v3.8.0: Validación estricta del Producto."""
@@ -725,6 +772,16 @@ class HistorialServicioDetailSerializer(NormalizationMixin, serializers.ModelSer
         attrs = self.normalize_data(attrs)
         return attrs
 
+    def validate_cantidad(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError("La cantidad debe ser mayor a cero.")
+        return value
+
+    def validate_valor_cobrado(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El valor cobrado no puede ser negativo.")
+        return value
+
     def validate_servicio(self, value):
         """
         WARNING: v2.60: Validación estricta - Asegurar que el servicio exista.
@@ -747,19 +804,18 @@ class ProductoCargaMasivaItemSerializer(serializers.Serializer):
 
     codigo = serializers.CharField(max_length=64)
     nombre = serializers.CharField(max_length=200)
-    categoria = serializers.CharField(
-        max_length=100, required=False, allow_blank=True, default="General"
-    )
-    descripcion = serializers.CharField(required=False, allow_blank=True, default="")
-    unidad = serializers.CharField(max_length=16, required=False, allow_blank=True, default="UND")
+    # Sin default: lo que no viene no se toca al reingestar un producto existente.
+    categoria = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    descripcion = serializers.CharField(required=False, allow_blank=True)
+    unidad = serializers.CharField(max_length=16, required=False, allow_blank=True)
     precio_venta = serializers.DecimalField(
-        max_digits=14, decimal_places=2, required=False, default=0
+        max_digits=14, decimal_places=2, required=False, min_value=0
     )
     costo_promedio = serializers.DecimalField(
-        max_digits=14, decimal_places=2, required=False, default=0
+        max_digits=14, decimal_places=2, required=False, min_value=0
     )
     stock_actual = serializers.DecimalField(
-        max_digits=14, decimal_places=3, required=False, default=0
+        max_digits=14, decimal_places=3, required=False, min_value=0
     )
 
     def validate_codigo(self, value):

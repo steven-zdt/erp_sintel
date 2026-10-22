@@ -29,7 +29,7 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
 
     def service_crear_requisicion(self, data: dict, items_data: list):
         sede = self._get_sede()
-        solicitante = getattr(self.request.user, "perfil", None)
+        solicitante = self._perfil_actual()
         return self.business_service_class.crear_requisicion(
             data, items_data, sede, solicitante
         )
@@ -45,25 +45,25 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
         return self.business_service_class.eliminar_requisicion(requisicion_uuid)
 
     def service_enviar_a_aprobacion(self, requisicion_uuid: str):
-        usuario = getattr(self.request.user, "perfil", None)
+        usuario = self._perfil_actual()
         return self.business_service_class.enviar_a_aprobacion(
             requisicion_uuid, usuario
         )
 
     def service_aprobar_requisicion(self, requisicion_uuid: str, comentario: str = ""):
-        usuario = getattr(self.request.user, "perfil", None)
+        usuario = self._perfil_actual()
         return self.business_service_class.aprobar_requisicion(
             requisicion_uuid, usuario, comentario
         )
 
     def service_rechazar_requisicion(self, requisicion_uuid: str, motivo: str):
-        usuario = getattr(self.request.user, "perfil", None)
+        usuario = self._perfil_actual()
         return self.business_service_class.rechazar_requisicion(
             requisicion_uuid, motivo, usuario
         )
 
     def service_cancelar_requisicion(self, requisicion_uuid: str, motivo: str = ""):
-        usuario = getattr(self.request.user, "perfil", None)
+        usuario = self._perfil_actual()
         return self.business_service_class.cancelar_requisicion(
             requisicion_uuid, motivo, usuario
         )

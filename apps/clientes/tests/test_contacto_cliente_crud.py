@@ -42,11 +42,7 @@ class TestContactoClienteStructure(DjangoTestCase):
         from django.conf import settings
 
         base_template_dir = (
-            Path(settings.BASE_DIR)
-            / "apps"
-            / "clientes"
-            / "templates"
-            / "contactos"
+            Path(settings.BASE_DIR) / "apps" / "clientes" / "templates" / "contactos"
         )
 
         required_templates = [
@@ -67,9 +63,7 @@ class TestContactoClienteStructure(DjangoTestCase):
 
         from django.conf import settings
 
-        base_js_dir = (
-            Path(settings.BASE_DIR) / "apps" / "clientes" / "static" / "clientes" / "js"
-        )
+        base_js_dir = Path(settings.BASE_DIR) / "apps" / "clientes" / "static" / "clientes" / "js"
 
         required_modules = ["clientes.contactos.js"]
 
@@ -84,12 +78,7 @@ class TestContactoClienteStructure(DjangoTestCase):
         from django.conf import settings
 
         workspace_template = (
-            Path(settings.BASE_DIR)
-            / "apps"
-            / "core"
-            / "templates"
-            / "core"
-            / "workspace.html"
+            Path(settings.BASE_DIR) / "apps" / "core" / "templates" / "core" / "workspace.html"
         )
         clientes_list_template = (
             Path(settings.BASE_DIR)
@@ -108,9 +97,9 @@ class TestContactoClienteStructure(DjangoTestCase):
 
         assert clientes_list_template.exists(), "clientes_list.html not found"
         clientes_list_content = clientes_list_template.read_text(encoding="utf-8")
-        assert (
-            "offcanvas-container-contactos" in clientes_list_content
-        ), "Offcanvas container not found in workspace.html or clientes_list.html"
+        assert "offcanvas-container-contactos" in clientes_list_content, (
+            "Offcanvas container not found in workspace.html or clientes_list.html"
+        )
 
     def test_contacto_cliente_serializer_exists(self):
         """Test: ContactoClienteSerializer exists and has required fields."""
@@ -123,9 +112,9 @@ class TestContactoClienteStructure(DjangoTestCase):
         required_fields = ["cliente", "nombre_completo", "email", "activo", "is_principal"]
 
         for field in required_fields:
-            assert (
-                field in serializer.fields
-            ), f"Field {field} not found in ContactoClienteSerializer"
+            assert field in serializer.fields, (
+                f"Field {field} not found in ContactoClienteSerializer"
+            )
 
     def test_contacto_cliente_model_exists(self):
         """Test: ContactoCliente model exists with required fields."""
@@ -157,15 +146,15 @@ class TestContactoClienteStructure(DjangoTestCase):
         )
 
         # Check inheritance
-        assert issubclass(
-            ContactoClienteViewSet, ContactoClienteServiceMixin
-        ), "ContactoClienteViewSet should inherit from ContactoClienteServiceMixin"
-        assert hasattr(
-            ContactoClienteViewSet, "contacto_selector"
-        ), "ContactoClienteViewSet should have 'contacto_selector' attribute via mixin"
-        assert hasattr(
-            ContactoClienteViewSet, "contacto_crud"
-        ), "ContactoClienteViewSet should have 'contacto_crud' attribute via mixin"
+        assert issubclass(ContactoClienteViewSet, ContactoClienteServiceMixin), (
+            "ContactoClienteViewSet should inherit from ContactoClienteServiceMixin"
+        )
+        assert hasattr(ContactoClienteViewSet, "contacto_selector"), (
+            "ContactoClienteViewSet should have 'contacto_selector' attribute via mixin"
+        )
+        assert hasattr(ContactoClienteViewSet, "contacto_crud"), (
+            "ContactoClienteViewSet should have 'contacto_crud' attribute via mixin"
+        )
 
     def test_assets_contactos_loads_consolidated_script(self):
         """Test: assets_contactos.html loads the consolidated script."""
@@ -187,9 +176,9 @@ class TestContactoClienteStructure(DjangoTestCase):
         content = assets_template.read_text(encoding="utf-8")
 
         # Check that modern script is loaded
-        assert (
-            "clientes.contactos.js" in content
-        ), "clientes.contactos.js script not loaded in assets_contactos.html"
+        assert "clientes.contactos.js" in content, (
+            "clientes.contactos.js script not loaded in assets_contactos.html"
+        )
 
     def test_clientes_list_updated_with_new_endpoint(self):
         """Test: clientes_list.html references the new render-offcanvas/crear endpoint."""
@@ -211,9 +200,9 @@ class TestContactoClienteStructure(DjangoTestCase):
         content = clientes_list_template.read_text(encoding="utf-8")
 
         # Check that the new endpoint is referenced
-        assert (
-            "render-offcanvas/crear" in content
-        ), "New render-offcanvas/crear endpoint not found in clientes_list.html"
+        assert "render-offcanvas/crear" in content, (
+            "New render-offcanvas/crear endpoint not found in clientes_list.html"
+        )
 
     def test_offcanvas_elemento_id_correct(self):
         """Test: Offcanvas element has correct ID for DOM Shield."""
@@ -229,9 +218,9 @@ class TestContactoClienteStructure(DjangoTestCase):
         contactos_container = "offcanvas-container-contactos"
 
         # Verify they're different to prevent DOM conflicts
-        assert (
-            clientes_container != contactos_container
-        ), "Container IDs should be different to prevent conflicts"
+        assert clientes_container != contactos_container, (
+            "Container IDs should be different to prevent conflicts"
+        )
         assert "clientes" in clientes_container, "Clientes container should mention 'clientes'"
         assert "contactos" in contactos_container, "Contactos container should mention 'contactos'"
 
@@ -259,12 +248,12 @@ class TestContactoClienteIntegration(DjangoTestCase):
 
         assert main_js.exists(), "clientes.contactos.js does not exist"
         content = main_js.read_text(encoding="utf-8")
-        assert (
-            "window.AppCliente.contactos" in content or "AppCliente.contactos" in content
-        ), "Should expose AppCliente.contactos namespace"
-        assert (
-            "window.ContactosModule" in content or "ContactosModule" in content
-        ), "Should define window.ContactosModule"
+        assert "window.AppCliente.contactos" in content or "AppCliente.contactos" in content, (
+            "Should expose AppCliente.contactos namespace"
+        )
+        assert "window.ContactosModule" in content or "ContactosModule" in content, (
+            "Should define window.ContactosModule"
+        )
 
     def test_no_shared_modals_monolith(self):
         """Test: No monolithic shared modals file exists (FSD compliance)."""
@@ -289,6 +278,6 @@ class TestContactoClienteIntegration(DjangoTestCase):
         ]
 
         for forbidden_file in forbidden_files:
-            assert (
-                not forbidden_file.exists()
-            ), f"Monolithic file {forbidden_file.name} should not exist (violates FSD)"
+            assert not forbidden_file.exists(), (
+                f"Monolithic file {forbidden_file.name} should not exist (violates FSD)"
+            )

@@ -97,14 +97,14 @@
       if (btnVer) {
         ev.preventDefault();
         const uuid = btnVer.dataset.uuid;
-        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/detalle/`, 'offcanvas-periodo-detalle');
+        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/detalle/`, 'offcanvas-periodo-contable-detalle');
         return;
       }
 
       if (btnEditar) {
         ev.preventDefault();
         const uuid = btnEditar.dataset.uuid;
-        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/editar/`, 'offcanvas-periodo-editar');
+        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/editar/`, 'offcanvas-periodo-contable-editar');
         return;
       }
 

@@ -13,6 +13,15 @@ logs/
 .coverage
 htmlcov/
 celerybeat-schedule*
+.cache/
+# Claude Code: overrides personales (p. ej. ERP_MCP_PG_DSN con la clave del rol de solo lectura)
+.claude/settings.local.json
 *.sqlite3
 .vscode/
 .idea/
+
+# Capturas/logs del MCP de Playwright (revision de UI)
+.playwright-mcp/
+
+# Credenciales locales de dev (no subir)
+ACCESO_ADMIN.md

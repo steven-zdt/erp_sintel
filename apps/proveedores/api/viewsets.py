@@ -1,9 +1,12 @@
 import logging
 from types import SimpleNamespace
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
@@ -22,6 +25,7 @@ from apps.proveedores.api.serializers import (
     CuentasPagarListSerializer,
     FacturaCxPListSerializer,
     ProveedorDetailSerializer,
+    ProveedorEntradaSerializer,
     ProveedorListSerializer,
     RepresentanteDetailSerializer,
     RepresentanteListSerializer,
@@ -34,6 +38,16 @@ from apps.proveedores.services.api_mixins import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _cuerpo_error(exc) -> dict:
+    """Cuerpo 400 legible: con str() un ValidationError salia como repr
+    ("{'error': [ErrorDetail(string=...)]}")."""
+    if isinstance(exc, DRFValidationError):
+        return exc.detail if isinstance(exc.detail, dict) else {"error": exc.detail}
+    if isinstance(exc, DjangoValidationError):
+        return exc.message_dict if hasattr(exc, "error_dict") else {"error": exc.messages}
+    return {"error": str(exc)}
 
 
 class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelViewSet):
@@ -157,6 +171,7 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
         serializer = ProveedorDetailSerializer(proveedor, context=self.get_serializer_context())
         return Response(serializer.data)
 
+    @extend_schema(request=ProveedorEntradaSerializer, responses={201: ProveedorDetailSerializer})
     def create(self, request, *args, **kwargs):
         """
         Crea un proveedor delegando al Business Service.
@@ -169,11 +184,19 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
         estar declarado, pero se extrae explicito para pasarlo al service).
         """
         representante_data = request.data.get("representante") or None
+        if representante_data is not None and not isinstance(representante_data, dict):
+            return Response(
+                {"representante": ["Debe ser un objeto con los datos del representante."]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         serializer = ProveedorDetailSerializer(
             data=request.data, context=self.get_serializer_context()
         )
         if serializer.is_valid():
-            usuario = getattr(request.user, "perfil", None)
+            # Perfil perezoso: un cliente solo-API (JWT/Swagger) puede no tenerlo aun.
+            from apps.perfil.services.crud_service import PerfilCRUDService
+
+            usuario = PerfilCRUDService.create_profile(request.user)
             proveedor = self.proveedor_service.crear_proveedor(
                 serializer.validated_data,
                 representante_data=representante_data,
@@ -348,6 +371,14 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             return CuentasPagarListSerializer
         return CuentasPagarDetailSerializer
 
+    def get_object(self):
+        # queryset es none(): sin esto PATCH/PUT (UpdateModelMixin) respondian 404 siempre.
+        obj = self.cuentas_pagar_selector.get_by_uuid(uuid_val=self.kwargs.get("uuid"))
+        if obj is None:
+            raise NotFound("Registro de Cuentas por Pagar no encontrado.")
+        self.check_object_permissions(self.request, obj)
+        return obj
+
     def list(self, request, *args, **kwargs):
         """
         Lista Cuentas por Pagar: Facturas de compra + CxP sin
@@ -403,10 +434,20 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         columna.
         """
         body = request.data if hasattr(request, "data") else {}
-        draw = int(body.get("draw", 0) or 0)
-        start = int(body.get("start", 0) or 0)
-        length = int(body.get("length", 10) or 10)
-        search_value = ((body.get("search") or {}).get("value") or "").strip() or None
+
+        def _entero(clave, por_defecto):
+            try:
+                return int(body.get(clave, por_defecto) or por_defecto)
+            except (TypeError, ValueError):
+                return por_defecto
+
+        draw = _entero("draw", 0)
+        start = max(_entero("start", 0), 0)
+        length = _entero("length", 10)
+        busqueda = body.get("search")
+        search_value = (
+            str(busqueda.get("value") or "").strip() or None if isinstance(busqueda, dict) else None
+        )
         estado_pago = (request.query_params.get("estado_pago") or "").strip() or None
         vencidas = request.query_params.get("vencidas", "").lower() == "true"
 
@@ -426,9 +467,12 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             4: "payment_due_date",
             5: "estado_pago",
         }
-        order = body.get("order") or []
+        order = body.get("order")
+        if not isinstance(order, list) or not order or not isinstance(order[0], dict):
+            order = []
         if order and filas:
-            field = ORDER_FIELDS.get(order[0].get("column"))
+            columna = order[0].get("column")
+            field = ORDER_FIELDS.get(columna) if isinstance(columna, int) else None
             if field:
                 filas = sorted(
                     filas,
@@ -491,6 +535,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         serializer = CuentasPagarDetailSerializer(data=request.data)
         if not serializer.is_valid():
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+        serializer.validated_data.pop("proveedor_uuid", None)
 
         try:
             # Delegamos la creacion al Service Layer
@@ -503,7 +548,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
                 status=status.HTTP_201_CREATED,
             )
         except Exception as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=True, methods=["post"], url_path="registrar-abono")
     def registrar_abono(self, request, *args, **kwargs):
@@ -524,7 +569,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             )
             return Response(CuentasPagarDetailSerializer(cuenta_pagar_obj).data)
         except Exception as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
 
     def destroy(self, request, *args, **kwargs):
         """
@@ -538,7 +583,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             )
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
 
     @action(
         detail=False,
@@ -721,6 +766,7 @@ class RepresentanteViewSet(RepresentanteServiceMixin, BaseModelViewSet):
 
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        serializer.validated_data.pop("proveedor_uuid", None)
 
         try:
             representante = self.representante_service.crear_representante(
@@ -732,7 +778,7 @@ class RepresentanteViewSet(RepresentanteServiceMixin, BaseModelViewSet):
             return Response(output_serializer.data, status=status.HTTP_201_CREATED)
         except Exception as exc:
             logger.exception(f"Error creando representante: {exc}")
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
 
     def update(self, request, *args, **kwargs):
         """Actualiza un representante (DSV via get_object)."""
@@ -740,6 +786,7 @@ class RepresentanteViewSet(RepresentanteServiceMixin, BaseModelViewSet):
 
         serializer = self.get_serializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
+        serializer.validated_data.pop("proveedor_uuid", None)  # el padre no cambia
 
         try:
             representante = self.representante_service.actualizar_representante(
@@ -752,17 +799,15 @@ class RepresentanteViewSet(RepresentanteServiceMixin, BaseModelViewSet):
             return Response(output_serializer.data, status=status.HTTP_200_OK)
         except Exception as exc:
             logger.exception(f"Error actualizando representante: {exc}")
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
 
     def destroy(self, request, *args, **kwargs):
         """Elimina un representante (con guard representante principal)."""
         representante_uuid = self.kwargs.get("uuid")
 
         try:
-            self.representante_service.eliminar_representante(
-                representante_uuid=representante_uuid
-            )
+            self.representante_service.eliminar_representante(representante_uuid=representante_uuid)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as exc:
             logger.exception(f"Error eliminando representante: {exc}")
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)

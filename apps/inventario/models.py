@@ -57,11 +57,7 @@ class CategoriaItem(TimeStampedModel):
         verbose_name = "Categoría"
         verbose_name_plural = "Categorías"
         indexes = [models.Index(fields=["nombre"])]
-        constraints = [
-            models.UniqueConstraint(
-                Lower("nombre"), name="unique_categoria_nombre"
-            )
-        ]
+        constraints = [models.UniqueConstraint(Lower("nombre"), name="unique_categoria_nombre")]
 
     def __str__(self):
         return self.nombre
@@ -105,11 +101,7 @@ class ActivoFijo(TimeStampedModel):
         verbose_name = "Activo Fijo"
         verbose_name_plural = "Activos Fijos"
         indexes = [models.Index(fields=["codigo"])]
-        constraints = [
-            models.UniqueConstraint(
-                Lower("codigo"), name="unique_activo_codigo"
-            )
-        ]
+        constraints = [models.UniqueConstraint(Lower("codigo"), name="unique_activo_codigo")]
 
     def __str__(self):
         return f"[{self.codigo}] {self.nombre}"
@@ -155,11 +147,7 @@ class Producto(TimeStampedModel):
             models.Index(fields=["codigo"]),
             models.Index(fields=["nombre"]),
         ]
-        constraints = [
-            models.UniqueConstraint(
-                Lower("codigo"), name="unique_producto_codigo"
-            )
-        ]
+        constraints = [models.UniqueConstraint(Lower("codigo"), name="unique_producto_codigo")]
 
     def __str__(self):
         return f"{self.nombre} (Disp: {self.stock_actual})"
@@ -193,11 +181,7 @@ class Servicio(TimeStampedModel):
         verbose_name = "Servicio"
         verbose_name_plural = "Servicios"
         indexes = [models.Index(fields=["nombre"])]
-        constraints = [
-            models.UniqueConstraint(
-                Lower("codigo"), name="unique_servicio_codigo"
-            )
-        ]
+        constraints = [models.UniqueConstraint(Lower("codigo"), name="unique_servicio_codigo")]
 
     def __str__(self):
         return f"[SRV] {self.nombre}"

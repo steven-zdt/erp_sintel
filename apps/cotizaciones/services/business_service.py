@@ -277,6 +277,35 @@ class CotizacionService:
         return {"total_con_impuestos": total_q}
 
     @classmethod
+    def exigir_editable(cls, instance):
+        """Regla unica de edicion de una cotizacion y de sus items (cabecera y API de items).
+
+        Solo BORRADOR es editable, y ademas sin una aprobacion pendiente: el gate de
+        aprobacion no cambia `estado`, asi que sin este chequeo se podrian cambiar precios
+        o items por debajo de una aprobacion ya solicitada (LOOP 5/§7 del plan).
+        """
+        from rest_framework.exceptions import ValidationError
+
+        if instance.estado != Cotizacion.Estado.BORRADOR:
+            raise ValidationError(
+                {
+                    "estado": [
+                        f"Solo se puede editar una cotizacion en BORRADOR "
+                        f"(estado actual: {instance.estado})."
+                    ]
+                }
+            )
+        if cls.tiene_aprobacion_pendiente(instance):
+            raise ValidationError(
+                {
+                    "estado": [
+                        "Esta cotización tiene una solicitud de aprobación pendiente -- "
+                        "no se puede editar hasta que el administrador decida."
+                    ]
+                }
+            )
+
+    @classmethod
     @transaction.atomic
     def actualizar_cotizacion(cls, instance, datos):
         """
@@ -291,32 +320,7 @@ class CotizacionService:
         # que el mandato prohibe: "cambios comerciales silenciosos que
         # alteren la propuesta aprobada" / "modificacion de importes en
         # ARCHIVADA".
-        from rest_framework.exceptions import ValidationError
-
-        if instance.estado != Cotizacion.Estado.BORRADOR:
-            raise ValidationError(
-                {
-                    "estado": [
-                        f"Solo se puede editar una cotizacion en BORRADOR "
-                        f"(estado actual: {instance.estado})."
-                    ]
-                }
-            )
-
-        # LOOP 5/§7 del plan (bloqueo mientras PENDIENTE): BORRADOR solo no
-        # alcanza -- una cotizacion con SolicitudAprobacion PENDIENTE sigue
-        # tecnicamente en BORRADOR (el gate no toca Cotizacion.estado), asi
-        # que sin este chequeo se podria editar precios/items por debajo de
-        # una aprobacion ya solicitada.
-        if cls.tiene_aprobacion_pendiente(instance):
-            raise ValidationError(
-                {
-                    "estado": [
-                        "Esta cotización tiene una solicitud de aprobación pendiente -- "
-                        "no se puede editar hasta que el administrador decida."
-                    ]
-                }
-            )
+        cls.exigir_editable(instance)
 
         items_data = datos.pop("items", None)
 
@@ -744,6 +748,11 @@ class CotizacionService:
         )
         venta.cotizacion_uuid = cotizacion.uuid
         venta.save(update_fields=["cotizacion_uuid"])
+
+        # Retenciones configuradas en el cliente (RUT), igual que una venta creada a mano
+        from apps.ventas.services.retenciones import VentaRetencionesService
+
+        VentaRetencionesService.sincronizar(venta)
 
         logger.info(
             "[CotizacionService] Venta uuid=%s creada desde Cotizacion uuid=%s",

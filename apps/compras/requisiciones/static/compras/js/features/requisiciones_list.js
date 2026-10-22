@@ -160,13 +160,33 @@
         return (data && data.results) || data;
     }
 
+    // Aplana errores {campo: [msgs]} (y anidados) a "campo: msg"; showError usa textContent.
+    function mensajeErrorOrden(data) {
+        var defecto = 'Error al generar la orden de compra.';
+        if (!data || typeof data !== 'object') return defecto;
+        if (data.message || data.detail) return data.message || data.detail;
+        var partes = [];
+        (function recorrer(valor, campo) {
+            if (Array.isArray(valor)) {
+                valor.forEach(function(v) { recorrer(v, campo); });
+            } else if (valor && typeof valor === 'object') {
+                Object.keys(valor).forEach(function(k) { recorrer(valor[k], k); });
+            } else if (valor) {
+                partes.push(campo ? campo + ': ' + valor : String(valor));
+            }
+        })(data, '');
+        return partes.join(' ') || defecto;
+    }
+
     async function poblarSelectPlantillas(select) {
         if (!_plantillasCache) {
             try { _plantillasCache = await fetchJson('/api/v1/compras/plantillas/?vigente=true'); }
             catch (e) { _plantillasCache = []; }
         }
         select.innerHTML = '<option value="">Seleccione plantilla...</option>' +
-            _plantillasCache.map(function(p) {
+            _plantillasCache.filter(function(p) {
+                return p.tipo_documento === 'ORDEN_COMPRA';
+            }).map(function(p) {
                 return '<option value="' + p.uuid + '">' + escapeHtmlReq(p.nombre) + (p.prefijo ? ' (' + p.prefijo + ')' : '') + '</option>';
             }).join('');
     }
@@ -254,7 +274,8 @@
         var plantilla = offcanvasEl.querySelector('#req-orden-plantilla')?.value;
         var proveedor = offcanvasEl.querySelector('#req-orden-proveedor')?.value;
         var feedbackEl = offcanvasEl.querySelector('#req-generar-orden-feedback');
-        var hoy = new Date().toISOString().slice(0, 10);
+        var ahora = new Date();
+        var hoy = ahora.getFullYear() + '-' + String(ahora.getMonth() + 1).padStart(2, '0') + '-' + String(ahora.getDate()).padStart(2, '0');
 
         function showError(msg) {
             if (feedbackEl) { feedbackEl.textContent = msg; feedbackEl.classList.remove('d-none'); }
@@ -292,8 +313,7 @@
             RequisicionesList.refresh();
             d.body.dispatchEvent(new CustomEvent('compra-updated'));
         } catch (err) {
-            var msg = (err.data && (err.data.message || err.data.detail)) || 'Error al generar la orden de compra.';
-            showError(msg);
+            showError(mensajeErrorOrden(err.data));
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = 'Generar Orden de Compra'; }
         }

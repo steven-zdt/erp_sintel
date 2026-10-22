@@ -37,6 +37,12 @@ class CuentaBancariaCRUDService:
     @transaction.atomic
     def editar_cuenta(cuenta: CuentaBancaria, data: dict) -> CuentaBancaria:
         """Edit an existing bank account."""
+        numero = data.get("numero")
+        if (
+            numero is not None
+            and CuentaBancaria.objects.filter(numero=numero).exclude(pk=cuenta.pk).exists()
+        ):
+            raise ValidationError(f"Ya existe una cuenta bancaria con el numero {numero}.")
         for field, value in data.items():
             setattr(cuenta, field, value)
         cuenta.full_clean()
@@ -95,6 +101,8 @@ class ExtractoBancarioCRUDService:
         mes = data.get("mes")
         anio = data.get("anio")
 
+        if cuenta is not None and not cuenta.activo:
+            raise ValidationError("No se puede cargar un extracto en una cuenta bancaria inactiva.")
         if ExtractoBancario.objects.filter(cuenta=cuenta, mes=mes, anio=anio).exists():
             raise ValidationError(
                 f"Ya existe un extracto registrado para el periodo {anio}/{mes:02d} en esta cuenta."
@@ -119,8 +127,23 @@ class ExtractoBancarioCRUDService:
 
     @staticmethod
     @transaction.atomic
-    def eliminar_extracto(extracto: ExtractoBancario) -> None:
-        """Delete a bank statement and all its transactions."""
+    def eliminar_extracto(extracto: ExtractoBancario, forzar: bool = False) -> None:
+        """Delete a bank statement and all its transactions.
+
+        Si ya tiene transacciones conciliadas o aplicaciones (y abonos ya sincronizados en
+        Cartera/CxP, que no se revierten) exige `forzar=true`, igual que reprocesarlo.
+        """
+        if not forzar:
+            conciliadas = extracto.transacciones.filter(conciliado=True).count()
+            aplicaciones = MovimientoBancarioAplicacion.objects.filter(
+                transaccion__extracto=extracto
+            ).count()
+            if conciliadas or aplicaciones:
+                raise ValidationError(
+                    f"Este extracto tiene {conciliadas} transaccion(es) conciliada(s) y "
+                    f"{aplicaciones} aplicacion(es); eliminarlo las borra (los abonos ya hechos en "
+                    "Cartera/CxP no se revierten). Si esta seguro, repita con forzar=true."
+                )
         extracto_id = extracto.id
         extracto.delete()  # CASCADE deletes related TransaccionBancaria records
         logger.info(f"[ExtractoBancarioCRUD] Eliminado extracto ID={extracto_id}")

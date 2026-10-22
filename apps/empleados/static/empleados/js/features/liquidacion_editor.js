@@ -22,8 +22,8 @@
     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
     const COP = (v) => (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
         ? w.DOMUtils.formatCurrency(parseFloat(v) || 0, { minimumFractionDigits: 0 })
-        : new Intl.NumberFormat('en-US', {
-            style: 'currency', currency: 'USD', minimumFractionDigits: 0,
+        : new Intl.NumberFormat('es-CO', {
+            style: 'currency', currency: 'COP', minimumFractionDigits: 0,
         }).format(parseFloat(v) || 0);
 
     // ── Abrir offcanvas crear ─────────────────────────────────────────────────
@@ -195,7 +195,10 @@
             content?.classList.remove('d-none');
         } catch (err) {
             console.error(`${MOD} simularLiquidacion:`, err);
-            if (loader) loader.innerHTML = `<i class="bi bi-exclamation-triangle-fill text-danger fs-3 mb-2"></i><span class="text-danger">${err.message}</span>`;
+            if (loader) {
+                loader.innerHTML = '<i class="bi bi-exclamation-triangle-fill text-danger fs-3 mb-2"></i><span class="text-danger"></span>';
+                loader.querySelector('span').textContent = err.message;
+            }
             w.UIManager?.notifyError(err.message || 'Error al calcular simulación.');
         }
     }

@@ -16,13 +16,7 @@
         dashboard: {
             metricas: '/api/v1/dashboard/',              // GET — métricas consolidadas
             invalidarCache: '/api/v1/dashboard/invalidar-cache/',  // POST — invalida caché (admin)
-            kpisPorSede: '/api/v1/dashboard/kpis-por-sede/',      // GET — KPIs por sede
-
-            // Legacy (v3.5 compatibilidad)
-            data: '/api/v1/dashboard/data/',
-            summary: '/api/v1/dashboard/summary/',
-            kpis: '/api/v1/dashboard/kpis/',
-            quickActions: '/api/v1/dashboard/quick-actions/'
+            kpisPorSede: '/api/v1/dashboard/kpis-por-sede/'       // GET — KPIs por sede
         }
     };
 

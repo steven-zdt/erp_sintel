@@ -41,8 +41,11 @@ table.dataTable .btn-group {
    deliberadamente no cargado -- ver comentario de arriba) no colapsa
    columnas en pantallas angostas por si solo; scroll horizontal del
    contenedor evita que las columnas se compriman/rompan en vez de romper
-   el layout de la pagina. */
-.dataTables_wrapper {
+   el layout de la pagina. DataTables 2+ llama al contenedor .dt-container
+   (.dataTables_wrapper era el de la v1: con solo ese selector la regla no
+   aplicaba y la tabla ensanchaba la pagina, p. ej. Usuarios y Mi empresa a 390px). */
+.dataTables_wrapper,
+.dt-container {
     overflow-x: auto;
 }
 </style>

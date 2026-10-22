@@ -99,14 +99,14 @@
         <div class="col-6">
           <span class="text-muted small uppercase fw-bold">Monto Total Factura</span>
           <div class="fw-semibold text-secondary">
-            ${{ cuentas_pagar.valor_total|floatformat:0 }} COP
+            ${{ cuentas_pagar.valor_total|floatformat:"0g" }} COP
           </div>
         </div>
 
         <div class="col-6">
           <span class="text-muted small uppercase fw-bold">Saldo Pendiente</span>
           <div class="saldo-pendiente-destacado {% if cuentas_pagar.estado_pago == 'PAGADA' %}pagada{% endif %}">
-            ${{ cuentas_pagar.saldo|floatformat:0 }} COP
+            ${{ cuentas_pagar.saldo|floatformat:"0g" }} COP
           </div>
         </div>
       </div>
@@ -133,7 +133,7 @@
                    required>
           </div>
           <div class="form-text">
-            Monto maximo a abonar: ${{ cuentas_pagar.saldo|floatformat:0 }} COP.
+            Monto maximo a abonar: ${{ cuentas_pagar.saldo|floatformat:"0g" }} COP.
           </div>
         </div>
 

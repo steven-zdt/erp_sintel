@@ -1,7 +1,8 @@
 """
 Rutas API de empresa, montadas en /api/v1/empresas/ (config/api_urls.py).
 
-Las rutas especificas (sedes/, areas/) se registran ANTES de la ruta vacia.
+Las rutas especificas (sedes/, areas/, mail-inbox-config/) se registran ANTES
+de la ruta vacia.
 """
 
 from django.urls import path
@@ -10,6 +11,7 @@ from rest_framework.routers import DefaultRouter
 from apps.empresa.api.viewsets import (
     AreaViewSet,
     EmpresaViewSet,
+    MailInboxConfigViewSet,
     SedeViewSet,
     actividades_lookup,
     form_metadata,
@@ -18,6 +20,7 @@ from apps.empresa.api.viewsets import (
 router = DefaultRouter()
 router.register(r"sedes", SedeViewSet, basename="sedes")
 router.register(r"areas", AreaViewSet, basename="areas")
+router.register(r"mail-inbox-config", MailInboxConfigViewSet, basename="mail-inbox-config")
 router.register(r"", EmpresaViewSet, basename="empresas")
 
 urlpatterns = [

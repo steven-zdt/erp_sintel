@@ -138,7 +138,7 @@ class AsientoContableViewSetTests(APITestCase):
     def test_aprobar_action(self):
         """Test: POST /api/v1/asientos-contables/{id}/aprobar/ aprueba asiento balanceado."""
         response = self.tpost(
-            f"/api/v1/contabilidad/asientos-contables/{self.asiento.id}/aprobar/", {}
+            f"/api/v1/contabilidad/asientos-contables/{self.asiento.uuid}/aprobar/", {}
         )
         self.assertJSONResponse(response, status.HTTP_200_OK)
         response_data = response.json()
@@ -169,7 +169,7 @@ class AsientoContableViewSetTests(APITestCase):
 
         # Intentar aprobar
         response = self.tpost(
-            f"/api/v1/contabilidad/asientos-contables/{asiento_desbalanceado.id}/aprobar/", {}
+            f"/api/v1/contabilidad/asientos-contables/{asiento_desbalanceado.uuid}/aprobar/", {}
         )
         self.assertEqual(response.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY)
 

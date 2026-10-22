@@ -68,8 +68,8 @@ class ExtractoBancarioServiceMixin(BaseServiceMixin):
     def service_editar_extracto(self, extracto, data):
         return self.crud_service_class.editar_extracto(extracto, data)
 
-    def service_eliminar_extracto(self, extracto):
-        return self.crud_service_class.eliminar_extracto(extracto)
+    def service_eliminar_extracto(self, extracto, forzar=False):
+        return self.crud_service_class.eliminar_extracto(extracto, forzar=forzar)
 
     def service_procesar_extracto(self, extracto, forzar=False):
         return self.business_service_class.procesar_archivo_extracto(extracto, forzar=forzar)

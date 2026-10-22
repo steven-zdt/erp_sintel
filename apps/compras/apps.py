@@ -6,5 +6,9 @@ class ComprasConfig(AppConfig):
     name = "apps.compras"
     label = "compras"
     verbose_name = "Compras"
-    # MAIL-16 (registro de PurchaseDocumentHandler en el DocumentDispatcher)
-    # se difiere a Fase 6 junto con el resto de maildigester/document_intake.
+
+    def ready(self) -> None:
+        # Registro explicito (sin signals) de PurchaseDocumentHandler en el Document Intake Service.
+        from apps.compras.document_intake import register
+
+        register()

@@ -111,6 +111,94 @@ class RetencionesService:
 
         return resultado
 
+    # ------------------------------------------------------------------
+    # Retenciones configuradas EN el tercero (cliente / proveedor)
+    # ------------------------------------------------------------------
+
+    TIPOS_RETENCION = ("retefuente", "reteica", "reteiva")
+    CAMPOS_RETENCION_TERCERO = ("es_retenedor",) + tuple(
+        campo for t in TIPOS_RETENCION for campo in (f"aplica_{t}", f"{t}_porcentaje")
+    )
+
+    @staticmethod
+    def depurar_retenciones_tercero(payload: dict, instancia=None) -> dict:
+        """
+        Deja coherentes los datos de retencion que se capturan al crear/editar un cliente o
+        proveedor (el RUT dice si es retenedor y a que tarifas):
+
+        - Un PATCH que no toca ninguno de estos campos no los reinicia.
+        - Los que no llegan se toman de la instancia (no de un default).
+        - Si no es retenedor, todo queda en no/0; si una retencion no aplica, su porcentaje es 0.
+        - Una retencion que aplica exige un porcentaje mayor a 0 y hasta 100.
+        """
+        from rest_framework.exceptions import ValidationError
+
+        campos = RetencionesService.CAMPOS_RETENCION_TERCERO
+        if not any(c in payload for c in campos):
+            return payload
+
+        def actual(campo, defecto):
+            if campo in payload:
+                return payload[campo]
+            return getattr(instancia, campo, defecto) if instancia is not None else defecto
+
+        es_retenedor = bool(actual("es_retenedor", False))
+        payload["es_retenedor"] = es_retenedor
+        for tipo in RetencionesService.TIPOS_RETENCION:
+            aplica = es_retenedor and bool(actual(f"aplica_{tipo}", False))
+            try:
+                porcentaje = Decimal(str(actual(f"{tipo}_porcentaje", 0) or 0))
+            except ArithmeticError:
+                raise ValidationError({f"{tipo}_porcentaje": "Porcentaje no numerico."}) from None
+            if aplica and not (Decimal("0") < porcentaje <= Decimal("100")):
+                raise ValidationError(
+                    {
+                        f"{tipo}_porcentaje": (
+                            "Indique el porcentaje de retencion (mayor a 0 y hasta 100)."
+                        )
+                    }
+                )
+            payload[f"aplica_{tipo}"] = aplica
+            payload[f"{tipo}_porcentaje"] = porcentaje if aplica else Decimal("0")
+        return payload
+
+    @staticmethod
+    @transaction.atomic
+    def sincronizar_configuracion_tercero(
+        *, tercero, tipo_tercero: str, naturaleza: str
+    ) -> list[ConfiguracionRetenciones]:
+        """
+        Refleja en `ConfiguracionRetenciones` lo capturado en el tercero (cliente/proveedor):
+        una fila por tipo de retencion y NIT. Es la tabla que consumen Ventas, Gastos y demas
+        modulos via `obtener_retenciones_desde_tercero`, asi el dato se captura una sola vez.
+        Una retencion que no aplica queda en 0 (y asi tampoco hereda el default del tipo).
+        """
+        nit = str(tercero.numero_documento or "").strip().replace(".", "").replace("-", "")
+        if not nit:
+            return []
+        filas = []
+        for tipo in RetencionesService.TIPOS_RETENCION:
+            aplica = bool(tercero.es_retenedor and getattr(tercero, f"aplica_{tipo}"))
+            porcentaje = getattr(tercero, f"{tipo}_porcentaje") if aplica else Decimal("0")
+            config = ConfiguracionRetenciones.objects.filter(
+                tipo_tercero=tipo_tercero,
+                nit_tercero=nit,
+                tipo_retencion=tipo.upper(),
+                naturaleza=naturaleza,
+                activa=True,
+            ).first()
+            if config is None:
+                config = ConfiguracionRetenciones(
+                    tipo_tercero=tipo_tercero,
+                    nit_tercero=nit,
+                    tipo_retencion=tipo.upper(),
+                    naturaleza=naturaleza,
+                )
+            config.porcentaje_por_defecto = Decimal(str(porcentaje))
+            config.save()
+            filas.append(config)
+        return filas
+
     @staticmethod
     def calcular_monto_retencion(
         tipo: str,

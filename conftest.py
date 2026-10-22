@@ -8,10 +8,21 @@ from rest_framework.test import APIClient
 
 
 @pytest.fixture(autouse=True)
-def _media_root_temporal(settings, tmp_path):
+def _media_root_temporal(settings, tmp_path, monkeypatch):
     """Los uploads de los tests (extractos, facturas, anexos) van a un
-    directorio temporal, nunca al media/ real del proyecto."""
+    directorio temporal, nunca al media/ ni al media_private/ real del proyecto.
+
+    Los storages privados fijan su ruta al importarse (no siguen el setting):
+    se les cambia la ubicacion directamente."""
+    from apps.compras.requisiciones.models import requisiciones_storage
+    from apps.proyectos.models import documentos_storage
+
     settings.MEDIA_ROOT = tmp_path / "media"
+    settings.PRIVATE_MEDIA_ROOT = tmp_path / "media_private"
+    for storage in (documentos_storage, requisiciones_storage):
+        privado = str(settings.PRIVATE_MEDIA_ROOT)
+        monkeypatch.setattr(storage, "base_location", privado, raising=False)
+        monkeypatch.setattr(storage, "location", privado, raising=False)
 
 
 @pytest.fixture

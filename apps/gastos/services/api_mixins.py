@@ -73,6 +73,12 @@ class ResolucionServiceMixin(BaseServiceMixin):
         """Crea resolucion usando business service."""
         return self.business_service_class.crear_resolucion(data=serializer.validated_data)
 
+    def service_actualizar_resolucion(self, resolucion, serializer):
+        """Edita resolucion usando business service."""
+        return self.business_service_class.actualizar_resolucion(
+            resolucion.id, serializer.validated_data
+        )
+
     def service_desactivar_resolucion(self, resolucion):
         """Desactiva resolucion usando business service."""
         return self.business_service_class.desactivar_resolucion(resolucion.id)

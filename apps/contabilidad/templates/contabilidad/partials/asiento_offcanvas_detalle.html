@@ -154,9 +154,9 @@
                 <td colspan="2" class="text-muted small">
                   Diferencia: 
                   {% if asiento.total_debe != asiento.total_haber %}
-                    {{ asiento.total_debe|add:asiento.total_haber|floatformat:2 }}
+                    {{ asiento.total_debe|add:asiento.total_haber|floatformat:"2g" }}
                   {% else %}
-                    $0.00
+                    $0,00
                   {% endif %}
                 </td>
               </tr>

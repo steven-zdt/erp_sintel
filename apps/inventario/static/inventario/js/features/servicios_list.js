@@ -40,7 +40,7 @@
 
     function renderPrecioVenta(value) {
         var n = parseFloat(value) || 0;
-        return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        return '$' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
     }
 
     function renderActivo(value) {

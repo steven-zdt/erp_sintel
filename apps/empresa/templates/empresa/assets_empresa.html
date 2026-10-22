@@ -28,6 +28,10 @@
 <script src="{% static 'empresa/js/features/area_editor.js' %}"></script>
 <script src="{% static 'empresa/js/features/area_datatable.js' %}"></script>
 
+{# Feature 5: MailInboxConfig (buzones de correo, Fase 6; django-tables2 + HTMX) #}
+<script src="{% static 'empresa/js/features/mailinboxconfig_list.js' %}"></script>
+<script src="{% static 'empresa/js/features/mailinboxconfig_editor.js' %}"></script>
+
 {% comment %}
   Remediacion polling descontrolado (auditoria 2026-08-06, hallazgo C7): el listener
   "htmx:afterSettle" que existia aqui refrescaba las 4 tablas (Empresa/Sede/Area/

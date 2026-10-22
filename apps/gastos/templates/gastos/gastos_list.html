@@ -7,7 +7,7 @@
   <div class="card-header bg-white">
     <ul class="nav nav-tabs card-header-tabs" id="gastos-tabs" role="tablist">
       <li class="nav-item" role="presentation">
-        <button class="nav-link active" id="tab-gastos" data-bs-toggle="tab" data-bs-target="#tab-pane-gastos" 
+        <button class="nav-link active" id="tab-gastos-btn" data-bs-toggle="tab" data-bs-target="#tab-pane-gastos" 
                 type="button" role="tab" aria-controls="tab-pane-gastos" aria-selected="true">
           <i class="bi bi-receipt me-2"></i>Gastos
           <span data-module="gastos" data-loading-icon class="ms-2 d-none">
@@ -32,7 +32,7 @@
       
       {# TAB 1: GASTOS #}
       <div class="tab-pane fade show active" id="tab-pane-gastos" role="tabpanel" 
-           aria-labelledby="tab-gastos" tabindex="0">
+           aria-labelledby="tab-gastos-btn" tabindex="0">
         
         {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
         <div class="d-flex justify-content-end align-items-center gap-2 mb-3" data-module="gastos">

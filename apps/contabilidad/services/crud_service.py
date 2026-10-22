@@ -265,8 +265,17 @@ class ContabilidadCRUDService:
         if data.get("estado") == "CERRADO" and periodo.estado != "CERRADO":
             periodo.fecha_cierre = now()
 
+        permitidos = {
+            "periodo",
+            "fecha_inicio",
+            "fecha_fin",
+            "estado",
+            "observaciones",
+            "cerrado_por",
+        }
         for field, value in data.items():
-            setattr(periodo, field, value)
+            if field in permitidos:
+                setattr(periodo, field, value)
         periodo.save()
         return periodo
 

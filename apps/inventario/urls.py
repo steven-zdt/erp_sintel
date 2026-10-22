@@ -6,7 +6,6 @@ WARNING: v3.5: UI URLs para HTMX y templates.
 
 from django.urls import path
 
-from apps.inventario.api.viewsets import ProductoViewSet
 from apps.inventario.views import (
     ActivoFijoKpisView,
     CategoriaItemTableView,
@@ -16,13 +15,6 @@ from apps.inventario.views import (
 app_name = "inventario"
 
 urlpatterns = [
-    # Lista de productos (UI)
-    path("", ProductoViewSet.as_view({"get": "list", "post": "create"}), name="producto-list"),
-    path(
-        "gestor-offcanvas/",
-        ProductoViewSet.as_view({"get": "gestor_offcanvas"}),
-        name="producto-gestor-offcanvas",
-    ),
     # Categorias sigue en django-tables2/HTMX -- no migrada en esta pasada
     # (ver docstring de tables.py). movimientos (Kardex) tampoco -- misma
     # razon (vista agregada cross-model, no un listado plano).

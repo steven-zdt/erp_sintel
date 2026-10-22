@@ -69,7 +69,7 @@
     function fmtCop(value) {
         var n = parseFloat(value || 0);
         if (isNaN(n)) return '$ 0';
-        return '$ ' + n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        return '$ ' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
     }
 
     function escapeHtmlCliente(str) {
@@ -382,8 +382,8 @@
     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
     const COP = (v) => (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
         ? w.DOMUtils.formatCurrency(parseFloat(v) || 0, { minimumFractionDigits: 0 })
-        : new Intl.NumberFormat('en-US', {
-            style: 'currency', currency: 'USD', minimumFractionDigits: 0
+        : new Intl.NumberFormat('es-CO', {
+            style: 'currency', currency: 'COP', minimumFractionDigits: 0
         }).format(parseFloat(v) || 0);
 
     const HISTORIAL_COLUMNS = [

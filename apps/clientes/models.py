@@ -10,17 +10,17 @@ class Cliente(BaseModel):
 
     TIPO_PERSONA = [
         ("NATURAL", "Persona natural"),
-        ("JURIDICA", "Persona juridica"),
+        ("JURIDICA", "Persona jurídica"),
     ]
     TIPO_DOCUMENTO = [
-        ("CC", "Cedula de ciudadania"),
-        ("CE", "Cedula de extranjeria"),
+        ("CC", "Cédula de ciudadanía"),
+        ("CE", "Cédula de extranjería"),
         ("NIT", "NIT"),
         ("PA", "Pasaporte"),
     ]
     REGIMEN = [
-        ("SIMPLE", "Regimen Simple"),
-        ("ORDINARIO", "Regimen Ordinario"),
+        ("SIMPLE", "Régimen Simple"),
+        ("ORDINARIO", "Régimen Ordinario"),
         ("NO_RESP", "No responsable de IVA"),
     ]
 

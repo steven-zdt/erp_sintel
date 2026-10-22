@@ -111,6 +111,14 @@ class ResolucionFacturacion(BaseModel):
             raise ValidationError(
                 {"rango_hasta": _("El rango_hasta debe ser mayor o igual a rango_desde.")}
             )
+        if self.fecha_desde and self.fecha_hasta and self.fecha_desde > self.fecha_hasta:
+            raise ValidationError(
+                {
+                    "fecha_hasta": _(
+                        "La vigencia termina antes de empezar (fecha_hasta < fecha_desde)."
+                    )
+                }
+            )
 
     class Meta(BaseModel.Meta):
         verbose_name = _("Resolucion de Facturacion")

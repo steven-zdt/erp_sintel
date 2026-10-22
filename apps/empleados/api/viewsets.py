@@ -24,6 +24,7 @@ from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import HasRole, IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.core.formatting import formatear_cop
 from apps.empleados.api.import_mixin import EmpleadoImportMixin
 from apps.empleados.api.serializers import (
     ContratoNestedSerializer,
@@ -66,11 +67,14 @@ from apps.empleados.services.selectors import (
     PeriodoNominaSelector,
 )
 from apps.empresa.models import Empresa
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 logger = logging.getLogger(__name__)
 
 
-class EmpleadoViewSet(ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMixin, BaseModelViewSet):
+class EmpleadoViewSet(
+    ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMixin, BaseModelViewSet
+):
     """
     WARNING: v2.62.4: ViewSet para Empleados migrado a BaseModelViewSet.
     v3.6.1: UUID lookup field (AGENTS.md 14) - hereda lookup_field="uuid" de BaseModelViewSet.
@@ -98,9 +102,7 @@ class EmpleadoViewSet(ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMix
             return self.get_qs_detail()
         except Empleado.DoesNotExist as exc:
             lookup_value = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
-            raise NotFound(
-                f"Empleado {lookup_value} no encontrado."
-            ) from exc
+            raise NotFound(f"Empleado {lookup_value} no encontrado.") from exc
 
     def list(self, request, *args, **kwargs):
         """
@@ -249,9 +251,7 @@ class EmpleadoViewSet(ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMix
             # Verificar si es un error de unicidad
             if "uniq_empleado_documento" in str(e):
                 return Response(
-                    {
-                        "error": "Ya existe un empleado con este tipo y numero de documento."
-                    },
+                    {"error": "Ya existe un empleado con este tipo y numero de documento."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             return Response(
@@ -481,9 +481,7 @@ class EmpleadoViewSet(ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMix
                 # los campos de retiro de una vez, en vez de obligar al
                 # usuario a encontrar esa opcion dentro de "Editar".
                 context["preseleccionar_retiro"] = request.query_params.get("modo") == "retiro"
-                return Response(
-                    context, template_name="empleados/offcanvas_editar_empleado.html"
-                )
+                return Response(context, template_name="empleados/offcanvas_editar_empleado.html")
             return Response(context, template_name="empleados/offcanvas_crear_empleado.html")
 
         elif tipo == "contrato":
@@ -491,9 +489,7 @@ class EmpleadoViewSet(ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMix
                 contrato = self.contrato_selector.get_detail(obj_uuid)
                 context["contrato"] = contrato
                 context["empleado"] = contrato.empleado
-                return Response(
-                    context, template_name="empleados/offcanvas_editar_contrato.html"
-                )
+                return Response(context, template_name="empleados/offcanvas_editar_contrato.html")
             if empleado_id:
                 context["empleado"] = self.selector_class.get_by_id(empleado_id)
             return Response(context, template_name="empleados/offcanvas_crear_contrato.html")
@@ -518,9 +514,7 @@ class EmpleadoViewSet(ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMix
             # PLAN_IMPORTAR_EXPORTAR_EMPLEADOS_EXCEL_CSV_LOOP.md (LOOP 7) --
             # el wizard (subir/preview/confirmar) corre via AJAX propio
             # (empleado_import.js), no necesita contexto de DB adicional.
-            return Response(
-                context, template_name="empleados/offcanvas_importar_empleados.html"
-            )
+            return Response(context, template_name="empleados/offcanvas_importar_empleados.html")
 
         return Response({"error": "Tipo no valido"}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -637,9 +631,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
             return self.get_qs_detail()
         except Contrato.DoesNotExist as exc:
             lookup_value = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
-            raise NotFound(
-                f"Contrato {lookup_value} no encontrado."
-            ) from exc
+            raise NotFound(f"Contrato {lookup_value} no encontrado.") from exc
 
     @action(detail=False, methods=["post"], url_path="dt")
     def dt(self, request):
@@ -897,7 +889,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
 
         # Extraer datos del serializer (excluyendo empleado que ya esta validado)
         data = {k: v for k, v in serializer.validated_data.items() if k != "empleado"}
-        data = self.service_preparar_datos_contrato(data)
+        data = self.service_preparar_datos_contrato(data, es_creacion=False)
 
         # Usar service layer para actualizar contrato
         try:
@@ -939,16 +931,14 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
                 "modo_independiente": False,
                 # PLAN_REDISENO_UX_NOMINA (F3): aviso de desactivacion silenciosa
                 # -- ver comentario en ContratoBusinessService.gestionar_contrato().
-                "otro_contrato_activo": ContratoSelector.get_activo_for_empleado(
-                    empleado.id
-                ),
+                "otro_contrato_activo": ContratoSelector.get_activo_for_empleado(empleado.id),
             }
         else:
             # Empleados que ya tienen contrato activo — se excluyen del selector.
             # Un empleado con contrato activo no puede recibir un segundo contrato activo.
-            ya_contratados = Contrato.objects.filter(
-                estado="ACTIVO"
-            ).values_list("empleado_id", flat=True)
+            ya_contratados = Contrato.objects.filter(estado="ACTIVO").values_list(
+                "empleado_id", flat=True
+            )
             empleados_qs = (
                 Empleado.objects.filter(estado="ACTIVO")
                 .exclude(id__in=ya_contratados)
@@ -996,9 +986,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
         # PLAN_REDISENO_UX_NOMINA (F3): si el empleado tiene OTRO contrato
         # activo distinto a este, avisar -- reactivar este a ACTIVO lo
         # desactivaria en silencio (ver gestionar_contrato()).
-        otro_contrato_activo = ContratoSelector.get_activo_for_empleado(
-            contrato.empleado_id
-        )
+        otro_contrato_activo = ContratoSelector.get_activo_for_empleado(contrato.empleado_id)
         if otro_contrato_activo and otro_contrato_activo.id == contrato.id:
             otro_contrato_activo = None
 
@@ -1076,11 +1064,11 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
                 dias_salario_pendiente = (
                     int(dias_salario_pendiente) if dias_salario_pendiente else 0
                 )
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 dias_salario_pendiente = 0
             try:
                 indemnizacion = Decimal(str(indemnizacion)) if indemnizacion else Decimal("0.00")
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 indemnizacion = Decimal("0.00")
 
             if not fecha_corte:
@@ -1167,7 +1155,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                 try:
                     fecha_inicio_obj = datetime.strptime(fecha_inicio, "%Y-%m-%d").date()
                     queryset = queryset.filter(fecha_pago__gte=fecha_inicio_obj)
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     logger.warning(
                         f"[DevengoViewSet] Formato de fecha_inicio invalido: {fecha_inicio}"
                     )
@@ -1176,7 +1164,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                 try:
                     fecha_fin_obj = datetime.strptime(fecha_fin, "%Y-%m-%d").date()
                     queryset = queryset.filter(fecha_pago__lte=fecha_fin_obj)
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     logger.warning(f"[DevengoViewSet] Formato de fecha_fin invalido: {fecha_fin}")
 
             return queryset
@@ -1191,9 +1179,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
             return self.get_qs_detail()
         except Devengo.DoesNotExist as exc:
             lookup_value = self.kwargs.get(self.lookup_url_kwarg or self.lookup_field)
-            raise NotFound(
-                f"Nomina {lookup_value} no encontrada."
-            ) from exc
+            raise NotFound(f"Nomina {lookup_value} no encontrada.") from exc
 
     def list(self, request, *args, **kwargs):
         """
@@ -1532,7 +1518,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
             # WARNING: v2.60: Validar dias laborados (permite decimales 0.5-30)
             try:
                 dias_laborados = Decimal(str(dias_laborados))
-            except (ValueError, InvalidOperation):
+            except ValueError, InvalidOperation:
                 return Response(
                     {"error": "Los dias laborados deben ser un numero valido."},
                     status=status.HTTP_400_BAD_REQUEST,
@@ -1557,7 +1543,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                             status=status.HTTP_400_BAD_REQUEST,
                             template_name=ERROR_TEMPLATE,
                         )
-                except (ValueError, InvalidOperation):
+                except ValueError, InvalidOperation:
                     return Response(
                         {"error": "Las horas trabajadas deben ser un numero valido."},
                         status=status.HTTP_400_BAD_REQUEST,
@@ -1595,7 +1581,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                 if prestamos > prestamo_disponible:
                     return Response(
                         {
-                            "error": f"El monto a descontar (${prestamos:,.2f}) supera el prestamo disponible en el contrato (${prestamo_disponible:,.2f})."
+                            "error": f"El monto a descontar ({formatear_cop(prestamos)}) supera el prestamo disponible en el contrato ({formatear_cop(prestamo_disponible)})."
                         },
                         status=status.HTTP_400_BAD_REQUEST,
                         template_name=ERROR_TEMPLATE,
@@ -1627,7 +1613,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
             if neto_pagar < 0:
                 return Response(
                     {
-                        "error": f"El neto a pagar no puede ser negativo (${neto_pagar:,.2f}). Revise los descuentos y prestamos."
+                        "error": f"El neto a pagar no puede ser negativo ({formatear_cop(neto_pagar)}). Revise los descuentos y prestamos."
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                     template_name=ERROR_TEMPLATE,
@@ -1680,7 +1666,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         try:
             fecha_inicio = date.fromisoformat(fecha_inicio_str)
             fecha_fin = date.fromisoformat(fecha_fin_str)
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return Response(
                 {"error": "Formato de fecha invalido. Use YYYY-MM-DD."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -1917,7 +1903,10 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         return Response({"count": len(results), "results": results})
 
     @action(
-        detail=False, methods=["get"], url_path="info-empleado", permission_classes=[IsAuthenticated]
+        detail=False,
+        methods=["get"],
+        url_path="info-empleado",
+        permission_classes=[IsAuthenticated],
     )
     def info_empleado(self, request):
         """
@@ -1954,7 +1943,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                 emp = qs.get(uuid=param_str)
             else:
                 emp = qs.get(pk=int(param_str))
-        except (Empleado.DoesNotExist, ValueError, TypeError):
+        except Empleado.DoesNotExist, ValueError, TypeError:
             return Response({"error": "Empleado no encontrado"}, status=status.HTTP_404_NOT_FOUND)
 
         contrato = ContratoSelector.get_activo_for_empleado(emp.id)
@@ -2293,6 +2282,29 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         return qs
 
+    # Los montos, dias, desglose, empleado y contrato los calcula create() con
+    # NominaCalculationService: despues de creada solo se anotan observaciones.
+    CAMPOS_EDITABLES = frozenset({"observaciones"})
+
+    def update(self, request, *args, **kwargs):
+        no_editables = sorted(set(request.data) - self.CAMPOS_EDITABLES)
+        if no_editables:
+            raise DRFValidationError(
+                {
+                    campo: "Una liquidacion calculada no se edita; eliminela y genere otra."
+                    for campo in no_editables
+                }
+            )
+        kwargs["partial"] = True
+        return super().update(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        if instance.estado != "PROYECTADO":
+            raise DRFValidationError(
+                {"estado": f"No se puede eliminar una liquidacion en estado {instance.estado}."}
+            )
+        super().perform_destroy(instance)
+
     def create(self, request, *args, **kwargs):
         """
         POST /api/v1/empleados/liquidaciones-prestaciones/
@@ -2312,12 +2324,12 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         try:
             dias_salario_pendiente = int(dias_salario_pendiente) if dias_salario_pendiente else 0
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             dias_salario_pendiente = 0
 
         try:
             indemnizacion = Decimal(str(indemnizacion)) if indemnizacion else Decimal("0.00")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             indemnizacion = Decimal("0.00")
 
         if not contrato_id or not fecha_corte:
@@ -2342,7 +2354,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 )
                 .get()
             )
-        except (Contrato.DoesNotExist, ValueError, TypeError):
+        except Contrato.DoesNotExist, ValueError, TypeError:
             return Response(
                 {"detail": "Contrato no encontrado."},
                 status=status.HTTP_404_NOT_FOUND,
@@ -2359,11 +2371,9 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                     .only("id", "estado", "fecha_retiro")
                     .get()
                 )
-            except (Empleado.DoesNotExist, ValueError, TypeError):
+            except Empleado.DoesNotExist, ValueError, TypeError:
                 return Response(
-                    {
-                        "detail": "empleado_id requerido y valido para LIQUIDACION_DEFINITIVA."
-                    },
+                    {"detail": "empleado_id requerido y valido para LIQUIDACION_DEFINITIVA."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             if empleado_check.estado != "RETIRADO" or not empleado_check.fecha_retiro:
@@ -2571,12 +2581,12 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         try:
             dias_salario_pendiente = int(dias_salario_pendiente) if dias_salario_pendiente else 0
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             dias_salario_pendiente = 0
 
         try:
             indemnizacion = Decimal(str(indemnizacion)) if indemnizacion else Decimal("0.00")
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             indemnizacion = Decimal("0.00")
 
         if not (contrato_uuid or contrato_id) or not fecha_corte:
@@ -2596,10 +2606,8 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 "prestamos_empresa",
             )
             contrato = qs.get(uuid=contrato_uuid) if contrato_uuid else qs.get(id=int(contrato_id))
-        except (Contrato.DoesNotExist, ValueError, TypeError):
-            return Response(
-                {"error": "Contrato no encontrado"}, status=404
-            )
+        except Contrato.DoesNotExist, ValueError, TypeError:
+            return Response({"error": "Contrato no encontrado"}, status=404)
 
         # mision auditoria nomina FASE 21 (2026-09-10): calculo automatico de
         # indemnizacion por causal (CST art. 64) cuando se pasa motivo_retiro.
@@ -2703,9 +2711,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             "contrato": liquidacion.contrato,
             "desglose": liquidacion.desglose_conceptos or {},
         }
-        return Response(
-            context, template_name="empleados/offcanvas_detalle_liquidacion.html"
-        )
+        return Response(context, template_name="empleados/offcanvas_detalle_liquidacion.html")
 
     @action(
         detail=True,
@@ -2720,9 +2726,8 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         Renderiza un documento HTML listo para imprimir / guardar como PDF.
         """
         try:
-            liquidacion = (
-                LiquidacionPrestacion.objects.select_related("empleado", "contrato")
-                .get(uuid=self.kwargs.get(self.lookup_field))
+            liquidacion = LiquidacionPrestacion.objects.select_related("empleado", "contrato").get(
+                uuid=self.kwargs.get(self.lookup_field)
             )
         except LiquidacionPrestacion.DoesNotExist:
             return Response(
@@ -2756,6 +2761,10 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
 
     _ROLES_POR_ACCION = {
         "create": ["ADMIN", "OPERADOR"],
+        # Sin estas tres, HasRole dejaba editar/borrar periodos a cualquier rol (VISOR incluido).
+        "update": ["ADMIN"],
+        "partial_update": ["ADMIN"],
+        "destroy": ["ADMIN"],
         "preliquidar": ["ADMIN", "OPERADOR"],
         "enviar_a_revision": ["ADMIN", "OPERADOR"],
         "rechazar_revision": ["ADMIN", "OPERADOR"],
@@ -2807,8 +2816,22 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
         )
         return DataTableServer(spec).handle(request)
 
+    def perform_update(self, serializer):
+        """Aprobado/pagado/cerrado/anulado/bloqueado solo admite notas (observaciones):
+        fechas y mes ya sirvieron de base a nominas aprobadas o pagadas."""
+        periodo = serializer.instance
+        if periodo.estado not in {"ABIERTO", "PRELIQUIDADO"}:
+            if set(serializer.validated_data) - {"observaciones"}:
+                raise DRFValidationError(
+                    {
+                        "estado": f'El periodo esta "{periodo.get_estado_display()}": '
+                        "solo se pueden editar las observaciones."
+                    }
+                )
+        super().perform_update(serializer)
+
     def perform_create(self, serializer):
-        perfil = getattr(self.request.user, "perfil", None)
+        perfil = PerfilCRUDService.perfil_de(self.request.user)
         periodo = PeriodoNominaBusinessService.crear_periodo(
             data=serializer.validated_data,
             creado_por=perfil,
@@ -2912,7 +2935,7 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
         la SolicitudAprobacion real al entrar a EN_REVISION (ver
         PeriodoNominaBusinessService.enviar_a_revision())."""
         periodo = self._get_periodo_or_404()
-        perfil = getattr(request.user, "perfil", None)
+        perfil = PerfilCRUDService.perfil_de(request.user)
         periodo = PeriodoNominaBusinessService.enviar_a_revision(periodo, usuario=perfil)
         return Response(
             PeriodoNominaSerializer(periodo, context=self.get_serializer_context()).data
@@ -2921,7 +2944,7 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
     @action(detail=True, methods=["post"], url_path="rechazar-revision")
     def rechazar_revision(self, request, **kwargs):
         periodo = self._get_periodo_or_404()
-        perfil = getattr(request.user, "perfil", None)
+        perfil = PerfilCRUDService.perfil_de(request.user)
         observacion = request.data.get("observacion", "") if hasattr(request, "data") else ""
         periodo = PeriodoNominaBusinessService.rechazar_revision(
             periodo, usuario=perfil, observacion=observacion
@@ -2952,7 +2975,7 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
     @action(detail=True, methods=["post"], url_path="marcar-pagado")
     def marcar_pagado(self, request, **kwargs):
         periodo = self._get_periodo_or_404()
-        perfil = getattr(request.user, "perfil", None)
+        perfil = PerfilCRUDService.perfil_de(request.user)
         fecha_pago_real = request.data.get("fecha_pago_real")
         periodo = PeriodoNominaBusinessService.marcar_pagado(
             periodo, pagado_por=perfil, fecha_pago_real=fecha_pago_real

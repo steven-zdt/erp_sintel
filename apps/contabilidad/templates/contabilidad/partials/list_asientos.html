@@ -17,14 +17,6 @@
     </button>
 
     <div id="actions-contabilidad-asiento" class="ms-auto d-flex gap-2">
-      {# ⚠️ v2.60 Fase 3: Botón para cargar desde documentos #}
-      <button class="btn btn-sm btn-outline-primary" id="btn-cargar-desde-documentos" type="button"
-              hx-get="/api/v1/contabilidad/asientos-contables/render-offcanvas/cargar-desde-documentos/"
-              hx-target="#offcanvas-container-asiento"
-              hx-swap="innerHTML"
-              hx-indicator="#spinner">
-        <i class="bi bi-file-earmark-plus"></i> Cargar desde Documentos
-      </button>
       <button class="btn btn-sm btn-primary" id="btn-crear-asiento" type="button"
               hx-get="/api/v1/contabilidad/asientos-contables/render-offcanvas/crear/"
               hx-target="#offcanvas-container-asiento"

@@ -124,6 +124,16 @@
    * @param {string} prefix - Prefijo para logs (ej: "[cotizaciones.page]")
    * @param {boolean} showModal - Si es true, muestra modal; si es false, solo toast (default: true)
    */
+  // Claves de DRF que no nombran un campo: su mensaje se muestra sin prefijo.
+  const CLAVES_GENERALES = ['detail', 'non_field_errors', 'message', 'error'];
+
+  // Los mensajes del servidor pueden repetir datos del usuario: escapar antes de usar html.
+  function escapeHtml(str) {
+    const div = d.createElement('div');
+    div.textContent = String(str);
+    return div.innerHTML;
+  }
+
   function handleAPIError(error, prefix = '', showModal = true) {
     if (!error) {
       console.warn(`${prefix} handleAPIError llamado sin error`);
@@ -165,7 +175,7 @@
               for (const key in obj) {
                 if (obj.hasOwnProperty(key)) {
                   const value = obj[key];
-                  const newPrefix = prefix ? `${prefix}.${key}` : key;
+                  const newPrefix = prefix ? `${prefix}.${key}` : (CLAVES_GENERALES.includes(key) ? '' : key);
                   
                   if (Array.isArray(value)) {
                     // Si el valor es un array, unir los mensajes
@@ -175,13 +185,13 @@
                       }
                       return String(v);
                     });
-                    errorMessages.push(`${newPrefix}: ${arrayMessages.join(', ')}`);
+                    errorMessages.push(newPrefix ? `${newPrefix}: ${arrayMessages.join(', ')}` : arrayMessages.join(', '));
                   } else if (typeof value === 'object' && value !== null) {
                     // Si el valor es un objeto, procesarlo recursivamente
                     flattenError(value, newPrefix);
                   } else {
                     // Si es un valor primitivo, agregarlo directamente
-                    errorMessages.push(`${newPrefix}: ${String(value)}`);
+                    errorMessages.push(newPrefix ? `${newPrefix}: ${String(value)}` : String(value));
                   }
                 }
               }
@@ -282,7 +292,9 @@
       } else {
         detailStr = String(detail);
       }
-      fullMessage += `\n\nDetalle: ${detailStr}`;
+      if (!fullMessage.includes(detailStr)) {
+        fullMessage += `\n\nDetalle: ${detailStr}`;
+      }
     }
     if (code) {
       fullMessage += `\n\nCódigo: ${code}`;
@@ -293,7 +305,7 @@
       Swal.fire({
         icon: 'error',
         title: 'Error',
-        html: fullMessage.replace(/\n/g, '<br>'),
+        html: escapeHtml(fullMessage).replace(/\n/g, '<br>'),
         confirmButtonText: 'Aceptar',
         confirmButtonColor: '#dc3545',
       });

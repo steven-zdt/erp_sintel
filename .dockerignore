@@ -1,12 +1,27 @@
 .git
 .venv
+.venv*/
 venv
 __pycache__
 *.pyc
 .env
+.cache/
 staticfiles
 media
 media_private
+logs
 .pytest_cache
 .ruff_cache
+.coverage
+htmlcov
+celerybeat-schedule*
+.vscode
+.idea
 plan_acciom.txt
+docker-compose*.yaml
+# Configuracion local de Claude Code (settings.local.json trae el DSN del MCP de BD)
+.claude/
+.mcp.json
+.hadolint.yaml
+
+.playwright-mcp/

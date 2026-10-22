@@ -95,14 +95,14 @@
       if (btnVer) {
         ev.preventDefault();
         const uuid = btnVer.dataset.uuid;
-        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/detalle/`, 'offcanvas-cuenta-detalle');
+        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/detalle/`, 'offcanvas-cuenta-contable-detalle');
         return;
       }
 
       if (btnEditar) {
         ev.preventDefault();
         const uuid = btnEditar.dataset.uuid;
-        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/editar/`, 'offcanvas-cuenta-editar');
+        if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/editar/`, 'offcanvas-cuenta-contable-editar');
         return;
       }
 

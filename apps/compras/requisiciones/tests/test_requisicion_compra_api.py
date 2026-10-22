@@ -50,6 +50,26 @@ class RequisicionCompraApiTests(SintelTestCase):
         data.update(overrides)
         return data
 
+    def test_usuario_sin_perfil_crea_y_envia_requisicion(self):
+        """El Perfil es perezoso: un cliente solo-API sin Perfil recibia 422
+        `solicitante_requerido` al crear."""
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        user = get_user_model().objects.create_user(
+            username="req_sin_perfil", email="req_sin_perfil@example.com", password="x", rol="ADMIN"
+        )
+        client = APIClient()
+        client.force_authenticate(user=user)
+
+        resp = client.post(
+            "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
+        )
+        self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
+        resp = client.post(f"/api/v1/compras/requisiciones/{resp.data['uuid']}/enviar-aprobacion/")
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertTrue(hasattr(user, "perfil"))
+
     def test_uuid_invalido_en_url_es_400_no_500(self):
         """ServiceErrorMixin mapea el ValidationError de Django (uuid mal
         formado en `filter(uuid=...)`) a 400; antes caia en el 500 generico."""
@@ -173,7 +193,6 @@ class RequisicionCompraApiTests(SintelTestCase):
         # BORRADOR -> aprobar directo sin pasar por enviar-aprobacion
         resp = self.api_client.post(f"/api/v1/compras/requisiciones/{req_uuid}/aprobar/")
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
-
 
     def test_no_se_puede_generar_orden_sin_aprobar(self):
         resp = self.api_client.post(

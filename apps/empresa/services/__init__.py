@@ -9,17 +9,22 @@ from typing import Any
 
 from apps.empresa.models import Empresa
 
-from .business_service import AreaService, EmpresaService, SedeService
+from .business_service import AreaService, EmpresaService, MailInboxConfigService, SedeService
 from .crud_service import get_empresa_data
-from .selectors import AreaSelector, EmpresaSelector, SedeSelector
+from .mailbox_provider import MailboxCredentialsError, get_mailbox_config
+from .selectors import AreaSelector, EmpresaSelector, MailInboxConfigSelector, SedeSelector
 
 __all__ = [
     "EmpresaSelector",
     "SedeSelector",
     "AreaSelector",
+    "MailInboxConfigSelector",
     "EmpresaService",
     "SedeService",
     "AreaService",
+    "MailInboxConfigService",
+    "MailboxCredentialsError",
+    "get_mailbox_config",
     "EmpresaNotConfiguredError",
     "get_empresa_data",
     "get_empresa_emisor_data",

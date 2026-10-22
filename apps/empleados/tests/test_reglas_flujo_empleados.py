@@ -1,0 +1,333 @@
+"""
+Regresiones de las reglas del flujo Empleado -> Contrato -> Periodo -> Nomina -> Retiro
+encontradas con scripts/smokes/empleados_flujo.py (heredadas del CRM):
+
+- Un PATCH parcial de contrato no borra el saldo de prestamos ni reactiva un contrato cancelado.
+- Un contrato INACTIVO solo admite cambiar su estado.
+- Un PATCH parcial de nomina conserva otros devengos, descuentos y horas extras.
+- Anular dos veces una nomina responde 4xx (antes 500).
+- Una nomina aprobada/pagada o de un periodo aprobado/pagado/cerrado no se elimina.
+- Editar y borrar periodos es solo de ADMIN; un periodo cerrado solo admite observaciones.
+- Un empleado retirado no reescribe fecha ni motivo de retiro.
+- Un empleado con liquidaciones no se elimina (mensaje explicito).
+"""
+
+from decimal import Decimal
+
+import pytest
+
+from apps.empleados.models import (
+    Contrato,
+    Devengo,
+    Empleado,
+    LiquidacionPrestacion,
+    PeriodoNomina,
+    ResolucionDIAN,
+)
+
+BASE = "/api/v1/empleados/"
+CONTRATOS = BASE + "contratos/"
+DEVENGOS = BASE + "devengos/"
+PERIODOS = BASE + "periodos-nomina/"
+
+
+@pytest.fixture
+def resolucion(db):
+    return ResolucionDIAN.objects.create(
+        numero_resolucion="18760000001",
+        prefijo="NE",
+        rango_desde=1,
+        rango_hasta=1000,
+        fecha_resolucion="2024-01-01",
+        fecha_inicio="2024-01-01",
+        fecha_fin="2030-12-31",
+        vigente=True,
+    )
+
+
+def _empleado(api, numero="1001", **extra):
+    resp = api.post(
+        BASE,
+        {
+            "tipo_documento": "CC",
+            "numero_documento": numero,
+            "primer_nombre": "Ana",
+            "primer_apellido": "Prueba",
+            "email": f"ana{numero}@example.com",
+            "fecha_ingreso": "2026-01-01",
+            "eps": "EPS001",
+            "afp": "AFP001",
+            "arl": "ARL001",
+            "nivel_riesgo_arl": "I",
+            **extra,
+        },
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    return resp.json()
+
+
+def _contrato(api, empleado_id, **extra):
+    resp = api.post(
+        CONTRATOS,
+        {
+            "empleado": empleado_id,
+            "tipo": "INDEF",
+            "salario_mensual": "1500000.00",
+            "fecha_inicio": "2026-01-01",
+            "cargo": "Analista",
+            "estado": "ACTIVO",
+            **extra,
+        },
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    return resp.json()
+
+
+def _nomina(api, empleado_id, contrato_id, **extra):
+    resp = api.post(
+        DEVENGOS,
+        {
+            "empleado": empleado_id,
+            "contrato": contrato_id,
+            "periodo_mes": "2026-03",
+            "fecha_inicio": "2026-03-01",
+            "fecha_fin": "2026-03-15",
+            "fecha_pago": "2026-03-31",
+            "dias_laborados": "15",
+            **extra,
+        },
+        format="json",
+    )
+    assert resp.status_code == 201, resp.content
+    return resp.json()
+
+
+@pytest.mark.django_db
+class TestContratoPatchParcial:
+    def test_patch_parcial_conserva_prestamos_y_estado(self, api_admin, empresa):
+        emp = _empleado(api_admin)
+        con = _contrato(
+            api_admin, emp["id"], prestamos_empresa="50000", auxilio_transporte="200000"
+        )
+
+        resp = api_admin.patch(f"{CONTRATOS}{con['uuid']}/", {"cargo": "Senior"}, format="json")
+
+        assert resp.status_code == 200, resp.content
+        contrato = Contrato.objects.get(uuid=con["uuid"])
+        assert contrato.prestamos_empresa == Decimal("50000")
+        assert contrato.auxilio_transporte == Decimal("200000")
+        assert contrato.estado == "ACTIVO"
+
+    def test_contrato_inactivo_no_se_edita_ni_se_reactiva(self, api_admin, empresa):
+        emp = _empleado(api_admin)
+        con = _contrato(api_admin, emp["id"])
+        assert api_admin.post(f"{CONTRATOS}{con['uuid']}/cancelar/").status_code == 200
+
+        resp = api_admin.patch(f"{CONTRATOS}{con['uuid']}/", {"cargo": "Otro"}, format="json")
+
+        assert resp.status_code == 400, resp.content
+        contrato = Contrato.objects.get(uuid=con["uuid"])
+        assert contrato.estado == "INACTIVO"
+        assert contrato.activo is False
+        # sigue permitido crear un nuevo contrato ACTIVO para el empleado
+        _contrato(api_admin, emp["id"], cargo="Nuevo")
+
+    def test_contrato_inactivo_se_puede_reactivar_con_estado(self, api_admin, empresa):
+        emp = _empleado(api_admin)
+        con = _contrato(api_admin, emp["id"])
+        api_admin.post(f"{CONTRATOS}{con['uuid']}/cancelar/")
+
+        resp = api_admin.patch(f"{CONTRATOS}{con['uuid']}/", {"estado": "ACTIVO"}, format="json")
+
+        assert resp.status_code == 200, resp.content
+        assert Contrato.objects.get(uuid=con["uuid"]).estado == "ACTIVO"
+
+
+@pytest.mark.django_db
+class TestNomina:
+    def _preparar(self, api):
+        emp = _empleado(api)
+        con = _contrato(api, emp["id"])
+        return emp, con
+
+    def test_patch_parcial_conserva_otros_devengos_y_descuentos(
+        self, api_admin, empresa, resolucion
+    ):
+        emp, con = self._preparar(api_admin)
+        dev = _nomina(
+            api_admin,
+            emp["id"],
+            con["id"],
+            otros_devengos="100000",
+            descuentos_operativos="20000",
+            horas_extras_diurnas="4",
+        )
+        neto_inicial = Decimal(dev["neto_pagar"])
+
+        resp = api_admin.patch(
+            f"{DEVENGOS}{dev['uuid']}/", {"observaciones": "nota"}, format="json"
+        )
+
+        assert resp.status_code == 200, resp.content
+        devengo = Devengo.objects.get(uuid=dev["uuid"])
+        assert devengo.otros_devengos == Decimal("100000")
+        assert devengo.descuentos_operativos == Decimal("20000")
+        assert devengo.horas_extras_diurnas == Decimal("4")
+        assert devengo.neto_pagar == neto_inicial
+
+    def test_patch_con_valor_explicito_recalcula(self, api_admin, empresa, resolucion):
+        emp, con = self._preparar(api_admin)
+        dev = _nomina(api_admin, emp["id"], con["id"])
+
+        resp = api_admin.patch(
+            f"{DEVENGOS}{dev['uuid']}/", {"otros_devengos": "50000"}, format="json"
+        )
+
+        assert resp.status_code == 200, resp.content
+        assert Decimal(resp.json()["neto_pagar"]) == Decimal(dev["neto_pagar"]) + Decimal("50000")
+
+    def test_anular_dos_veces_no_da_500(self, api_admin, empresa, resolucion):
+        emp, con = self._preparar(api_admin)
+        dev = _nomina(api_admin, emp["id"], con["id"])
+        url = f"{DEVENGOS}{dev['uuid']}/anular/"
+
+        assert api_admin.post(url).status_code == 200
+        resp = api_admin.post(url)
+
+        assert 400 <= resp.status_code < 500, resp.content
+
+    def test_nomina_pagada_no_se_elimina(self, api_admin, empresa, resolucion):
+        emp, con = self._preparar(api_admin)
+        dev = _nomina(api_admin, emp["id"], con["id"])
+        Devengo.objects.filter(uuid=dev["uuid"]).update(estado_pago="PAGADO")
+
+        resp = api_admin.delete(f"{DEVENGOS}{dev['uuid']}/")
+
+        assert resp.status_code == 400, resp.content
+        assert Devengo.objects.filter(uuid=dev["uuid"]).exists()
+
+    @pytest.mark.parametrize("estado", ["APROBADO", "PAGADO", "CERRADO"])
+    def test_nomina_de_periodo_cerrado_no_se_elimina(self, api_admin, empresa, resolucion, estado):
+        emp, con = self._preparar(api_admin)
+        dev = _nomina(api_admin, emp["id"], con["id"])
+        periodo = PeriodoNomina.objects.create(
+            periodo_mes="2026-03",
+            fecha_inicio="2026-03-01",
+            fecha_fin="2026-03-31",
+            fecha_pago="2026-03-31",
+            estado=estado,
+        )
+        Devengo.objects.filter(uuid=dev["uuid"]).update(periodo=periodo)
+
+        resp = api_admin.delete(f"{DEVENGOS}{dev['uuid']}/")
+
+        assert resp.status_code == 400, resp.content
+        assert Devengo.objects.filter(uuid=dev["uuid"]).exists()
+
+    def test_nomina_pendiente_se_elimina(self, api_admin, empresa, resolucion):
+        emp, con = self._preparar(api_admin)
+        dev = _nomina(api_admin, emp["id"], con["id"])
+
+        resp = api_admin.delete(f"{DEVENGOS}{dev['uuid']}/")
+
+        assert resp.status_code == 200, resp.content
+        assert not Devengo.objects.filter(uuid=dev["uuid"]).exists()
+
+
+@pytest.mark.django_db
+class TestPeriodoPermisosYEdicion:
+    @pytest.fixture
+    def periodo(self, db):
+        return PeriodoNomina.objects.create(
+            periodo_mes="2026-04",
+            fecha_inicio="2026-04-01",
+            fecha_fin="2026-04-30",
+            fecha_pago="2026-04-30",
+        )
+
+    @pytest.mark.parametrize("cliente", ["api_visor", "api_operador"])
+    def test_editar_y_borrar_solo_admin(self, request, periodo, cliente):
+        api = request.getfixturevalue(cliente)
+        url = f"{PERIODOS}{periodo.uuid}/"
+
+        assert api.patch(url, {"observaciones": "x"}, format="json").status_code == 403
+        assert api.delete(url).status_code == 403
+        assert PeriodoNomina.objects.filter(pk=periodo.pk).exists()
+
+    def test_admin_edita_y_borra_periodo_abierto(self, api_admin, periodo):
+        url = f"{PERIODOS}{periodo.uuid}/"
+
+        assert api_admin.patch(url, {"observaciones": "x"}, format="json").status_code == 200
+        assert api_admin.delete(url).status_code in (200, 204)
+
+    def test_periodo_cerrado_solo_admite_observaciones(self, api_admin, periodo):
+        PeriodoNomina.objects.filter(pk=periodo.pk).update(estado="CERRADO")
+        url = f"{PERIODOS}{periodo.uuid}/"
+
+        resp = api_admin.patch(url, {"fecha_pago": "2026-05-15"}, format="json")
+        assert 400 <= resp.status_code < 500, resp.content
+        periodo.refresh_from_db()
+        assert str(periodo.fecha_pago) == "2026-04-30"
+
+        resp = api_admin.patch(url, {"observaciones": "nota final"}, format="json")
+        assert resp.status_code == 200, resp.content
+
+
+@pytest.mark.django_db
+class TestRetiroYEliminacion:
+    def test_retirado_no_reescribe_el_retiro(self, api_admin, empresa):
+        emp = _empleado(api_admin)
+        url = f"{BASE}{emp['uuid']}/"
+        retiro = {"estado": "RETIRADO", "motivo_retiro": "RENUNCIA", "fecha_retiro": "2026-03-01"}
+        assert api_admin.patch(url, retiro, format="json").status_code == 200
+
+        resp = api_admin.patch(url, {**retiro, "fecha_retiro": "2026-03-20"}, format="json")
+
+        assert resp.status_code in (400, 422), resp.content
+        assert str(Empleado.objects.get(uuid=emp["uuid"]).fecha_retiro) == "2026-03-01"
+        # editar otros datos de un retirado, o repetir los mismos datos de retiro, sigue permitido
+        assert api_admin.patch(url, {"telefono": "3000000000"}, format="json").status_code == 200
+        assert api_admin.patch(url, retiro, format="json").status_code == 200
+
+    def test_empleado_con_liquidaciones_no_se_elimina(self, api_admin, empresa):
+        empleado = Empleado.objects.create(
+            tipo_documento="CC",
+            numero_documento="2002",
+            primer_nombre="Luis",
+            primer_apellido="Retirado",
+            email="luis@example.com",
+            eps="EPS001",
+            afp="AFP001",
+            arl="ARL001",
+            fecha_ingreso="2026-01-01",
+            estado="RETIRADO",
+            fecha_retiro="2026-03-01",
+            motivo_retiro="RENUNCIA",
+        )
+        contrato = Contrato.objects.create(
+            empleado=empleado,
+            tipo="INDEF",
+            fecha_inicio="2026-01-01",
+            fecha_fin="2026-03-01",
+            salario_mensual=Decimal("1500000"),
+            cargo="Analista",
+            estado="INACTIVO",
+            activo=False,
+        )
+        LiquidacionPrestacion.objects.create(
+            empleado=empleado,
+            contrato=contrato,
+            tipo_liquidacion="LIQUIDACION_DEFINITIVA",
+            fecha_corte="2026-03-01",
+            dias_base_calculo=60,
+            base_salarial=Decimal("1500000"),
+            valor_total=Decimal("500000"),
+        )
+
+        resp = api_admin.delete(f"{BASE}{empleado.uuid}/")
+
+        assert resp.status_code == 409, resp.content
+        assert "liquidaciones" in resp.json()["detail"]
+        assert Empleado.objects.filter(pk=empleado.pk).exists()

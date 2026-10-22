@@ -1,0 +1,6 @@
+# hadolint (scripts/docker_verificar.py lo corre si esta en PATH)
+failure-threshold: warning
+ignored:
+  # curl en python:*-slim: se toma la version vigente de Debian con sus parches de seguridad;
+  # fijarla rompe el build cuando Debian la retira del repositorio.
+  - DL3008

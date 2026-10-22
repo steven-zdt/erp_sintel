@@ -14,6 +14,7 @@ from decimal import Decimal
 from django.core.management.base import BaseCommand
 
 from apps.contabilidad.models import ReglaContable, TarifaImpuesto, TipoComprobante
+from apps.gastos.choices.categoria_contable import CATEGORIA_CONTABLE_CHOICES
 
 # ============================================================================
 # COMPROBANTES CONTABLES (Plantillas de documentos)
@@ -51,19 +52,21 @@ REGLAS_DEFECTO = [
     {
         "tipo_transaccion": "VENTA_FACTURA",
         "concepto": "RETEFUENTE",
-        "cuenta_codigo": "235515",
+        # Retenciones que nos practica el cliente: activo 1355. El CRM las
+        # sembraba en 2355xx, que en el PUC semilla es "Deudas con socios".
+        "cuenta_codigo": "135515",
         "descripcion": "Anticipos de retención en la fuente (retención cliente)",
     },
     {
         "tipo_transaccion": "VENTA_FACTURA",
         "concepto": "RETEICA",
-        "cuenta_codigo": "235517",
+        "cuenta_codigo": "135518",
         "descripcion": "Anticipos de ReteICA (retención cliente)",
     },
     {
         "tipo_transaccion": "VENTA_FACTURA",
         "concepto": "RETEIVA",
-        "cuenta_codigo": "235525",
+        "cuenta_codigo": "135517",
         "descripcion": "Anticipos de ReteIVA (retención cliente)",
     },
     {
@@ -74,32 +77,48 @@ REGLAS_DEFECTO = [
         "cuenta_codigo": "130505",
         "descripcion": "Clientes — Cuentas por Cobrar",
     },
-    # NOTA CRÉDITO (VENTA_NOTA_CREDITO)
+    # NOTA CRÉDITO (VENTA_NOTA_CREDITO) -- reversa de VENTA_FACTURA con los
+    # conceptos que emite ExtractorFacturas (el CRM sembraba "DEVOLUCIONES",
+    # sin consumidor: ninguna nota credito de venta llegaba al libro).
     {
         "tipo_transaccion": "VENTA_NOTA_CREDITO",
-        "concepto": "DEVOLUCIONES",
-        "cuenta_codigo": "417501",
+        "concepto": "DEVOLUCION_VENTA",
+        "cuenta_codigo": "417505",
         "descripcion": "Devoluciones en ventas",
     },
-    # COMPRAS (COMPRA_GASTO)
     {
-        "tipo_transaccion": "COMPRA_GASTO",
-        "concepto": "GASTO_SERVICIOS",
-        "cuenta_codigo": "513501",
-        "descripcion": "Gastos de servicios generales",
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "IVA_GENERADO",
+        "cuenta_codigo": "240801",
+        "descripcion": "Reversion IVA generado por devolucion en venta",
     },
     {
-        "tipo_transaccion": "COMPRA_GASTO",
-        "concepto": "GASTO_ARRIENDO",
-        "cuenta_codigo": "512501",
-        "descripcion": "Gastos de arriendo",
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "RETEFUENTE",
+        "cuenta_codigo": "135515",
+        "descripcion": "Reversion retencion en la fuente (retención cliente)",
     },
     {
-        "tipo_transaccion": "COMPRA_GASTO",
-        "concepto": "GASTO_UTILES",
-        "cuenta_codigo": "511001",
-        "descripcion": "Gastos útiles y materiales",
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "RETEICA",
+        "cuenta_codigo": "135518",
+        "descripcion": "Reversion ReteICA (retención cliente)",
     },
+    {
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "RETEIVA",
+        "cuenta_codigo": "135517",
+        "descripcion": "Reversion ReteIVA (retención cliente)",
+    },
+    {
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "CXC_CLIENTES",
+        "cuenta_codigo": "130505",
+        "descripcion": "Clientes — disminucion de la cuenta por cobrar",
+    },
+    # COMPRAS (COMPRA_GASTO). La linea de gasto usa Gasto.categoria_contable
+    # como concepto (reglas al final, CUENTA_POR_CATEGORIA_GASTO); GASTO_GENERAL
+    # cubre gastos sin categoria y facturas de COMPRA.
     {
         "tipo_transaccion": "COMPRA_GASTO",
         "concepto": "GASTO_GENERAL",
@@ -209,9 +228,11 @@ REGLAS_DEFECTO = [
     # NOTA CREDITO COMPRA (COMPRA_NOTA_CREDITO)
     {
         "tipo_transaccion": "COMPRA_NOTA_CREDITO",
-        "concepto": "DEVOLUCIONES_COMPRA",
-        "cuenta_codigo": "233595",
-        "descripcion": "Devoluciones en compras — ajuste cuentas por pagar",
+        # Concepto que emite ExtractorFacturas (el CRM sembraba
+        # "DEVOLUCIONES_COMPRA" contra la misma CxP que PASIVO_COMPRA_GASTO).
+        "concepto": "DEVOLUCION_COMPRA",
+        "cuenta_codigo": "617505",
+        "descripcion": "Devoluciones y descuentos en compras",
     },
     {
         "tipo_transaccion": "COMPRA_NOTA_CREDITO",
@@ -434,6 +455,52 @@ REGLAS_DEFECTO = [
         "cuenta_codigo": "238030",
         "descripcion": "Obligaciones laborales por pagar",
     },
+]
+
+# Cuenta de gasto por cada Gasto.categoria_contable (ExtractorGastos la emite
+# como concepto de la linea DEBE). Todas existen en seed_cuentas_puc_pymes.
+CUENTA_POR_CATEGORIA_GASTO = {
+    "ARRENDAMIENTOS": "541005",
+    "SERVICIOS_PUBLICOS": "571095",
+    "PAPELERIA_UTILES": "599510",
+    "MANTENIMIENTO_REPARACIONES": "575595",
+    "EQUIPOS_HERRAMIENTAS": "599540",
+    "LICENCIAS_SOFTWARE": "573505",
+    "HOSTING_DOMINIO": "573510",
+    "TRANSPORTE_FLETES": "572005",
+    "COMBUSTIBLE": "599515",
+    "VIATICOS": "599530",
+    "PUBLICIDAD_MARKETING": "572505",
+    "SEGUROS": "569505",
+    "IMPUESTOS_TASAS": "539505",
+    "HONORARIOS": "529505",
+    "SERVICIOS_PROFESIONALES": "576505",
+    "ASEO_CAFETERIA": "599505",
+    "VIGILANCIA_SEGURIDAD": "570510",
+    "CAPACITACION": "516005",
+    "GASTOS_FINANCIEROS": "599545",
+    "COMISIONES_BANCARIAS": "599545",
+    "SUSCRIPCIONES": "599525",
+    "ELEMENTOS_PROTECCION": "514005",
+    "MATERIALES_INSUMOS": "599555",
+    "ADECUACIONES_INSTALACIONES": "576005",
+    "COMUNICACIONES": "571510",
+    "ENERGIA": "571010",
+    "LIMPEZA_ASEO": "570505",
+    "TECNOLOGIA_INFORMATICA": "573515",
+    "GASTOS_LEGALES": "589505",
+    "TRIBUTARIOS": "539505",
+    "OTROS": "599595",
+}
+
+REGLAS_DEFECTO += [
+    {
+        "tipo_transaccion": "COMPRA_GASTO",
+        "concepto": categoria,
+        "cuenta_codigo": CUENTA_POR_CATEGORIA_GASTO[categoria],
+        "descripcion": f"Gasto por categoria: {nombre}",
+    }
+    for categoria, nombre in CATEGORIA_CONTABLE_CHOICES
 ]
 
 # ============================================================================

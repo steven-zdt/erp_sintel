@@ -159,40 +159,52 @@ def materializar_carga_masiva_productos(lista_datos, usuario=None):
             try:
                 codigo = fila.get("codigo")
                 nombre = fila.get("nombre")
-                categoria_nombre = fila.get("categoria", "General")
+                categoria_nombre = fila.get("categoria")
 
                 if not codigo or not nombre:
                     resumen["errores"].append(f"Fila {index + 1}: Falta codigo o nombre.")
                     continue
 
-                # SINTEL v3.5: Idempotencia Garantizada - Busqueda insensitiva manual
-                categoria = (
-                    CategoriaItem.objects.filter(nombre__iexact=categoria_nombre)
-                    .only("id", "nombre", "aplicacion")
-                    .first()
-                )
-
-                if not categoria:
-                    categoria = CategoriaItem.objects.create(
-                        nombre=categoria_nombre,
-                        aplicacion=CategoriaItem.Aplicacion.PRODUCTO,
-                        descripcion="Auto-generada por carga masiva",
+                existente = Producto.objects.filter(codigo__iexact=codigo).first()
+                # Reingestar un producto existente solo actualiza lo que la fila trae: el costo
+                # promedio lo mueve el Kardex y no se pisa; categoria/unidad/descripcion omitidas
+                # se conservan (antes se reseteaban a "General"/"UND"/vacio/0).
+                defaults = {"nombre": nombre, "activo": True}
+                if categoria_nombre or existente is None:
+                    categoria_nombre = categoria_nombre or "General"
+                    # SINTEL v3.5: Idempotencia Garantizada - Busqueda insensitiva manual
+                    categoria = (
+                        CategoriaItem.objects.filter(nombre__iexact=categoria_nombre)
+                        .only("id", "nombre", "aplicacion")
+                        .first()
                     )
+                    if not categoria:
+                        categoria = CategoriaItem.objects.create(
+                            nombre=categoria_nombre,
+                            aplicacion=CategoriaItem.Aplicacion.PRODUCTO,
+                            descripcion="Auto-generada por carga masiva",
+                        )
+                    defaults["categoria"] = categoria
+                if "descripcion" in fila:
+                    defaults["descripcion"] = fila["descripcion"]
+                if "unidad" in fila and fila["unidad"]:
+                    defaults["unidad"] = fila["unidad"]
+                if "precio_venta" in fila:
+                    defaults["precio_venta"] = Decimal(str(fila["precio_venta"]))
+                if existente is None and "costo_promedio" in fila:
+                    defaults["costo_promedio"] = Decimal(str(fila["costo_promedio"]))
 
                 stock_inicial = Decimal(str(fila.get("stock_actual", "0")))
 
-                producto, created = Producto.objects.update_or_create(
-                    codigo=codigo,
-                    defaults={
-                        "nombre": nombre,
-                        "categoria": categoria,
-                        "descripcion": fila.get("descripcion", ""),
-                        "unidad": fila.get("unidad", "UND"),
-                        "precio_venta": Decimal(str(fila.get("precio_venta", "0"))),
-                        "costo_promedio": Decimal(str(fila.get("costo_promedio", "0"))),
-                        "activo": True,
-                    },
-                )
+                if existente is None:
+                    producto, created = Producto.objects.update_or_create(
+                        codigo=codigo, defaults=defaults
+                    )
+                else:
+                    producto, created = existente, False
+                    for campo, valor in defaults.items():
+                        setattr(producto, campo, valor)
+                    producto.save()
 
                 if created:
                     resumen["creados"] += 1

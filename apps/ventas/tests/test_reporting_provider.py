@@ -82,5 +82,3 @@ class VentasReportProviderTests(SintelTestCase):
         self.assertEqual(row["impuestos"], 57.0)
         self.assertEqual(row["total"], 357.0)
         self.assertEqual(result.totals["total"], 357.0)
-
-

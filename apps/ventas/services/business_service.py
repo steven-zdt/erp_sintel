@@ -28,6 +28,7 @@ from django.db import transaction
 
 from apps.ventas.models import Venta
 from apps.ventas.services.crud_service import VentaCRUDService
+from apps.ventas.services.retenciones import VentaRetencionesService
 
 logger = logging.getLogger(__name__)
 
@@ -59,52 +60,148 @@ class VentaBusinessService:
     # DSV helpers
     # ------------------------------------------------------------------
 
+    # Limites de las columnas: precio/subtotal 16 digitos con 2 decimales, cantidad 12 con 4.
+    # Pasarlos reventaba el INSERT (500) o, con cantidad negativa, el CheckConstraint.
+    MAX_CANTIDAD = Decimal("100000000")
+    MAX_MONTO = Decimal("100000000000000")
+
+    @staticmethod
+    def _es_uuid(valor) -> bool:
+        import uuid as uuid_lib
+
+        try:
+            uuid_lib.UUID(str(valor))
+        except ValueError, TypeError, AttributeError:
+            return False
+        return True
+
     @staticmethod
     def _dsv_cliente(cliente_uuid: str):
-        """Verifica que el Cliente exista. Retorna instancia."""
+        """Verifica que el Cliente exista y este activo. Retorna instancia."""
         from apps.clientes.models import Cliente
 
+        if not VentaBusinessService._es_uuid(cliente_uuid):
+            raise ValueError("El campo 'cliente' debe ser el UUID de un cliente.")
         cliente = Cliente.objects.filter(uuid=cliente_uuid).first()
         if not cliente:
-            raise ValueError(
-                f"Cliente con UUID {cliente_uuid} no encontrado."
-            )
+            raise ValueError(f"Cliente con UUID {cliente_uuid} no encontrado.")
+        if not cliente.activo:
+            raise ValueError(f"El cliente {cliente.razon_social} esta inactivo.")
         return cliente
+
+    @staticmethod
+    def _dsv_proyecto(proyecto_uuid):
+        """Proyecto opcional por UUID; None si no viene. ValueError si no es valido."""
+        if not proyecto_uuid:
+            return None
+        from apps.proyectos.models import Proyecto
+
+        if not VentaBusinessService._es_uuid(proyecto_uuid):
+            raise ValueError(f"Proyecto {proyecto_uuid} no valido.")
+        proyecto = Proyecto.objects.filter(uuid=proyecto_uuid).first()
+        if not proyecto:
+            raise ValueError(f"Proyecto {proyecto_uuid} no valido.")
+        return proyecto
+
+    @staticmethod
+    def _validar_fechas(fecha_emision, fecha_vencimiento) -> None:
+        """Fechas bien formadas y vencimiento no anterior a la emision."""
+        from datetime import date
+
+        from django.utils.dateparse import parse_date
+
+        def _a_fecha(valor):
+            if isinstance(valor, date):
+                return valor
+            try:
+                return parse_date(str(valor))
+            except ValueError:
+                return None
+
+        emision = _a_fecha(fecha_emision)
+        if emision is None:
+            raise ValueError("La fecha_emision no es una fecha valida (use AAAA-MM-DD).")
+        if fecha_vencimiento in (None, ""):
+            return
+        vencimiento = _a_fecha(fecha_vencimiento)
+        if vencimiento is None:
+            raise ValueError("La fecha_vencimiento no es una fecha valida (use AAAA-MM-DD).")
+        if vencimiento < emision:
+            raise ValueError("La fecha_vencimiento no puede ser anterior a la fecha_emision.")
 
     @staticmethod
     def _dsv_items(items_data: list) -> list:
         """
-        Valida cada item: descripcion requerida, precio > 0.
-        Si viene producto_id o servicio_id, verifica pertenencia.
+        Valida cada item: descripcion requerida, cantidad > 0, precio > 0, IVA entre 0 y 100,
+        montos dentro de las columnas y, si viene producto_id o servicio_id, que existan
+        (un item es de producto o de servicio, no de ambos).
         Retorna items_data enriquecidos con IDs internos (no UUIDs).
         """
+        from decimal import InvalidOperation
+
         from apps.inventario.models import Producto, Servicio
 
+        def _decimal(valor, defecto):
+            try:
+                return Decimal(str(valor if valor not in (None, "") else defecto))
+            except InvalidOperation:
+                return None
+
         errores = []
+        subtotal_total = Decimal("0")
+        impuestos_total = Decimal("0")
         for idx, item in enumerate(items_data):
+            n = idx + 1
             if not item.get("descripcion"):
-                errores.append(f"Item {idx + 1}: descripcion es obligatoria.")
-            precio = Decimal(str(item.get("precio_unitario", "0")))
-            if precio <= Decimal("0"):
-                errores.append(f"Item {idx + 1}: precio_unitario debe ser mayor a cero.")
+                errores.append(f"Item {n}: descripcion es obligatoria.")
+            cantidad = _decimal(item.get("cantidad"), "1")
+            precio = _decimal(item.get("precio_unitario"), "0")
+            iva = _decimal(item.get("porcentaje_iva"), "0")
+            if cantidad is None or cantidad <= 0:
+                errores.append(f"Item {n}: cantidad debe ser un numero mayor a cero.")
+            elif cantidad >= VentaBusinessService.MAX_CANTIDAD:
+                errores.append(f"Item {n}: cantidad excede el maximo permitido.")
+            if precio is None or precio <= 0:
+                errores.append(f"Item {n}: precio_unitario debe ser mayor a cero.")
+            elif precio >= VentaBusinessService.MAX_MONTO:
+                errores.append(f"Item {n}: precio_unitario excede el maximo permitido.")
+            if iva is None or not (Decimal("0") <= iva <= Decimal("100")):
+                errores.append(f"Item {n}: porcentaje_iva debe estar entre 0 y 100.")
+            if all(v is not None for v in (cantidad, precio, iva)) and cantidad > 0 and precio > 0:
+                linea = cantidad * precio
+                subtotal_total += linea
+                if Decimal("0") <= iva <= Decimal("100"):
+                    impuestos_total += linea * (iva / Decimal("100"))
             prod_id = item.get("producto_id")
+            serv_id = item.get("servicio_id")
+            if prod_id and serv_id:
+                errores.append(f"Item {n}: un item es de producto o de servicio, no de ambos.")
             if prod_id:
                 prod = (
                     Producto.objects.filter(uuid=prod_id).only("id").first()
+                    if VentaBusinessService._es_uuid(prod_id)
+                    else None
                 )
                 if not prod:
-                    errores.append(f"Item {idx + 1}: Producto {prod_id} no valido.")
+                    errores.append(f"Item {n}: Producto {prod_id} no valido.")
                 else:
                     item["producto_id"] = prod.id
-            serv_id = item.get("servicio_id")
             if serv_id:
                 serv = (
                     Servicio.objects.filter(uuid=serv_id).only("id").first()
+                    if VentaBusinessService._es_uuid(serv_id)
+                    else None
                 )
                 if not serv:
-                    errores.append(f"Item {idx + 1}: Servicio {serv_id} no valido.")
+                    errores.append(f"Item {n}: Servicio {serv_id} no valido.")
                 else:
                     item["servicio_id"] = serv.id
+
+        if not errores and (
+            subtotal_total >= VentaBusinessService.MAX_MONTO
+            or subtotal_total + impuestos_total >= VentaBusinessService.MAX_MONTO
+        ):
+            errores.append("El valor total de la venta excede el maximo permitido.")
 
         if errores:
             raise ValueError(" | ".join(errores))
@@ -124,14 +221,10 @@ class VentaBusinessService:
         from apps.ventas.models import ResolucionFacturacion
 
         resolucion = (
-            ResolucionFacturacion.objects.select_for_update()
-            .filter(uuid=resolucion_uuid)
-            .first()
+            ResolucionFacturacion.objects.select_for_update().filter(uuid=resolucion_uuid).first()
         )
         if not resolucion:
-            raise ValueError(
-                f"ResolucionFacturacion {resolucion_uuid} no encontrada."
-            )
+            raise ValueError(f"ResolucionFacturacion {resolucion_uuid} no encontrada.")
         if not resolucion.vigente:
             raise ValueError(
                 f"La resolucion {resolucion.numero_resolucion} no esta marcada como vigente."
@@ -492,21 +585,15 @@ class VentaBusinessService:
             if not payload.get("fecha_emision"):
                 return False, {"detail": "El campo 'fecha_emision' es obligatorio."}, 400
 
-            cliente_uuid = str(payload.get("cliente", ""))
+            cliente_uuid = str(payload.get("cliente") or "")
             cliente = VentaBusinessService._dsv_cliente(cliente_uuid)
+            VentaBusinessService._validar_fechas(
+                payload["fecha_emision"], payload.get("fecha_vencimiento")
+            )
             items_validos = VentaBusinessService._dsv_items(items_data)
 
             # DSV proyecto (opcional)
-            proyecto = None
-            proyecto_uuid = payload.get("proyecto")
-            if proyecto_uuid:
-                from apps.proyectos.models import Proyecto
-
-                proyecto = Proyecto.objects.filter(
-                    uuid=proyecto_uuid
-                ).first()
-                if not proyecto:
-                    return False, {"detail": f"Proyecto {proyecto_uuid} no valido."}, 400
+            proyecto = VentaBusinessService._dsv_proyecto(payload.get("proyecto"))
 
             venta = VentaCRUDService.crear_venta(
                 cliente=cliente,
@@ -518,6 +605,8 @@ class VentaBusinessService:
                 },
                 items_data=items_validos,
             )
+            # Retenciones segun lo configurado en el cliente (RUT)
+            VentaRetencionesService.sincronizar(venta)
             return True, venta, 201
 
         except ValueError as exc:
@@ -550,24 +639,34 @@ class VentaBusinessService:
             if not venta:
                 return False, {"detail": "Venta no encontrada."}, 404
 
+            # El cliente (y la resolucion) no se cambian: el formulario de edicion los reenvia
+            # sin cambios, pero un valor distinto se rechaza en vez de descartarse en silencio.
+            cliente_enviado = payload.get("cliente")
+            if cliente_enviado and str(cliente_enviado) != str(venta.cliente.uuid):
+                return (
+                    False,
+                    {
+                        "cliente": "El cliente de una venta no se cambia: anule la venta y "
+                        "cree otra."
+                    },
+                    400,
+                )
+
             data = {}
             for campo in ("fecha_emision", "fecha_vencimiento", "observaciones"):
                 if campo in payload:
                     data[campo] = payload[campo]
 
-            if "proyecto" in payload:
-                proyecto_uuid = payload.get("proyecto")
-                if proyecto_uuid:
-                    from apps.proyectos.models import Proyecto
+            if "fecha_emision" in payload or "fecha_vencimiento" in payload:
+                VentaBusinessService._validar_fechas(
+                    payload.get("fecha_emision", venta.fecha_emision),
+                    payload["fecha_vencimiento"]
+                    if "fecha_vencimiento" in payload
+                    else venta.fecha_vencimiento,
+                )
 
-                    proyecto = Proyecto.objects.filter(
-                        uuid=proyecto_uuid
-                    ).first()
-                    if not proyecto:
-                        return False, {"detail": f"Proyecto {proyecto_uuid} no valido."}, 400
-                    data["proyecto"] = proyecto
-                else:
-                    data["proyecto"] = None
+            if "proyecto" in payload:
+                data["proyecto"] = VentaBusinessService._dsv_proyecto(payload.get("proyecto"))
 
             items_data = None
             if "items" in payload:
@@ -577,6 +676,7 @@ class VentaBusinessService:
                 items_data = VentaBusinessService._dsv_items(items_data)
 
             venta = VentaCRUDService.actualizar_venta(venta, data, items_data)
+            VentaRetencionesService.sincronizar(venta)
             return True, venta, 200
 
         except ValueError as exc:
@@ -692,9 +792,7 @@ class VentaBusinessService:
             if proyecto_uuid:
                 from apps.proyectos.models import Proyecto
 
-                proyecto = Proyecto.objects.filter(
-                    uuid=proyecto_uuid
-                ).first()
+                proyecto = Proyecto.objects.filter(uuid=proyecto_uuid).first()
                 if not proyecto:
                     return False, {"detail": f"Proyecto {proyecto_uuid} no valido."}, 400
 
@@ -851,12 +949,22 @@ class VentaBusinessService:
                 409,
             )
 
+        # Una venta anulada no se factura: vincularla la resucitaba como FACTURADA_DIAN.
+        if venta.estado != Venta.Estado.BORRADOR:
+            return (
+                False,
+                {
+                    "error": "venta_no_vinculable",
+                    "message": f"Solo una venta en BORRADOR se vincula a una factura "
+                    f"(estado actual: {venta.estado}).",
+                },
+                409,
+            )
+
         from apps.facturas.models import Factura
         from apps.facturas.services.selectors import FacturaSelectors
 
-        factura = (
-            FacturaSelectors.qs_detail().filter(uuid=factura_uuid).first()
-        )
+        factura = FacturaSelectors.qs_detail().filter(uuid=factura_uuid).first()
         if not factura:
             return (
                 False,
@@ -892,7 +1000,54 @@ class VentaBusinessService:
                 409,
             )
 
+        # La factura debe ser del cliente de la venta (el NIT del receptor puede traer el DV).
+        nit_factura = "".join(ch for ch in str(factura.receptor_nit or "") if ch.isdigit())
+        nit_cliente = "".join(
+            ch for ch in str(venta.cliente.numero_documento or "") if ch.isdigit()
+        )
+        if (
+            nit_factura
+            and nit_cliente
+            and nit_factura != nit_cliente
+            and nit_factura[:-1] != nit_cliente
+            and nit_cliente[:-1] != nit_factura
+        ):
+            return (
+                False,
+                {
+                    "error": "cliente_no_coincide",
+                    "message": f"El receptor de la factura (NIT {factura.receptor_nit}) no es el "
+                    f"cliente de la venta ({venta.cliente.numero_documento}).",
+                },
+                422,
+            )
+
         venta = VentaCRUDService.vincular_factura(venta, factura)
+
+        # V-10: la venta vinculada a su factura es la venta facturada: baja el stock de sus
+        # productos (misma salida de inventario que el flujo de emision, hoy bloqueado). Si
+        # un producto no tiene stock suficiente, el vinculo completo se revierte.
+        try:
+            VentaBusinessService._generar_salida_inventario(venta=venta, sede_id=None)
+        except DjangoValidationError as exc:
+            transaction.set_rollback(True)
+            return (
+                False,
+                {
+                    "error": "inventario_insuficiente",
+                    "message": "; ".join(exc.messages) if hasattr(exc, "messages") else str(exc),
+                },
+                422,
+            )
+
+        # V-11: el total de la venta deberia coincidir con el de la factura; si no, se vincula
+        # igual (la factura es el documento fiscal) pero se advierte la diferencia.
+        venta._advertencias = []
+        if factura.total is not None and abs(venta.total_neto - factura.total) > Decimal("0.01"):
+            venta._advertencias.append(
+                f"El total de la venta ({venta.total_neto}) no coincide con el de la factura "
+                f"({factura.total}); revise la venta o la factura."
+            )
 
         # Bug real encontrado en auditoria (2026-09-26): `vincular_factura()`
         # nunca propagaba `Factura.cotizacion_uuid` (soft-reference, ya
@@ -949,9 +1104,7 @@ class VentaBusinessService:
 
         cliente = None
         if factura.cliente_uuid:
-            cliente = Cliente.objects.filter(
-                uuid=factura.cliente_uuid
-            ).first()
+            cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).first()
         if cliente is None:
             cliente, _created = ClienteBusinessService.resolver_o_crear_desde_factura_venta(
                 receptor_nit=factura.receptor_nit,
@@ -1048,11 +1201,7 @@ class VentaBusinessService:
         from apps.facturas.services.business_service import FacturaBusinessService
         from apps.facturas.services.selectors import FacturaSelectors
 
-        factura = (
-            FacturaSelectors.qs_detail()
-            .filter(pk=venta.factura_asociada_id)
-            .first()
-        )
+        factura = FacturaSelectors.qs_detail().filter(pk=venta.factura_asociada_id).first()
         if not factura:
             return (
                 False,
@@ -1079,9 +1228,7 @@ class VentaBusinessService:
             )
 
         try:
-            FacturaBusinessService.actualizar_factura_limitado(
-                factura, payload_filtrado
-            )
+            FacturaBusinessService.actualizar_factura_limitado(factura, payload_filtrado)
         except ValidationError as exc:
             detail = exc.detail if hasattr(exc, "detail") else {"detail": str(exc)}
             return False, detail, 400
@@ -1144,6 +1291,8 @@ class VentaBusinessService:
             if not venta:
                 return False, {"detail": "Venta no encontrada."}, 404
             venta = VentaCRUDService.anular_venta(venta)
+            # Una venta anulada no retiene nada
+            VentaRetencionesService.eliminar(venta)
             return True, venta, 200
         except ValueError as exc:
             return False, {"detail": str(exc)}, 400
@@ -1174,6 +1323,7 @@ class VentaBusinessService:
                     },
                     400,
                 )
+            VentaRetencionesService.eliminar(venta)
             VentaCRUDService.eliminar_venta_sincronizada(venta)
             return (
                 True,
@@ -1283,9 +1433,7 @@ class FacturaVentaSyncService:
                 "venta_uuid": str(factura.venta_origen.uuid),
             }
 
-        candidata, ambigua = FacturaVentaSyncService._resolver_venta_candidata(
-            factura.numero
-        )
+        candidata, ambigua = FacturaVentaSyncService._resolver_venta_candidata(factura.numero)
         if ambigua:
             return {
                 "factura_uuid": factura_uuid,
@@ -1341,8 +1489,7 @@ class FacturaVentaSyncService:
         el llamador haya mostrado en el panel.
         """
         resultados = [
-            FacturaVentaSyncService.sincronizar_una(factura_uuid)
-            for factura_uuid in factura_uuids
+            FacturaVentaSyncService.sincronizar_una(factura_uuid) for factura_uuid in factura_uuids
         ]
         resumen = {estado: 0 for estado in FacturaVentaSyncService.ESTADOS}
         for r in resultados:
@@ -1374,11 +1521,41 @@ class ResolucionFacturacionBusinessService:
         from apps.ventas.services.crud_service import ResolucionFacturacionCRUDService
 
         try:
-            resolucion = ResolucionFacturacion.objects.filter(
-                uuid=resolucion_uuid
-            ).first()
+            resolucion = ResolucionFacturacion.objects.filter(uuid=resolucion_uuid).first()
             if not resolucion:
                 return False, {"detail": "ResolucionFacturacion no encontrada."}, 404
+
+            # La numeracion de una resolucion con ventas ya es parte de documentos emitidos
+            # (aunque sea por ORM/sincronizacion): no se renumera ni se recorta por debajo de
+            # lo ya consumido; consecutivo_actual solo lo mueve la asignacion de consecutivos.
+            payload = dict(payload)
+            payload.pop("consecutivo_actual", None)  # nunca lo fija el cliente
+            tiene_ventas = resolucion.ventas_asociadas.exists()
+            if tiene_ventas:
+                for campo in ("numero_resolucion", "prefijo", "tipo", "rango_desde"):
+                    if campo in payload and payload[campo] != getattr(resolucion, campo):
+                        return (
+                            False,
+                            {
+                                campo: "No se puede cambiar: la resolucion ya tiene ventas asociadas."
+                            },
+                            400,
+                        )
+            nuevo_hasta = payload.get("rango_hasta", resolucion.rango_hasta)
+            if int(nuevo_hasta) < resolucion.consecutivo_actual - 1:
+                return (
+                    False,
+                    {
+                        "rango_hasta": "No puede ser menor al ultimo consecutivo ya asignado "
+                        f"({resolucion.consecutivo_actual - 1})."
+                    },
+                    400,
+                )
+            if "rango_desde" in payload and int(payload["rango_desde"]) != resolucion.rango_desde:
+                # sin ventas el consecutivo sigue al nuevo inicio; con ventas ya no se llega aqui
+                if resolucion.consecutivo_actual == resolucion.rango_desde:
+                    payload["consecutivo_actual"] = int(payload["rango_desde"])
+
             resolucion = ResolucionFacturacionCRUDService.actualizar_resolucion(resolucion, payload)
             return True, resolucion, 200
         except ValueError as exc:
@@ -1395,9 +1572,7 @@ class ResolucionFacturacionBusinessService:
         from apps.ventas.services.crud_service import ResolucionFacturacionCRUDService
 
         try:
-            resolucion = ResolucionFacturacion.objects.filter(
-                uuid=resolucion_uuid
-            ).first()
+            resolucion = ResolucionFacturacion.objects.filter(uuid=resolucion_uuid).first()
             if not resolucion:
                 return False, {"detail": "ResolucionFacturacion no encontrada."}, 404
             ResolucionFacturacionCRUDService.eliminar_resolucion(resolucion)

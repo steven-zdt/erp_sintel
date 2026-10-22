@@ -94,6 +94,42 @@ class KardexServiceStockCalculationTests(SintelTestCase):
         )
         self.assertEqual(entrada.costo_unitario, Decimal("0"))
 
+    def _registrar(self, tipo, cantidad, costo="0"):
+        return KardexService.registrar_movimiento(
+            producto_id=self.producto.id,
+            tipo=tipo,
+            cantidad=Decimal(cantidad),
+            costo_unitario=Decimal(costo),
+        )
+
+    def test_entradas_con_costo_recalculan_el_promedio_ponderado(self):
+        TM = MovimientoInventario.TipoMovimiento
+        self._registrar(TM.ENTRADA_COMPRA, "10", "1000")
+        self._registrar(TM.ENTRADA_COMPRA, "5", "1600")
+        self.producto.refresh_from_db()
+        # (10 * 1000 + 5 * 1600) / 15
+        self.assertEqual(self.producto.costo_promedio, Decimal("1200.00"))
+
+        salida = self._registrar(TM.SALIDA_VENTA, "3")
+        self.assertEqual(salida.costo_unitario, Decimal("1200.00"))
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.costo_promedio, Decimal("1200.00"))
+
+    def test_entrada_sin_costo_no_mueve_el_promedio(self):
+        TM = MovimientoInventario.TipoMovimiento
+        self._registrar(TM.ENTRADA_COMPRA, "10", "1000")
+        self._registrar(TM.ENTRADA_AJUSTE, "10")
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.costo_promedio, Decimal("1000.00"))
+
+    def test_entrada_sin_stock_previo_toma_su_costo(self):
+        # El promedio manual anterior no pesa si no hay unidades que lo respalden.
+        self.producto.costo_promedio = Decimal("9999.00")
+        self.producto.save()
+        self._registrar(MovimientoInventario.TipoMovimiento.ENTRADA_COMPRA, "4", "2500")
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.costo_promedio, Decimal("2500.00"))
+
     def test_salida_con_stock_insuficiente_es_rechazada(self):
         with self.assertRaises(ValidationError):
             KardexService.registrar_movimiento(

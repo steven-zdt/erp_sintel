@@ -96,3 +96,20 @@ class IsAdminOrReadOnly(permissions.BasePermission):
         if request.method in SAFE_METHODS or getattr(view, "action", None) == "dt":
             return True
         return rol == ROL_ADMIN
+
+
+class RequiresHTTPSForWrites(permissions.BasePermission):
+    """Fuera de DEBUG, toda escritura exige HTTPS (formularios con credenciales).
+
+    `request.is_secure()` honra SECURE_PROXY_SSL_HEADER, asi que funciona detras
+    de un proxy que termina TLS.
+    """
+
+    message = "Esta operacion requiere una conexion segura (HTTPS)."
+
+    def has_permission(self, request, view) -> bool:
+        from django.conf import settings
+
+        if request.method in SAFE_METHODS or settings.DEBUG:
+            return True
+        return request.is_secure()

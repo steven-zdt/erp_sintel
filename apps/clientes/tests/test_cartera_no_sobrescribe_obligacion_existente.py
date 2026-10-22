@@ -53,7 +53,6 @@ def test_post_duplicado_no_sobrescribe_abono_ya_registrado(client, admin_user, e
     assert cartera.valor_pagado == Decimal("300000.00")
     cliente_id = cliente.id
 
-
     # Reenviar "Nueva Obligacion" con el mismo (cliente, numero_factura) y un
     # valor_pagado distinto -- antes del fix, esto sobrescribia el abono ya
     # registrado sin pasar por registrar_abono().

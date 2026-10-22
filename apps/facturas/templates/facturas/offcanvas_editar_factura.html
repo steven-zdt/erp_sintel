@@ -522,13 +522,13 @@
                           <td class="small">{{ item.descripcion }}</td>
                           <td class="text-center small">{{ item.cantidad }}</td>
                           <td class="text-muted small">{{ item.unidad_medida }}</td>
-                          <td class="text-end small">${{ item.valor_unitario|floatformat:2 }}</td>
+                          <td class="text-end small">${{ item.valor_unitario|floatformat:"2g" }}</td>
                           <td class="text-end small">
                             {% if item.porcentaje_iva %}
                             <span class="badge bg-light text-dark border">{{ item.porcentaje_iva|floatformat:0 }}%</span>
                             {% else %}—{% endif %}
                           </td>
-                          <td class="text-end fw-semibold pe-3 small">${{ item.total|floatformat:2 }}</td>
+                          <td class="text-end fw-semibold pe-3 small">${{ item.total|floatformat:"2g" }}</td>
                         </tr>
                       {% endfor %}
                     {% else %}
@@ -559,19 +559,19 @@
                       <tr>
                         <td class="text-end text-muted small">Subtotal</td>
                         <td class="text-end small fw-semibold" id="factura-subtotal">
-                          {% if factura %}${{ factura.subtotal|floatformat:2 }}{% else %}$0.00{% endif %}
+                          {% if factura %}${{ factura.subtotal|floatformat:"2g" }}{% else %}$0,00{% endif %}
                         </td>
                       </tr>
                       <tr>
                         <td class="text-end text-muted small">Impuestos (IVA)</td>
                         <td class="text-end small" id="factura-impuestos">
-                          {% if factura %}${{ factura.impuestos|floatformat:2 }}{% else %}$0.00{% endif %}
+                          {% if factura %}${{ factura.impuestos|floatformat:"2g" }}{% else %}$0,00{% endif %}
                         </td>
                       </tr>
                       <tr class="table-primary">
                         <td class="text-end fw-bold">Total</td>
                         <td class="text-end fw-bold fs-5" id="factura-total">
-                          {% if factura %}${{ factura.total|floatformat:2 }}{% else %}$0.00{% endif %}
+                          {% if factura %}${{ factura.total|floatformat:"2g" }}{% else %}$0,00{% endif %}
                         </td>
                       </tr>
                     </tbody>

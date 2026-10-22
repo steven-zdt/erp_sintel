@@ -22,6 +22,8 @@ from typing import Any
 
 from django.db.models import Sum
 
+from apps.core.formatting import formatear_cop
+
 # Estados de RequisicionCompra que representan compromiso presupuestal real
 # (#19 del plan, verificado contra el codigo real -- no es una hipotesis sin
 # validar: son exactamente los estados no-terminales-negativos de
@@ -82,7 +84,7 @@ class ProcurementBudgetControlService:
             exceso = -saldo
             return False, (
                 f"Las requisiciones activas de la cotizacion {cotizacion.numero_cotizacion} "
-                f"superan en ${exceso:,.2f} el valor autorizado (${cotizacion.total_con_impuestos:,.2f})."
+                f"superan en {formatear_cop(exceso)} el valor autorizado ({formatear_cop(cotizacion.total_con_impuestos)})."
             )
         return True, ""
 
@@ -104,7 +106,7 @@ class ProcurementBudgetControlService:
             if monto > saldo:
                 return False, (
                     f"La requisicion {requisicion.numero_documento} tiene un saldo disponible de "
-                    f"${saldo:,.2f}, pero se le esta asignando ${monto:,.2f}."
+                    f"{formatear_cop(saldo)}, pero se le esta asignando {formatear_cop(monto)}."
                 )
         return True, ""
 

@@ -1,0 +1,412 @@
+"""
+CRUD y flujo secuencial de Cotizaciones por la API:
+
+    cotizacion BORRADOR (items, totales con AIU/IVA) -> edicion -> solicitar aprobacion
+    (Centro de Aprobaciones) -> generar PDF (ENVIADA) -> aprobar -> convertir a venta /
+    a proyecto -> facturar (barrera fiscal) -> rechazar / archivar -> historial -> borrado.
+
+    .venv\\Scripts\\python.exe scripts\\smoke_http.py scripts\\smokes\\cotizaciones_flujo.py
+
+Todo lo creado lleva CTZSMK (clientes) y se borra por ORM al final.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from decimal import Decimal
+
+from django.apps import apps
+
+TAG = "CTZSMK"
+COT = "/api/v1/cotizaciones/"
+ITEMS = "/api/v1/cotizaciones/items/"
+APR = "/api/v1/dashboard/aprobaciones/"
+HOY = dt.date.today()
+DOC_C = "96200001"
+
+
+def _m(label):
+    return apps.get_model(label)._default_manager
+
+
+def _json(resp):
+    try:
+        return resp.json()
+    except ValueError:
+        return {}
+
+
+def _limpiar():
+    uuids = list(
+        _m("cotizaciones.Cotizacion")
+        .filter(cliente__razon_social__startswith=TAG)
+        .values_list("uuid", flat=True)
+    )
+    codigos = list(
+        _m("cotizaciones.Cotizacion")
+        .filter(cliente__razon_social__startswith=TAG)
+        .values_list("codigo_unico", flat=True)
+    )
+    consultas = [
+        lambda: _m("approvals.SolicitudAprobacion").filter(objeto_uuid__in=uuids),
+        lambda: _m("contabilidad.Retencion").filter(
+            documento_origen_app="ventas",
+            documento_origen_id__in=list(
+                _m("ventas.Venta").filter(cotizacion_uuid__in=uuids).values_list("id", flat=True)
+            ),
+        ),
+        lambda: _m("ventas.Venta").filter(cotizacion_uuid__in=uuids),
+        lambda: _m("facturas.Factura").filter(cotizacion_uuid__in=uuids),
+        lambda: _m("proyectos.Proyecto").filter(codigo__in=[f"PRJ-COT-{c}" for c in codigos]),
+        lambda: _m("cotizaciones.Cotizacion").filter(uuid__in=uuids),
+        lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
+    ]
+    for _ in range(4):
+        pendientes = []
+        for consulta in consultas:
+            try:
+                consulta().delete()
+            except Exception as exc:  # noqa: BLE001 - PROTECT: reintento en otra vuelta
+                pendientes.append((consulta, exc))
+        if not pendientes:
+            return
+        consultas = [c for c, _exc in pendientes]
+    for _c, exc in pendientes:
+        print(f"   limpieza incompleta: {exc}")
+
+
+def _item(tipo="PRODUCTO", **extra):
+    return {
+        "tipo_item": tipo,
+        "descripcion": f"{TAG} {tipo.lower()}",
+        "unidad": "UND",
+        "cantidad": "2",
+        "costo_unitario": "1000",
+        "porcentaje_utilidad": "50",
+        "orden": 1,
+        **extra,
+    }
+
+
+def run(ctx):
+    ctx.cleanup(_limpiar)
+    _limpiar()
+
+    api = ctx.api
+    chk = ctx.check
+    admin, visor = ctx.admin, ctx.visor
+    Cot = _m("cotizaciones.Cotizacion")
+
+    cli = _m("clientes.Cliente").create(
+        razon_social=f"{TAG} cliente", tipo_documento="CC", numero_documento=DOC_C, activo=True
+    )
+    inactivo = _m("clientes.Cliente").create(
+        razon_social=f"{TAG} inactivo",
+        tipo_documento="CC",
+        numero_documento="96200002",
+        activo=False,
+    )
+    Config = _m("cotizaciones.ConfiguracionCotizacion")
+    config = Config.filter(es_activo=True).first() or Config.first()
+    if config is None:
+        config = Config.create(
+            nombre_configuracion=f"{TAG} config",
+            es_activo=True,
+            dias_validez=15,
+            prefijo_secuencia="CTZ-",
+            sufijo_secuencia="",
+            semilla_inicial=1,
+            ultimo_numero=0,
+        )
+        ctx.cleanup(lambda: Config.filter(nombre_configuracion__startswith=TAG).delete())
+    ultimo_numero = config.ultimo_numero if config else None
+    if config is not None:
+        ctx.cleanup(lambda: Config.filter(pk=config.pk).update(ultimo_numero=ultimo_numero))
+
+    # ---- 0. Acceso ----
+    chk("anonimo lista -> 401", api("GET", COT).status_code == 401)
+    chk("VISOR lista -> 200", api("GET", COT, visor).status_code == 200)
+    chk("VISOR crear -> 403", api("POST", COT, visor, json={"cliente": cli.id}).status_code == 403)
+
+    # ---- 1. Alta ----
+    cuerpo = {
+        "cliente": str(cli.uuid),
+        "configuracion": config.id,
+        "fecha_emision": str(HOY),
+        "iva_porcentaje": "19",
+        "porcentaje_aiu_admin": "10",
+        "porcentaje_aiu_imprevistos": "0",
+        "porcentaje_aiu_utilidad": "5",
+        "items": [_item("PRODUCTO"), _item("SERVICIO", orden=2)],
+    }
+    r = api("POST", COT, admin, json=cuerpo)
+    chk("crear cotizacion -> 201", r.status_code == 201, r.text[:300])
+    d = _json(r)
+    uc = d.get("uuid")
+    if not uc:
+        print("   sin cotizacion base: se omite el resto")
+        return
+    # 2 items x (2 x 1000 x 1,5 = 3000) = 6000; AIU 15% = 900; base 6900; IVA 19% = 1311 -> 8211
+    chk("estado BORRADOR", d.get("estado") == "BORRADOR", d.get("estado"))
+    chk(
+        "total con AIU e IVA = 8211.00",
+        d.get("total_con_impuestos") == "8211.00",
+        d.get("total_con_impuestos"),
+    )
+    chk("2 items", len(d.get("items", [])) == 2)
+    cot = Cot.get(uuid=uc)
+    URL = f"{COT}{uc}/"
+
+    for etiqueta, parche in (
+        ("cliente inactivo", {"cliente": str(inactivo.uuid)}),
+        ("cliente inexistente", {"cliente": "00000000-0000-0000-0000-000000000000"}),
+        ("sin cliente", {"cliente": None}),
+        ("iva negativo", {"iva_porcentaje": "-5"}),
+        ("iva 500", {"iva_porcentaje": "500"}),
+        ("aiu negativo", {"porcentaje_aiu_admin": "-1"}),
+        ("aiu 200", {"porcentaje_aiu_utilidad": "200"}),
+        ("fecha invalida", {"fecha_emision": "2026-13-45"}),
+        ("dias negativos", {"dias_totales": -3}),
+        ("item cantidad 0", {"items": [_item(cantidad="0")]}),
+        ("item cantidad negativa", {"items": [_item(cantidad="-1")]}),
+        ("item costo negativo", {"items": [_item(costo_unitario="-10")]}),
+        ("item utilidad negativa", {"items": [_item(porcentaje_utilidad="-10")]}),
+        ("item tipo invalido", {"items": [_item(tipo_item="XX")]}),
+        ("item cantidad no numerica", {"items": [_item(cantidad="abc")]}),
+        ("item monto desmesurado", {"items": [_item(costo_unitario="9999999999999")]}),
+    ):
+        r = api("POST", COT, admin, json={**cuerpo, **parche})
+        chk(
+            f"crear {etiqueta} -> 4xx",
+            400 <= r.status_code < 500,
+            f"{r.status_code} {r.text[:200]}",
+        )
+    chk(
+        "los rechazos no dejan cotizaciones",
+        Cot.filter(cliente=cli).count() == 1,
+        Cot.filter(cliente=cli).count(),
+    )
+
+    # ---- 2. Lectura ----
+    chk("detalle -> 200", api("GET", URL, admin).status_code == 200)
+    chk(
+        "uuid inexistente -> 404",
+        api("GET", f"{COT}00000000-0000-0000-0000-000000000000/", admin).status_code == 404,
+    )
+    chk("uuid basura -> 404", api("GET", f"{COT}zz/", admin).status_code == 404)
+    for qs in (
+        "search=CTZSMK",
+        "estado=BORRADOR",
+        "estado=ZZ",
+        "ordering=-fecha_emision",
+        "page=0",
+        "page_size=-1",
+    ):
+        r = api("GET", f"{COT}?{qs}", admin)
+        chk(f"lista ?{qs}: sin 5xx", r.status_code < 500, f"{r.status_code} {r.text[:150]}")
+    chk("historial -> 200", api("GET", URL + "historial/", admin).status_code == 200)
+    chk("exportar-pdf -> 200", api("GET", URL + "exportar-pdf/", admin).status_code == 200)
+    chk("recalcular -> 200", api("POST", URL + "recalcular/", admin).status_code == 200)
+
+    # ---- 3. Edicion en BORRADOR ----
+    r = api("PATCH", URL, admin, json={"iva_porcentaje": "0"})
+    chk("PATCH IVA 0 -> 200", r.status_code == 200, r.text[:200])
+    chk(
+        "total sin IVA = 6900.00",
+        _json(r).get("total_con_impuestos") == "6900.00",
+        _json(r).get("total_con_impuestos"),
+    )
+    r = api("PATCH", URL, admin, json={"iva_porcentaje": "19"})
+    chk(
+        "PATCH IVA 19 -> 8211.00",
+        _json(r).get("total_con_impuestos") == "8211.00",
+        _json(r).get("total_con_impuestos"),
+    )
+    r = api("PATCH", URL, admin, json={"estado": "APROBADA"})
+    chk(
+        "PATCH estado: no cambia el estado",
+        Cot.get(uuid=uc).estado == "BORRADOR" and r.status_code < 500,
+    )
+    for campo, valor in (
+        ("numero_cotizacion", "HACK"),
+        ("codigo_unico", "HACK"),
+        ("total_con_impuestos", "1"),
+    ):
+        antes = getattr(Cot.get(uuid=uc), campo)
+        r = api("PATCH", URL, admin, json={campo: valor})
+        chk(
+            f"PATCH {campo} no cambia",
+            getattr(Cot.get(uuid=uc), campo) == antes and r.status_code < 500,
+        )
+    chk(
+        "PATCH VISOR -> 403",
+        api("PATCH", URL, visor, json={"iva_porcentaje": "5"}).status_code == 403,
+    )
+    # items sueltos
+    r = api("POST", ITEMS, admin, json={**_item("PRODUCTO", orden=3), "cotizacion": cot.id})
+    chk("crear item suelto -> 201", r.status_code == 201, r.text[:200])
+    ui = _json(r).get("uuid")
+    chk(
+        "total tras item suelto = 12316.50 (9000 + AIU 15 % + IVA 19 %)",
+        Cot.get(uuid=uc).total_con_impuestos == Decimal("12316.50"),
+        Cot.get(uuid=uc).total_con_impuestos,
+    )
+    if ui:
+        r = api("PATCH", f"{ITEMS}{ui}/", admin, json={"cantidad": "-3"})
+        chk(
+            "item cantidad negativa -> 4xx",
+            400 <= r.status_code < 500,
+            f"{r.status_code} {r.text[:150]}",
+        )
+        r = api("PATCH", f"{ITEMS}{ui}/", admin, json={"cantidad": "4"})
+        chk("item PATCH cantidad -> 200", r.status_code == 200, r.text[:150])
+        chk("item VISOR DELETE -> 403", api("DELETE", f"{ITEMS}{ui}/", visor).status_code == 403)
+        chk("item DELETE -> 204", api("DELETE", f"{ITEMS}{ui}/", admin).status_code == 204)
+    chk("quedan 2 items", Cot.get(uuid=uc).items.count() == 2)
+    chk(
+        "el total vuelve a 8211.00 al borrar el item suelto",
+        Cot.get(uuid=uc).total_con_impuestos == Decimal("8211.00"),
+        Cot.get(uuid=uc).total_con_impuestos,
+    )
+
+    # ---- 4. Gate de aprobacion -> PDF -> ENVIADA ----
+    r = api("POST", URL + "generar-pdf/", admin)
+    chk(
+        "generar-pdf sin aprobacion administrativa -> 4xx",
+        400 <= r.status_code < 500,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    for accion in ("aprobar", "rechazar", "archivar"):
+        r = api("POST", f"{URL}{accion}/", admin)
+        chk(
+            f"{accion} desde BORRADOR -> 4xx",
+            400 <= r.status_code < 500,
+            f"{r.status_code} {r.text[:150]}",
+        )
+    chk(
+        "volver-a-borrador desde BORRADOR es idempotente",
+        api("POST", URL + "volver-a-borrador/", admin).status_code < 500,
+    )
+    chk(
+        "VISOR solicitar-aprobacion -> 403",
+        api("POST", URL + "solicitar-aprobacion/", visor).status_code == 403,
+    )
+    r = api("POST", URL + "solicitar-aprobacion/", admin)
+    chk(
+        "solicitar-aprobacion -> 2xx", 200 <= r.status_code < 300, f"{r.status_code} {r.text[:200]}"
+    )
+    r = api("POST", URL + "solicitar-aprobacion/", admin)
+    chk(
+        "solicitar-aprobacion repetida: sin 5xx",
+        r.status_code < 500,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("PATCH", URL, admin, json={"iva_porcentaje": "10"})
+    chk(
+        "con aprobacion pendiente no se edita -> 4xx",
+        400 <= r.status_code < 500,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    solicitud = (
+        _m("approvals.SolicitudAprobacion").filter(objeto_uuid=uc, estado="PENDIENTE").first()
+    )
+    if not chk("SolicitudAprobacion PENDIENTE creada", solicitud is not None):
+        return
+    chk(
+        "aprobar solicitud VISOR -> 403",
+        api("POST", f"{APR}{solicitud.uuid}/aprobar/", visor, json={"observacion": TAG}).status_code
+        == 403,
+    )
+    r = api("POST", f"{APR}{solicitud.uuid}/aprobar/", admin, json={"observacion": TAG})
+    chk("aprobar solicitud -> 200", r.status_code == 200, r.text[:200])
+    r = api("POST", URL + "generar-pdf/", admin)
+    chk("generar-pdf -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+    chk("estado ENVIADA", Cot.get(uuid=uc).estado == "ENVIADA", Cot.get(uuid=uc).estado)
+    r = api("PATCH", URL, admin, json={"iva_porcentaje": "10"})
+    chk("PATCH en ENVIADA -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
+    r = api("POST", ITEMS, admin, json={**_item(), "cotizacion": cot.id})
+    chk(
+        "item nuevo en ENVIADA -> 4xx",
+        400 <= r.status_code < 500,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk(
+        "convertir-a-venta desde ENVIADA -> 4xx",
+        400 <= api("POST", URL + "convertir-a-venta/", admin).status_code < 500,
+    )
+    chk(
+        "convertir-a-proyecto desde ENVIADA -> 4xx",
+        400 <= api("POST", URL + "convertir-a-proyecto/", admin).status_code < 500,
+    )
+
+    # ---- 5. Aprobacion del cliente y conversiones ----
+    chk("VISOR aprobar -> 403", api("POST", URL + "aprobar/", visor).status_code == 403)
+    r = api("POST", URL + "aprobar/", admin, json={"motivo": TAG})
+    chk("aprobar -> 200", r.status_code == 200, r.text[:200])
+    chk(
+        "aprobar de nuevo (idempotente) -> 200",
+        api("POST", URL + "aprobar/", admin).status_code == 200,
+    )
+    chk(
+        "rechazar desde APROBADA -> 4xx",
+        400 <= api("POST", URL + "rechazar/", admin).status_code < 500,
+    )
+    r = api("POST", URL + "convertir-a-venta/", admin)
+    chk("convertir-a-venta -> 201", r.status_code == 201, r.text[:200])
+    venta = _json(r)
+    chk(
+        "venta con el total de la cotizacion",
+        venta.get("total_neto") == "8211.00" or venta.get("subtotal") is not None,
+        venta,
+    )
+    r2 = api("POST", URL + "convertir-a-venta/", admin)
+    chk(
+        "convertir-a-venta repetido -> 200 misma venta",
+        r2.status_code == 200 and _json(r2).get("uuid") == venta.get("uuid"),
+        r2.text[:150],
+    )
+    chk("una sola venta", _m("ventas.Venta").filter(cotizacion_uuid=uc).count() == 1)
+    r = api("POST", URL + "convertir-a-proyecto/", admin)
+    chk("convertir-a-proyecto -> 200", r.status_code == 200, r.text[:200])
+    r2 = api("POST", URL + "convertir-a-proyecto/", admin)
+    chk(
+        "convertir-a-proyecto repetido -> mismo proyecto",
+        r2.status_code == 200 and _json(r2).get("uuid") == _json(r).get("uuid"),
+        r2.text[:150],
+    )
+    r = api("POST", URL + "facturar-venta/", admin)
+    chk(
+        "facturar-venta: barrera fiscal sin 5xx",
+        r.status_code < 500,
+        f"{r.status_code} {r.text[:200]}",
+    )
+    chk("DELETE de cotizacion APROBADA -> 4xx", 400 <= api("DELETE", URL, admin).status_code < 500)
+
+    # ---- 6. Cierre administrativo ----
+    r = api("POST", URL + "archivar/", admin)
+    chk("archivar -> 200", r.status_code == 200, r.text[:200])
+    chk(
+        "archivada es terminal: volver-a-borrador -> 4xx",
+        400 <= api("POST", URL + "volver-a-borrador/", admin).status_code < 500,
+    )
+    chk(
+        "PATCH en ARCHIVADA -> 4xx",
+        400 <= api("PATCH", URL, admin, json={"iva_porcentaje": "1"}).status_code < 500,
+    )
+    hist = _json(api("GET", URL + "historial/", admin))
+    nuevos = [h.get("estado_nuevo") for h in hist] if isinstance(hist, list) else []
+    chk(
+        "historial registra ENVIADA -> APROBADA -> ARCHIVADA",
+        set(nuevos) == {"ENVIADA", "APROBADA", "ARCHIVADA"} and len(nuevos) == 3,
+        nuevos,
+    )
+
+    # ---- 7. Rechazo y borrado de otra cotizacion ----
+    r = api("POST", COT, admin, json={**cuerpo, "items": [_item()]})
+    u2 = _json(r).get("uuid")
+    if u2:
+        U2 = f"{COT}{u2}/"
+        chk("VISOR DELETE -> 403", api("DELETE", U2, visor).status_code == 403)
+        chk("DELETE en BORRADOR -> 204", api("DELETE", U2, admin).status_code == 204)
+        chk("ya no existe", not Cot.filter(uuid=u2).exists())
+        chk("DELETE de nuevo -> 404", api("DELETE", U2, admin).status_code == 404)

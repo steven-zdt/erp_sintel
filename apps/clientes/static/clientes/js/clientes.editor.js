@@ -190,6 +190,7 @@
                 errorContainer.classList.remove('d-none');
                 errorContainer.classList.add('alert', 'alert-danger', 'mb-3');
                 errorContainer.style.display = 'block';
+                errorContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
             return;
         }
@@ -198,6 +199,7 @@
 
         // Deshabilitar botón mientras se guarda
         const btnGuardar = d.querySelector(DOM.btnGuardar);
+        const btnGuardarHtml = btnGuardar ? btnGuardar.innerHTML : '';
         if (btnGuardar) {
             btnGuardar.disabled = true;
             btnGuardar.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Guardando...';
@@ -225,9 +227,7 @@
             // Restaurar boton de guardado
             if (btnGuardar) {
                 btnGuardar.disabled = false;
-                btnGuardar.innerHTML = clienteId
-                    ? '<i class="bi bi-save me-1"></i>Actualizar'
-                    : '<i class="bi bi-save me-1"></i>Guardar';
+                btnGuardar.innerHTML = btnGuardarHtml;
             }
 
             // Error boundary: renderizar errores en el contenedor del offcanvas
@@ -244,14 +244,23 @@
                     // Formatear errores de campo (incluye contactos anidados)
                     const fields = Object.keys(errorData).filter(function(k) { return k !== 'detail'; });
                     if (fields.length > 0) {
-                        const items = fields.map(function(field) {
-                            return '<li><strong>' + field.toUpperCase() + ':</strong> ' + formatApiError(errorData[field]) + '</li>';
-                        }).join('');
-                        errorContainer.innerHTML = '<ul class="mb-0">' + items + '</ul>';
+                        // textContent: los mensajes del servidor pueden repetir datos del usuario
+                        const lista = d.createElement('ul');
+                        lista.className = 'mb-0';
+                        fields.forEach(function(field) {
+                            const li = d.createElement('li');
+                            const etiqueta = d.createElement('strong');
+                            const nombre = field === 'non_field_errors' ? 'General' : field.replace(/_/g, ' ');
+                            etiqueta.textContent = nombre.charAt(0).toUpperCase() + nombre.slice(1) + ': ';
+                            li.append(etiqueta, formatApiError(errorData[field]));
+                            lista.appendChild(li);
+                        });
+                        errorContainer.replaceChildren(lista);
                     } else {
                         errorContainer.textContent = 'Error de validacion. Revise los datos del formulario.';
                     }
                 }
+                errorContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
 
             console.error('[clientes.editor:guardar] Error ' + (response?.status || 500), errorData);

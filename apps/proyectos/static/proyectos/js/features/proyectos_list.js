@@ -49,7 +49,7 @@
     function fmtMonedaProyecto(value) {
         var n = parseFloat(value || 0);
         if (isNaN(n)) return '—';
-        return '$ ' + n.toLocaleString('en-US', { maximumFractionDigits: 0 });
+        return '$ ' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
     }
 
     function renderNombreProyecto(data, type, row) {

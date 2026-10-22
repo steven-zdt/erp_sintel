@@ -16,8 +16,9 @@ La corrida sobre la BD dev destapo 3 bugs heredados del CRM que estos tests fija
   el asiento de un proveedor con ReteIVA no cuadraba.
 - KardexService guardaba costo 0 en salidas sin costo: asiento vacio.
 
-Fuera de este test (pendiente de decision contable, ver memoria.md): reglas
-para las categorias de gasto (`categoria_contable`) y para notas credito.
+Decisiones contables del 2026-10-17 (memoria.md) que tambien fija: una regla por
+categoria de gasto, reglas de notas credito con los conceptos que emite el
+extractor y toda cuenta de regla presente en el PUC semilla.
 """
 
 import os
@@ -34,13 +35,15 @@ from apps.contabilidad.integracion.extractores import inventario as ext_inventar
 from apps.contabilidad.models import (
     AsientoContable,
     ConfiguracionRetenciones,
+    CuentaContable,
     MovimientoContable,
     ReglaContable,
 )
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
 from apps.empleados.models import Contrato, Devengo, Empleado
-from apps.facturas.models import Factura
-from apps.gastos.models import ResolucionDIAN
+from apps.facturas.models import Factura, NotaCredito
+from apps.gastos.choices.categoria_contable import CATEGORIA_CONTABLE_CHOICES
+from apps.gastos.models import DocumentoSoporte, ResolucionDIAN
 from apps.gastos.services.business_service import GastoBusinessService
 from apps.inventario.models import MovimientoInventario, Producto
 from apps.inventario.services.business_service import KardexService
@@ -51,8 +54,8 @@ D = Decimal
 TM = MovimientoInventario.TipoMovimiento
 RETENCIONES = ("RETEFUENTE", "RETEICA", "RETEIVA")
 
-# Pares (tipo_transaccion, concepto) que emiten los extractores, salvo las
-# categorias de gasto y las notas credito (sin regla semilla, ver docstring).
+# Pares (tipo_transaccion, concepto) que emiten los extractores; las categorias
+# de gasto (concepto = Gasto.categoria_contable) se agregan en el test.
 PARES_EXTRACTORES = {
     TipoTransaccion.VENTA_FACTURA: (
         "INGRESO_PRINCIPAL",
@@ -62,6 +65,18 @@ PARES_EXTRACTORES = {
     ),
     TipoTransaccion.COMPRA_GASTO: (
         "GASTO_GENERAL",
+        "IVA_DESCONTABLE",
+        *RETENCIONES,
+        "PASIVO_COMPRA_GASTO",
+    ),
+    TipoTransaccion.VENTA_NOTA_CREDITO: (
+        "DEVOLUCION_VENTA",
+        "IVA_GENERADO",
+        *RETENCIONES,
+        "CXC_CLIENTES",
+    ),
+    TipoTransaccion.COMPRA_NOTA_CREDITO: (
+        "DEVOLUCION_COMPRA",
         "IVA_DESCONTABLE",
         *RETENCIONES,
         "PASIVO_COMPRA_GASTO",
@@ -138,7 +153,10 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
             fecha_fin=date(self.hoy.year + 1, 1, 1),
             vigente=True,
         )
-        for proveedor, ref in ((prov, "F3-G1"), (prov_reteiva, "F3-G2")):
+        for proveedor, ref, categoria in (
+            (prov, "F3-G1", "ARRENDAMIENTOS"),
+            (prov_reteiva, "F3-G2", None),
+        ):
             ok, out, _code = GastoBusinessService.procesar_gasto(
                 {
                     "resolucion_dian": resolucion.id,
@@ -147,6 +165,7 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
                     "subtotal": "1000000.00",
                     "numero_documento_proveedor": ref,
                     "descripcion": f"Gasto {ref}",
+                    "categoria_contable": categoria,
                 }
             )
             self.assertTrue(ok, out)
@@ -156,7 +175,7 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
             ("F3V-1", "VENTA", "900123456", "800333001"),
             ("F3C-1", "COMPRA", "900333001", "900123456"),
         ):
-            Factura.objects.create(
+            factura = Factura.objects.create(
                 numero=numero,
                 prefijo=numero[:3],
                 consecutivo=1,
@@ -171,6 +190,16 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
                 subtotal=D("1000000.00"),
                 impuestos=D("190000.00"),
                 total=D("1190000.00"),
+            )
+            # NC parcial: 100.000 + IVA 19.000, con ReteFuente 2.500.
+            NotaCredito.objects.create(
+                factura=factura,
+                numero=f"NC-{numero}",
+                fecha_emision=ahora,
+                subtotal=D("100000.00"),
+                impuestos=D("19000.00"),
+                total=D("119000.00"),
+                retefuente=D("2500.00"),
             )
 
         empleado = Empleado.objects.create(
@@ -233,17 +262,27 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
         pares = {
             (tipo.value, c) for tipo, conceptos in PARES_EXTRACTORES.items() for c in conceptos
         }
+        pares |= {
+            (TipoTransaccion.COMPRA_GASTO.value, categoria)
+            for categoria, _nombre in CATEGORIA_CONTABLE_CHOICES
+        }
         for tipo_mov, tipo_tx in ext_inventario._TIPOS_CONTABILIZABLES.items():
             pares |= {(tipo_tx.value, c) for c, _lado in ext_inventario._LINEAS_POR_TIPO[tipo_mov]}
 
         self.assertEqual(sorted(pares - sembradas), [])
+
+    def test_cuentas_de_las_reglas_existen_en_el_puc_semilla(self):
+        cuentas = set(CuentaContable.objects.values_list("codigo", flat=True))
+        usadas = set(ReglaContable.objects.values_list("cuenta_codigo", flat=True))
+
+        self.assertEqual(sorted(usadas - cuentas), [])
 
     def test_corrida_integral_contabiliza_todas_las_apps_y_cuadra(self):
         resumen = ContabilidadBusinessService().ejecutar_integracion_completa()
 
         esperados = {
             "ExtractorGastos": 2,
-            "ExtractorFacturas": 2,
+            "ExtractorFacturas": 4,
             "ExtractorNomina": 1,
             "ExtractorInventario": 6,
         }
@@ -270,6 +309,50 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
         # Base 1.000.000, ReteIVA 15 %: total neto 850.000 + retencion 150.000.
         self.assertEqual(haber["RETEIVA"], D("150000.00"))
         self.assertEqual(haber["PASIVO_COMPRA_GASTO"], D("850000.00"))
+
+    def test_gasto_con_categoria_usa_la_cuenta_de_la_categoria(self):
+        ContabilidadBusinessService().ejecutar_integracion_completa()
+
+        doc = DocumentoSoporte.objects.get(categoria_contable="ARRENDAMIENTOS")
+        asiento = AsientoContable.objects.get(
+            documento_origen_app="gastos", documento_origen_id=doc.id
+        )
+        debe = dict(
+            asiento.movimientos.filter(debe__gt=0).values_list("descripcion", "cuenta_codigo")
+        )
+        self.assertEqual(debe["ARRENDAMIENTOS"], "541005")
+
+    def test_notas_credito_contabilizan_con_las_reglas_semilla(self):
+        ContabilidadBusinessService().ejecutar_integracion_completa()
+
+        def lineas(numero_nota):
+            asiento = AsientoContable.objects.get(
+                documento_origen_modelo="NotaCredito", descripcion__contains=numero_nota
+            )
+            return {
+                m.descripcion: (m.cuenta_codigo, m.debe, m.haber) for m in asiento.movimientos.all()
+            }
+
+        # Venta: DB devolucion + IVA; CR ReteFuente reversada + CxC neta.
+        self.assertEqual(
+            lineas("NC-F3V-1"),
+            {
+                "DEVOLUCION_VENTA": ("417505", D("100000.00"), D("0")),
+                "IVA_GENERADO": ("240801", D("19000.00"), D("0")),
+                "RETEFUENTE": ("135515", D("0"), D("2500.00")),
+                "CXC_CLIENTES": ("130505", D("0"), D("116500.00")),
+            },
+        )
+        # Compra, espejo: DB CxP neta + ReteFuente; CR devolucion + IVA descontable.
+        self.assertEqual(
+            lineas("NC-F3C-1"),
+            {
+                "DEVOLUCION_COMPRA": ("617505", D("0"), D("100000.00")),
+                "IVA_DESCONTABLE": ("240802", D("0"), D("19000.00")),
+                "RETEFUENTE": ("236540", D("2500.00"), D("0")),
+                "PASIVO_COMPRA_GASTO": ("233595", D("116500.00"), D("0")),
+            },
+        )
 
     def test_segunda_corrida_es_idempotente(self):
         servicio = ContabilidadBusinessService()

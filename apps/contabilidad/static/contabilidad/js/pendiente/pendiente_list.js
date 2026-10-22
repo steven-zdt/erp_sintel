@@ -42,7 +42,7 @@
     if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
       return '$ ' + w.DOMUtils.formatCurrency(n, { minimumFractionDigits: 2, maximumFractionDigits: 2, showSymbol: false });
     }
-    return '$ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return '$ ' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   function renderTipo(value) {

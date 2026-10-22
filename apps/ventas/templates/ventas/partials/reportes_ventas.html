@@ -23,13 +23,13 @@
       {% sintel_kpi_card icon="receipt" color="success" value=result.totals.cantidad_ventas|floatformat:0 label="Ventas" %}
     </div>
     <div class="col-6 col-xl-3">
-      {% sintel_kpi_card icon="cash-stack" color="primary" value=result.totals.subtotal|floatformat:0 label="Subtotal" %}
+      {% sintel_kpi_card icon="cash-stack" color="primary" value=result.totals.subtotal|floatformat:"0g" label="Subtotal" %}
     </div>
     <div class="col-6 col-xl-3">
-      {% sintel_kpi_card icon="percent" color="secondary" value=result.totals.impuestos|floatformat:0 label="Impuestos" %}
+      {% sintel_kpi_card icon="percent" color="secondary" value=result.totals.impuestos|floatformat:"0g" label="Impuestos" %}
     </div>
     <div class="col-6 col-xl-3">
-      {% sintel_kpi_card icon="cash-coin" color="success" value=result.totals.total|floatformat:0 label="Total" %}
+      {% sintel_kpi_card icon="cash-coin" color="success" value=result.totals.total|floatformat:"0g" label="Total" %}
     </div>
   </div>
 

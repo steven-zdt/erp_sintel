@@ -77,9 +77,9 @@ def test_dos_abonos_concurrentes_solo_uno_aplica_sin_sobrepago(empresa):
     exitosos = [n for n, r in resultados.items() if r == "OK"]
     rechazados = [n for n, r in resultados.items() if r.startswith("RECHAZADO")]
     assert len(exitosos) == 1, f"Se esperaba exactamente 1 abono exitoso, resultados: {resultados}"
-    assert (
-        len(rechazados) == 1
-    ), f"Se esperaba exactamente 1 abono rechazado, resultados: {resultados}"
+    assert len(rechazados) == 1, (
+        f"Se esperaba exactamente 1 abono rechazado, resultados: {resultados}"
+    )
 
     cartera_final = Cartera.objects.get(uuid=cartera_uuid)
     # Invariante critica: el saldo NUNCA debe quedar negativo ni el

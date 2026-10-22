@@ -51,14 +51,14 @@
         var cls = alerta ? 'bg-danger' : 'bg-success';
         var icon = alerta ? '<i class="bi bi-exclamation-triangle-fill me-1" style="font-size:.7rem"></i>' : '';
         var unidad = row.unidad ? '<span class="text-muted">' + escapeHtmlProducto(row.unidad) + '</span>' : '';
-        return '<div class="text-center lh-sm"><span class="badge ' + cls + '">' + icon + actual.toLocaleString('en-US', { maximumFractionDigits: 2 }) + ' ' + unidad + '</span>' +
-            '<div class="text-muted mt-1" style="font-size:.68rem">mín ' + minimo.toLocaleString('en-US', { maximumFractionDigits: 2 }) + '</div></div>';
+        return '<div class="text-center lh-sm"><span class="badge ' + cls + '">' + icon + actual.toLocaleString('es-CO', { maximumFractionDigits: 2 }) + ' ' + unidad + '</span>' +
+            '<div class="text-muted mt-1" style="font-size:.68rem">mín ' + minimo.toLocaleString('es-CO', { maximumFractionDigits: 2 }) + '</div></div>';
     }
 
     function renderPrecioProducto(data, type, row) {
-        var precio = row.precio_venta ? '$' + parseFloat(row.precio_venta).toLocaleString('en-US', { maximumFractionDigits: 0 }) : '$0';
+        var precio = row.precio_venta ? '$' + parseFloat(row.precio_venta).toLocaleString('es-CO', { maximumFractionDigits: 0 }) : '$0';
         var costo = row.costo_promedio
-            ? '<div class="text-muted mt-1" style="font-size:.72rem">Costo: $' + parseFloat(row.costo_promedio).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</div>' : '';
+            ? '<div class="text-muted mt-1" style="font-size:.72rem">Costo: $' + parseFloat(row.costo_promedio).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</div>' : '';
         return '<div class="text-end lh-sm"><div class="fw-semibold">' + precio + '</div>' + costo + '</div>';
     }
 

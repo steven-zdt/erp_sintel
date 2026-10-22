@@ -46,7 +46,7 @@
     if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
       return '$' + w.DOMUtils.formatCurrency(Math.round(n), { minimumFractionDigits: 0, maximumFractionDigits: 0, showSymbol: false });
     }
-    return '$' + Math.round(n).toLocaleString('en-US');
+    return '$' + Math.round(n).toLocaleString('es-CO');
   }
 
   // ── DataTables (tabla "Cuentas por Pagar") ──────────────────────────────

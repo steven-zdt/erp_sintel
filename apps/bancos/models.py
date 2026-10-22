@@ -59,7 +59,7 @@ class ExtractoBancario(BaseModel):
     mes = models.IntegerField(choices=MES_CHOICES, verbose_name=_("Mes"))
     anio = models.IntegerField(verbose_name=_("Anio"))
     archivo_s3 = models.FileField(
-        upload_to="extractos/", null=True, blank=True, verbose_name=_("Archivo de Extracto")
+        upload_to="bancos/", null=True, blank=True, verbose_name=_("Archivo de Extracto")
     )
     procesado = models.BooleanField(default=False, verbose_name=_("Procesado"))
     saldo_inicial = models.DecimalField(

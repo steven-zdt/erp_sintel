@@ -65,9 +65,7 @@ def test_kpis_desglosa_sin_pago_parcial_y_vencidas(client, admin_user, empresa):
         empresa, cliente, "FE-K-4", 4, Factura.EstadoPago.PAGADA, hoy - timedelta(days=30)
     )
 
-    resp = client.get(
-        "/api/v1/clientes/cartera/kpis/"
-    )
+    resp = client.get("/api/v1/clientes/cartera/kpis/")
     assert resp.status_code == 200
     data = resp.json()
     assert data["sin_pago_count"] == 2

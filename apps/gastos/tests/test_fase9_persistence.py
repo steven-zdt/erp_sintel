@@ -108,11 +108,11 @@ def test_creacion_gasto_completo_persistencia(client, empresa):
 
 @pytest.mark.django_db
 @override_settings(DEBUG=True)
-def test_gasto_con_resolucion_de_fecha_pasada_es_permitido(client, empresa):
+def test_gasto_con_resolucion_vencida_es_rechazado(client, empresa):
     """
-    Verifica que la fecha del documento NO esta restringida por el rango de fechas
-    de la resolucion DIAN. La resolucion solo controla el consecutivo/numeracion.
-    Un gasto con fecha de hoy puede usar una resolucion cuyas fechas son del pasado.
+    G-11 (Lote 5): la fecha del DOCUMENTO del proveedor no se restringe por la resolucion, pero
+    la EMISION (hoy) si exige una resolucion vigente y dentro de sus fechas de aplicacion.
+    Una resolucion cuyas fechas son del pasado ya no sirve para emitir.
     """
     user = User.objects.create_user(
         username="auditor_fecha", email="fecha@sintel.net.co", password="password", rol="ADMIN"
@@ -154,7 +154,19 @@ def test_gasto_con_resolucion_de_fecha_pasada_es_permitido(client, empresa):
         content_type="application/json",
     )
 
-    # Debe crear el gasto sin importar el rango de fechas de la resolucion
+    assert response.status_code == status.HTTP_400_BAD_REQUEST, response.content
+    assert "resolucion_no_vigente" in response.content.decode()
+
+    # Con una resolucion vigente hoy, la fecha (pasada) del documento si es valida
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    hoy = timezone.localdate()
+    res.fecha_inicio = hoy - timedelta(days=30)
+    res.fecha_fin = hoy + timedelta(days=300)
+    res.save()
+    response = client.post("/api/v1/gastos/", data=payload, content_type="application/json")
     assert response.status_code == status.HTTP_201_CREATED, (
         f"Se esperaba 201 pero se obtuvo {response.status_code}: {response.data}"
     )

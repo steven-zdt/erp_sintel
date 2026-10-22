@@ -401,6 +401,11 @@ class MovimientoBancarioAplicacionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("El monto aplicado debe ser mayor a 0.")
         return value
 
+    def validate_confianza(self, value):
+        if value is not None and not (0 <= value <= 1):
+            raise serializers.ValidationError("La confianza debe estar entre 0 y 1.")
+        return value
+
 
 class AsignacionPagoItemSerializer(serializers.Serializer):
     """PLAN_REESTRUCTURACION_CAUSACIONES_BANCOS_CONCILIACION_CXC_CXP_UI_LOOP.md

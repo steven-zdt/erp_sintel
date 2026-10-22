@@ -18,8 +18,19 @@ por lo que el router debe registrar con ruta vacía "" para generar /api/v1/fact
 - Silent Success: actualización automática de FacturaAnexos si XML es más completo
 """
 
+from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from apps.facturas.api.views_mail_ingestion import (
+    MailIngestionCandidateXMLAPIView,
+    MailIngestionImportSelectedAPIView,
+    MailIngestionRunCandidatesAPIView,
+    MailIngestionRunCreateAPIView,
+    MailIngestionRunDetailAPIView,
+    MailIngestionRunDocumentsAPIView,
+    MailIngestionRunsListAPIView,
+    MailIngestionSearchAPIView,
+)
 from apps.facturas.api.viewsets import FacturaViewSet, ItemFacturaViewSet, NotaCreditoViewSet
 
 # # WARNING: DEPRECATED v2.40: datatables.py eliminado - usar GET /api/v1/facturas/ con StandardResultsSetPagination
@@ -71,10 +82,40 @@ router.register(
 # - GET/POST/DELETE /api/v1/facturas/items-factura/ (CRUD items de factura)
 # - GET/DELETE /api/v1/facturas/notas-credito/ (CRUD notas de crédito)
 # - GET /api/v1/facturas/notas-credito/{id}/xml/ (obtener XML de nota de crédito)
-urlpatterns = router.urls
-
-# Las rutas de ingesta por correo (ingesta-correo/*) vuelven con el maildigester
-# en la Fase 6 (decision D4).
+# Ingesta por correo (Fase 6). Van ANTES de router.urls: FacturaViewSet esta
+# registrado con prefijo vacio ({uuid}/...).
+_INGESTA = "ingesta-correo/"
+urlpatterns = [
+    path(f"{_INGESTA}run/", MailIngestionRunCreateAPIView.as_view(), name="facturas_mail_run"),
+    path(f"{_INGESTA}search/", MailIngestionSearchAPIView.as_view(), name="facturas_mail_search"),
+    path(f"{_INGESTA}runs/", MailIngestionRunsListAPIView.as_view(), name="facturas_mail_runs"),
+    path(
+        f"{_INGESTA}runs/<uuid:run_uuid>/",
+        MailIngestionRunDetailAPIView.as_view(),
+        name="facturas_mail_run_detail",
+    ),
+    path(
+        f"{_INGESTA}runs/<uuid:run_uuid>/documents/",
+        MailIngestionRunDocumentsAPIView.as_view(),
+        name="facturas_mail_run_documents",
+    ),
+    path(
+        f"{_INGESTA}runs/<uuid:run_uuid>/candidates/",
+        MailIngestionRunCandidatesAPIView.as_view(),
+        name="facturas_mail_run_candidates",
+    ),
+    path(
+        f"{_INGESTA}runs/<uuid:run_uuid>/import-selected/",
+        MailIngestionImportSelectedAPIView.as_view(),
+        name="facturas_mail_import_selected",
+    ),
+    path(
+        f"{_INGESTA}candidates/<uuid:candidate_uuid>/xml/",
+        MailIngestionCandidateXMLAPIView.as_view(),
+        name="facturas_mail_candidate_xml",
+    ),
+    *router.urls,
+]
 
 # # WARNING: v2.61.2: DOCUMENTACIÓN DE ENDPOINTS OPTIMIZADOS
 #

@@ -16,6 +16,7 @@ from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 from ..models import Cotizacion, CotizacionItem, Producto, Servicio
 from ..services import (
@@ -249,7 +250,7 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
         Content-Disposition que exportar-pdf) para no romper consumidores
         que ya esperan descargar el archivo en la misma llamada."""
         instance = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         cotizacion, pdf_content = CotizacionService.generar_pdf_y_enviar(instance, usuario=usuario)
         filename = f"Cotizacion_{cotizacion.codigo_unico or cotizacion.numero_cotizacion}.pdf"
         response = HttpResponse(pdf_content, content_type="application/pdf")
@@ -266,7 +267,7 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
         Centro de Aprobaciones del Dashboard decide (ver apps.approvals). CotizacionService.generar_pdf_y_enviar() la exige antes
         de permitir el primer envio."""
         instance = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         cotizacion = CotizacionService.solicitar_aprobacion(instance, usuario)
         return Response(self.get_serializer(cotizacion).data)
 
@@ -331,7 +332,7 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
         # con el detalle estructurado, igual que create()/update() de esta
         # misma vista (no envuelven sus propias llamadas al service).
         instance = self.get_object()
-        usuario = getattr(request.user, "perfil", None)
+        usuario = PerfilCRUDService.perfil_de(request.user)
         motivo = request.data.get("motivo", "") if hasattr(request, "data") else ""
         cotizacion = CotizacionService.cambiar_estado(
             instance, nuevo_estado, usuario=usuario, motivo=motivo
@@ -457,5 +458,5 @@ class CotizacionItemViewSet(CotizacionItemServiceMixin, ServiceErrorMixin, BaseM
 
     def destroy(self, _request, *args, **kwargs):
         instance = self.get_object()
-        self.business_service_class.eliminar_item(instance)
+        self.service_eliminar_item(instance)
         return Response(status=status.HTTP_204_NO_CONTENT)

@@ -49,7 +49,7 @@
 
   function renderMoneda(value) {
     var n = parseFloat(value) || 0;
-    return '<span>$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
+    return '<span>$' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
   }
 
   function renderCuadratura(data, type, row) {
@@ -60,7 +60,7 @@
       return '<span class="badge bg-success"><i class="bi bi-check-circle"></i> Cuadrado</span>';
     }
     return '<span class="badge bg-danger"><i class="bi bi-x-circle"></i> $' +
-      diferencia.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
+      diferencia.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
   }
 
   function renderAcciones(data, type, row) {

@@ -2,10 +2,10 @@
 {# cuenta_offcanvas_detalle.html - Vista de detalle de CuentaContable (read-only) v2.60 #}
 {# ⚠️ Feature-Sliced Design: Template dedicado exclusivamente para CuentaContable #}
 {# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/cuentas-contables/{id}/render-offcanvas/detalle/ #}
-<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-detalle" 
-     aria-labelledby="offcanvas-cuenta-detalle-label" style="width: 90%; max-width: 600px;">
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-contable-detalle" 
+     aria-labelledby="offcanvas-cuenta-contable-detalle-label" style="width: 90%; max-width: 600px;">
   <div class="offcanvas-header border-bottom bg-primary text-white">
-    <h5 class="offcanvas-title" id="offcanvas-cuenta-detalle-label">
+    <h5 class="offcanvas-title" id="offcanvas-cuenta-contable-detalle-label">
       <i class="bi bi-eye me-2"></i>Detalle de Cuenta Contable
     </h5>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
@@ -106,7 +106,7 @@
 
 <script>
 (function() {
-  const offcanvasEl = document.getElementById('offcanvas-cuenta-detalle');
+  const offcanvasEl = document.getElementById('offcanvas-cuenta-contable-detalle');
   
   if (offcanvasEl && window.bootstrap && window.bootstrap.Offcanvas) {
     // UIManager gestiona dispose + backdrops + show (AGENTS.md §26)

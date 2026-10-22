@@ -51,7 +51,7 @@
 
     function renderAdquisicion(data, type, row) {
         var fecha = row.fecha_adquisicion ? new Date(row.fecha_adquisicion + 'T00:00:00').toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-        var costo = row.costo_adquisicion ? '<div class="fw-semibold mt-1">$' + Number(row.costo_adquisicion).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</div>' : '';
+        var costo = row.costo_adquisicion ? '<div class="fw-semibold mt-1">$' + Number(row.costo_adquisicion).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</div>' : '';
         return '<div class="text-end lh-sm"><div class="text-muted" style="font-size:.8rem">' + fecha + '</div>' + costo + '</div>';
     }
 

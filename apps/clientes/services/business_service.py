@@ -1,6 +1,8 @@
 import logging
 import re
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
@@ -119,10 +121,9 @@ class ClienteBusinessService:
         exigirla ahi habria roto ambos flujos reales sin beneficio (la
         info de representante no viene en el XML de la factura).
         """
-        data = self._sanitize_retenciones(data)
-
         created = False
         if cliente_instance:
+            data = self._sanitize_retenciones(data, cliente_instance)
             cliente = self.crud.update_cliente(cliente_instance, data)
         else:
             # 1. Normalize and check uniqueness
@@ -134,11 +135,16 @@ class ClienteBusinessService:
                 tipo_documento=tipo_doc, numero_documento=num_doc
             ).first()
 
+            data = self._sanitize_retenciones(data, existing)
             if existing:
                 cliente = self.crud.update_cliente(existing, data)
             else:
                 cliente = self.crud.create_cliente(data)
                 created = True
+
+        # 1b. Las retenciones del cliente viajan a Contabilidad y a Ventas
+        if created or any(campo in data for campo in self._retenciones_campos()):
+            self._sincronizar_retenciones(cliente)
 
         # 2. Sync contacts if provided
         if contactos_raw is not None:
@@ -194,9 +200,7 @@ class ClienteBusinessService:
             return
 
         existing_ids = set(
-            ContactoCliente.objects.filter(
-                cliente_id=cliente_id
-            ).values_list("id", flat=True)
+            ContactoCliente.objects.filter(cliente_id=cliente_id).values_list("id", flat=True)
         )
         submitted_ids = set()
 
@@ -210,8 +214,22 @@ class ClienteBusinessService:
             if not nombre or not email:
                 continue
 
+            try:
+                validate_email(email)
+            except DjangoValidationError:
+                raise ValidationError(
+                    {"contactos": [f"El correo '{email}' del contacto '{nombre}' no es valido."]}
+                ) from None
+
             c_id = c_data.get("id")
-            if c_id and int(c_id) in existing_ids:
+            if c_id not in (None, ""):
+                try:
+                    c_id = int(c_id)
+                except (TypeError, ValueError):
+                    raise ValidationError(
+                        {"contactos": [f"El id de contacto '{c_id}' no es valido."]}
+                    ) from None
+            if c_id and c_id in existing_ids:
                 # Update
                 contacto = ContactoCliente.objects.get(id=c_id)
                 payload = self._clean_payload(c_data)
@@ -229,29 +247,33 @@ class ClienteBusinessService:
         if to_delete:
             ContactoCliente.objects.filter(id__in=to_delete).delete()
 
-    def _sanitize_retenciones(self, payload: dict) -> dict:
+    def _sanitize_retenciones(self, payload: dict, instancia: Cliente | None = None) -> dict:
         """
-        Zero Trust: Limpia flags y porcentajes de retención si el cliente no es retenedor.
+        Zero Trust: deja coherentes las retenciones capturadas en el cliente (segun su RUT).
+        Un PATCH que no las toca no las reinicia (antes cualquier edicion, p. ej. cambiar el
+        email, las borraba): lo que no llega se toma de la instancia.
         """
-        es_retenedor = payload.get("es_retenedor", False)
+        from apps.contabilidad.services.retenciones_service import RetencionesService
 
-        if not es_retenedor:
-            payload["aplica_retefuente"] = False
-            payload["retefuente_porcentaje"] = 0
-            payload["aplica_reteica"] = False
-            payload["reteica_porcentaje"] = 0
-            payload["aplica_reteiva"] = False
-            payload["reteiva_porcentaje"] = 0
-        else:
-            # Sanitización fina: si la flag individual es False, el porcentaje debe ser 0
-            if not payload.get("aplica_retefuente", False):
-                payload["retefuente_porcentaje"] = 0
-            if not payload.get("aplica_reteica", False):
-                payload["reteica_porcentaje"] = 0
-            if not payload.get("aplica_reteiva", False):
-                payload["reteiva_porcentaje"] = 0
+        return RetencionesService.depurar_retenciones_tercero(payload, instancia)
 
-        return payload
+    @staticmethod
+    def _retenciones_campos() -> tuple:
+        from apps.contabilidad.services.retenciones_service import RetencionesService
+
+        return RetencionesService.CAMPOS_RETENCION_TERCERO
+
+    @staticmethod
+    def _sincronizar_retenciones(cliente: Cliente) -> None:
+        """Refleja las retenciones del cliente en Contabilidad (`ConfiguracionRetenciones`) y
+        recalcula las ventas en BORRADOR del cliente, que son las unicas que aun pueden cambiar."""
+        from apps.contabilidad.services.retenciones_service import RetencionesService
+        from apps.ventas.services.retenciones import VentaRetencionesService
+
+        RetencionesService.sincronizar_configuracion_tercero(
+            tercero=cliente, tipo_tercero="CLIENTE", naturaleza="VENTA"
+        )
+        VentaRetencionesService.refrescar_borradores_de_cliente(cliente)
 
     def _clean_payload(self, data: dict) -> dict:
         """Removes metadata fields before DB save."""
@@ -281,9 +303,7 @@ class CarteraBusinessService:
         cliente_id = data.get("cliente_id")
         cliente = Cliente.objects.filter(id=cliente_id).first()
         if not cliente:
-            raise ValidationError(
-                {"cliente": ["El cliente especificado no existe."]}
-            )
+            raise ValidationError({"cliente": ["El cliente especificado no existe."]})
 
         numero_factura = data.get("numero_factura")
 
@@ -328,15 +348,9 @@ class CarteraBusinessService:
 
         monto = Decimal(str(monto))
 
-        cartera = (
-            Cartera.objects.select_for_update()
-            .filter(uuid=cartera_uuid)
-            .first()
-        )
+        cartera = Cartera.objects.select_for_update().filter(uuid=cartera_uuid).first()
         if not cartera:
-            raise ValidationError(
-                {"detail": "La obligacion de cartera no existe."}
-            )
+            raise ValidationError({"detail": "La obligacion de cartera no existe."})
 
         if cartera.estado_pago == "PAGADA":
             raise ValidationError({"detail": "La obligacion ya esta pagada en su totalidad."})
@@ -356,9 +370,7 @@ class CarteraBusinessService:
         return cartera, monto
 
     @staticmethod
-    def agregar_nota(
-        cartera_uuid, texto: str, usuario=None, tipo: str = "SEGUIMIENTO"
-    ):
+    def agregar_nota(cartera_uuid, texto: str, usuario=None, tipo: str = "SEGUIMIENTO"):
         """
         Registra una anotacion de seguimiento sobre una obligacion de
         Cartera (mision "Clientes + Cartera" seccion 29-30). Append-only --
@@ -371,13 +383,9 @@ class CarteraBusinessService:
         if not texto:
             raise ValidationError({"texto": ["El texto de la nota es requerido."]})
 
-        cartera = (
-            Cartera.objects.filter(uuid=cartera_uuid).only("id").first()
-        )
+        cartera = Cartera.objects.filter(uuid=cartera_uuid).only("id").first()
         if not cartera:
-            raise ValidationError(
-                {"detail": "La obligacion de cartera no existe."}
-            )
+            raise ValidationError({"detail": "La obligacion de cartera no existe."})
 
         return CarteraNota.objects.create(
             cartera=cartera,
@@ -388,9 +396,7 @@ class CarteraBusinessService:
 
     @staticmethod
     @transaction.atomic
-    def registrar_abono_desde_conciliacion_bancaria(
-        factura_uuid, monto, fecha=None
-    ):
+    def registrar_abono_desde_conciliacion_bancaria(factura_uuid, monto, fecha=None):
         """
         DEUDA-C03 "Clientes + Cartera" (decision del usuario, 2026-09-11):
         Bancos es la unica fuente que dispara este metodo, al conciliar una
@@ -453,11 +459,7 @@ class CarteraBusinessService:
 
         cartera = Cartera.objects.filter(factura_uuid=factura.uuid).first()
         if not cartera:
-            cliente = (
-                Cliente.objects.filter(uuid=factura.cliente_uuid)
-                .only("id")
-                .first()
-            )
+            cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).only("id").first()
             if not cliente:
                 return None
             hoy = fecha or tz.now().date()

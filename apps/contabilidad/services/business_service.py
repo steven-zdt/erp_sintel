@@ -9,11 +9,11 @@ Business Service para la app contabilidad (v3.5).
 
 import contextlib
 import logging
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from django.db import transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -33,6 +33,11 @@ logger = logging.getLogger(__name__)
 
 class ContabilidadBusinessService:
     """Servicio de orquestación y reglas de negocio contable."""
+
+    # Campos de un periodo que la API puede escribir (fecha_cierre/cerrado_por los fija el cierre)
+    CAMPOS_PERIODO_EDITABLES = frozenset(
+        {"periodo", "fecha_inicio", "fecha_fin", "estado", "observaciones"}
+    )
 
     def __init__(self):
         self.crud = ContabilidadCRUDService()
@@ -133,8 +138,17 @@ class ContabilidadBusinessService:
                     {"movimientos": f"La cuenta {cuenta.codigo} no es auxiliar nivel 6."}
                 )
 
-            debe = Decimal(str(mov.get("debe", 0) or 0))
-            haber = Decimal(str(mov.get("haber", 0) or 0))
+            try:
+                debe = Decimal(str(mov.get("debe", 0) or 0))
+                haber = Decimal(str(mov.get("haber", 0) or 0))
+            except InvalidOperation:
+                raise ValidationError(
+                    {"movimientos": f"La linea {idx} tiene un debito o credito no numerico."}
+                ) from None
+            if not (debe.is_finite() and haber.is_finite()) or debe < 0 or haber < 0:
+                raise ValidationError(
+                    {"movimientos": f"La linea {idx} no admite montos negativos ni no numericos."}
+                )
             if debe == Decimal("0") and haber == Decimal("0"):
                 raise ValidationError(
                     {"movimientos": f"La linea {idx} debe tener debito o credito mayor a cero."}
@@ -195,6 +209,12 @@ class ContabilidadBusinessService:
                     }
                 )
 
+    @staticmethod
+    def _validar_estado(estado: Any) -> None:
+        validos = {valor for valor, _ in AsientoContable.ESTADO_CHOICES}
+        if not isinstance(estado, str) or estado not in validos:
+            raise ValidationError({"estado": f"Estado invalido. Opciones: {sorted(validos)}."})
+
     def _validar_periodo(self, fecha: Any) -> None:
         """Valida que la fecha no corresponda a un periodo cerrado."""
         esta_cerrado, periodo = verificar_periodo_cerrado(fecha)
@@ -230,6 +250,7 @@ class ContabilidadBusinessService:
         """Orquesta la creación de un asiento con validaciones de negocio."""
         movimientos = payload.get("movimientos", [])
         estado = payload.get("estado", "BORRADOR")
+        self._validar_estado(estado)
         fecha = payload.get("fecha")
         if not payload.get("numero"):
             payload["numero"] = self._generar_numero_asiento()
@@ -247,7 +268,7 @@ class ContabilidadBusinessService:
     @transaction.atomic
     def actualizar_asiento(self, asiento_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         """Orquesta la actualización con validaciones de inmutabilidad."""
-        asiento = AsientoContable.objects.get(id=asiento_id)
+        asiento = AsientoContable.objects.select_for_update().get(id=asiento_id)
 
         # 1. Inmutabilidad
         if asiento.estado in ["APROBADO", "CERRADO"]:
@@ -255,41 +276,158 @@ class ContabilidadBusinessService:
                 {"estado": f"No se puede editar un asiento en estado {asiento.estado}."}
             )
 
+        if "estado" in payload:
+            self._validar_estado(payload["estado"])
+
+        # Numero y documento de origen los fija quien genera el asiento: un cambio se rechaza
+        # (reenviar el mismo valor, como hace el formulario, es inocuo).
+        for campo in (
+            "numero",
+            "documento_origen_app",
+            "documento_origen_modelo",
+            "documento_origen_id",
+            "documento_origen_numero",
+        ):
+            if campo in payload and str(payload[campo] or "") != str(getattr(asiento, campo) or ""):
+                raise ValidationError(
+                    {campo: "No se puede modificar: lo fija el origen del asiento."}
+                )
+
         # 2. Validaciones si se cambia fecha o movimientos
         if "fecha" in payload:
             self._validar_periodo(payload["fecha"])
 
         if "movimientos" in payload:
             payload["movimientos"] = self._normalizar_movimientos(payload["movimientos"])
-            self._validar_cuadratura(payload["movimientos"], payload.get("estado", asiento.estado))
 
-        # 3. Persistencia vía CRUD
+        # 3. Una transicion a APROBADO/CERRADO por PATCH exige lo mismo que `aprobar/`: partida
+        # doble sobre los movimientos que quedarian (los nuevos o, si no vienen, los guardados)
+        # y periodo abierto. Antes solo se validaba cuando el payload traia movimientos.
+        estado_final = payload.get("estado", asiento.estado)
+        if estado_final != asiento.estado or "movimientos" in payload:
+            movimientos_finales = payload.get("movimientos")
+            if movimientos_finales is None:
+                movimientos_finales = self._movimientos_guardados(asiento)
+            self._validar_cuadratura(movimientos_finales, estado_final)
+            if estado_final in ["APROBADO", "CERRADO"]:
+                self._validar_periodo(payload.get("fecha", asiento.fecha))
+
+        # 4. Persistencia vía CRUD
         asiento = self.crud.actualizar_asiento(asiento_id, payload, payload.get("movimientos"))
 
         return {"id": asiento.id, "uuid": str(asiento.uuid), "status": "updated"}
 
+    @staticmethod
+    def _movimientos_guardados(asiento: AsientoContable) -> list[dict[str, Any]]:
+        return [
+            {"cuenta_id": m.cuenta_id, "debe": m.debe, "haber": m.haber}
+            for m in asiento.movimientos.all()
+        ]
+
+    @staticmethod
+    def _recalcular_totales(asiento: AsientoContable) -> AsientoContable:
+        """Totales del asiento = suma real de sus movimientos (SSoT: los movimientos)."""
+        sumas = asiento.movimientos.aggregate(debe=Sum("debe"), haber=Sum("haber"))
+        asiento.debe_total = sumas["debe"] or Decimal("0.00")
+        asiento.haber_total = sumas["haber"] or Decimal("0.00")
+        asiento.save(update_fields=["debe_total", "haber_total", "total_debe", "total_haber"])
+        return asiento
+
+    def _exigir_asiento_borrador(self, asiento: AsientoContable, accion: str) -> None:
+        """Un asiento aprobado/cerrado es inmutable (sus movimientos tambien); se reversa."""
+        if asiento.estado != "BORRADOR":
+            raise ValidationError(
+                {
+                    "estado": f"No se puede {accion} un asiento en estado {asiento.estado}: "
+                    "solo los asientos en BORRADOR admiten cambios (reverselo si fue un error)."
+                }
+            )
+        self._validar_periodo(asiento.fecha)
+
     @transaction.atomic
     def eliminar_asiento(self, asiento_id: int) -> dict[str, Any]:
-        """Elimina un asiento sin restriccion de estado (movimientos por CASCADE)."""
+        """Elimina un asiento en BORRADOR (movimientos por CASCADE). Un asiento aprobado o
+        cerrado es evidencia contable: no se borra, se reversa."""
+        asiento = AsientoContable.objects.select_for_update().get(id=asiento_id)
+        self._exigir_asiento_borrador(asiento, "eliminar")
         self.crud.eliminar_asiento(asiento_id)
         return {"status": "deleted"}
 
     @transaction.atomic
     def aprobar_asiento(self, asiento_id: int) -> dict[str, Any]:
         """Cambia el estado de un asiento a APROBADO validando cuadratura."""
-        asiento = AsientoContable.objects.prefetch_related("movimientos").get(id=asiento_id)
+        asiento = AsientoContable.objects.select_for_update().get(id=asiento_id)
+        if asiento.estado == "APROBADO":
+            return {"id": asiento.id, "estado": "APROBADO"}  # idempotente (doble clic)
+        if asiento.estado != "BORRADOR":
+            raise ValidationError(
+                {"estado": f"No se puede aprobar un asiento en estado {asiento.estado}."}
+            )
 
-        movimientos_data = [
-            {"cuenta_id": m.cuenta_id, "debe": m.debe, "haber": m.haber}
-            for m in asiento.movimientos.all()
-        ]
-
-        self._validar_cuadratura(movimientos_data, "APROBADO")
+        self._validar_cuadratura(self._movimientos_guardados(asiento), "APROBADO")
+        self._validar_periodo(asiento.fecha)
 
         asiento.estado = "APROBADO"
         asiento.save(update_fields=["estado"])
+        self._recalcular_totales(asiento)
 
         return {"id": asiento.id, "estado": "APROBADO"}
+
+    # ------------------------------------------------------------------
+    # Movimientos individuales (API /movimientos-contables/)
+    # ------------------------------------------------------------------
+
+    def _validar_linea(self, debe: Any, haber: Any) -> None:
+        debe = Decimal(str(debe or 0))
+        haber = Decimal(str(haber or 0))
+        if debe < 0 or haber < 0:
+            raise ValidationError({"movimientos": "Debito y credito no pueden ser negativos."})
+        if debe == 0 and haber == 0:
+            raise ValidationError({"movimientos": "La linea debe tener debito o credito."})
+        if debe > 0 and haber > 0:
+            raise ValidationError(
+                {"movimientos": "La linea no puede tener debito y credito simultaneamente."}
+            )
+
+    @transaction.atomic
+    def crear_movimiento(self, payload: dict[str, Any]) -> MovimientoContable:
+        """Agrega una linea a un asiento en BORRADOR y recalcula sus totales."""
+        asiento_id = payload.get("asiento") or payload.get("asiento_id")
+        asiento = AsientoContable.objects.select_for_update().filter(id=asiento_id).first()
+        if asiento is None:
+            raise ValidationError({"asiento": "El asiento no existe."})
+        self._exigir_asiento_borrador(asiento, "agregar movimientos a")
+        self._validar_linea(payload.get("debe"), payload.get("haber"))
+
+        movimiento = self.crud.crear_movimiento(dict(payload))
+        self._recalcular_totales(asiento)
+        return movimiento
+
+    @transaction.atomic
+    def actualizar_movimiento(
+        self, movimiento_id: int, payload: dict[str, Any]
+    ) -> MovimientoContable:
+        """Edita una linea de un asiento en BORRADOR (el asiento no cambia) y recalcula."""
+        movimiento = MovimientoContable.objects.select_related("asiento").get(id=movimiento_id)
+        asiento = AsientoContable.objects.select_for_update().get(id=movimiento.asiento_id)
+        self._exigir_asiento_borrador(asiento, "editar movimientos de")
+
+        datos = {k: v for k, v in payload.items() if k not in ("asiento", "asiento_id")}
+        self._validar_linea(
+            datos.get("debe", movimiento.debe), datos.get("haber", movimiento.haber)
+        )
+        movimiento = self.crud.actualizar_movimiento(movimiento_id, datos)
+        self._recalcular_totales(asiento)
+        return movimiento
+
+    @transaction.atomic
+    def eliminar_movimiento(self, movimiento_id: int) -> None:
+        """Quita una linea de un asiento en BORRADOR y recalcula sus totales."""
+        movimiento = MovimientoContable.objects.get(id=movimiento_id)
+        asiento = AsientoContable.objects.select_for_update().get(id=movimiento.asiento_id)
+        self._exigir_asiento_borrador(asiento, "eliminar movimientos de")
+        self.crud.eliminar_movimiento(movimiento_id)
+        self._recalcular_totales(asiento)
 
     # ============================================================================
     # CRUD CUENTAS (ORQUESTACIÓN)
@@ -302,14 +440,43 @@ class ContabilidadBusinessService:
         if CuentaContable.objects.filter(codigo=codigo).exists():
             raise ValidationError({"codigo": f"Ya existe una cuenta con el código {codigo}."})
 
+        padre = payload.get("cuenta_padre")
+        if padre is not None and payload.get("nivel", 1) <= padre.nivel:
+            raise ValidationError(
+                {"nivel": f"El nivel debe ser mayor al de la cuenta padre ({padre.nivel})."}
+            )
+
         cuenta = self.crud.crear_cuenta(payload)
         return {"id": cuenta.id, "uuid": str(cuenta.uuid), "status": "success"}
 
     @transaction.atomic
     def actualizar_cuenta(self, cuenta_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         """Actualiza una cuenta validando integridad."""
+        cuenta = CuentaContable.objects.get(id=cuenta_id)
+
+        # Con movimientos, lo que da identidad contable a la cuenta no cambia.
+        if MovimientoContable.objects.filter(cuenta=cuenta).exists():
+            for campo in ("codigo", "tipo"):
+                if campo in payload and payload[campo] != getattr(cuenta, campo):
+                    raise ValidationError(
+                        {campo: "No se puede cambiar: la cuenta ya tiene movimientos contables."}
+                    )
+
+        padre = payload.get("cuenta_padre", cuenta.cuenta_padre)
+        if padre is not None:
+            ancestro = padre
+            while ancestro is not None:
+                if ancestro.id == cuenta.id:
+                    raise ValidationError(
+                        {"cuenta_padre": "Una cuenta no puede ser su propia ancestra."}
+                    )
+                ancestro = ancestro.cuenta_padre
+            if payload.get("nivel", cuenta.nivel) <= padre.nivel:
+                raise ValidationError(
+                    {"nivel": f"El nivel debe ser mayor al de la cuenta padre ({padre.nivel})."}
+                )
+
         if "codigo" in payload:
-            cuenta = CuentaContable.objects.get(id=cuenta_id)
             if (
                 CuentaContable.objects.filter(codigo=payload["codigo"])
                 .exclude(id=cuenta_id)
@@ -365,14 +532,42 @@ class ContabilidadBusinessService:
         return {"id": periodo.id, "uuid": str(periodo.uuid), "status": "success"}
 
     @transaction.atomic
-    def actualizar_periodo(self, periodo_id: int, payload: dict[str, Any]) -> dict[str, Any]:
-        """Actualiza un periodo."""
+    def actualizar_periodo(
+        self, periodo_id: int, payload: dict[str, Any], cerrado_por: Any = None
+    ) -> dict[str, Any]:
+        """Actualiza un periodo.
+
+        Cerrar por esta via (`estado=CERRADO`, como hace el formulario de edicion) pasa por
+        `cerrar_periodo`: mismo checklist previo (REM P1-05), fecha de cierre y `cerrado_por`.
+        Un periodo CERRADO solo admite cambiar `observaciones`.
+        """
         from apps.contabilidad.models import PeriodoContable
 
-        periodo = PeriodoContable.objects.get(id=periodo_id)
+        periodo = PeriodoContable.objects.select_for_update().get(id=periodo_id)
 
+        payload = {k: v for k, v in payload.items() if k in self.CAMPOS_PERIODO_EDITABLES}
         nuevo_estado = payload.get("estado")
         nuevo_periodo_val = payload.get("periodo", periodo.periodo)
+
+        if periodo.estado == "CERRADO":
+            cambia = [
+                campo
+                for campo in ("periodo", "fecha_inicio", "fecha_fin")
+                if campo in payload and str(payload[campo]) != str(getattr(periodo, campo))
+            ]
+            if cambia and nuevo_estado != "ABIERTO":
+                raise ValidationError(
+                    {
+                        "estado": "El periodo esta CERRADO: solo se pueden editar las "
+                        f"observaciones (no {', '.join(cambia)})."
+                    }
+                )
+
+        if nuevo_estado == "CERRADO" and periodo.estado != "CERRADO":
+            otros = {k: v for k, v in payload.items() if k != "estado"}
+            if otros:
+                self.crud.actualizar_periodo(periodo_id, otros)
+            return self.cerrar_periodo(periodo_id, payload, cerrado_por=cerrado_por)
 
         if nuevo_estado == "ABIERTO" or (periodo.estado == "ABIERTO" and "periodo" in payload):
             periodo_anterior = (
@@ -444,6 +639,22 @@ class ContabilidadBusinessService:
                 }
             )
 
+        # 1b. Asientos en BORRADOR: no entran a los reportes (solo cuentan los APROBADO), asi
+        # que cerrar el periodo con borradores dejaria cifras que luego no se pueden corregir.
+        borradores = AsientoContable.objects.filter(
+            periodo_contable=periodo, estado="BORRADOR"
+        ).count()
+        if borradores:
+            bloqueos.append(
+                {
+                    "tipo": "asientos_en_borrador",
+                    "app": "contabilidad",
+                    "cantidad": borradores,
+                    "detalle": f"{borradores} asiento(s) del periodo {periodo.periodo} siguen en BORRADOR.",
+                    "accion_recomendada": "Aprobar o eliminar los asientos en borrador antes de cerrar.",
+                }
+            )
+
         # 2. Documentos pendientes de contabilizar cuya fecha cae dentro del
         # periodo (cada extractor ya es la SSoT de "que falta contabilizar"
         # de su propia app -- no se reimplementa esa logica aqui, solo se
@@ -485,7 +696,9 @@ class ContabilidadBusinessService:
 
         return {"puede_cerrar": len(bloqueos) == 0, "bloqueos": bloqueos}
 
-    def cerrar_periodo(self, periodo_id: int, payload: dict[str, Any]) -> dict[str, Any]:
+    def cerrar_periodo(
+        self, periodo_id: int, payload: dict[str, Any], cerrado_por: Any = None
+    ) -> dict[str, Any]:
         """Cierra un periodo ABIERTO. Una vez cerrado no se puede reabrir."""
         from apps.contabilidad.models import PeriodoContable
 
@@ -504,6 +717,8 @@ class ContabilidadBusinessService:
             )
 
         data = {"estado": "CERRADO"}
+        if cerrado_por is not None:
+            data["cerrado_por"] = cerrado_por
         observaciones = payload.get("observaciones", "")
         if observaciones:
             data["observaciones"] = observaciones
@@ -533,6 +748,18 @@ class ContabilidadBusinessService:
                 {"documento": f"El documento {dto.documento_numero} ya fue contabilizado."}
             )
 
+        # 1b. El documento origen debe existir
+        from django.apps import apps as django_apps
+
+        try:
+            modelo_origen = django_apps.get_model(dto.app_label, dto.modelo)
+        except LookupError:
+            modelo_origen = None
+        if modelo_origen is None or not modelo_origen.objects.filter(pk=dto.documento_id).exists():
+            raise ValidationError(
+                {"documento": f"No existe el documento {dto.modelo} con id {dto.documento_id}."}
+            )
+
         # 2. Periodo abierto y correspondencia de fecha
         periodo = PeriodoContable.objects.filter(uuid=dto.periodo_uuid).first()
 
@@ -556,7 +783,16 @@ class ContabilidadBusinessService:
         # 3. Resolver cuenta_codigo -> cuenta_id (auto-crea desde catalogo si no existe)
         movimientos = []
         for linea in dto.lineas:
-            cuenta = self._obtener_o_crear_cuenta(linea.cuenta_codigo)
+            codigo = (linea.cuenta_codigo or "").strip()
+            if not codigo.isdigit():
+                raise ValidationError(
+                    {"lineas": f"El codigo de cuenta '{codigo}' no es un codigo PUC numerico."}
+                )
+            cuenta = self._obtener_o_crear_cuenta(codigo)
+            if cuenta.nivel != 6:
+                raise ValidationError(
+                    {"lineas": f"La cuenta {cuenta.codigo} no es auxiliar nivel 6."}
+                )
             movimientos.append(
                 {
                     "cuenta_id": cuenta.id,

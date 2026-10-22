@@ -13,12 +13,15 @@ from apps.core.api.utils import UUIDOrPKRelatedField
 from apps.core.templatetags.currency_filters import currency_cop
 from apps.empresa.models import Sede
 from apps.facturas.models import (
+    DocumentProcessing,
     Factura,
     FacturaImportBatch,
     FacturaImportRow,
     FacturaImpuesto,
     ItemFactura,
     ItemNotaCredito,
+    MailIngestionCandidate,
+    MailIngestionRun,
     NotaCredito,
 )
 from apps.facturas.services import DETAIL_FIELDS
@@ -65,13 +68,23 @@ class ItemFacturaSerializer(serializers.ModelSerializer):
             "item_inventario_codigo",
             "item_inventario_info",
         )
+        # Los montos y la descripcion vienen del XML UBL (documento fiscal inmutable): la
+        # unica edicion permitida de un item es vincularlo al inventario (item_inventario_*).
         read_only_fields = (
             "id",
             "uuid",
+            "linea_id",
+            "codigo",
+            "descripcion",
+            "cantidad",
+            "unidad_medida",
+            "valor_unitario",
+            "porcentaje_iva",
             "valor_iva",
             "subtotal",
             "total",
             "es_servicio",
+            "orden",
             "item_inventario_info",
         )
 
@@ -80,7 +93,9 @@ class ItemFacturaSerializer(serializers.ModelSerializer):
             return None
         from apps.facturas.services.selectors import InventarioItemBridge
 
-        return InventarioItemBridge.resolver_item(obj.item_inventario_uuid, obj.item_inventario_tipo)
+        return InventarioItemBridge.resolver_item(
+            obj.item_inventario_uuid, obj.item_inventario_tipo
+        )
 
 
 class FacturaListSerializer(serializers.ModelSerializer):
@@ -541,9 +556,122 @@ class UploadUBLFileSerializer(serializers.Serializer):
     file = serializers.FileField(allow_empty_file=False, help_text="Archivo XML UBL 2.1")
 
 
-# --- Serializers para ingesta por correo (Fase 4/5) ---
-# Los serializers de ingesta por correo (MailIngestionRun/Candidate, DocumentProcessing)
-# vuelven con el maildigester en la Fase 6 (decision D4).
+# --- Serializers para ingesta por correo (Fase 6) ---
+# Buzon, runs y candidatos se identifican por uuid (el CRM exponia PK enteros).
+
+
+class _RangoFechasMixin:
+    def validate(self, attrs):
+        date_from, date_to = attrs.get("date_from"), attrs.get("date_to")
+        if date_from and date_to and date_from > date_to:
+            raise serializers.ValidationError(
+                {"date_to": "La fecha final debe ser igual o posterior a la fecha inicial."}
+            )
+        return attrs
+
+
+class MailIngestionRunCreateSerializer(_RangoFechasMixin, serializers.Serializer):
+    """ "Procesar Bandeja Completa". Sin fechas: cursor incremental; con fechas: rango."""
+
+    config_uuid = serializers.UUIDField(help_text="uuid de MailInboxConfig (activa)")
+    limit_messages = serializers.IntegerField(
+        required=False, min_value=1, max_value=500, default=50, help_text="Mensajes por lote"
+    )
+    date_from = serializers.DateField(required=False, default=None, allow_null=True)
+    date_to = serializers.DateField(required=False, default=None, allow_null=True)
+
+
+class MailIngestionSearchCreateSerializer(_RangoFechasMixin, serializers.Serializer):
+    """Busqueda por rango de fechas con staging: las fechas son obligatorias."""
+
+    config_uuid = serializers.UUIDField(help_text="uuid de MailInboxConfig (activa)")
+    date_from = serializers.DateField()
+    date_to = serializers.DateField()
+    limit_messages = serializers.IntegerField(
+        required=False,
+        min_value=1,
+        max_value=500,
+        default=50,
+        help_text="Tamano de lote interno (el tope real es MAILDIGESTER_SEARCH_MAX_MESSAGES).",
+    )
+
+
+class MailIngestionRunListSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = MailIngestionRun
+        fields = ("uuid", "started_at", "finished_at", "status", "naturaleza", "counts")
+        read_only_fields = fields
+
+
+class MailIngestionRunDetailSerializer(serializers.ModelSerializer):
+    """Polling de progreso: status/counts/summary/search_criteria."""
+
+    class Meta:
+        model = MailIngestionRun
+        fields = (
+            "uuid",
+            "started_at",
+            "finished_at",
+            "status",
+            "naturaleza",
+            "counts",
+            "summary",
+            "search_criteria",
+        )
+        read_only_fields = fields
+
+
+class DocumentProcessingSerializer(serializers.ModelSerializer):
+    """Detalle por documento de un run; sin contenido del documento."""
+
+    class Meta:
+        model = DocumentProcessing
+        fields = (
+            "filename",
+            "document_type",
+            "handler",
+            "domain",
+            "status",
+            "numero",
+            "error_message",
+            "created_at",
+        )
+        read_only_fields = fields
+
+
+class MailIngestionCandidateSerializer(serializers.ModelSerializer):
+    """Candidato en staging. Nunca expone xml_text ni dto (el XML tiene endpoint propio)."""
+
+    class Meta:
+        model = MailIngestionCandidate
+        fields = (
+            "uuid",
+            "message_uid",
+            "received_at",
+            "asunto",
+            "remitente",
+            "source_filename",
+            "internal_filename",
+            "numero",
+            "fecha_emision",
+            "emisor_nit",
+            "emisor_razon_social",
+            "receptor_nit",
+            "receptor_razon_social",
+            "total",
+            "moneda",
+            "cufe",
+            "belongs_to_tenant",
+            "validation_message",
+            "status",
+        )
+        read_only_fields = fields
+
+
+class ImportSelectedCandidatesSerializer(serializers.Serializer):
+    """Solo uuids: el servidor re-valida y re-parsea cada candidato."""
+
+    candidate_uuids = serializers.ListField(child=serializers.UUIDField(), min_length=1)
 
 
 class NotaCreditoListSerializer(serializers.ModelSerializer):

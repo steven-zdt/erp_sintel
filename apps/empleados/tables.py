@@ -20,6 +20,7 @@ import django_tables2 as tables
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
+from apps.core.formatting import formatear_cop, formatear_numero_cop
 from apps.empleados.models import Devengo, LiquidacionPrestacion
 
 _BADGE_TIPO_LIQUIDACION = {
@@ -80,20 +81,24 @@ class DevengoDetailTable(tables.Table):
         )
 
     def render_salario_base(self, value):
-        return f"${value:,.0f}"
+        return formatear_cop(value, 0)
 
     def render_valor_horas_extras(self, value):
         if value:
-            return format_html('<span class="text-warning fw-semibold">${}</span>', f"{value:,.0f}")
+            return format_html(
+                '<span class="text-warning fw-semibold">${}</span>', formatear_numero_cop(value, 0)
+            )
         return mark_safe('<span class="text-muted">—</span>')
 
     def render_neto_pagar(self, record):
         if record.anulado:
             return format_html(
                 '<span class="text-decoration-line-through text-muted small">${}</span> <span class="badge bg-danger ms-1">Anulada</span>',
-                f"{record.neto_pagar:,.0f}",
+                formatear_numero_cop(record.neto_pagar, 0),
             )
-        return format_html('<strong class="text-success">${}</strong>', f"{record.neto_pagar:,.0f}")
+        return format_html(
+            '<strong class="text-success">${}</strong>', formatear_numero_cop(record.neto_pagar, 0)
+        )
 
     def render_anulado(self, value):
         if value:
@@ -270,12 +275,14 @@ class LiquidacionDetailTable(tables.Table):
 
     def render_base_salarial(self, value):
         return format_html(
-            '<span class="font-monospace small text-muted">${}</span>', f"{value:,.0f}"
+            '<span class="font-monospace small text-muted">${}</span>',
+            formatear_numero_cop(value, 0),
         )
 
     def render_valor_total(self, value):
         return format_html(
-            '<span class="font-monospace fw-bold text-success">${}</span>', f"{value:,.0f}"
+            '<span class="font-monospace fw-bold text-success">${}</span>',
+            formatear_numero_cop(value, 0),
         )
 
     def render_estado(self, value):

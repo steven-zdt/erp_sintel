@@ -27,7 +27,7 @@
     <span class="me-2">📊</span>
     <strong>SINTEL</strong>
   </div>
-  <button class="btn btn-dark btn-sm" id="navToggle"><i class="bi bi-list"></i></button>
+  <button type="button" class="btn btn-dark btn-sm" id="navToggle" aria-controls="sidebar" aria-expanded="true" aria-label="Mostrar u ocultar el menu"><i class="bi bi-list" aria-hidden="true"></i></button>
 </div>
 
 <div class="ws-shell">
@@ -211,7 +211,7 @@
             </button>
           </li>
           <li class="nav-item" role="presentation">
-            <button class="nav-link" id="contabilidad-plantillas-tab" data-bs-toggle="tab" data-bs-target="#subtab-plantillas" type="button" role="tab" aria-controls="subtab-plantillas" aria-selected="false">
+            <button class="nav-link" id="contabilidad-plantillas-tab" data-bs-toggle="tab" data-bs-target="#subtab-plantillas-contables" type="button" role="tab" aria-controls="subtab-plantillas-contables" aria-selected="false">
               <i class="bi bi-cpu me-2"></i>Plantillas
             </button>
           </li>
@@ -241,7 +241,7 @@
           <div class="tab-pane fade" id="subtab-retenciones" role="tabpanel" aria-labelledby="contabilidad-retenciones-tab">
             {% include 'contabilidad/partials/list_retenciones.html' %}
           </div>
-          <div class="tab-pane fade" id="subtab-plantillas" role="tabpanel" aria-labelledby="contabilidad-plantillas-tab">
+          <div class="tab-pane fade" id="subtab-plantillas-contables" role="tabpanel" aria-labelledby="contabilidad-plantillas-tab">
             {% include 'contabilidad/partials/list_plantillas.html' %}
           </div>
           <div class="tab-pane fade" id="subtab-reportes" role="tabpanel" aria-labelledby="contabilidad-reportes-tab">

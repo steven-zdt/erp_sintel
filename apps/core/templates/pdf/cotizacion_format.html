@@ -190,8 +190,8 @@
                 <td>{{ item.referencia|default:"-" }}</td>
                 <td class="text-center">{{ item.cantidad|floatformat:2 }}</td>
                 <td class="text-center">{{ item.unidad|default:"UND" }}</td>
-                <td class="text-right">${{ item.precio_unitario_venta|floatformat:0|default:"0" }}</td>
-                <td class="text-right">${{ item.subtotal_linea|floatformat:0|default:"0" }}</td>
+                <td class="text-right">${{ item.precio_unitario_venta|floatformat:"0g"|default:"0" }}</td>
+                <td class="text-right">${{ item.subtotal_linea|floatformat:"0g"|default:"0" }}</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -223,8 +223,8 @@
                 <td>{{ item.referencia|default:"-" }}</td>
                 <td class="text-center">{{ item.cantidad|floatformat:2 }}</td>
                 <td class="text-center">{{ item.unidad|default:"UND" }}</td>
-                <td class="text-right">${{ item.precio_unitario_venta|floatformat:0|default:"0" }}</td>
-                <td class="text-right">${{ item.subtotal_linea|floatformat:0|default:"0" }}</td>
+                <td class="text-right">${{ item.precio_unitario_venta|floatformat:"0g"|default:"0" }}</td>
+                <td class="text-right">${{ item.subtotal_linea|floatformat:"0g"|default:"0" }}</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -252,8 +252,8 @@
                 <td>{{ item.descripcion|default:"-" }}</td>
                 <td class="text-center">{{ item.cantidad|floatformat:2 }}</td>
                 <td class="text-center">{{ item.unidad|default:"UND" }}</td>
-                <td class="text-right">${{ item.precio_unitario_venta|floatformat:0|default:"0" }}</td>
-                <td class="text-right">${{ item.subtotal_linea|floatformat:0|default:"0" }}</td>
+                <td class="text-right">${{ item.precio_unitario_venta|floatformat:"0g"|default:"0" }}</td>
+                <td class="text-right">${{ item.subtotal_linea|floatformat:"0g"|default:"0" }}</td>
             </tr>
             {% endfor %}
         </tbody>
@@ -265,34 +265,34 @@
     <table class="totals" align="right" style="width: 300px;">
             <tr>
                 <td class="label">Subtotal:</td>
-                <td class="value">${{ subtotal_items|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ subtotal_items|floatformat:"0g"|default:"0" }}</td>
             </tr>
             {% if aplicar_aiu %}
             <tr>
                 <td class="label">AIU Administración ({{ aiu_admin_porcentaje|floatformat:2 }}%):</td>
-                <td class="value">${{ valor_administracion|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ valor_administracion|floatformat:"0g"|default:"0" }}</td>
             </tr>
             <tr>
                 <td class="label">AIU Imprevistos ({{ aiu_imprevistos_porcentaje|floatformat:2 }}%):</td>
-                <td class="value">${{ valor_imprevistos|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ valor_imprevistos|floatformat:"0g"|default:"0" }}</td>
             </tr>
             <tr>
                 <td class="label">AIU Utilidad ({{ aiu_utilidad_porcentaje|floatformat:2 }}%):</td>
-                <td class="value">${{ valor_utilidad|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ valor_utilidad|floatformat:"0g"|default:"0" }}</td>
             </tr>
             <tr>
                 <td class="label">IVA sobre Utilidad ({{ iva_porcentaje|floatformat:2 }}%):</td>
-                <td class="value">${{ iva_valor|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ iva_valor|floatformat:"0g"|default:"0" }}</td>
             </tr>
             {% else %}
             <tr>
                 <td class="label">IVA ({{ iva_porcentaje|floatformat:2 }}%):</td>
-                <td class="value">${{ iva_valor|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ iva_valor|floatformat:"0g"|default:"0" }}</td>
             </tr>
             {% endif %}
             <tr class="total-row">
                 <td class="label">TOTAL:</td>
-                <td class="value">${{ total_neto|floatformat:0|default:"0" }}</td>
+                <td class="value">${{ total_neto|floatformat:"0g"|default:"0" }}</td>
             </tr>
         </table>
 

@@ -28,7 +28,7 @@
     function fmtMoney(value) {
         var n = parseFloat(value) || 0;
         return (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-            ? w.DOMUtils.formatCurrency(n) : ('$' + n.toLocaleString('en-US'));
+            ? w.DOMUtils.formatCurrency(n) : ('$' + n.toLocaleString('es-CO'));
     }
 
     function fmtFecha(iso) {

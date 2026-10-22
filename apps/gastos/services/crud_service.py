@@ -50,6 +50,18 @@ class ResolucionCRUDService:
 
     @staticmethod
     @transaction.atomic
+    def actualizar_resolucion(resolucion: ResolucionDIAN, data: dict) -> ResolucionDIAN:
+        """Persiste los campos editables de una resolucion existente."""
+        for campo, valor in data.items():
+            setattr(resolucion, campo, valor)
+        resolucion.full_clean()
+        resolucion.save()
+        ResolucionCRUDService._invalidar_cache_vigente()
+        logger.info(f"[ResolucionCRUD] Actualizada resolucion ID={resolucion.id}")
+        return resolucion
+
+    @staticmethod
+    @transaction.atomic
     def desactivar_resolucion(resolucion: ResolucionDIAN) -> ResolucionDIAN:
         """Desactiva una resolucion (marca como no vigente)."""
         resolucion.vigente = False

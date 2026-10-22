@@ -25,7 +25,7 @@ router.register(r"", ClienteViewSet, basename="cliente")
 urlpatterns = router.urls
 
 if urlpatterns:
-    logger.info(f"[OK] ClienteViewSet registrado correctamente. URLs generadas: {len(urlpatterns)}")
+    logger.debug(f"[OK] ClienteViewSet registrado correctamente. URLs generadas: {len(urlpatterns)}")
     for url_pattern in urlpatterns:
         logger.debug(f"  - {url_pattern.pattern} -> {getattr(url_pattern, 'name', 'N/A')}")
 else:

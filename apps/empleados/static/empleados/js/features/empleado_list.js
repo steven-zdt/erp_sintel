@@ -150,8 +150,8 @@
                     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
                     costoEl.textContent = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
                         ? w.DOMUtils.formatCurrency(val, { minimumFractionDigits: 0 })
-                        : new Intl.NumberFormat('en-US', {
-                            style: 'currency', currency: 'USD', minimumFractionDigits: 0
+                        : new Intl.NumberFormat('es-CO', {
+                            style: 'currency', currency: 'COP', minimumFractionDigits: 0
                         }).format(val);
                 }
             } else {

@@ -44,6 +44,14 @@ class PerfilCRUDService:
         return profile
 
     @staticmethod
+    def perfil_de(user):
+        """Perfil del usuario de un request (autor/solicitante de un documento), creandolo
+        si falta: es perezoso y un cliente solo-API puede no tenerlo. None si es anonimo."""
+        if user is None or not user.is_authenticated:
+            return None
+        return PerfilCRUDService.create_profile(user)
+
+    @staticmethod
     def update_profile(profile, validated_data):
         update_fields = []
         for attr, value in validated_data.items():

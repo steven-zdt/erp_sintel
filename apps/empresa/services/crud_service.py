@@ -1,5 +1,5 @@
 """
-Primitivas de persistencia de Empresa, Sede y Area (@transaction.atomic).
+Primitivas de persistencia de Empresa, Sede, Area y MailInboxConfig (@transaction.atomic).
 
 Las reglas de negocio viven en business_service.py.
 """
@@ -8,7 +8,7 @@ from typing import Any
 
 from django.db import transaction
 
-from apps.empresa.models import Area, Empresa, Sede
+from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 
 EMPRESA_CAMPOS_EDITABLES = (
     "razon_social",
@@ -154,3 +154,51 @@ def actualizar_area_db(area: Area, data: dict) -> Area:
 @transaction.atomic
 def eliminar_area_db(area: Area) -> None:
     area.delete()
+
+
+MAILINBOX_CAMPOS_EDITABLES = (
+    "nombre",
+    "email_address",
+    "provider",
+    "imap_host",
+    "imap_port",
+    "imap_ssl",
+    "imap_starttls",
+    "imap_username",
+    "imap_password",
+    "imap_mailbox",
+    "imap_mark_as_seen",
+    "imap_move_processed_to",
+    "imap_max_attachment_mb",
+    "smtp_host",
+    "smtp_port",
+    "smtp_ssl",
+    "smtp_starttls",
+    "smtp_username",
+    "smtp_password",
+    "is_active",
+)
+
+
+@transaction.atomic
+def crear_mailinbox_db(data: dict) -> MailInboxConfig:
+    """`data` ya trae las contrasenas cifradas (MailInboxConfigService)."""
+    config = MailInboxConfig(**{k: v for k, v in data.items() if k in MAILINBOX_CAMPOS_EDITABLES})
+    config.full_clean()
+    config.save()
+    return config
+
+
+@transaction.atomic
+def actualizar_mailinbox_db(config: MailInboxConfig, data: dict) -> MailInboxConfig:
+    for campo, valor in data.items():
+        if campo in MAILINBOX_CAMPOS_EDITABLES:
+            setattr(config, campo, valor)
+    config.full_clean()
+    config.save()
+    return config
+
+
+@transaction.atomic
+def eliminar_mailinbox_db(config: MailInboxConfig) -> None:
+    config.delete()

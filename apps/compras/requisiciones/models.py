@@ -38,6 +38,11 @@ from apps.core.models import BaseModel, SedeAwareModel
 requisiciones_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
 
 
+def _requisiciones_storage() -> FileSystemStorage:
+    """Callable para el FileField (la migracion no guarda la ruta absoluta)."""
+    return requisiciones_storage
+
+
 def _hoy():
     """Mismo patron de default explicito que Cotizacion._hoy() -- evita que
     auto_now_add ignore un valor calculado por el Service Layer.
@@ -442,7 +447,7 @@ class RequisicionDocumento(BaseModel):
     )
     archivo = models.FileField(
         upload_to=_requisicion_adjunto_upload_path,
-        storage=requisiciones_storage,
+        storage=_requisiciones_storage,
         blank=True,
         verbose_name=_("Archivo"),
     )

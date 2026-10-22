@@ -61,7 +61,7 @@
 
     function renderTotalNeto(value) {
         var monto = value || 0;
-        return '<span class="fw-semibold text-success">$' + Number(monto).toLocaleString('en-US', { maximumFractionDigits: 0 }) + '</span>';
+        return '<span class="fw-semibold text-success">$' + Number(monto).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</span>';
     }
 
     function renderEstado(data, type, row) {

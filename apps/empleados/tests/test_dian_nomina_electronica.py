@@ -241,3 +241,22 @@ class TestProcesarDevengoGeneraXmlDian:
         assert root.tag.endswith("NominaIndividual")
         assert transmision.cune in transmision.xml_enviado
         assert transmision.numero_documento in transmision.xml_enviado
+
+    def test_sin_empresa_configurada_responde_400_y_no_crea_devengo(
+        self, client, admin_user, empresa
+    ):
+        """BD nueva sin Empresa: antes 500 ('NoneType' object has no attribute 'nit')."""
+        from apps.empleados.models import Devengo, TransmisionNominaDIAN
+        from apps.empresa.models import Empresa
+
+        client.force_login(admin_user)
+        emp, cont = self._setup(client, empresa)
+        Empresa.objects.all().delete()
+
+        payload = {**DEVENGO_PAYLOAD_BASE, "empleado": emp["id"], "contrato": cont["id"]}
+        resp = client.post(self.URL_DEV, data=payload, content_type="application/json")
+
+        assert resp.status_code == 400, resp.content[:500]
+        assert "empresa" in resp.json()
+        assert not Devengo.objects.exists()
+        assert not TransmisionNominaDIAN.objects.exists()

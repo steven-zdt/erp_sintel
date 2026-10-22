@@ -91,7 +91,7 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
         para quedar como solicitante de la SolicitudAprobacion cuando
         nuevo_estado == "PENDIENTE".
         """
-        usuario = getattr(self.request.user, "perfil", None)
+        usuario = self._perfil_actual()
         return self.business_service_class.cambiar_estado_orden_compra(
             orden_uuid, nuevo_estado, usuario=usuario
         )
@@ -154,7 +154,7 @@ class RecepcionCompraServiceMixin(BaseServiceMixin):
 
     def service_crear_recepcion(self, data: dict, items_data: list):
         sede = self._get_sede()
-        usuario = getattr(self.request.user, "perfil", None)
+        usuario = self._perfil_actual()
         return self.business_service_class.crear_recepcion(data, items_data, sede, usuario)
 
     def service_confirmar_recepcion(self, recepcion_uuid: str):

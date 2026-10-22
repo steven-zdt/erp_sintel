@@ -24,7 +24,6 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -611,7 +610,7 @@ class FacturaViewSet(
             )
 
         valid_states = {choice[0] for choice in Factura.Estado.choices}
-        if nuevo_estado not in valid_states:
+        if not isinstance(nuevo_estado, str) or nuevo_estado not in valid_states:
             return Response(
                 {
                     "error": "invalid_estado",
@@ -1141,11 +1140,44 @@ class ItemFacturaViewSet(BaseModelViewSet):
     - DELETE /api/v1/items-factura/{uuid}/ (eliminar un ítem)
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminOrReadOnly]
     serializer_class = ItemFacturaSerializer
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ["factura_id"]
     http_method_names = ["get", "head", "options", "patch", "delete"]
+
+    # Datos del XML UBL: no se editan por esta via (solo item_inventario_*)
+    CAMPOS_FISCALES = frozenset(
+        {
+            "linea_id",
+            "codigo",
+            "descripcion",
+            "cantidad",
+            "unidad_medida",
+            "valor_unitario",
+            "porcentaje_iva",
+            "orden",
+        }
+    )
+
+    def update(self, request, *args, **kwargs):
+        bloqueados = sorted(self.CAMPOS_FISCALES & set(request.data))
+        if bloqueados:
+            return Response(
+                {
+                    "error": "campos_inmutables",
+                    "detail": (
+                        f"Los campos {', '.join(bloqueados)} vienen del documento fiscal y no se "
+                        "editan; solo la vinculacion con inventario (item_inventario_*)."
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return super().update(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        """Solo items de una factura en BORRADOR (recalcula los totales de la factura)."""
+        FacturaBusinessService.eliminar_item_factura(instance)
 
     def get_queryset(self):
         """
@@ -1217,7 +1249,7 @@ class NotaCreditoViewSet(BaseModelViewSet):
     [OK] Artefactos pesados (XML) solo en endpoint /xml/
     """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminOrReadOnly]
     http_method_names = [
         "get",
         "head",
@@ -1314,7 +1346,7 @@ class NotaCreditoViewSet(BaseModelViewSet):
         """
         try:
             nota = self.get_object()
-            nota.delete()
+            FacturaBusinessService.eliminar_nota_credito(nota)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except ProtectedError as e:
             log_up.warning(f"Intento de borrar nota crédito {kwargs.get('pk')} protegida: {str(e)}")

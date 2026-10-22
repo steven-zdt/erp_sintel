@@ -20,6 +20,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.api.pagination import StandardResultsSetPagination
+from apps.perfil.services.crud_service import PerfilCRUDService
 from apps.proveedores.api.serializers import (
     ProveedorImportBatchSerializer,
     ProveedorImportRowSerializer,
@@ -58,7 +59,10 @@ class ProveedorImportMixin:
         file = request.FILES.get("file")
         if not file:
             return Response(
-                {"error": "missing_file", "message": "Debe seleccionar un archivo antes de continuar."},
+                {
+                    "error": "missing_file",
+                    "message": "Debe seleccionar un archivo antes de continuar.",
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -90,7 +94,7 @@ class ProveedorImportMixin:
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        created_by = getattr(request.user, "perfil", None)
+        created_by = PerfilCRUDService.perfil_de(request.user)
 
         try:
             batch, reused = ProveedorImportBusinessService.preview_batch(
@@ -154,7 +158,9 @@ class ProveedorImportMixin:
                 status=status.HTTP_409_CONFLICT,
             )
         except Exception:
-            log_up.exception("proveedor_import_transition_error", extra={"batch_uuid": str(batch_uuid)})
+            log_up.exception(
+                "proveedor_import_transition_error", extra={"batch_uuid": str(batch_uuid)}
+            )
             return Response(
                 {
                     "error": "internal",
@@ -217,7 +223,8 @@ class ProveedorImportMixin:
         """GET /api/v1/proveedores/import/plantilla/ -- descarga la plantilla .xlsx."""
         contenido = ProveedorImportTemplateService.generar_xlsx()
         response = HttpResponse(
-            contenido, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            contenido,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         response["Content-Disposition"] = 'attachment; filename="plantilla_proveedores.xlsx"'
         return response

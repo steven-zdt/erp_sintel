@@ -22,9 +22,6 @@ class SolicitudAprobacionServiceMixin(BaseServiceMixin):
     def get_qs_detail(self, solicitud_uuid: str):
         return self.selector_class.get_detail(solicitud_uuid)
 
-    def _perfil_actual(self):
-        return getattr(self.request.user, "perfil", None)
-
     def service_aprobar(self, solicitud_uuid: str, observacion: str = ""):
         return self.business_service_class.aprobar(
             solicitud_uuid, self._perfil_actual(), observacion

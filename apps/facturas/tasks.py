@@ -7,8 +7,37 @@ from .services import FacturaService
 
 logger = logging.getLogger("facturas.import_batch")
 
-# La limpieza de MailIngestionCandidate (limpiar_candidatos_ingesta_antiguos y
-# su broadcast por Celery Beat) vuelve con el maildigester en la Fase 6 (D4).
+
+@shared_task(name="apps.facturas.tasks.limpiar_candidatos_ingesta_antiguos")
+def limpiar_candidatos_ingesta_antiguos(dias: int = 7) -> dict:
+    """
+    Borra MailIngestionCandidate de runs terminados hace mas de `dias` dias (Celery Beat).
+
+    Los candidatos guardan xml_text/dto completos: no deben acumularse una vez
+    revisados. Nunca toca Factura ni MailIngestionRun. En el CRM era una tarea
+    por tenant mas un broadcast; aqui es una sola.
+    """
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from apps.facturas.models import MailIngestionCandidate, MailIngestionRun
+
+    terminales = [
+        MailIngestionRun.Status.READY_FOR_REVIEW,
+        MailIngestionRun.Status.SUCCESS,
+        MailIngestionRun.Status.PARTIAL_SUCCESS,
+        MailIngestionRun.Status.FAILED,
+        MailIngestionRun.Status.CANCELED,
+    ]
+    eliminados, _ = MailIngestionCandidate.objects.filter(
+        run__status__in=terminales,
+        run__finished_at__lt=timezone.now() - timedelta(days=dias),
+    ).delete()
+    logger.info(
+        "limpiar_candidatos_ingesta_antiguos", extra={"eliminados": eliminados, "dias": dias}
+    )
+    return {"eliminados": eliminados}
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)

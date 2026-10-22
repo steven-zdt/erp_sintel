@@ -205,6 +205,18 @@ class TareasDiariasBusinessService:
         return tarea
 
     @staticmethod
+    def _validar_tarea_abierta(tarea):
+        """P-02: una tarea COMPLETADA/CANCELADA es historial; para tocarla se reabre."""
+        if tarea.estado in (
+            TareaDiariaProyecto.Estado.COMPLETADA,
+            TareaDiariaProyecto.Estado.CANCELADA,
+        ):
+            raise ValidationError(
+                f"Una tarea {tarea.estado} no se edita ni se elimina; "
+                "reabrala primero con cambiar-estado."
+            )
+
+    @staticmethod
     def cambiar_estado_tarea(tarea, nuevo_estado):
         """
         Cambia el estado de una tarea.
@@ -235,7 +247,8 @@ class TareasDiariasBusinessService:
         """
         Actualiza campos editables de una tarea.
 
-        Campos permitidos: fecha_inicio, fecha_fin, descripcion, prioridad, notas_progreso, asignado_a
+        Campos permitidos: titulo, fechas, descripcion, prioridad, notas_progreso, asignado_a,
+        avance, bloqueos, incidencias (el estado va por cambiar-estado)
 
         Validaciones:
         1. Si se modifican fechas, validar rango
@@ -249,9 +262,11 @@ class TareasDiariasBusinessService:
             ValidationError si fase es CIERRE o fechas son invalidas
         """
         TareasDiariasBusinessService._validar_proyecto_no_cerrado(tarea.proyecto)
+        TareasDiariasBusinessService._validar_tarea_abierta(tarea)
 
         # Campos permitidos
         permitidos = [
+            "titulo",
             "fecha_inicio",
             "fecha_fin",
             "descripcion",
@@ -291,6 +306,7 @@ class TareasDiariasBusinessService:
             ValidationError si fase es CIERRE
         """
         TareasDiariasBusinessService._validar_proyecto_no_cerrado(tarea.proyecto)
+        TareasDiariasBusinessService._validar_tarea_abierta(tarea)
         TareasDiariasCRUDService.delete_tarea(tarea)
 
 

@@ -1,0 +1,38 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Select-String *)",
+      "PowerShell(Select-Object *)",
+      "PowerShell(Get-ChildItem *)",
+      "PowerShell(Get-Content *)",
+      "PowerShell(Out-String *)",
+      "PowerShell(.\\.venv\\Scripts\\ruff.exe check .)",
+      "Bash(.venv/Scripts/ruff.exe check .)",
+      "PowerShell(.\\.venv\\Scripts\\python.exe scripts\\cierre.py)",
+      "Bash(.venv/Scripts/python.exe scripts/cierre.py)",
+      "PowerShell(.\\.venv\\Scripts\\python.exe manage.py check)",
+      "PowerShell(.\\.venv\\Scripts\\python.exe manage.py makemigrations --check --dry-run)",
+      "Bash(.venv/Scripts/python.exe manage.py check)",
+      "Bash(.venv/Scripts/python.exe manage.py makemigrations --check --dry-run)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.venv/Scripts/python.exe\" \"$CLAUDE_PROJECT_DIR/.claude/hooks/ruff_after_edit.py\"",
+            "timeout": 30,
+            "statusMessage": "ruff (fix + format)"
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "frontend-design@claude-plugins-official": true,
+    "playwright@claude-plugins-official": true
+  }
+}

@@ -11,11 +11,14 @@ import logging
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import DataError, IntegrityError
 from django.http import Http404
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied as DRFPermissionDenied
 from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
+
+from apps.core.api.exceptions import ConflictoDeIntegridad, DatoInvalido
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +50,29 @@ class ServiceErrorMixin:
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        if isinstance(exc, ValueError):
+            # Los servicios lanzan ValueError con un mensaje pensado para el usuario
+            # ("ya esta anulado", "cantidad invalida"): es un error de entrada, no un 500.
+            return Response(
+                {"error": "invalid", "message": str(exc)}, status=status.HTTP_400_BAD_REQUEST
+            )
+
+        if isinstance(exc, DataError):
+            return Response(
+                {"error": "dato_invalido", "message": DatoInvalido.default_detail},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if isinstance(exc, IntegrityError):
+            return Response(
+                {"error": "conflicto_integridad", "message": ConflictoDeIntegridad.default_detail},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        # El detalle (str/tipo de la excepcion) va al log, no al cliente.
         logger.error("[ServiceError] %s: %s", type(exc).__name__, exc, exc_info=True)
         return Response(
-            {"error": "internal_service_error", "message": str(exc), "type": type(exc).__name__},
+            {"error": "internal_service_error", "message": "Error interno del servidor."},
             status=status.HTTP_500_INTERNAL_SERVER_ERROR,
         )
 
@@ -103,3 +126,10 @@ class BaseServiceMixin:
         from apps.core.services.sede_context import resolve_sede_activa
 
         return resolve_sede_activa(getattr(self, "request", None))
+
+    def _perfil_actual(self):
+        """Perfil del usuario del request, creandolo si falta: el Perfil es perezoso y
+        un cliente solo-API (JWT/Swagger) puede no tenerlo aun."""
+        from apps.perfil.services.crud_service import PerfilCRUDService
+
+        return PerfilCRUDService.perfil_de(getattr(getattr(self, "request", None), "user", None))

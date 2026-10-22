@@ -2,6 +2,7 @@ import re
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -728,12 +729,15 @@ class HistorialServicioViewSet(BaseViewSet, inv_services.HistorialServiceMixin):
         """
         return self.service_historial_get_queryset()
 
+    # Edicion deshabilitada a proposito: fuera del esquema para que Swagger no la ofrezca.
+    @extend_schema(exclude=True)
     def update(self, request, *args, **kwargs):
         return Response(
             {"detail": "La edicion de historial de servicio no esta habilitada."},
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
 
+    @extend_schema(exclude=True)
     def partial_update(self, request, *args, **kwargs):
         return Response(
             {"detail": "La edicion de historial de servicio no esta habilitada."},
@@ -798,8 +802,12 @@ class TrasladoInventarioViewSet(BaseViewSet, inv_services.TrasladoInventarioServ
         return TrasladoInventarioDetailSerializer
 
     def _get_usuario_id(self, request):
-        perfil = getattr(request.user, "perfil", None)
-        return perfil.id if perfil else None
+        # El Perfil es perezoso: un cliente solo-API (JWT/Swagger) puede no tenerlo aun.
+        from apps.perfil.services.crud_service import PerfilCRUDService
+
+        if not request.user.is_authenticated:
+            return None
+        return PerfilCRUDService.create_profile(request.user).id
 
     def get_queryset(self):
         if self.action == "list":

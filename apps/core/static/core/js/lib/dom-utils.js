@@ -182,18 +182,9 @@
   /**
    * Formatea un valor numérico como moneda (pesos colombianos, COP).
    *
-   * Hallazgo real (2026-09-25, pedido explícito del usuario): usaba el
-   * locale 'es-CO' de Intl, que agrupa con PUNTO de miles y COMA
-   * decimal (ej. "$ 1.118.881") -- la convención real que este proyecto
-   * necesita es la contraria (agrupación con COMA, decimales con PUNTO:
-   * "$1,118,881.00"). Intl no tiene un locale es-CO con esa convención,
-   * así que se usa 'en-US' (que agrupa exactamente así) + `currency:
-   * 'USD'` -- truco deliberado y documentado: el símbolo resultante es
-   * "$" (lo que ya se mostraba antes), el VALOR sigue siendo pesos
-   * colombianos tal cual, nunca se convierte ni se reinterpreta como
-   * dólares reales -- currency:'USD' aquí es puramente una instrucción
-   * de presentación (qué símbolo/agrupación usar), no una conversión de
-   * moneda.
+   * Convencion colombiana (decision del usuario, 2026-10-21): punto de miles y coma
+   * decimal ("$1.118.881,00"), inversa a la de EE. UU. Usa 'es-CO' + currency 'COP' y
+   * quita el espacio tras el "$" para coincidir con `apps/core/formatting.py`.
    *
    * @param {number|string} value - Valor a formatear
    * @param {Object} options - Opciones de formateo
@@ -212,9 +203,9 @@
     } = options;
 
     try {
-      const formatter = new Intl.NumberFormat('en-US', {
+      const formatter = new Intl.NumberFormat('es-CO', {
         style: 'currency',
-        currency: 'USD',
+        currency: 'COP',
         minimumFractionDigits,
         maximumFractionDigits,
       });
@@ -226,10 +217,11 @@
         return formatted.replace(/[$\s]/g, '').trim();
       }
 
-      return formatted;
+      // es-CO inserta un espacio (a veces no separable) tras el "$": se quita.
+      return formatted.replace(/\$\s+/, '$');
     } catch (err) {
       // Fallback simple si Intl.NumberFormat falla
-      return `$${numValue.toLocaleString('en-US', { minimumFractionDigits, maximumFractionDigits })}`;
+      return `$${numValue.toLocaleString('es-CO', { minimumFractionDigits, maximumFractionDigits })}`;
     }
   }
 

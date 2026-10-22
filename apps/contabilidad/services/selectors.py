@@ -11,8 +11,8 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q
-from rest_framework.exceptions import ValidationError
 
 from apps.contabilidad.models import (
     AsientoContable,
@@ -484,62 +484,30 @@ class ContabilidadSelector(CuentaContableSelector):
     pass
 
 
-def get_asiento_by_identifier(identifier: Any) -> AsientoContable:
-    """Obtiene un asiento por ID numerico o UUID."""
-    qs = AsientoContableSelector.get_qs_detail()
-    try:
-        return qs.get(id=int(identifier))
-    except ValueError, TypeError:
-        pass
+def _get_por_uuid(qs, modelo, identifier: Any):
+    """Lookup publico solo por uuid (nunca por PK). Un uuid inexistente o mal
+    formado es `DoesNotExist` -> 404 via ServiceErrorMixin. El CRM aceptaba
+    tambien el PK entero y respondia 500/422 cuando no encontraba el registro."""
     try:
         return qs.get(uuid=identifier)
-    except AsientoContable.DoesNotExist:
-        raise ValidationError(
-            {"detail": [f"Asiento contable no encontrado: {identifier}"]}
-        ) from None
+    except DjangoValidationError, ValueError, TypeError:
+        raise modelo.DoesNotExist(f"{modelo.__name__} no encontrado: {identifier}") from None
+
+
+def get_asiento_by_identifier(identifier: Any) -> AsientoContable:
+    return _get_por_uuid(AsientoContableSelector.get_qs_detail(), AsientoContable, identifier)
 
 
 def get_cuenta_by_identifier(identifier: Any) -> CuentaContable:
-    """Obtiene una cuenta por ID numerico o UUID."""
-    qs = CuentaContableSelector.get_qs_detail()
-    try:
-        return qs.get(id=int(identifier))
-    except ValueError, TypeError:
-        pass
-    try:
-        return qs.get(uuid=identifier)
-    except CuentaContable.DoesNotExist:
-        raise ValidationError(
-            {"detail": [f"Cuenta contable no encontrada: {identifier}"]}
-        ) from None
+    return _get_por_uuid(CuentaContableSelector.get_qs_detail(), CuentaContable, identifier)
 
 
 def get_periodo_by_identifier(identifier: Any) -> PeriodoContable:
-    """Obtiene un periodo por ID numerico o UUID."""
-    qs = PeriodoContableSelector.get_qs_detail()
-    try:
-        return qs.get(id=int(identifier))
-    except ValueError, TypeError:
-        pass
-    try:
-        return qs.get(uuid=identifier)
-    except PeriodoContable.DoesNotExist:
-        raise ValidationError(
-            {"detail": [f"Periodo contable no encontrado: {identifier}"]}
-        ) from None
+    return _get_por_uuid(PeriodoContableSelector.get_qs_detail(), PeriodoContable, identifier)
 
 
 def get_tipo_comprobante_by_identifier(identifier: Any) -> TipoComprobante:
-    """Obtiene un tipo de comprobante por ID numérico o UUID."""
-    qs = TipoComprobanteSelector.get_qs_detail()
-    try:
-        return qs.get(id=int(identifier))
-    except ValueError, TypeError:
-        return qs.get(uuid=identifier)
-    except TipoComprobante.DoesNotExist:
-        raise ValidationError(
-            {"detail": [f"Tipo de comprobante no encontrado con identificador: {identifier}"]}
-        ) from None
+    return _get_por_uuid(TipoComprobanteSelector.get_qs_detail(), TipoComprobante, identifier)
 
 
 # ============================================================================

@@ -156,7 +156,36 @@ class VentaDetailSerializer(serializers.ModelSerializer):
     medio_pago_codigo = serializers.SerializerMethodField()
     payment_due_date = serializers.SerializerMethodField()
     fecha_pago = serializers.SerializerMethodField()
+    retefuente = serializers.SerializerMethodField()
+    reteica = serializers.SerializerMethodField()
+    reteiva = serializers.SerializerMethodField()
+    total_retenciones = serializers.SerializerMethodField()
+    total_a_cobrar = serializers.SerializerMethodField()
     items = ItemVentaSerializer(many=True, read_only=True)
+
+    def _retenciones(self, obj) -> dict:
+        """Montos retenidos segun la configuracion del cliente (una consulta por venta)."""
+        from apps.ventas.services.retenciones import VentaRetencionesService
+
+        cache = self.__dict__.setdefault("_cache_retenciones", {})
+        if obj.pk not in cache:
+            cache[obj.pk] = VentaRetencionesService.totales(obj)
+        return cache[obj.pk]
+
+    def get_retefuente(self, obj) -> str:
+        return str(self._retenciones(obj)["retefuente"])
+
+    def get_reteica(self, obj) -> str:
+        return str(self._retenciones(obj)["reteica"])
+
+    def get_reteiva(self, obj) -> str:
+        return str(self._retenciones(obj)["reteiva"])
+
+    def get_total_retenciones(self, obj) -> str:
+        return str(self._retenciones(obj)["total_retenciones"])
+
+    def get_total_a_cobrar(self, obj) -> str:
+        return str(self._retenciones(obj)["total_a_cobrar"])
 
     class Meta:
         model = Venta
@@ -169,6 +198,11 @@ class VentaDetailSerializer(serializers.ModelSerializer):
             "subtotal",
             "impuestos",
             "total_neto",
+            "retefuente",
+            "reteica",
+            "reteiva",
+            "total_retenciones",
+            "total_a_cobrar",
             "observaciones",
             "numero_factura",
             "cliente_id",
@@ -254,3 +288,46 @@ class VentaDetailSerializer(serializers.ModelSerializer):
         if obj.factura_asociada_id and obj.factura_asociada:
             return obj.factura_asociada.fecha_pago
         return None
+
+
+# ---------------------------------------------------------------------------
+# Contrato de entrada de POST/PATCH /api/v1/ventas/ (solo para el esquema OpenAPI):
+# la vista pasa el payload al servicio (crear_venta_borrador / actualizar_venta_borrador),
+# que valida; VentaDetailSerializer es todo read-only y Swagger mostraba un cuerpo vacio.
+# ---------------------------------------------------------------------------
+
+
+class ItemVentaEntradaSerializer(serializers.Serializer):
+    descripcion = serializers.CharField()
+    cantidad = serializers.DecimalField(
+        max_digits=12, decimal_places=4, default="1", help_text="Mayor a cero."
+    )
+    precio_unitario = serializers.DecimalField(
+        max_digits=15, decimal_places=2, help_text="Mayor a cero."
+    )
+    porcentaje_iva = serializers.DecimalField(
+        max_digits=5, decimal_places=2, default="0", help_text="Entre 0 y 100."
+    )
+    producto_id = serializers.UUIDField(required=False, help_text="UUID del producto (opcional).")
+    servicio_id = serializers.UUIDField(required=False, help_text="UUID del servicio (opcional).")
+
+
+class VentaEntradaSerializer(serializers.Serializer):
+    cliente = serializers.UUIDField(help_text="UUID del cliente.")
+    fecha_emision = serializers.DateField()
+    fecha_vencimiento = serializers.DateField(required=False, allow_null=True)
+    observaciones = serializers.CharField(required=False, allow_blank=True)
+    proyecto = serializers.UUIDField(required=False, allow_null=True, help_text="UUID (opcional).")
+    items = ItemVentaEntradaSerializer(many=True, help_text="Al menos un item.")
+
+
+class VentaActualizacionSerializer(serializers.Serializer):
+    """PATCH de una venta BORRADOR: cliente y resolucion no son editables."""
+
+    fecha_emision = serializers.DateField(required=False)
+    fecha_vencimiento = serializers.DateField(required=False, allow_null=True)
+    observaciones = serializers.CharField(required=False, allow_blank=True)
+    proyecto = serializers.UUIDField(required=False, allow_null=True)
+    items = ItemVentaEntradaSerializer(
+        many=True, required=False, help_text="Si viene, reemplaza los items."
+    )

@@ -127,45 +127,6 @@
         throw error;
       }
       return response.data;
-    },
-
-    /**
-     * Obtiene documentos sin asiento (facturas y gastos)
-     * @param {string} tipo - 'facturas' o 'gastos' (opcional)
-     * @returns {Promise<Object>} Lista de documentos sin asiento
-     */
-    documentosSinAsiento: async function(tipo = '') {
-      const url = new URL(`${API_BASE}documentos-sin-asiento/`, w.location.origin);
-      if (tipo) url.searchParams.append('tipo', tipo);
-
-      const response = await w.Sintel.Core.Http.request('GET', url.pathname + url.search);
-      if (!response.ok) {
-        throw new Error(`Error ${response.status}: ${response.statusText}`);
-      }
-      return response.data;
-    },
-
-    /**
-     * Crea asientos desde documentos seleccionados
-     * @param {Array} facturasIds - IDs de facturas
-     * @param {Array} gastosIds - IDs de gastos
-     * @returns {Promise<Object>} Resultado de la creación
-     * @throws {Object} Error con estructura { ok: false, status: number, data: object }
-     */
-    crearDesdeDocumentos: async function(facturasIds = [], gastosIds = []) {
-      const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}crear-desde-documentos/`, {
-        facturas: facturasIds,
-        gastos: gastosIds
-      });
-      if (!response.ok) {
-        // ⚠️ v2.60: Lanzar response completo para que error_injector.js pueda procesarlo
-        const error = new Error(response.data?.message || response.data?.detail || 'Error al crear asientos desde documentos');
-        error.status = response.status;
-        error.data = response.data;
-        error.response = response; // Mantener referencia completa
-        throw error;
-      }
-      return response.data;
     }
   };
 

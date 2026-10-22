@@ -16,6 +16,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Sum
 from django.utils import timezone
 from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -136,8 +137,8 @@ class FacturaBusinessService:
         if estado_destino not in permitidos:
             raise DRFValidationError(
                 {
-                    "estado": f'No se puede pasar de {factura.estado} a {estado_destino}. '
-                    f'Transiciones validas desde {factura.estado}: {sorted(permitidos) or "ninguna"}.'
+                    "estado": f"No se puede pasar de {factura.estado} a {estado_destino}. "
+                    f"Transiciones validas desde {factura.estado}: {sorted(permitidos) or 'ninguna'}."
                 }
             )
 
@@ -177,6 +178,61 @@ class FacturaBusinessService:
                 }
             )
         FacturaCRUDService.eliminar(factura)
+
+    @staticmethod
+    @transaction.atomic
+    def eliminar_item_factura(item: ItemFactura) -> None:
+        """Quita un item solo de una factura en BORRADOR y recalcula sus totales.
+
+        En cualquier otro estado el item ya hace parte del documento fiscal/contable
+        (el total ya se transmitio o se contabilizo): la correccion es una nota credito.
+        """
+        factura = Factura.objects.select_for_update().get(pk=item.factura_id)
+        if factura.estado != Factura.Estado.BORRADOR:
+            raise DRFValidationError(
+                {
+                    "estado": (
+                        f"No se puede eliminar un item de una factura en estado '{factura.estado}'. "
+                        "Solo facturas en BORRADOR; las demas se corrigen con nota credito."
+                    )
+                }
+            )
+        item.delete()
+        sumas = factura.items.aggregate(
+            subtotal=Sum("subtotal"), impuestos=Sum("valor_iva"), total=Sum("total")
+        )
+        factura.subtotal = sumas["subtotal"] or Decimal("0.00")
+        factura.impuestos = sumas["impuestos"] or Decimal("0.00")
+        factura.total = sumas["total"] or Decimal("0.00")
+        factura.save(update_fields=["subtotal", "impuestos", "total", "updated_at"])
+
+    @staticmethod
+    @transaction.atomic
+    def eliminar_nota_credito(nota: NotaCredito) -> None:
+        """Rollback tecnico de una carga erronea: no si Contabilidad ya la contabilizo (aunque
+        despues se haya reversado) ni si su fecha cae en un periodo contable cerrado."""
+        from apps.contabilidad.models import AsientoContable
+        from apps.contabilidad.services.selectors import verificar_periodo_cerrado
+
+        if AsientoContable.objects.filter(
+            documento_origen_app="facturas",
+            documento_origen_modelo="NotaCredito",
+            documento_origen_id=nota.id,
+        ).exists():
+            raise DRFValidationError(
+                {
+                    "asiento": (
+                        "La nota credito ya fue contabilizada: no se puede eliminar. "
+                        "Reverse el asiento en Contabilidad."
+                    )
+                }
+            )
+        cerrado, periodo = verificar_periodo_cerrado(nota.fecha_emision)
+        if cerrado:
+            raise DRFValidationError(
+                {"periodo": f"La nota credito pertenece al periodo contable cerrado '{periodo}'."}
+            )
+        nota.delete()
 
     @staticmethod
     @transaction.atomic
@@ -565,14 +621,10 @@ class FacturaBusinessService:
             # Buscar factura original para el vínculo 1:1
             factura_original = None
             if ref_cufe:
-                factura_original = Factura.objects.filter(
-                    cufe=ref_cufe
-                ).first()
+                factura_original = Factura.objects.filter(cufe=ref_cufe).first()
 
             if not factura_original and ref_numero:
-                factura_original = Factura.objects.filter(
-                    numero=ref_numero
-                ).first()
+                factura_original = Factura.objects.filter(numero=ref_numero).first()
 
             if factura_original:
                 # [VALIDACIÓN] Evitar duplicados (Idempotencia de Negocio)
@@ -702,6 +754,19 @@ class FacturaBusinessService:
                         "message": "Factura ya existe (idempotencia por numero, sin CUFE).",
                     }, 200
 
+        # Factura.numero es unique: un numero ya usado con OTRO CUFE (o sin CUFE
+        # previo) no es el mismo documento; responder conflicto en vez de dejar
+        # que la unique constraint reviente como 500.
+        numero_en_uso = Factura.objects.filter(numero=numero).only("id", "cufe").first()
+        if numero_en_uso:
+            return {
+                "error": "numero_duplicado",
+                "message": (
+                    f"Ya existe un documento con el numero {numero} y un CUFE distinto. "
+                    "No se importa para no sobrescribir ni duplicar."
+                ),
+            }, 409
+
         # Fecha emision
         fecha_emision_raw = dto.get("fecha_emision")
         if isinstance(fecha_emision_raw, str):
@@ -738,16 +803,12 @@ class FacturaBusinessService:
 
             if ref_cufe:
                 factura_original_para_nc = (
-                    Factura.objects.filter(cufe=ref_cufe)
-                    .only("id", "numero", "cufe")
-                    .first()
+                    Factura.objects.filter(cufe=ref_cufe).only("id", "numero", "cufe").first()
                 )
 
             if not factura_original_para_nc and ref_numero:
                 factura_original_para_nc = (
-                    Factura.objects.filter(numero=ref_numero)
-                    .only("id", "numero", "cufe")
-                    .first()
+                    Factura.objects.filter(numero=ref_numero).only("id", "numero", "cufe").first()
                 )
 
             if not factura_original_para_nc:
@@ -756,9 +817,7 @@ class FacturaBusinessService:
                     "message": "Factura original no encontrada.",
                 }, 422
 
-            if NotaCredito.objects.filter(
-                factura=factura_original_para_nc
-            ).exists():
+            if NotaCredito.objects.filter(factura=factura_original_para_nc).exists():
                 logger.warning(
                     f"[facturas:nc] Intento de duplicar NC para factura {factura_original_para_nc.numero}"
                 )
@@ -1050,9 +1109,7 @@ class FacturaBusinessService:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _generar_entrada_devolucion(
-        nota: NotaCredito, sede_id: int | None
-    ) -> None:
+    def _generar_entrada_devolucion(nota: NotaCredito, sede_id: int | None) -> None:
         """
         Genera MovimientoInventario(ENTRADA_DEVOLUCION) por cada ItemNotaCredito
         con producto real resuelto (item_inventario_uuid no nulo). Reutiliza
@@ -1280,11 +1337,7 @@ class FacturaBusinessService:
                 from apps.facturas.services.selectors import CotizacionBridge
 
                 if not CotizacionBridge.exists_by_uuid(val, sede_ids=sede_ids):
-                    raise ValidationError(
-                        {
-                            "cotizacion_uuid": "La cotización no existe."
-                        }
-                    )
+                    raise ValidationError({"cotizacion_uuid": "La cotización no existe."})
                 # Auto-sync snapshot: obtener numero y guardarlo
                 cot = CotizacionBridge.obtener_cotizacion_por_uuid(val, sede_ids=sede_ids)
                 if cot:
@@ -1311,9 +1364,7 @@ class FacturaBusinessService:
                         else Sede.objects.filter(uuid=val).first()
                     )
                     if sede_obj is None:
-                        raise ValidationError(
-                            {"sede": "La sede no existe."}
-                        )
+                        raise ValidationError({"sede": "La sede no existe."})
                     if sede_ids is not None and sede_obj.id not in sede_ids:
                         raise ValidationError(
                             {
@@ -1329,6 +1380,18 @@ class FacturaBusinessService:
 
         if not update_data:
             return factura
+
+        # Valores fuera del catalogo de opciones (estado_pago="INVENTADO") se guardaban tal cual:
+        # el modelo no hace full_clean al actualizar por este camino.
+        for campo, valor in update_data.items():
+            opciones = Factura._meta.get_field(campo).choices if campo != "sede" else None
+            if opciones and valor not in (None, "") and valor not in {k for k, _ in opciones}:
+                raise ValidationError(
+                    {
+                        campo: f"Valor no valido: '{valor}'. Opciones: "
+                        f"{', '.join(str(k) for k, _ in opciones)}."
+                    }
+                )
 
         # Validaciones de Gestion Manual (integracion Facturas<->Ventas):
         # se evaluan sobre el estado FINAL resultante (lo ya persistido +
@@ -1496,6 +1559,4 @@ class FacturaService:
         """
         Procesamiento de factura XML UBL 2.1 desde Celery Task o integracion externa.
         """
-        return FacturaBusinessService.importar_documento(
-            xml_content, usuario_id=usuario_id
-        )
+        return FacturaBusinessService.importar_documento(xml_content, usuario_id=usuario_id)

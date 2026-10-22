@@ -14,6 +14,7 @@ from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
 from ..models import ItemPresupuestoProyecto
+from .margenes import calcular_margen
 
 # ==============================================================================
 # SSoT: ITEM_FIELDS para Zero Waste (LIST/DETAIL)
@@ -101,10 +102,7 @@ class PresupuestoBusinessService:
         utilidad = valor_contrato - total
         proyecto.utilidad_planeada = utilidad
 
-        if valor_contrato > Decimal("0.00"):
-            proyecto.margen_planeado = (utilidad / valor_contrato) * Decimal("100.00")
-        else:
-            proyecto.margen_planeado = Decimal("0.00")
+        proyecto.margen_planeado = calcular_margen(utilidad, valor_contrato)
 
         proyecto.save(
             update_fields=["costo_planeado_total", "utilidad_planeada", "margen_planeado"]

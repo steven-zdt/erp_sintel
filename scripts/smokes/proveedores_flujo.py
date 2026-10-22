@@ -1,0 +1,638 @@
+"""
+CRUD y flujo secuencial de Proveedores por la API:
+
+    proveedor (alta natural/juridica con representante, documento duplicado, retenciones, edicion)
+    -> representantes (CRUD, principal unico) -> cuentas por pagar (obligacion, abonos, edicion,
+    borrado) -> importacion masiva CSV (preview/validate/commit) -> exportar -> listados ->
+    inactivar y borrar.
+
+    .venv\\Scripts\\python.exe scripts\\smoke_http.py scripts\\smokes\\proveedores_flujo.py
+
+Todo lo creado lleva PRVSMK en la razon social (documentos 963...) y se borra por ORM al final.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+from django.apps import apps
+
+TAG = "PRVSMK"
+PRV = "/api/v1/proveedores/"
+REP = PRV + "representantes/"
+CXP = PRV + "cuentas-pagar/"
+HOY = dt.date.today()
+CERO = "00000000-0000-0000-0000-000000000000"
+
+
+def _m(label):
+    return apps.get_model(label)._default_manager
+
+
+def _json(resp):
+    try:
+        return resp.json()
+    except ValueError:
+        return {}
+
+
+def _limpiar():
+    consultas = [
+        lambda: _m("proveedores.ProveedorImportRow").filter(
+            normalized_data__razon_social__startswith=TAG
+        ),
+        lambda: _m("proveedores.ProveedorImportBatch").filter(filename__startswith=TAG),
+        lambda: _m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG),
+        lambda: _m("proveedores.Representante").filter(proveedor__razon_social__startswith=TAG),
+        lambda: _m("contabilidad.ConfiguracionRetenciones").filter(nit_tercero__startswith="963"),
+        lambda: _m("proveedores.Proveedor").filter(razon_social__startswith=TAG),
+    ]
+    for _ in range(4):
+        pendientes = []
+        for consulta in consultas:
+            try:
+                consulta().delete()
+            except Exception as exc:  # noqa: BLE001 - PROTECT: reintento en otra vuelta
+                pendientes.append((consulta, exc))
+        if not pendientes:
+            return
+        consultas = [c for c, _exc in pendientes]
+    for _c, exc in pendientes:
+        print(f"   limpieza incompleta: {exc}")
+
+
+def run(ctx):
+    ctx.cleanup(_limpiar)
+    _limpiar()
+
+    api = ctx.api
+    chk = ctx.check
+    admin, visor = ctx.admin, ctx.visor
+
+    def c4(r):
+        return 400 <= r.status_code < 500
+
+    # ------------------------------------------------------------------ proveedores
+    chk("anonimo proveedores -> 401", api("GET", PRV).status_code == 401)
+    chk("VISOR lista proveedores -> 200", api("GET", PRV, visor).status_code == 200)
+    rep = {"tipo_documento": "CC", "numero_documento": "963111", "nombre_completo": "Rosa Rep"}
+    jur = {
+        "tipo_persona": "JURIDICA",
+        "tipo_documento": "NIT",
+        "numero_documento": "963000001",
+        "razon_social": f"{TAG} Juridica SAS",
+        "regimen_tributario": "ORDINARIO",
+        "email_contacto": "juridica@prvsmk.test",
+        "plazo_pago_dias": 45,
+        "representante": rep,
+    }
+    chk("VISOR crear proveedor -> 403", api("POST", PRV, visor, json=jur).status_code == 403)
+    for etiqueta, malo in (
+        ("sin razon social", {"razon_social": ""}),
+        ("razon social lista", {"razon_social": ["a"]}),
+        ("razon social larga", {"razon_social": "x" * 300}),
+        ("sin documento", {"numero_documento": ""}),
+        ("documento largo", {"numero_documento": "9" * 50}),
+        ("tipo_documento invalido", {"tipo_documento": "ZZ"}),
+        ("tipo_persona invalido", {"tipo_persona": "ZZ"}),
+        ("regimen invalido", {"regimen_tributario": "ZZ"}),
+        ("email invalido", {"email_contacto": "zz"}),
+        ("plazo negativo", {"plazo_pago_dias": -5}),
+        ("plazo texto", {"plazo_pago_dias": "abc"}),
+        ("tipo_cuenta invalido", {"tipo_cuenta": "ZZ"}),
+        (
+            "retefuente 150%",
+            {"es_retenedor": True, "aplica_retefuente": True, "retefuente_porcentaje": "150"},
+        ),
+        (
+            "retefuente negativa",
+            {"es_retenedor": True, "aplica_retefuente": True, "retefuente_porcentaje": "-1"},
+        ),
+        ("sin representante", {"representante": None}),
+        ("representante sin documento", {"representante": {"nombre_completo": "x"}}),
+        ("representante sin nombre", {"representante": {"numero_documento": "1"}}),
+        ("representante lista", {"representante": ["x"]}),
+        ("representante texto", {"representante": "x"}),
+    ):
+        r = api("POST", PRV, admin, json={**jur, **malo})
+        chk(f"proveedor {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk(
+        "ningun proveedor invalido quedo",
+        _m("proveedores.Proveedor").filter(razon_social__startswith=TAG).count() == 0,
+    )
+
+    r = api("POST", PRV, admin, json=jur)
+    chk(
+        "crear JURIDICA con representante -> 201",
+        r.status_code == 201,
+        f"{r.status_code} {r.text[:200]}",
+    )
+    pj = _json(r)
+    pj_uuid = pj.get("uuid")
+    pj_id = pj.get("id")
+    chk(
+        "nace con 1 representante principal",
+        _m("proveedores.Representante")
+        .filter(proveedor__numero_documento="963000001", es_principal=True)
+        .count()
+        == 1,
+    )
+    r = api("POST", PRV, admin, json=jur)
+    chk("documento duplicado -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api("POST", PRV, admin, json={**jur, "numero_documento": "963.000.001"})
+    chk("documento con puntos = mismo documento -> 4xx", c4(r), f"{r.status_code}")
+    nat = {
+        "tipo_persona": "NATURAL",
+        "tipo_documento": "CC",
+        "numero_documento": "963000002",
+        "razon_social": f"{TAG} Natural",
+        "regimen_tributario": "NO_RESP",
+        "representante": {"numero_documento": "963000002"},
+        "es_retenedor": True,
+        "aplica_retefuente": True,
+        "retefuente_porcentaje": "3.5",
+    }
+    r = api("POST", PRV, admin, json=nat)
+    chk(
+        "crear NATURAL (representante autogenerado) -> 201",
+        r.status_code == 201,
+        f"{r.status_code} {r.text[:200]}",
+    )
+    pn_uuid = _json(r).get("uuid")
+    cfg = _m("contabilidad.ConfiguracionRetenciones").filter(nit_tercero="963000002")
+    chk("retenciones sincronizadas a Contabilidad", cfg.count() >= 1, str(cfg.count()))
+
+    # edicion
+    chk(
+        "VISOR PATCH proveedor -> 403",
+        api("PATCH", f"{PRV}{pj_uuid}/", visor, json={"ciudad": "x"}).status_code == 403,
+    )
+    r = api("PATCH", f"{PRV}{pj_uuid}/", admin, json={"ciudad": "Bogota", "plazo_pago_dias": 60})
+    chk("PATCH proveedor -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    chk(
+        "PATCH no altera otros campos",
+        _json(r).get("razon_social") == f"{TAG} Juridica SAS"
+        and _json(r).get("email_contacto") == "juridica@prvsmk.test",
+    )
+    r = api("PATCH", f"{PRV}{pn_uuid}/", admin, json={"email_contacto": "nuevo@prvsmk.test"})
+    chk(
+        "PATCH de otro campo no borra retenciones",
+        str(_json(r).get("retefuente_porcentaje")) in ("3.50", "3.5")
+        and _json(r).get("es_retenedor") is True,
+        str(_json(r).get("retefuente_porcentaje")),
+    )
+    for etiqueta, malo in (
+        ("documento de otro", {"numero_documento": "963000002", "tipo_documento": "CC"}),
+        ("razon social vacia", {"razon_social": ""}),
+        ("email invalido", {"email_contacto": "zz"}),
+        ("plazo negativo", {"plazo_pago_dias": -1}),
+        (
+            "retefuente 101",
+            {"es_retenedor": True, "aplica_retefuente": True, "retefuente_porcentaje": "101"},
+        ),
+        ("tipo_persona invalido", {"tipo_persona": "ZZ"}),
+    ):
+        r = api("PATCH", f"{PRV}{pj_uuid}/", admin, json=malo)
+        chk(f"PATCH proveedor {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk("proveedor 404", api("GET", f"{PRV}{CERO}/", admin).status_code == 404)
+    for basura in ("zz", "zzzzzzzzzzzzzz", "99999999999999999999"):
+        r = api("GET", f"{PRV}{basura}/", admin)
+        chk(f"proveedor id basura '{basura}': 4xx", c4(r), f"{r.status_code}")
+    r = api(
+        "PUT",
+        f"{PRV}{pj_uuid}/",
+        admin,
+        json={k: v for k, v in jur.items() if k != "representante"},
+    )
+    chk("PUT proveedor completo -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+
+    # listados
+    for ruta in (
+        "",
+        "?search=PRVSMK",
+        "?search=963",
+        "?page=zz",
+        "?page_size=zz",
+        "?ordering=razon_social",
+        "exportar/",
+        "import/plantilla/",
+    ):
+        r = api("GET", PRV + ruta, admin)
+        chk(f"proveedores {ruta or 'lista'}: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    r = api("POST", PRV + "dt/", admin, json={"draw": 1, "start": 0, "length": 10})
+    chk("proveedores dt: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    for ruta in (
+        "render-offcanvas/crear/",
+        f"render-offcanvas/editar/?id={pj_uuid}",
+        f"render-offcanvas/detalle/?id={pj_uuid}",
+        "render-offcanvas/editar/?id=zz",
+        "render-offcanvas/importar/",
+        "gestor-offcanvas/",
+    ):
+        r = api("GET", PRV + ruta, admin)
+        chk(f"proveedores {ruta} sin 5xx", r.status_code < 500, f"{r.status_code}")
+
+    # ------------------------------------------------------------------ representantes
+    chk("anonimo representantes -> 401", api("GET", REP).status_code == 401)
+    base = {
+        "proveedor_uuid": pj_uuid,
+        "tipo_documento": "CC",
+        "numero_documento": "963222",
+        "nombre_completo": "Pedro Rep",
+        "email_contacto": "pedro@prvsmk.test",
+        "es_principal": False,
+    }
+    chk("VISOR crear representante -> 403", api("POST", REP, visor, json=base).status_code == 403)
+    for etiqueta, malo in (
+        ("sin proveedor", {"proveedor_uuid": None}),
+        ("proveedor inexistente", {"proveedor_uuid": CERO}),
+        ("proveedor basura", {"proveedor_uuid": "zz"}),
+        ("sin documento", {"numero_documento": ""}),
+        ("sin nombre", {"nombre_completo": ""}),
+        ("email invalido", {"email_contacto": "zz"}),
+        ("tipo_documento invalido", {"tipo_documento": "ZZ"}),
+        ("documento repetido", {"numero_documento": "963111"}),
+        ("nombre lista", {"nombre_completo": ["a"]}),
+    ):
+        r = api("POST", REP, admin, json={**base, **malo})
+        chk(f"representante {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api("POST", REP, admin, json=base)
+    chk("crear representante -> 201", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    r2_uuid = _json(r).get("uuid")
+    r = api(
+        "POST",
+        REP,
+        admin,
+        json={
+            **base,
+            "numero_documento": "963333",
+            "nombre_completo": "Nuevo Principal",
+            "email_contacto": "np@prvsmk.test",
+            "es_principal": True,
+        },
+    )
+    r3_uuid = _json(r).get("uuid")
+    n_princ = (
+        _m("proveedores.Representante")
+        .filter(proveedor__numero_documento="963000001", es_principal=True)
+        .count()
+    )
+    chk("un solo representante principal", n_princ == 1, str(n_princ))
+    r = api("PATCH", f"{REP}{r3_uuid}/", admin, json={"es_principal": False})
+    n_princ = (
+        _m("proveedores.Representante")
+        .filter(proveedor__numero_documento="963000001", es_principal=True)
+        .count()
+    )
+    chk(
+        "no se puede dejar al proveedor sin principal por PATCH",
+        c4(r) or n_princ >= 1,
+        f"{r.status_code} principales={n_princ}",
+    )
+    r = api("PATCH", f"{REP}{r2_uuid}/", admin, json={"cargo": "Gerente"})
+    chk(
+        "PATCH representante -> 200",
+        r.status_code == 200 and _json(r).get("nombre_completo") == "Pedro Rep",
+        f"{r.status_code} {r.text[:150]}",
+    )
+    for etiqueta, malo in (
+        ("documento repetido", {"numero_documento": "963111"}),
+        ("email invalido", {"email_contacto": "zz"}),
+        ("nombre vacio", {"nombre_completo": ""}),
+        ("tipo_documento invalido", {"tipo_documento": "ZZ"}),
+    ):
+        r = api("PATCH", f"{REP}{r2_uuid}/", admin, json=malo)
+        chk(f"PATCH representante {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk(
+        "VISOR PATCH/DELETE representante -> 403",
+        api("PATCH", f"{REP}{r2_uuid}/", visor, json={}).status_code == 403
+        and api("DELETE", f"{REP}{r2_uuid}/", visor).status_code == 403,
+    )
+    for ruta in ("", f"?proveedor_uuid={pj_uuid}", "?proveedor_uuid=zz", "?page=zz"):
+        r = api("GET", REP + ruta, admin)
+        chk(f"representantes {ruta or 'lista'}: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    chk(
+        "representantes dt: sin 5xx",
+        api("POST", REP + "dt/", admin, json={"draw": 1, "start": 0, "length": 5}).status_code
+        < 500,
+    )
+    chk("representante 404", api("GET", f"{REP}{CERO}/", admin).status_code == 404)
+    r = api("GET", f"{REP}zz/", admin)
+    chk("representante uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    principal = (
+        _m("proveedores.Representante")
+        .filter(proveedor__numero_documento="963000001", es_principal=True)
+        .first()
+    )
+    r = api("DELETE", f"{REP}{principal.uuid}/", admin)
+    chk("borrar el unico principal -> 4xx", c4(r), f"{r.status_code}")
+    chk(
+        "DELETE representante secundario -> 204",
+        api("DELETE", f"{REP}{r2_uuid}/", admin).status_code == 204,
+    )
+    chk("DELETE representante 404/4xx", c4(api("DELETE", f"{REP}{CERO}/", admin)))
+
+    # ------------------------------------------------------------------ cuentas por pagar
+    chk("anonimo cxp -> 401", api("GET", CXP).status_code == 401)
+    ob = {
+        "proveedor_uuid": pj_uuid,
+        "numero_factura": f"{TAG}-OB1",
+        "fecha_emision": str(HOY),
+        "fecha_vencimiento": str(HOY + dt.timedelta(days=30)),
+        "valor_total": "1000000",
+    }
+    chk("VISOR crear cxp -> 403", api("POST", CXP, visor, json=ob).status_code == 403)
+    for etiqueta, malo in (
+        ("sin proveedor", {"proveedor_uuid": None}),
+        ("proveedor inexistente", {"proveedor_uuid": CERO}),
+        ("proveedor basura", {"proveedor_uuid": "zz"}),
+        ("valor 0", {"valor_total": "0"}),
+        ("valor negativo", {"valor_total": "-5"}),
+        ("valor texto", {"valor_total": "abc"}),
+        ("valor enorme", {"valor_total": "9" * 30}),
+        ("sin valor", {"valor_total": None}),
+        ("vence antes de emitir", {"fecha_vencimiento": str(HOY - dt.timedelta(days=5))}),
+        ("fecha basura", {"fecha_emision": "ayer"}),
+        ("sin numero", {"numero_factura": ""}),
+        ("numero largo", {"numero_factura": "F" * 80}),
+    ):
+        r = api("POST", CXP, admin, json={**ob, **malo})
+        chk(f"cxp {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk(
+        "ninguna cxp invalida quedo",
+        _m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG).count() == 0,
+        str(_m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG).count()),
+    )
+    _m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG).delete()
+    r = api("POST", CXP, admin, json=ob)
+    chk("crear cxp -> 201", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    cx_uuid = _json(r).get("uuid")
+    chk(
+        "nace SIN_PAGO con saldo = total",
+        _json(r).get("estado_pago") == "SIN_PAGO"
+        and str(_json(r).get("saldo")) in ("1000000.00", "1000000"),
+    )
+    r = api("POST", CXP, admin, json={**ob, "valor_total": "5"})
+    chk(
+        "cxp duplicada (mismo numero) no cambia el valor",
+        c4(r) or str(_json(r).get("valor_total")) in ("1000000.00", "1000000"),
+        f"{r.status_code} {_json(r).get('valor_total')}",
+    )
+    r = api(
+        "POST", CXP, admin, json={**ob, "numero_factura": f"{TAG}-OB2", "valor_pagado": "300000"}
+    )
+    chk(
+        "crear cxp con pagado inicial: no evade los abonos",
+        c4(r) or str(_json(r).get("valor_pagado")) in ("0.00", "0"),
+        f"{r.status_code} {_json(r).get('valor_pagado')}",
+    )
+
+    # edicion (PATCH/PUT)
+    for etiqueta, cuerpo in (
+        ("valor_pagado", {"valor_pagado": "1000000"}),
+    ):
+        r = api("PATCH", f"{CXP}{cx_uuid}/", admin, json=cuerpo)
+        d = _json(api("GET", f"{CXP}{cx_uuid}/", admin))
+        chk(
+            f"PATCH cxp {etiqueta} no evade los abonos",
+            c4(r)
+            or (
+                d.get("estado_pago") == "SIN_PAGO"
+                and str(d.get("valor_total")) in ("1000000.00", "1000000")
+            ),
+            f"{r.status_code} estado={d.get('estado_pago')} total={d.get('valor_total')}",
+        )
+    r = api("PATCH", f"{CXP}{cx_uuid}/", admin, json={"observaciones": "llamar el lunes"})
+    chk("PATCH cxp observaciones -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    for etiqueta, cuerpo in (
+        ("vence antes de emitir", {"fecha_vencimiento": str(HOY - dt.timedelta(days=90))}),
+        ("fecha basura", {"fecha_vencimiento": "ayer"}),
+        ("numero de otra cxp", {"numero_factura": f"{TAG}-OB2"}),
+    ):
+        r = api("PATCH", f"{CXP}{cx_uuid}/", admin, json=cuerpo)
+        chk(f"PATCH cxp {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk(
+        "VISOR PATCH cxp -> 403",
+        api("PATCH", f"{CXP}{cx_uuid}/", visor, json={"observaciones": "x"}).status_code == 403,
+    )
+    chk("cxp 404", api("GET", f"{CXP}{CERO}/", admin).status_code == 404)
+    r = api("GET", f"{CXP}zz/", admin)
+    chk("cxp uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
+
+    # abonos
+    AB = f"{CXP}{cx_uuid}/registrar-abono/"
+    chk("VISOR abono -> 403", api("POST", AB, visor, json={"monto": "1"}).status_code == 403)
+    for etiqueta, cuerpo in (
+        ("monto 0", {"monto": "0"}),
+        ("monto negativo", {"monto": "-5"}),
+        ("monto texto", {"monto": "abc"}),
+        ("monto enorme", {"monto": "9" * 30}),
+        ("sin monto", {}),
+        ("monto mayor al saldo", {"monto": "1000000.01"}),
+        ("monto lista", {"monto": ["1"]}),
+    ):
+        r = api("POST", AB, admin, json=cuerpo)
+        chk(f"abono {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api("POST", AB, admin, json={"monto": "400000", "observaciones": "transferencia"})
+    chk(
+        "abono parcial -> 200 PARCIAL",
+        r.status_code == 200 and _json(r).get("estado_pago") == "PARCIAL",
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk("saldo = 600000", str(_json(r).get("saldo")) in ("600000.00", "600000"))
+    r = api("DELETE", f"{CXP}{cx_uuid}/", admin)
+    chk("DELETE cxp con pagos -> 4xx", c4(r), f"{r.status_code}")
+    r = api("PATCH", f"{CXP}{cx_uuid}/", admin, json={"valor_total": "1"})
+    chk("PATCH valor_total con pagos registrados -> 4xx", c4(r), f"{r.status_code} {r.text[:120]}")
+    r = api("POST", AB, admin, json={"monto": "600000"})
+    chk(
+        "abono final -> PAGADA",
+        r.status_code == 200 and _json(r).get("estado_pago") == "PAGADA",
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("POST", AB, admin, json={"monto": "1"})
+    chk("abono sobre PAGADA -> 4xx", c4(r), f"{r.status_code}")
+    r = api("POST", f"{CXP}{CERO}/registrar-abono/", admin, json={"monto": "1"})
+    chk("abono a cxp inexistente -> 4xx", c4(r), f"{r.status_code}")
+    r = api("POST", f"{CXP}zz/registrar-abono/", admin, json={"monto": "1"})
+    chk("abono a uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
+
+    # listados cxp
+    for ruta in (
+        "",
+        f"?proveedor_uuid={pj_uuid}",
+        "?proveedor_uuid=zz",
+        "?estado_pago=zz",
+        "?estado_pago=PAGADA",
+        "?vencidas=true",
+        "?search=PRVSMK",
+        "?page=zz",
+        "dashboard-kpis/",
+        f"render-offcanvas/?uuid={cx_uuid}",
+        "render-offcanvas/?uuid=zz",
+        "render-offcanvas/",
+    ):
+        r = api("GET", CXP + ruta, admin)
+        chk(f"cxp {ruta or 'lista'}: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    for etiqueta, cuerpo in (
+        ("normal", {"draw": 1, "start": 0, "length": 10}),
+        ("draw texto", {"draw": "x", "start": 0, "length": 10}),
+        ("start texto", {"draw": 1, "start": "x", "length": 10}),
+        ("length texto", {"draw": 1, "start": 0, "length": "x"}),
+        (
+            "order basura",
+            {"draw": 1, "start": 0, "length": 10, "order": [{"column": "x", "dir": "asc"}]},
+        ),
+        ("order no lista", {"draw": 1, "start": 0, "length": 10, "order": "x"}),
+        ("search no objeto", {"draw": 1, "start": 0, "length": 10, "search": "x"}),
+    ):
+        r = api("POST", CXP + "dt/", admin, json=cuerpo)
+        chk(f"cxp dt {etiqueta}: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    # borrar una cxp manual sin pagos
+    r = api("POST", CXP, admin, json={**ob, "numero_factura": f"{TAG}-OB3"})
+    ob3 = _json(r).get("uuid")
+    chk(
+        "DELETE cxp manual sin pagos -> 204",
+        api("DELETE", f"{CXP}{ob3}/", admin).status_code == 204,
+    )
+    chk("DELETE cxp 404/4xx", c4(api("DELETE", f"{CXP}{CERO}/", admin)))
+
+    # ------------------------------------------------------------------ importacion masiva
+    IMP = PRV + "import/"
+    csv_ok = (
+        "tipo_persona,tipo_documento,numero_documento,razon_social,regimen_tributario,email_contacto,plazo_pago_dias\n"
+        f"JURIDICA,NIT,963000010,{TAG} Imp Uno,ORDINARIO,uno@prvsmk.test,30\n"
+        f"JURIDICA,NIT,963000011,{TAG} Imp Dos,ORDINARIO,dos@prvsmk.test,45\n"
+        f"JURIDICA,NIT,963000001,{TAG} Duplicado Del Sistema,ORDINARIO,dup@prvsmk.test,30\n"
+        f"JURIDICA,NIT,963000012,,ORDINARIO,malo@prvsmk.test,30\n"
+        f"JURIDICA,NIT,963000013,{TAG} Plazo Malo,ORDINARIO,x@prvsmk.test,abc\n"
+    ).encode()
+    chk(
+        "VISOR import preview -> 403",
+        api(
+            "POST", IMP + "preview/", visor, files={"file": (f"{TAG}.csv", csv_ok, "text/csv")}
+        ).status_code
+        == 403,
+    )
+    chk(
+        "import preview sin archivo -> 400", api("POST", IMP + "preview/", admin).status_code == 400
+    )
+    chk(
+        "import preview extension invalida -> 415",
+        api(
+            "POST",
+            IMP + "preview/",
+            admin,
+            files={"file": (f"{TAG}.exe", b"MZ", "application/octet-stream")},
+        ).status_code
+        == 415,
+    )
+    r = api(
+        "POST",
+        IMP + "preview/",
+        admin,
+        files={"file": (f"{TAG}.csv", b"\xff\xfe basura \x00", "text/csv")},
+    )
+    chk("import preview archivo basura -> 4xx", c4(r), f"{r.status_code} {r.text[:120]}")
+    r = api(
+        "POST",
+        IMP + "preview/",
+        admin,
+        files={"file": (f"{TAG}.csv", b"columna_x,otra\n1,2\n", "text/csv")},
+    )
+    chk("import preview sin columnas conocidas -> 4xx", c4(r), f"{r.status_code} {r.text[:120]}")
+    r = api("POST", IMP + "preview/", admin, files={"file": (f"{TAG}.csv", csv_ok, "text/csv")})
+    chk("import preview -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+    b_uuid = _json(r).get("uuid")
+    chk(
+        "preview no crea proveedores",
+        _m("proveedores.Proveedor").filter(numero_documento__in=["963000010", "963000011"]).count()
+        == 0,
+    )
+    for ruta in ("validate/", "commit/"):
+        chk(
+            f"import {ruta} sin batch -> 400",
+            api("POST", IMP + ruta, admin, json={}).status_code == 400,
+        )
+        r = api("POST", IMP + ruta, admin, json={"batch_uuid": CERO})
+        chk(f"import {ruta} batch inexistente -> 404", r.status_code == 404, f"{r.status_code}")
+        r = api("POST", IMP + ruta, admin, json={"batch_uuid": "zz"})
+        chk(f"import {ruta} batch basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    chk(
+        "VISOR import commit -> 403",
+        api("POST", IMP + "commit/", visor, json={"batch_uuid": b_uuid}).status_code == 403,
+    )
+    r = api("POST", IMP + "commit/", admin, json={"batch_uuid": b_uuid})
+    chk("commit sin validar -> 409", r.status_code == 409, f"{r.status_code} {r.text[:150]}")
+    r = api("POST", IMP + "validate/", admin, json={"batch_uuid": b_uuid})
+    chk("import validate -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+    chk(
+        "validate separa validas e invalidas",
+        _json(r).get("rows_valid") == 2 and _json(r).get("rows_invalid") >= 2,
+        str(_json(r)),
+    )
+    r = api("GET", f"{IMP}{b_uuid}/", admin)
+    chk("import detalle -> 200", r.status_code == 200, f"{r.status_code}")
+    r = api("GET", f"{IMP}zz/", admin)
+    chk("import detalle uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    for qs in ("", "?status=INVALID", "?status=zz", "?page=zz"):
+        r = api("GET", f"{IMP}{b_uuid}/rows/{qs}", admin)
+        chk(f"import rows {qs or 'lista'}: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    r = api("GET", f"{IMP}zz/rows/", admin)
+    chk("import rows uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
+    r = api("POST", IMP + "commit/", admin, json={"batch_uuid": b_uuid})
+    chk("import commit -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+    chk(
+        "commit crea solo las 2 validas",
+        _m("proveedores.Proveedor").filter(numero_documento__in=["963000010", "963000011"]).count()
+        == 2
+        and _json(r).get("rows_created") == 2,
+        str(_json(r)),
+    )
+    r = api("POST", IMP + "commit/", admin, json={"batch_uuid": b_uuid})
+    chk("commit repetido -> 409 (no duplica)", r.status_code == 409, f"{r.status_code}")
+    r = api("POST", IMP + "preview/", admin, files={"file": (f"{TAG}.csv", csv_ok, "text/csv")})
+    chk(
+        "mismo archivo reutiliza el lote",
+        r.status_code == 200 and _json(r).get("reused") is True,
+        f"{r.status_code} {r.text[:120]}",
+    )
+    r = api("GET", PRV + "exportar/", admin)
+    chk(
+        "exportar CSV incluye los importados",
+        r.status_code == 200 and "963000010" in r.text,
+        f"{r.status_code}",
+    )
+
+    # ------------------------------------------------------------------ borrado
+    r = api("DELETE", f"{PRV}{pj_uuid}/", admin)
+    chk("DELETE proveedor activo -> 4xx", c4(r), f"{r.status_code}")
+    chk(
+        "VISOR DELETE proveedor -> 403", api("DELETE", f"{PRV}{pj_uuid}/", visor).status_code == 403
+    )
+    r = api("PATCH", f"{PRV}{pj_uuid}/", admin, json={"activo": False})
+    chk(
+        "inactivar proveedor con cuentas por pagar -> 200",
+        r.status_code == 200 and _json(r).get("activo") is False,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("DELETE", f"{PRV}{pj_uuid}/", admin)
+    chk(
+        "DELETE proveedor con cuentas por pagar -> 4xx (no se pierde el historial)",
+        c4(r),
+        f"{r.status_code}",
+    )
+    chk(
+        "la cxp sigue ahi",
+        _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").exists(),
+    )
+    _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").delete()
+    api("PATCH", f"{PRV}{pn_uuid}/", admin, json={"activo": False})
+    r = api("DELETE", f"{PRV}{pn_uuid}/", admin)
+    chk(
+        "DELETE proveedor inactivo sin cxp -> 204",
+        r.status_code == 204,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk("DELETE proveedor 404", c4(api("DELETE", f"{PRV}{CERO}/", admin)))
+    del pj_id

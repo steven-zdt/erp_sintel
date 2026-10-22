@@ -340,7 +340,7 @@
         }
 
         if (configs.length === 1) {
-            return { config: configs[0], configId: configs[0].id };
+            return { config: configs[0], configId: configs[0].uuid };
         }
 
         // ⚠️ Múltiples buzones activos: exigir selección explícita, nunca asumir el primero.
@@ -348,12 +348,12 @@
             // Sin SweetAlert2 disponible (no debería pasar en el workspace real):
             // degradar a la primera config en vez de bloquear el flujo por completo.
             console.warn(`${MOD} Swal no disponible, usando la primera configuración activa`);
-            return { config: configs[0], configId: configs[0].id };
+            return { config: configs[0], configId: configs[0].uuid };
         }
 
         const inputOptions = {};
         configs.forEach((c) => {
-            inputOptions[c.id] = `${c.nombre || 'Sin nombre'} (${c.email_address || 'N/A'})`;
+            inputOptions[c.uuid] = `${c.nombre || 'Sin nombre'} (${c.email_address || 'N/A'})`;
         });
 
         const { value: selectedId, isDismissed } = await Swal.fire({
@@ -370,8 +370,8 @@
             return null;
         }
 
-        const config = configs.find((c) => String(c.id) === String(selectedId));
-        return { config, configId: config.id };
+        const config = configs.find((c) => c.uuid === selectedId);
+        return { config, configId: config.uuid };
     }
 
     /**
@@ -495,9 +495,7 @@
      * Ahora encola una busqueda asincrona (search_billing_mail_candidates)
      * que recorre TODO el rango en lotes y deja los resultados en
      * MailIngestionCandidate (staging) -- ver mostrarCandidatosPendientes().
-     * preview_mail_ingestion()/mostrarListaPendientes() quedan intactas en el
-     * codigo, sin usarse desde aqui (PLAN_ACCION_MAIL_DIGESTER_RANGO_FECHAS
-     * §4.4: no romper consumidores existentes).
+     * El preview sincronico (mostrarListaPendientes) se retiro en la Fase 6 del ERP.
      */
     async function sincronizarCorreo() {
         const btnSync = d.getElementById('btn-sync-mail');
@@ -538,7 +536,7 @@
                 }
                 return;
             }
-            const runId = searchRes.data?.run_id;
+            const runId = searchRes.data?.run_uuid;
 
             if (w.SintelFeedback && typeof w.SintelFeedback.info === 'function') {
                 w.SintelFeedback.info('Buscando facturas en el correo, esto puede tardar unos segundos...');
@@ -651,7 +649,7 @@
             if (moneda === 'COP' && w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
                 return w.DOMUtils.formatCurrency(num, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
             }
-            return new Intl.NumberFormat('en-US', {
+            return new Intl.NumberFormat('es-CO', {
                 style: 'currency', currency: moneda, minimumFractionDigits: 0, maximumFractionDigits: 2,
             }).format(num);
         }
@@ -708,10 +706,10 @@
 
             const filasHtml = results.map((c) => {
                 const puedeSel = puedeSeleccionarse(c);
-                const checked = estado.seleccionados.has(c.id) ? 'checked' : '';
+                const checked = estado.seleccionados.has(c.uuid) ? 'checked' : '';
                 return `
                     <tr ${c.belongs_to_tenant === false ? 'class="table-warning"' : ''}>
-                        <td><input type="checkbox" class="form-check-input candidato-checkbox" data-id="${c.id}" ${checked} ${puedeSel ? '' : 'disabled'}></td>
+                        <td><input type="checkbox" class="form-check-input candidato-checkbox" data-uuid="${c.uuid}" ${checked} ${puedeSel ? '' : 'disabled'}></td>
                         <td>${formatearFecha(c.received_at)}</td>
                         <td>${_escapeHtml(c.remitente || 'N/A')}</td>
                         <td>${_escapeHtml(c.numero || 'N/A')}</td>
@@ -720,7 +718,7 @@
                         <td class="text-end">${formatearMoneda(c.total, c.moneda)}</td>
                         <td>${badgeEstado(c)}</td>
                         <td class="text-center">
-                            <button type="button" class="btn btn-sm btn-outline-secondary btn-ver-xml" data-id="${c.id}" title="Ver XML">
+                            <button type="button" class="btn btn-sm btn-outline-secondary btn-ver-xml" data-uuid="${c.uuid}" title="Ver XML">
                                 <i class="bi bi-file-earmark-code"></i>
                             </button>
                         </td>
@@ -774,7 +772,7 @@
 
             syncContainer.querySelectorAll('.candidato-checkbox').forEach((cb) => {
                 cb.addEventListener('change', (e) => {
-                    const id = parseInt(cb.getAttribute('data-id'), 10);
+                    const id = cb.getAttribute('data-uuid');
                     if (e.target.checked) {
                         estado.seleccionados.add(id);
                     } else {
@@ -786,7 +784,7 @@
 
             syncContainer.querySelectorAll('.btn-ver-xml').forEach((btn) => {
                 btn.addEventListener('click', async () => {
-                    const id = parseInt(btn.getAttribute('data-id'), 10);
+                    const id = btn.getAttribute('data-uuid');
                     const res = await w.facturasAPI.getCandidateXML(id);
                     if (!res.ok) {
                         if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
@@ -979,9 +977,9 @@
                 return;
             }
 
-            const runId = runRes.data?.run_id;
+            const runId = runRes.data?.run_uuid;
             if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-                w.SintelFeedback.success(`Ingesta completa encolada (run #${runId}). Procesando en segundo plano...`);
+                w.SintelFeedback.success(`Ingesta completa encolada. Procesando en segundo plano...`);
             }
             if (statusEl) {
                 statusEl.textContent = 'En curso...';
@@ -998,17 +996,17 @@
             for (let intento = 0; intento < MAX_INTENTOS; intento++) {
                 await new Promise((resolve) => setTimeout(resolve, 4000));
 
-                let runsRes;
+                // Detalle directo por uuid (antes se buscaba el run en la 1a pagina del historial).
+                let runRes;
                 try {
-                    runsRes = await w.facturasAPI.listMailRuns();
+                    runRes = await w.facturasAPI.getMailRunDetail(runId);
                 } catch (pollError) {
                     console.warn(`${MOD} Error consultando progreso de la ingesta:`, pollError);
                     continue;
                 }
-                if (!runsRes.ok) continue;
+                if (!runRes.ok) continue;
 
-                const runs = runsRes.data?.results || runsRes.data || [];
-                const run = runs.find((r) => r.id === runId);
+                const run = runRes.data;
                 if (!run) continue;
 
                 if (statusEl) {
@@ -1019,8 +1017,12 @@
 
                 if (TERMINAL.has(run.status)) {
                     const counts = run.counts || {};
-                    const resumen = `Ingesta #${runId} finalizada: ${run.status} -- ` +
+                    let resumen = `Ingesta finalizada: ${run.status} -- ` +
                         `importadas ${counts.imported ?? 0}, duplicadas ${counts.duplicates ?? 0}, errores ${counts.errors ?? 0}.`;
+                    // Sin el motivo el usuario solo veia "FAILED" (p. ej. buzon inalcanzable).
+                    if (run.summary?.error) {
+                        resumen += ` ${run.summary.error}`;
+                    }
                     if (w.SintelFeedback) {
                         const metodo = run.status === 'SUCCESS' ? 'success' : (run.status === 'FAILED' ? 'error' : 'warning');
                         if (typeof w.SintelFeedback[metodo] === 'function') {
@@ -1049,528 +1051,9 @@
         }
     }
 
-    /**
-     * Mostrar lista de facturas pendientes en offcanvas para selección
-     * ⚠️ v2.60: Migrado a Offcanvas con HTMX para mejor UX
-     * ⚠️ ZERO WASTE: Actualiza last_seen_uid después de procesar para evitar reprocesar correos
-     * 
-     * @param {Array} pendingInvoices - Lista de facturas pendientes con metadatos y XML
-     * @param {number} xmlDetected - Número total de XMLs detectados
-     * @param {number|null} lastUidProcessed - Último UID procesado (para actualizar estado)
-     * @param {number} configId - ID de configuración del buzón
-     * @param {number|null|undefined} mensajesRestantes - Correos sin revisar tras este
-     *   lote (null/undefined = desconocido; no confundir con 0 = nada pendiente).
-     */
-    function mostrarListaPendientes(pendingInvoices, xmlDetected, lastUidProcessed = null, configId = null, mensajesRestantes = null) {
-        // ⚠️ ZERO WASTE: Guardar lastUidProcessed y configId para actualizar estado después de procesar
-        // Estos valores se usarán para actualizar MailInboxState.last_seen_uid
-        const modalData = {
-            lastUidProcessed: lastUidProcessed,
-            configId: configId,
-            totalProcessed: 0,  // Contador de facturas procesadas exitosamente
-            pendingInvoices: pendingInvoices,  // ⚠️ Guardar facturas para procesamiento posterior
-        };
-
-        // ⚠️ v2.60: Guardar datos en el objeto global para acceso desde event listeners
-        w.AppFacturas._pendingData = modalData;
-
-        // El offcanvas (facturas/offcanvas_pendientes_factura.html) ya está
-        // incluido de forma estática en list_factura.html -- no existe (ni debe
-        // existir) una ruta de render-offcanvas para esto: se puebla client-side
-        // con los datos que ya trajo POST /ingesta-correo/preview/, igual que el
-        // offcanvas de "Historial de Ingestas" (MAIL-18, ver abrirHistorialIngestas()).
-        const offcanvasEl = d.getElementById('offcanvas-facturas-pendientes');
-        if (!offcanvasEl) {
-            console.error(`${MOD} Offcanvas de facturas pendientes no encontrado en el DOM`);
-            if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                w.SintelFeedback.error('Error interno: no se encontró el panel de facturas pendientes.');
-            }
-            return;
-        }
-
-        // Formatear fecha
-        function formatearFecha(fechaStr) {
-            if (!fechaStr) return 'N/A';
-            try {
-                const fecha = new Date(fechaStr);
-                return fecha.toLocaleDateString('es-CO', {
-                    year: 'numeric',
-                    month: '2-digit',
-                    day: '2-digit'
-                });
-            } catch (e) {
-                return fechaStr;
-            }
-        }
-
-        // Formatear moneda
-        function formatearMoneda(valor, moneda = 'COP') {
-            if (!valor || valor === '0.00') return '$ 0,00';
-            const num = parseFloat(valor);
-            if (isNaN(num)) return '$ 0,00';
-            // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js)
-            // solo para COP -- DOMUtils.formatCurrency no acepta moneda
-            // dinamica, y `invoice.moneda` en teoria puede no ser COP.
-            if (moneda === 'COP' && w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
-                return w.DOMUtils.formatCurrency(num, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-            }
-            // en-US agrupa con coma/punto (convencion real que este proyecto
-            // necesita) -- se conserva `moneda` dinamico tal cual (puede ser
-            // una moneda extranjera real de la factura, no siempre COP).
-            return new Intl.NumberFormat('en-US', {
-                style: 'currency',
-                currency: moneda,
-                minimumFractionDigits: 0,
-                maximumFractionDigits: 2
-            }).format(num);
-        }
-
-        // Construir HTML de la lista
-        let tableRows = '';
-        pendingInvoices.forEach((invoice, index) => {
-            // ⚠️ FILTRO CONTABLE: No marcar por defecto documentos que no pertenecen a la empresa
-            const belongsToTenant = invoice.belongs_to_tenant !== false; // true o null = válido, false = no válido
-            const checked = (index === 0 && belongsToTenant) ? 'checked' : ''; // Solo marcar primera si pertenece
-            const disabled = !belongsToTenant ? 'disabled' : ''; // Deshabilitar checkbox si no pertenece
-            tableRows += `
-                <tr data-invoice-index="${index}" ${!belongsToTenant ? 'class="table-warning"' : ''}>
-                    <td>
-                        <input type="checkbox"
-                               class="form-check-input invoice-checkbox"
-                               data-index="${index}"
-                               ${checked}
-                               ${disabled}
-                               id="invoice-${index}">
-                    </td>
-                    <td>${_escapeHtml(invoice.numero || 'N/A')}</td>
-                    <td>${formatearFecha(invoice.fecha_emision)}</td>
-                    <td>${_escapeHtml(invoice.emisor_razon_social || 'N/A')}</td>
-                    <td>${_escapeHtml(invoice.receptor_razon_social || 'N/A')}</td>
-                    <td class="text-end">${formatearMoneda(invoice.total, invoice.moneda)}</td>
-                    <td>
-                        ${invoice.belongs_to_tenant === false
-                            ? `<span class="badge bg-warning text-dark" title="${_escapeHtml(invoice.validation_message || 'No pertenece a la empresa')}">
-                                   <i class="bi bi-exclamation-triangle me-1"></i>No pertenece
-                               </span>`
-                            : invoice.belongs_to_tenant === true
-                            ? `<span class="badge bg-success" title="${_escapeHtml(invoice.validation_message || 'Pertenece a la empresa')}">
-                                   <i class="bi bi-check-circle me-1"></i>Válida
-                               </span>`
-                            : `<span class="badge bg-secondary" title="${_escapeHtml(invoice.validation_message || 'Validación pendiente')}">
-                                   <i class="bi bi-question-circle me-1"></i>Sin validar
-                               </span>`
-                        }
-                    </td>
-                    <td class="text-center">
-                        <button type="button"
-                                class="btn btn-sm btn-outline-primary btn-extraer-factura"
-                                data-index="${index}"
-                                ${invoice.belongs_to_tenant === false ? 'disabled title="No se puede procesar: No pertenece a la empresa"' : 'title="Extraer esta factura individualmente"'}
-                                >
-                            <i class="bi bi-download me-1"></i>Extraer
-                        </button>
-                    </td>
-                </tr>
-            `;
-        });
-
-        // ⚠️ Poblar el offcanvas estático (#sync-container reemplaza el spinner inicial,
-        // #count-xml-detected actualiza el titulo) -- nunca se crea un segundo offcanvas/modal.
-        const countEl = offcanvasEl.querySelector('#count-xml-detected');
-        if (countEl) countEl.textContent = String(xmlDetected);
-
-        const syncContainer = offcanvasEl.querySelector('#sync-container');
-        if (syncContainer) {
-            // ⚠️ Aviso de lote parcial: ver nota en sincronizarCorreo() -- sin esto,
-            // el usuario no tiene forma de saber que este lote no cubrió TODO el
-            // buzón (solo hasta limitMessages correos), y asume que ya se buscó todo.
-            const bannerRestantes = (typeof mensajesRestantes === 'number' && mensajesRestantes > 0)
-                ? `
-                <div class="alert alert-warning d-flex align-items-start gap-2 py-2 mb-3">
-                    <i class="bi bi-exclamation-triangle-fill mt-1"></i>
-                    <div>
-                        Este lote revisó solo una parte del buzón. Quedan aproximadamente
-                        <strong>${mensajesRestantes}</strong> correo(s) más sin revisar.
-                        Después de procesar estas facturas, vuelva a hacer clic en
-                        "Sincronizar Buzón" para seguir revisando el resto.
-                    </div>
-                </div>`
-                : '';
-
-            syncContainer.innerHTML = `
-                ${bannerRestantes}
-                <p class="text-muted mb-3">
-                    Se encontraron <strong>${xmlDetected}</strong> factura(s) en el buzón.
-                    Seleccione las que desea procesar y haga clic en "Procesar Seleccionadas".
-                </p>
-                <div class="table-responsive" style="max-height: 400px;">
-                    <table class="table table-hover table-sm">
-                        <thead class="table-light sticky-top">
-                            <tr>
-                                <th width="50">
-                                    <input type="checkbox"
-                                           class="form-check-input"
-                                           id="select-all-invoices"
-                                           title="Seleccionar todas">
-                                </th>
-                                <th>Número</th>
-                                <th>Fecha</th>
-                                <th>Emisor</th>
-                                <th>Receptor</th>
-                                <th class="text-end">Total</th>
-                                <th width="120">Validación</th>
-                                <th class="text-center">Acciones</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${tableRows}
-                        </tbody>
-                    </table>
-                </div>
-            `;
-        }
-
-        // ⚠️ #btn-procesar-seleccionadas vive en el offcanvas ESTÁTICO (persiste entre
-        // aperturas) -- clonarlo/reemplazarlo antes de atar el listener evita acumular
-        // handlers duplicados (mismo patron de doble-submit ya corregido en otras apps).
-        const selectAllCheckbox = offcanvasEl.querySelector('#select-all-invoices');
-        const checkboxes = offcanvasEl.querySelectorAll('.invoice-checkbox');
-        const btnExtraerList = offcanvasEl.querySelectorAll('.btn-extraer-factura');
-        let btnProcesar = offcanvasEl.querySelector('#btn-procesar-seleccionadas');
-        if (btnProcesar) {
-            const freshBtn = btnProcesar.cloneNode(true);
-            btnProcesar.replaceWith(freshBtn);
-            btnProcesar = freshBtn;
-        }
-
-        // Seleccionar/deseleccionar todas
-        if (selectAllCheckbox) {
-            selectAllCheckbox.addEventListener('change', (e) => {
-                checkboxes.forEach(cb => {
-                    cb.checked = e.target.checked;
-                });
-            });
-        }
-
-        // ⚠️ Botones "Extraer" individuales: Enviar XML al pipeline universal
-        btnExtraerList.forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                
-                const index = parseInt(btn.getAttribute('data-index'));
-                const invoice = pendingInvoices[index];
-                
-                if (!invoice) {
-                    console.error(`${MOD} Factura no encontrada en índice ${index}`);
-                    if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                        w.SintelFeedback.error('Error: Factura no encontrada');
-                    }
-                    return;
-                }
-
-                // ⚠️ FILTRO CONTABLE: Validar que el documento pertenezca a la empresa antes de procesar
-                if (invoice.belongs_to_tenant === false) {
-                    const errorMsg = `No se puede procesar: ${invoice.validation_message || 'No pertenece a la empresa'}`;
-                    if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
-                        w.SintelFeedback.warning(errorMsg);
-                    } else {
-                        alert(errorMsg);
-                    }
-                    return; // No procesar documentos que no pertenecen
-                }
-
-                // Deshabilitar botón durante procesamiento
-                const originalHTML = btn.innerHTML;
-                btn.disabled = true;
-                btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
-
-                try {
-                    // ⚠️ Enviar XML al pipeline universal de documentos (create-from-dto/)
-                    let persistRes;
-                    if (w.facturasAPI && typeof w.facturasAPI.createFacturaFromDTO === 'function') {
-                        persistRes = await w.facturasAPI.createFacturaFromDTO(
-                            invoice.dto,
-                            true,  // persist_anexos
-                            invoice.file_bytes_b64,
-                            'xml'
-                        );
-                    } else if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-                        persistRes = await w.Sintel.Core.Http.request('POST', '/api/v1/facturas/create-from-dto/', {
-                            dto: invoice.dto,
-                            persist_anexos: true,
-                            file_content_bytes: invoice.file_bytes_b64,
-                            file_type: 'xml',
-                        });
-                    } else {
-                        console.error(`${MOD} No hay API disponible para extraer factura`);
-                        if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                            w.SintelFeedback.error('Error: API no disponible');
-                        }
-                        return;
-                    }
-
-                    // Manejar respuesta
-                    if (persistRes.ok) {
-                        if (persistRes.status === 201) {
-                            // Factura creada exitosamente
-                            if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-                                w.SintelFeedback.success(`Factura ${invoice.numero || 'N/A'} extraída exitosamente`);
-                            }
-                            
-                            // Marcar fila como procesada (opcional: cambiar estilo)
-                            const row = btn.closest('tr');
-                            if (row) {
-                                row.classList.add('table-success');
-                                row.style.opacity = '0.6';
-                            }
-                            
-                            // Deshabilitar checkbox y botón
-                            const checkbox = row.querySelector('.invoice-checkbox');
-                            if (checkbox) {
-                                checkbox.disabled = true;
-                                checkbox.checked = false;
-                            }
-                            btn.disabled = true;
-                            btn.innerHTML = '<i class="bi bi-check-circle text-success"></i> Extraída';
-                            
-                            // ⚠️ ZERO WASTE: Incrementar contador de procesadas para actualizar estado
-                            modalData.totalProcessed++;
-                            
-                            // ⚠️ ZERO WASTE: Actualizar estado del buzón después de extraer individualmente
-                            // Solo si hay lastUidProcessed y configId disponibles
-                            if (modalData.lastUidProcessed !== null && modalData.configId !== null) {
-                                try {
-                                    if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-                                        await w.Sintel.Core.Http.request('POST', '/api/v1/facturas/update-inbox-state/', {
-                                            config_id: modalData.configId,
-                                            last_uid: modalData.lastUidProcessed,
-                                            messages_processed: modalData.totalProcessed,
-                                        });
-                                        console.log(`${MOD} Estado del buzón actualizado después de extraer: last_uid=${modalData.lastUidProcessed}`);
-                                    }
-                                } catch (updateError) {
-                                    console.error(`${MOD} Error al actualizar estado del buzón:`, updateError);
-                                    // No bloquear el flujo si falla la actualización del estado
-                                }
-                            }
-                            
-                            // Recargar tabla principal
-                            recargar();
-                        } else if (persistRes.status === 200) {
-                            // Factura ya existía (duplicado)
-                            if (w.SintelFeedback && typeof w.SintelFeedback.info === 'function') {
-                                w.SintelFeedback.info(`Factura ${invoice.numero || 'N/A'} ya existía (duplicado)`);
-                            }
-                            
-                            // Marcar fila como duplicada
-                            const row = btn.closest('tr');
-                            if (row) {
-                                row.classList.add('table-info');
-                                row.style.opacity = '0.6';
-                            }
-                            
-                            btn.disabled = true;
-                            btn.innerHTML = '<i class="bi bi-info-circle text-info"></i> Duplicada';
-                        }
-                    } else {
-                        // Error al procesar
-                        if (persistRes.data?.error === 'document_not_for_empresa') {
-                            // ⚠️ CASCADING SECURITY: Factura de terceros rechazada
-                            if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
-                                w.SintelFeedback.warning(
-                                    `Factura ${invoice.numero || 'N/A'} rechazada: ${persistRes.data.message || 'No pertenece a esta empresa'}`
-                                );
-                            }
-                            
-                            // Marcar fila como rechazada
-                            const row = btn.closest('tr');
-                            if (row) {
-                                row.classList.add('table-warning');
-                            }
-                            
-                            btn.disabled = true;
-                            btn.innerHTML = '<i class="bi bi-exclamation-triangle text-warning"></i> Rechazada';
-                        } else {
-                            // Otro error
-                            if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                                w.SintelFeedback.error(
-                                    `Error al extraer factura ${invoice.numero || 'N/A'}: ${persistRes.data?.message || 'Error desconocido'}`
-                                );
-                            }
-                            
-                            // Restaurar botón para reintentar
-                            btn.disabled = false;
-                            btn.innerHTML = originalHTML;
-                        }
-                    }
-                } catch (error) {
-                    console.error(`${MOD} Error al extraer factura ${invoice.numero || 'N/A'}:`, error);
-                    if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                        w.SintelFeedback.error(`Error al extraer factura: ${String(error)}`);
-                    }
-                    
-                    // Restaurar botón para reintentar
-                    btn.disabled = false;
-                    btn.innerHTML = originalHTML;
-                }
-            });
-        });
-
-        // Procesar facturas seleccionadas
-        if (btnProcesar) {
-            btnProcesar.addEventListener('click', async () => {
-                const selectedIndices = Array.from(checkboxes)
-                    .filter(cb => cb.checked)
-                    .map(cb => parseInt(cb.getAttribute('data-index')));
-
-                if (selectedIndices.length === 0) {
-                    if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
-                        w.SintelFeedback.warning('Por favor, seleccione al menos una factura para procesar.');
-                    } else {
-                        alert('Por favor, seleccione al menos una factura para procesar.');
-                    }
-                    return;
-                }
-
-                // Deshabilitar botón durante procesamiento
-                btnProcesar.disabled = true;
-                btnProcesar.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Procesando...';
-
-                try {
-                    // Procesar cada factura seleccionada
-                    let processed = 0;
-                    let errors = 0;
-                    let rejected = 0;
-
-                    for (const index of selectedIndices) {
-                        const invoice = pendingInvoices[index];
-                        
-                        // ⚠️ FILTRO CONTABLE: Validar que el documento pertenezca a la empresa antes de procesar
-                        if (invoice.belongs_to_tenant === false) {
-                            rejected++;
-                            console.warn(`${MOD} Factura ${invoice.numero || 'N/A'} rechazada: No pertenece a la empresa (${invoice.validation_message || 'N/A'})`);
-                            continue; // Saltar documentos que no pertenecen
-                        }
-                        
-                        try {
-                            // Enviar al endpoint create-from-dto/
-                            let persistRes;
-                            if (w.facturasAPI && typeof w.facturasAPI.createFacturaFromDTO === 'function') {
-                                persistRes = await w.facturasAPI.createFacturaFromDTO(
-                                    invoice.dto,
-                                    true,  // persist_anexos
-                                    invoice.file_bytes_b64,
-                                    'xml'
-                                );
-                            } else if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-                                persistRes = await w.Sintel.Core.Http.request('POST', '/api/v1/facturas/create-from-dto/', {
-                                    dto: invoice.dto,
-                                    persist_anexos: true,
-                                    file_content_bytes: invoice.file_bytes_b64,
-                                    file_type: 'xml',
-                                });
-                            } else {
-                                console.error(`${MOD} No hay API disponible para persistir factura`);
-                                errors++;
-                                continue;
-                            }
-
-                            if (!persistRes.ok) {
-                                if (persistRes.data?.error === 'document_not_for_empresa') {
-                                    rejected++;
-                                    // ⚠️ CASCADING SECURITY: Factura de terceros rechazada silenciosamente
-                                    // El mensaje del servidor ya es claro: "Este correo contiene una factura dirigida a un tercero, no se incluirá en contabilidad"
-                                    console.warn(
-                                        `${MOD} Factura ${invoice.numero} rechazada por validación de NIT (Cascading Security): ` +
-                                        `Receptor NIT (${persistRes.data?.receptor_nit || 'N/A'}) != NIT empresa (${persistRes.data?.tenant_nit || 'N/A'})`
-                                    );
-                                } else {
-                                    errors++;
-                                    console.error(`${MOD} Error al procesar factura ${invoice.numero}:`, persistRes.data);
-                                }
-                            } else {
-                                processed++;
-                            }
-                        } catch (error) {
-                            errors++;
-                            console.error(`${MOD} Error al procesar factura ${invoice.numero}:`, error);
-                        }
-                    }
-
-                    // Cerrar offcanvas (patron obligatorio del proyecto, AGENTS.md §26 --
-                    // nunca bootstrap.Offcanvas/Modal.getInstance() directo)
-                    if (w.Sintel && w.Sintel.Core && typeof w.Sintel.Core.mostrarOffcanvasSeguro === 'function') {
-                        w.Sintel.Core.mostrarOffcanvasSeguro(offcanvasEl, { action: 'hide' });
-                    }
-
-                    // Feedback al usuario
-                    // ⚠️ CASCADING SECURITY: Mostrar mensaje claro sobre facturas rechazadas
-                    if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-                        let message = `Procesadas: ${processed}`;
-                        if (rejected > 0) {
-                            message += `, Rechazadas: ${rejected} (facturas de terceros no incluidas en contabilidad)`;
-                            // Mostrar como warning si hay rechazos
-                            w.SintelFeedback.warning(message);
-                        } else if (errors > 0) {
-                            message += `, Errores: ${errors}`;
-                            w.SintelFeedback.warning(message);
-                        } else {
-                            w.SintelFeedback.success(message);
-                        }
-                    } else {
-                        let message = `Procesadas: ${processed}`;
-                        if (rejected > 0) message += `, Rechazadas: ${rejected} (facturas de terceros)`;
-                        if (errors > 0) message += `, Errores: ${errors}`;
-                        alert(message);
-                    }
-
-                    // ⚠️ ZERO WASTE: Actualizar estado del buzón después de procesar
-                    // Solo si se procesaron facturas exitosamente (processed > 0)
-                    if (processed > 0 && modalData.lastUidProcessed !== null && modalData.configId !== null) {
-                        try {
-                            // Llamar al endpoint para actualizar last_seen_uid
-                            if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-                                await w.Sintel.Core.Http.request('POST', '/api/v1/facturas/update-inbox-state/', {
-                                    config_id: modalData.configId,
-                                    last_uid: modalData.lastUidProcessed,
-                                    messages_processed: processed,
-                                });
-                                console.log(`${MOD} Estado del buzón actualizado: last_uid=${modalData.lastUidProcessed}, processed=${processed}`);
-                            } else {
-                                console.warn(`${MOD} No hay API disponible para actualizar estado del buzón`);
-                            }
-                        } catch (updateError) {
-                            console.error(`${MOD} Error al actualizar estado del buzón:`, updateError);
-                            // No bloquear el flujo si falla la actualización del estado
-                        }
-                    }
-
-                    // Recargar tabla
-                    recargar();
-
-                } catch (error) {
-                    console.error(`${MOD} Error al procesar facturas seleccionadas:`, error);
-                    if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                        w.SintelFeedback.error('Error al procesar facturas seleccionadas');
-                    } else {
-                        alert('Error al procesar facturas seleccionadas');
-                    }
-                } finally {
-                    btnProcesar.disabled = false;
-                    btnProcesar.innerHTML = '<i class="bi bi-check-circle me-2"></i>Procesar Seleccionadas';
-                }
-            });
-        }
-
-        // Mostrar offcanvas (patron obligatorio del proyecto, AGENTS.md §26)
-        if (w.Sintel && w.Sintel.Core && typeof w.Sintel.Core.mostrarOffcanvasSeguro === 'function') {
-            w.Sintel.Core.mostrarOffcanvasSeguro(offcanvasEl);
-            console.log(`${MOD} Offcanvas de facturas pendientes abierto`);
-        } else {
-            console.error(`${MOD} Sintel.Core.mostrarOffcanvasSeguro no está disponible`);
-        }
-    }
+    // mostrarListaPendientes() (preview sincronico + create-from-dto + update-inbox-state)
+    // se retiro en la Fase 6 del ERP: no tenia llamadores desde que "Sincronizar Buzon"
+    // usa la busqueda con staging (mostrarCandidatosPendientes()).
 
     // ⚠️ CRÍTICO v2.60: Exponer función INMEDIATAMENTE después de definirla
     if (w.AppFacturas) {
@@ -1617,13 +1100,13 @@
         const impuestos = parseFloat(totales.impuestos || dto.impuestos || 0);
 
         if (total === 0 && esPDF) {
-            advertencias.push('El total de la factura es $0.00 - La extracción del PDF puede ser incorrecta');
+            advertencias.push('El total de la factura es $0,00 - La extracción del PDF puede ser incorrecta');
             calidad = calidad === 'alta' ? 'media' : 'baja';
             sugerirXML = true;
         }
 
         if (subtotal === 0 && total > 0 && esPDF) {
-            advertencias.push('El subtotal es $0.00 pero el total no - Posible error en la extracción');
+            advertencias.push('El subtotal es $0,00 pero el total no - Posible error en la extracción');
             calidad = calidad === 'alta' ? 'media' : 'baja';
         }
 
@@ -2713,7 +2196,7 @@
 
         const res = await w.facturasAPI.listMailRuns();
         if (!res.ok) {
-            listEl.innerHTML = `<div class="text-center text-danger p-4">Error al cargar historial: ${res.data?.detail || res.status}</div>`;
+            listEl.innerHTML = `<div class="text-center text-danger p-4">Error al cargar historial: ${_escapeHtml(res.data?.detail || res.status)}</div>`;
             return;
         }
 
@@ -2732,7 +2215,7 @@
             const estado = ESTADO_ICONOS[run.status] || ESTADO_ICONOS.PENDING;
             return `
               <button type="button" class="list-group-item list-group-item-action py-3"
-                      data-run-id="${run.id}" data-action="ver-detalle-ingesta">
+                      data-run-uuid="${run.uuid}" data-action="ver-detalle-ingesta">
                 <div class="d-flex justify-content-between align-items-start mb-1">
                   <span class="fw-semibold"><i class="bi bi-envelope me-1"></i>${_fmtFecha(run.started_at)}</span>
                   <span class="${estado.color}"><i class="bi ${estado.icon} me-1"></i>${estado.label}</span>
@@ -2750,7 +2233,7 @@
         }).join('');
 
         listEl.querySelectorAll('[data-action="ver-detalle-ingesta"]').forEach((btn) => {
-            btn.addEventListener('click', () => abrirDetalleIngesta(btn.dataset.runId));
+            btn.addEventListener('click', () => abrirDetalleIngesta(btn.dataset.runUuid));
         });
     }
 
@@ -2770,13 +2253,17 @@
 
         const res = await w.facturasAPI.listRunDocuments(runId);
         if (!res.ok) {
-            listEl.innerHTML = `<div class="text-center text-danger p-4">Error al cargar detalle: ${res.data?.detail || res.status}</div>`;
+            listEl.innerHTML = `<div class="text-center text-danger p-4">Error al cargar detalle: ${_escapeHtml(res.data?.detail || res.status)}</div>`;
             return;
         }
 
         const docs = res.data?.results || res.data || [];
         if (docs.length === 0) {
-            listEl.innerHTML = '<div class="text-center text-muted p-4">Sin documentos registrados para esta ejecución.</div>';
+            // Un run fallido (p. ej. buzon inalcanzable) no tiene documentos: mostrar el motivo.
+            const runRes = await w.facturasAPI.getMailRunDetail(runId);
+            const motivo = runRes.ok ? runRes.data?.summary?.error : '';
+            listEl.innerHTML = '<div class="text-center text-muted p-4">Sin documentos registrados para esta ejecución.</div>' +
+                (motivo ? `<div class="small text-danger px-4 pb-4">${_escapeHtml(motivo)}</div>` : '');
             return;
         }
 
@@ -2836,7 +2323,7 @@
         eliminar,
         recargar,
         refreshGrid,  // Alias para recargar
-        sincronizarCorreo,  // Vista previa + seleccion manual (POST /api/v1/facturas/ingesta-correo/preview/)
+        sincronizarCorreo,  // Busqueda por fechas + seleccion manual (POST /api/v1/facturas/ingesta-correo/search/)
         procesarBandejaCompleta,  // Ejecucion asincrona Celery, bandeja completa (POST /api/v1/facturas/ingesta-correo/run/)
 
         // Utilidades
@@ -2876,14 +2363,14 @@
     //   - Usa FacturasListModule.refresh() que llama a tabulator.replaceData()
     //   - Zero Waste: Solo carga campos necesarios para la tabla
     //
-    // Botón "Sincronizar Buzón" → sincronizarCorreo() → vista previa + selección manual
+    // Botón "Sincronizar Buzón" → sincronizarCorreo() → búsqueda por fechas + selección manual
     //   - Config: GET /api/v1/empresas/mail-inbox-config/?is_active=true (selector si hay >1)
-    //   - Preview sin persistir: POST /api/v1/facturas/ingesta-correo/preview/
-    //   - Usuario selecciona cuáles procesar -> POST /api/v1/facturas/create-from-dto/ (por cada una)
+    //   - Busqueda (staging): POST /api/v1/facturas/ingesta-correo/search/ (202, run_uuid) + polling
+    //   - Candidatos: GET .../runs/{uuid}/candidates/ -> POST .../runs/{uuid}/import-selected/
     //
     // Botón "Procesar Bandeja Completa" → procesarBandejaCompleta() → ejecución Celery sin límite
     //   - Mismo selector de config que arriba
-    //   - Encola la tarea: POST /api/v1/facturas/ingesta-correo/run/ (202 Accepted, run_id)
+    //   - Encola la tarea: POST /api/v1/facturas/ingesta-correo/run/ (202 Accepted, run_uuid)
     //   - fetch_and_process_billing_mail() recorre TODA la bandeja en lotes internamente
     //   - Progreso visible por polling de GET /api/v1/facturas/ingesta-correo/runs/
     // ============================================================================

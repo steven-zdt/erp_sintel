@@ -1,5 +1,5 @@
 """
-Reglas de negocio de Empresa, Sede y Area sobre las primitivas CRUD.
+Reglas de negocio de Empresa, Sede, Area y MailInboxConfig sobre las primitivas CRUD.
 
 En crm_sintel cada metodo recibia `empresa_id` para el DSV anti-IDOR; en
 single-tenant se conserva la validacion de existencia del objeto.
@@ -7,18 +7,24 @@ single-tenant se conserva la validacion de existencia del objeto.
 
 from django.db import transaction
 
-from apps.empresa.models import Area, Empresa, Sede
+from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
+from services.maildigester import maildigester_test_connection
+from services.security.crypto import encrypt_password
 
 from .crud_service import (
     actualizar_area_db,
     actualizar_empresa_db,
+    actualizar_mailinbox_db,
     actualizar_sede_db,
     crear_area_db,
     crear_empresa_db,
+    crear_mailinbox_db,
     crear_sede_db,
     eliminar_area_db,
+    eliminar_mailinbox_db,
     eliminar_sede_db,
 )
+from .mailbox_provider import MailboxCredentialsError, build_mailbox_config
 
 
 class EmpresaService:
@@ -108,3 +114,119 @@ class AreaService:
     @transaction.atomic
     def eliminar_area(uuid_str) -> None:
         eliminar_area_db(_get_area(uuid_str))
+
+
+def _get_mailinbox(uuid_str) -> MailInboxConfig:
+    config = MailInboxConfig.objects.filter(uuid=uuid_str).first()
+    if not config:
+        raise MailInboxConfig.DoesNotExist("Configuracion de buzon no encontrada.")
+    return config
+
+
+class MailInboxConfigService:
+    """
+    Reglas de MailInboxConfig: presets de Gmail y cifrado de contrasenas.
+
+    Un fallo de cifrado NUNCA degrada a texto plano: se lanza ValueError antes
+    de tocar la BD (mismo criterio que el CRM).
+    """
+
+    @staticmethod
+    def _aplicar_preset_gmail(data: dict) -> None:
+        data["imap_host"] = "imap.gmail.com"
+        data["imap_port"] = 993
+        data["imap_ssl"] = True
+        data["imap_starttls"] = False
+        if not data.get("smtp_host"):
+            data["smtp_host"] = "smtp.gmail.com"
+        if not data.get("smtp_port"):
+            data["smtp_port"] = 587
+        data.setdefault("smtp_starttls", True)
+        data.setdefault("smtp_ssl", False)
+        if data["smtp_port"] == 465:
+            data["smtp_ssl"], data["smtp_starttls"] = True, False
+        elif data["smtp_port"] == 587:
+            data["smtp_ssl"], data["smtp_starttls"] = False, True
+
+    @staticmethod
+    def _cifrar_contrasenas(data: dict) -> None:
+        """Cifra las contrasenas presentes. Vacia = no cambiar; smtp_password None = borrar."""
+        for campo, etiqueta in (("imap_password", "IMAP"), ("smtp_password", "SMTP")):
+            if campo not in data:
+                continue
+            valor = data[campo]
+            if valor is None and campo == "smtp_password":
+                continue
+            if not valor:
+                data.pop(campo)
+                continue
+            try:
+                data[campo] = encrypt_password(valor)
+            except ValueError as exc:
+                raise ValueError(
+                    f"No se pudo cifrar la contrasena {etiqueta}. Verifique la configuracion "
+                    "de seguridad del servidor (MAILCFG_FERNET_KEY)."
+                ) from exc
+
+    @classmethod
+    def _preparar(cls, data: dict, provider: str) -> dict:
+        data = dict(data)
+        if provider == MailInboxConfig.PROVIDER_GMAIL:
+            cls._aplicar_preset_gmail(data)
+        cls._cifrar_contrasenas(data)
+        return data
+
+    @classmethod
+    @transaction.atomic
+    def crear(cls, data: dict) -> MailInboxConfig:
+        if not data.get("imap_password"):
+            raise ValueError("La contrasena IMAP es obligatoria al crear una configuracion.")
+        provider = data.get("provider") or MailInboxConfig.PROVIDER_CUSTOM
+        return crear_mailinbox_db(cls._preparar(data, provider))
+
+    @classmethod
+    @transaction.atomic
+    def actualizar(cls, uuid_str, data: dict) -> MailInboxConfig:
+        config = _get_mailinbox(uuid_str)
+        provider = data.get("provider") or config.provider
+        if provider == MailInboxConfig.PROVIDER_GMAIL:
+            # En el CRM un PATCH parcial reponia los SMTP por defecto (465 -> 587):
+            # el preset debe partir de los valores guardados.
+            smtp_actual = {
+                c: getattr(config, c)
+                for c in ("smtp_host", "smtp_port", "smtp_ssl", "smtp_starttls")
+            }
+            data = {**smtp_actual, **data}
+        return actualizar_mailinbox_db(config, cls._preparar(data, provider))
+
+    @staticmethod
+    @transaction.atomic
+    def eliminar(uuid_str) -> None:
+        eliminar_mailinbox_db(_get_mailinbox(uuid_str))
+
+    @staticmethod
+    def probar_conexion(datos: dict) -> tuple[bool, str]:
+        """Prueba credenciales sin persistir (formulario de alta)."""
+        return maildigester_test_connection(datos)
+
+    @staticmethod
+    def probar_conexion_guardada(uuid_str) -> tuple[bool, str]:
+        """Prueba la configuracion guardada, con su contrasena descifrada."""
+        config = _get_mailinbox(uuid_str)
+        if not config.imap_password:
+            return False, "La configuracion no tiene una contrasena guardada."
+        try:
+            dto = build_mailbox_config(config)
+        except MailboxCredentialsError as exc:
+            return False, str(exc)
+        return maildigester_test_connection(
+            {
+                "host": dto["host"],
+                "port": dto["port"],
+                "protocol": "imap",
+                "username": dto["username"],
+                "password": dto["password"],
+                "use_ssl": dto["ssl"],
+                "use_starttls": dto["starttls"],
+            }
+        )

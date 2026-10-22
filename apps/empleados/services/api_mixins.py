@@ -20,6 +20,7 @@ from apps.empleados.services.selectors import (
     EmpleadoSelector,
     NominaSummarySelector,
 )
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 
 class EmpleadoServiceMixin(BaseServiceMixin):
@@ -79,7 +80,7 @@ class ContratoServiceMixin(BaseServiceMixin):
         if empleado_id:
             try:
                 empleado_id = int(empleado_id)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 empleado_id = None
         return self.selector_class.get_list(search=search, empleado_id=empleado_id)
 
@@ -95,9 +96,9 @@ class ContratoServiceMixin(BaseServiceMixin):
         """Gestiona creacion/actualizacion de contrato."""
         return self.business_service_class.gestionar_contrato(empleado, data, contrato_existente)
 
-    def service_preparar_datos_contrato(self, data):
+    def service_preparar_datos_contrato(self, data, es_creacion=True):
         """Prepara y normaliza datos de contrato."""
-        return self.business_service_class.preparar_datos_contrato(data)
+        return self.business_service_class.preparar_datos_contrato(data, es_creacion)
 
 
 class DevengoServiceMixin(BaseServiceMixin):
@@ -122,7 +123,7 @@ class DevengoServiceMixin(BaseServiceMixin):
         if empleado_id:
             try:
                 empleado_id = int(empleado_id)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 empleado_id = None
 
         return self.selector_class.get_list(
@@ -160,13 +161,13 @@ class DevengoServiceMixin(BaseServiceMixin):
         """DEUDA-31: crea (idempotente) la SolicitudAprobacion individual
         de este devengo -- no decide por si mismo, delega a
         DevengoBusinessService.enviar_a_revision_individual()."""
-        perfil = getattr(self.request.user, "perfil", None)
+        perfil = PerfilCRUDService.perfil_de(self.request.user)
         return self.business_service_class.enviar_a_revision_individual(devengo, usuario=perfil)
 
     def service_marcar_pagado_individual(self, devengo, fecha_pago_real=None):
         """DEUDA-31: registro manual de pago de esta nomina individual
         (requiere que ya este APROBADA)."""
-        perfil = getattr(self.request.user, "perfil", None)
+        perfil = PerfilCRUDService.perfil_de(self.request.user)
         return self.business_service_class.marcar_pagado_individual(
             devengo, pagado_por=perfil, fecha_pago_real=fecha_pago_real
         )
@@ -226,14 +227,10 @@ class DevengoServiceMixin(BaseServiceMixin):
             return None
         valor_str = str(valor).strip()
         if "-" in valor_str and not valor_str.isdigit():
-            return (
-                Empleado.objects.filter(uuid=valor_str)
-                .values_list("id", flat=True)
-                .first()
-            )
+            return Empleado.objects.filter(uuid=valor_str).values_list("id", flat=True).first()
         try:
             return int(valor_str)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
     def service_calcular_nomina(self, contrato, dias_laborados, **kwargs):

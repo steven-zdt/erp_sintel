@@ -5,7 +5,7 @@
     <label class="form-label text-muted small">Salario Base (Proporcional)</label>
     <div class="input-group">
       <span class="input-group-text">$</span>
-      <input type="text" class="form-control bg-light" value="{{ calculo.salario_base|floatformat:2 }}" readonly>
+      <input type="text" class="form-control bg-light" value="{{ calculo.salario_base|floatformat:"2g" }}" readonly>
       <input type="hidden" name="salario_base" value="{{ calculo.salario_base }}">
     </div>
   </div>
@@ -13,7 +13,7 @@
     <label class="form-label text-muted small">Auxilio Transporte (Proporcional)</label>
     <div class="input-group">
       <span class="input-group-text">$</span>
-      <input type="text" class="form-control bg-light" value="{{ calculo.auxilio_transporte|floatformat:2 }}" readonly>
+      <input type="text" class="form-control bg-light" value="{{ calculo.auxilio_transporte|floatformat:"2g" }}" readonly>
       <input type="hidden" name="auxilio_transporte" value="{{ calculo.auxilio_transporte }}">
     </div>
   </div>
@@ -24,7 +24,7 @@
     <div class="input-group">
       <span class="input-group-text">$</span>
       <input type="text" class="form-control bg-light text-warning fw-semibold"
-             value="{{ calculo.valor_horas_extras|floatformat:2 }}" readonly>
+             value="{{ calculo.valor_horas_extras|floatformat:"2g" }}" readonly>
       <input type="hidden" name="valor_horas_extras" value="{{ calculo.valor_horas_extras }}">
     </div>
   </div>
@@ -34,7 +34,7 @@
     <label class="form-label text-muted small">Salud (4%)</label>
     <div class="input-group">
       <span class="input-group-text">$</span>
-      <input type="text" class="form-control bg-light" value="{{ calculo.salud_empleado|floatformat:2 }}" readonly>
+      <input type="text" class="form-control bg-light" value="{{ calculo.salud_empleado|floatformat:"2g" }}" readonly>
       <input type="hidden" name="salud_empleado" value="{{ calculo.salud_empleado }}">
     </div>
   </div>
@@ -42,7 +42,7 @@
     <label class="form-label text-muted small">Pensión (4%)</label>
     <div class="input-group">
       <span class="input-group-text">$</span>
-      <input type="text" class="form-control bg-light" value="{{ calculo.pension_empleado|floatformat:2 }}" readonly>
+      <input type="text" class="form-control bg-light" value="{{ calculo.pension_empleado|floatformat:"2g" }}" readonly>
       <input type="hidden" name="pension_empleado" value="{{ calculo.pension_empleado }}">
     </div>
   </div>
@@ -53,7 +53,7 @@
       <span class="input-group-text bg-primary text-white border-primary">$</span>
       <input type="text" class="form-control border-primary fw-bold text-primary bg-light" 
              id="devengo-neto_pagar-display" 
-             value="{{ calculo.neto_pagar|floatformat:2 }}" readonly>
+             value="{{ calculo.neto_pagar|floatformat:"2g" }}" readonly>
       <input type="hidden" name="neto_pagar" value="{{ calculo.neto_pagar }}">
     </div>
   </div>

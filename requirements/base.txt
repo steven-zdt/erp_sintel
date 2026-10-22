@@ -22,6 +22,8 @@ django-tables2>=3.0,<4.0
 # Asincronia
 celery[redis]>=5.6,<6.0
 redis>=6.4,<7.0
+# Cache/sesiones en Redis tolerantes a caidas (IGNORE_EXCEPTIONS)
+django-redis>=6.0,<7.0
 
 # Servidor / estaticos
 gunicorn>=26.2,<27.0

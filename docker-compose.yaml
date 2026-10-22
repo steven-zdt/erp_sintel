@@ -1,65 +1,126 @@
-# Entorno de desarrollo: PostgreSQL 16 + Redis + Django + Celery.
-# Uso: docker compose up -d --build ; docker compose exec web python manage.py migrate
+# ERP SINTEL - stack completo: PostgreSQL 18, Redis, migraciones, web (gunicorn),
+# worker y beat de Celery.
+#
+#   cp .env.example .env      # completar DJANGO_SECRET_KEY, DATABASE_PASSWORD,
+#                             # MAILCFG_FERNET_KEY, ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS
+#   docker compose up -d --build
+#   docker compose exec web python manage.py createsuperuser
+#
+# Desarrollo (runserver con recarga + codigo montado):
+#   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
+#
+# Postgres y Redis NO publican puertos: solo los ven los servicios del stack.
+# La web escucha en ERP_HTTP_PORT (8000). En produccion va detras de un proxy con
+# TLS (settings.prod redirige a https y la configuracion de buzones exige HTTPS);
+# sin proxy, definir SECURE_SSL_REDIRECT=False solo para pruebas.
+
+x-app: &app
+  build:
+    context: .
+  image: erp-sintel:latest
+  env_file: .env
+  environment: &app-env
+    # Fijo: no se interpola desde .env (que suele traer config.settings.dev).
+    DJANGO_SETTINGS_MODULE: config.settings.prod
+    DATABASE_HOST: db
+    DATABASE_PORT: "5432"
+    DATABASE_NAME: ${DATABASE_NAME:-erp_sintel}
+    DATABASE_USER: ${DATABASE_USER:-erp_sintel}
+    REDIS_URL: redis://redis:6379/0
+    REDIS_CACHE_URL: redis://redis:6379/1
+  volumes:
+    - media:/app/media
+    - media_private:/app/media_private
+  restart: unless-stopped
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
 services:
   db:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_DB: ${DATABASE_NAME:-erp_sintel}
       POSTGRES_USER: ${DATABASE_USER:-erp_sintel}
-      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-erp_sintel}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:?Defina DATABASE_PASSWORD en .env}
     volumes:
-      - pgdata:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+      # postgres:18 guarda los datos en /var/lib/postgresql/18/docker: se monta el padre.
+      - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
-      retries: 10
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    # AOF: la cola de Celery y la cache sobreviven a un reinicio del contenedor.
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1000"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  # Una sola vez por despliegue, antes de web/worker/beat.
+  migrate:
+    <<: *app
+    command: ["python", "manage.py", "migrate", "--noinput"]
+    restart: "no"
 
   web:
-    build:
-      context: .
-      args:
-        REQUIREMENTS: requirements/dev.txt
-    command: python manage.py runserver 0.0.0.0:8000
-    env_file: .env
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.dev
-      DATABASE_HOST: db
-      REDIS_URL: redis://redis:6379/0
-    volumes:
-      - .:/app
+    <<: *app
     ports:
-      - "8000:8000"
+      - "${ERP_HTTP_PORT:-8000}:8000"
+    healthcheck:
+      # Host localhost + X-Forwarded-Proto: evita el redirect a https de settings.prod.
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS -H 'Host: localhost' -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/health/ || exit 1",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
-  celery:
-    build:
-      context: .
-      args:
-        REQUIREMENTS: requirements/dev.txt
-    command: celery -A config worker -l info
-    env_file: .env
-    environment:
-      DJANGO_SETTINGS_MODULE: config.settings.dev
-      DATABASE_HOST: db
-      REDIS_URL: redis://redis:6379/0
-    volumes:
-      - .:/app
+  worker:
+    <<: *app
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency", "${CELERY_CONCURRENCY:-2}"]
     depends_on:
       db:
         condition: service_healthy
       redis:
-        condition: service_started
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  # Tareas programadas (snapshot del dashboard, limpieza de candidatos de correo, ...).
+  # Una sola instancia: dos beat duplican las tareas.
+  beat:
+    <<: *app
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   pgdata:
+  redisdata:
+  media:
+  media_private:

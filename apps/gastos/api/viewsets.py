@@ -12,6 +12,7 @@ from decimal import Decimal
 
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, status
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -32,10 +33,12 @@ from apps.gastos.services import (
     ResolucionServiceMixin,
 )
 from apps.gastos.services.selectors import DocumentoSelector
+from apps.perfil.services.crud_service import PerfilCRUDService
 
 from .import_mixin import GastoImportMixin
 from .serializers import (
     GastoDetailSerializer,
+    GastoEntradaSerializer,
     GastoSerializer,
     ResolucionDIANCreateSerializer,
     ResolucionDIANDetailSerializer,
@@ -133,6 +136,10 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
         from apps.contabilidad.services.selectors import verificar_periodo_cerrado
 
         instance = serializer.instance
+        if instance.anulado:
+            raise DRFValidationError(
+                {"anulado": "No se puede editar un gasto anulado (es un documento sin efecto)."}
+            )
         nueva_fecha = serializer.validated_data.get("fecha", instance.fecha)
 
         for fecha_a_validar in {instance.fecha, nueva_fecha}:
@@ -145,6 +152,26 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
                             f"{fecha_a_validar} pertenece al periodo contable "
                             f"'{periodo_nombre}', que ya esta CERRADO."
                         )
+                    }
+                )
+
+        # Un gasto ya contabilizado: la cuenta del asiento sale de la categoria contable, asi que
+        # cambiarla dejaria el asiento inconsistente con el documento (se reversa el asiento).
+        nueva_categoria = serializer.validated_data.get(
+            "categoria_contable", instance.categoria_contable
+        )
+        if nueva_categoria != instance.categoria_contable:
+            from apps.contabilidad.models import AsientoContable
+
+            if AsientoContable.objects.filter(
+                documento_origen_app="gastos",
+                documento_origen_modelo="DocumentoSoporte",
+                documento_origen_id=instance.id,
+            ).exists():
+                raise DRFValidationError(
+                    {
+                        "categoria_contable": "El gasto ya fue contabilizado: no se puede "
+                        "cambiar su categoria contable. Reverse el asiento en Contabilidad."
                     }
                 )
 
@@ -164,6 +191,7 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
         for proyecto_uuid in proyectos_a_recalcular:
             _recalcular_proyecto(proyecto_uuid)
 
+    @extend_schema(request=GastoEntradaSerializer, responses={201: GastoDetailSerializer})
     def create(self, request, *args, **kwargs):
         """Crea un nuevo Gasto via Service Layer."""
         try:
@@ -224,7 +252,7 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            usuario_perfil = getattr(request.user, "perfil", None)
+            usuario_perfil = PerfilCRUDService.perfil_de(request.user)
             if not usuario_perfil:
                 return Response(
                     {"detail": "Perfil operativo no encontrado."}, status=status.HTTP_403_FORBIDDEN
@@ -439,7 +467,7 @@ class ResolucionDIANViewSet(ResolucionServiceMixin, ServiceErrorMixin, BaseModel
     def get_serializer_class(self):
         if self.action == "list":
             return ResolucionDIANListSerializer
-        if self.action == "create":
+        if self.action in ("create", "update", "partial_update"):
             return ResolucionDIANCreateSerializer
         return ResolucionDIANDetailSerializer
 
@@ -450,6 +478,21 @@ class ResolucionDIANViewSet(ResolucionServiceMixin, ServiceErrorMixin, BaseModel
             resultado = self.service_crear_resolucion(serializer)
             return Response(
                 ResolucionDIANDetailSerializer(resultado).data, status=status.HTTP_201_CREATED
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    def update(self, request, *args, **kwargs):
+        """PUT/PATCH: antes respondian 200 sin guardar nada (el serializer de detalle es solo
+        lectura) aunque el formulario de la UI edita con PUT."""
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        try:
+            resultado = self.service_actualizar_resolucion(instance, serializer)
+            return Response(
+                ResolucionDIANDetailSerializer(resultado).data, status=status.HTTP_200_OK
             )
         except Exception as e:
             return self.handle_service_error(e)

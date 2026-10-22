@@ -10,7 +10,7 @@ import re
 from rest_framework import serializers
 
 from apps.core.api.utils import NormalizationMixin, UUIDOrPKRelatedField
-from apps.empresa.models import Area, Empresa, Sede
+from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 
 EMPRESA_FIELDS = (
     "id",
@@ -217,3 +217,150 @@ class AreaUpsertSerializer(serializers.ModelSerializer):
         if not value or not value.strip():
             raise serializers.ValidationError("El codigo de funcionamiento es obligatorio.")
         return value.strip()
+
+
+# --- MailInboxConfig (buzones de correo) ---
+# Las contrasenas son write-only: ningun serializer de lectura las incluye.
+
+MAILINBOX_LIST_API_FIELDS = (
+    "uuid",
+    "nombre",
+    "email_address",
+    "provider",
+    "imap_host",
+    "imap_port",
+    "imap_ssl",
+    "is_active",
+    "status",
+    "created_at",
+    "updated_at",
+)
+
+
+class MailInboxConfigListSerializer(serializers.ModelSerializer):
+    status = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MailInboxConfig
+        fields = MAILINBOX_LIST_API_FIELDS
+        read_only_fields = fields
+
+    def get_status(self, obj) -> str:
+        return "active" if obj.is_active else "inactive"
+
+
+class MailInboxConfigDetailSerializer(MailInboxConfigListSerializer):
+    username_display = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MailInboxConfig
+        fields = (
+            *MAILINBOX_LIST_API_FIELDS,
+            "imap_starttls",
+            "imap_username",
+            "imap_mailbox",
+            "imap_mark_as_seen",
+            "imap_move_processed_to",
+            "imap_max_attachment_mb",
+            "smtp_host",
+            "smtp_port",
+            "smtp_ssl",
+            "smtp_starttls",
+            "smtp_username",
+            "username_display",
+        )
+        read_only_fields = fields
+
+    def get_username_display(self, obj) -> str | None:
+        """Usuario enmascarado (solo dominio) para listados y logs de UI."""
+        username = obj.imap_username or obj.email_address
+        if not username:
+            return None
+        if "@" in username:
+            return f"***@{username.split('@')[1]}"
+        return f"***{username[-4:]}" if len(username) > 4 else "***"
+
+
+class MailInboxConfigUpsertSerializer(serializers.ModelSerializer):
+    """Validacion de entrada; presets de Gmail y cifrado los aplica MailInboxConfigService."""
+
+    imap_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=False,
+        help_text="Contrasena o App Password IMAP. Obligatoria al crear; vacia = no cambiar.",
+    )
+    smtp_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=False,
+        help_text="Contrasena SMTP (opcional; por defecto se usa la IMAP). null = borrar.",
+    )
+    imap_port = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=65535
+    )
+    smtp_port = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=65535
+    )
+    imap_max_attachment_mb = serializers.IntegerField(
+        required=False, allow_null=True, min_value=1, max_value=50
+    )
+
+    class Meta:
+        model = MailInboxConfig
+        fields = (
+            "nombre",
+            "email_address",
+            "provider",
+            "imap_host",
+            "imap_port",
+            "imap_ssl",
+            "imap_starttls",
+            "imap_username",
+            "imap_password",
+            "imap_mailbox",
+            "imap_mark_as_seen",
+            "imap_move_processed_to",
+            "imap_max_attachment_mb",
+            "smtp_host",
+            "smtp_port",
+            "smtp_ssl",
+            "smtp_starttls",
+            "smtp_username",
+            "smtp_password",
+            "is_active",
+        )
+
+    def validate_nombre(self, value):
+        if not value or not value.strip():
+            raise serializers.ValidationError("El nombre es obligatorio.")
+        return value.strip()
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("imap_password"):
+            raise serializers.ValidationError(
+                {"imap_password": "La contrasena IMAP es obligatoria al crear una configuracion."}
+            )
+        return attrs
+
+
+class MailInboxConfigTestConnectionSerializer(serializers.Serializer):
+    """Prueba de conexion sin persistir (formulario de alta)."""
+
+    host = serializers.CharField(help_text="Servidor IMAP (ej: imap.gmail.com)")
+    port = serializers.IntegerField(min_value=1, max_value=65535)
+    protocol = serializers.ChoiceField(choices=["imap", "pop3"], default="imap")
+    username = serializers.CharField()
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    use_ssl = serializers.BooleanField()
+    use_starttls = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, attrs):
+        if attrs.get("use_ssl") and attrs.get("use_starttls"):
+            raise serializers.ValidationError(
+                {"use_starttls": "STARTTLS no se puede usar junto con SSL."}
+            )
+        return attrs

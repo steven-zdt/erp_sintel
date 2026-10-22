@@ -32,7 +32,7 @@ router.register(r"", ProveedorViewSet, basename="proveedor")
 urlpatterns = router.urls
 
 if urlpatterns:
-    logger.info(
+    logger.debug(
         "OK: ProveedorViewSet + CuentasPagarViewSet (CxP) + RepresentanteViewSet (v3.17.0) registrados. URLs: %d",
         len(urlpatterns),
     )

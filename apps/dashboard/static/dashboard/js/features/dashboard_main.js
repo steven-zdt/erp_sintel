@@ -26,13 +26,12 @@
     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
     const COP = (val) => (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
         ? w.DOMUtils.formatCurrency(parseFloat(val) || 0, { minimumFractionDigits: 0 })
-        : new Intl.NumberFormat('en-US', {
-            style: 'currency', currency: 'USD', minimumFractionDigits: 0
+        : new Intl.NumberFormat('es-CO', {
+            style: 'currency', currency: 'COP', minimumFractionDigits: 0
         }).format(parseFloat(val) || 0);
 
-    // en-US agrupa con coma de miles (convencion real que este proyecto
-    // necesita) -- sin estilo de moneda aqui, es un conteo, no un monto.
-    const num = (val) => new Intl.NumberFormat('en-US').format(parseInt(val) || 0);
+    // es-CO agrupa con punto de miles; sin estilo de moneda aqui, es un conteo, no un monto.
+    const num = (val) => new Intl.NumberFormat('es-CO').format(parseInt(val) || 0);
 
     // ── Carga de datos ──────────────────────────────────────────────────────
 
@@ -307,25 +306,25 @@
             }},
             { title: "Ingresos", field: "ingresos_total", formatter: function(cell) {
                 return COP(cell.getValue());
-            }, horizAlign: "right" },
+            }, hozAlign: "right" },
             { title: "Gastos", field: "gastos_total", formatter: function(cell) {
                 return COP(cell.getValue());
-            }, horizAlign: "right" },
+            }, hozAlign: "right" },
             { title: "Margen", field: "margen", formatter: function(cell) {
                 const val = parseFloat(cell.getValue()) || 0;
                 const formatted = COP(val);
                 if (val > 0) return `<span class="text-success fw-bold">${formatted}</span>`;
                 if (val < 0) return `<span class="text-danger fw-bold">${formatted}</span>`;
                 return `<span>${formatted}</span>`;
-            }, horizAlign: "right" },
-            { title: "Proyectos Activos", field: "proyectos_activos", horizAlign: "center", formatter: function(cell) {
+            }, hozAlign: "right" },
+            { title: "Proyectos Activos", field: "proyectos_activos", hozAlign: "center", formatter: function(cell) {
                 const val = parseInt(cell.getValue()) || 0;
                 return val > 0 ? `<span class="badge bg-primary">${val}</span>` : `<span class="text-muted">-</span>`;
             }},
             { title: "Valor Proyectos", field: "valor_proyectos", formatter: function(cell) {
                 return COP(cell.getValue());
-            }, horizAlign: "right" },
-            { title: "Movs. Inventario", field: "movimientos_inventario", horizAlign: "center", formatter: function(cell) {
+            }, hozAlign: "right" },
+            { title: "Movs. Inventario", field: "movimientos_inventario", hozAlign: "center", formatter: function(cell) {
                 const val = parseInt(cell.getValue()) || 0;
                 return val > 0 ? `<span class="badge bg-info text-dark">${val}</span>` : `<span class="text-muted">-</span>`;
             }}

@@ -1,5 +1,5 @@
 """
-Tablas server-rendered (django-tables2) para Empresa, Sede y Area.
+Tablas server-rendered (django-tables2) para Empresa, Sede, Area y MailInboxConfig.
 
 Reutilizan EmpresaSelector/SedeSelector/AreaSelector.get_list, la misma SSoT
 que consume la API DRF (ver views.py).
@@ -9,7 +9,7 @@ import django_tables2 as tables
 from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 
-from apps.empresa.models import Area, Empresa, Sede
+from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 
 _SIN_DATO = mark_safe('<span class="text-muted">—</span>')
 _SIN_ASIGNAR = mark_safe('<span class="text-muted">Sin asignar</span>')
@@ -189,4 +189,62 @@ class EmpresaTable(tables.Table):
             '<i class="bi bi-pencil"></i></button>'
             "</div>",
             record.id,
+        )
+
+
+class MailInboxConfigTable(tables.Table):
+    nombre = tables.Column(verbose_name="Nombre", empty_values=())
+    email_address = tables.Column(verbose_name="Email", empty_values=())
+    imap_host = tables.Column(verbose_name="Servidor IMAP", empty_values=())
+    is_active = tables.Column(verbose_name="Estado", empty_values=())
+    acciones = tables.Column(empty_values=(), orderable=False, verbose_name="")
+
+    class Meta:
+        model = MailInboxConfig
+        fields = ()
+        sequence = ("nombre", "email_address", "imap_host", "is_active", "acciones")
+        attrs = {"class": "table table-hover align-middle mb-0", "id": "tabla-mailinboxconfig"}
+        empty_text = "No hay configuraciones de buzon registradas"
+        order_by = "-updated_at"
+
+    def render_nombre(self, record):
+        if not record.nombre:
+            return _SIN_DATO
+        badge = (
+            '<span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1 small">Gmail</span>'
+            if record.provider == MailInboxConfig.PROVIDER_GMAIL
+            else '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle ms-1 small">IMAP</span>'
+        )
+        return format_html('<span class="fw-semibold">{}</span>{}', record.nombre, mark_safe(badge))
+
+    def render_email_address(self, value):
+        return value or _SIN_DATO
+
+    def render_imap_host(self, record):
+        if not record.imap_host:
+            return _SIN_DATO
+        port = f":{record.imap_port}" if record.imap_port else ""
+        ssl_badge = (
+            '<span class="badge bg-success-subtle text-success border border-success-subtle ms-1 small">SSL</span>'
+            if record.imap_ssl
+            else ""
+        )
+        return format_html(
+            '<code class="small">{}{}</code>{}', record.imap_host, port, mark_safe(ssl_badge)
+        )
+
+    def render_is_active(self, value):
+        if value:
+            return mark_safe('<span class="badge bg-success">Activa</span>')
+        return mark_safe('<span class="badge bg-secondary">Inactiva</span>')
+
+    def render_acciones(self, record):
+        return format_html(
+            '<div class="btn-group btn-group-sm" role="group">'
+            '<button type="button" class="btn btn-outline-primary btn-edit-mailinbox" data-uuid="{0}" title="Editar">'
+            '<i class="bi bi-pencil"></i></button>'
+            '<button type="button" class="btn btn-outline-danger btn-delete-mailinbox" data-uuid="{0}" title="Eliminar">'
+            '<i class="bi bi-trash"></i></button>'
+            "</div>",
+            record.uuid,
         )

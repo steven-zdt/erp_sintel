@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Area, Empresa, Sede
+from .models import Area, Empresa, MailInboxConfig, Sede
 
 
 @admin.register(Empresa)
@@ -46,3 +46,14 @@ class AreaAdmin(admin.ModelAdmin):
     list_filter = ["sede"]
     search_fields = ["nombre", "codigo_funcionamiento"]
     list_select_related = ["sede"]
+
+
+@admin.register(MailInboxConfig)
+class MailInboxConfigAdmin(admin.ModelAdmin):
+    """Sin campos de contrasena: el admin no cifra; se cambian desde la UI/API (servicio)."""
+
+    list_display = ["nombre", "provider", "email_address", "imap_host", "is_active", "updated_at"]
+    list_filter = ["provider", "is_active"]
+    search_fields = ["nombre", "email_address", "imap_host"]
+    exclude = ["imap_password", "smtp_password"]
+    readonly_fields = ["uuid", "created_at", "updated_at"]

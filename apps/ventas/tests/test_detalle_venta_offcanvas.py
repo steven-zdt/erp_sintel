@@ -52,8 +52,7 @@ class DetalleVentaOffcanvasTests(SintelTestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertNotIn(b"{#", resp.content)
         self.assertNotIn(b"{%", resp.content)
-        # format_cop: separador de miles con COMA, sin decimales (lo que el filtro
-        # documenta y hace, apps/core/templatetags/currency_filters.py). El test
-        # del CRM esperaba punto y ya fallaba alli.
-        self.assertIn(b"1,250,000", resp.content)
-        self.assertIn(b"1,487,500", resp.content)
+        # format_cop: separador de miles con PUNTO, sin decimales (decision del
+        # usuario, apps/core/templatetags/currency_filters.py).
+        self.assertIn(b"1.250.000", resp.content)
+        self.assertIn(b"1.487.500", resp.content)

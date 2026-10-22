@@ -36,15 +36,15 @@
     }
 
     function renderRango(data, type, row) {
-        var desde = Number(row.rango_desde || 0).toLocaleString('en-US');
-        var hasta = Number(row.rango_hasta || 0).toLocaleString('en-US');
+        var desde = Number(row.rango_desde || 0).toLocaleString('es-CO');
+        var hasta = Number(row.rango_hasta || 0).toLocaleString('es-CO');
         return '<span class="font-monospace small">' + desde + ' – ' + hasta + '</span>';
     }
 
     function renderConsecutivo(data, type, row) {
         var pct = row.rango_hasta ? Math.round((row.consecutivo / row.rango_hasta) * 100) : 0;
         var cls = pct >= 90 ? 'text-danger fw-bold' : pct >= 70 ? 'text-warning fw-semibold' : 'text-success fw-semibold';
-        return '<span class="' + cls + '">' + Number(row.consecutivo || 0).toLocaleString('en-US') + '</span>';
+        return '<span class="' + cls + '">' + Number(row.consecutivo || 0).toLocaleString('es-CO') + '</span>';
     }
 
     function renderVigencia(data, type, row) {

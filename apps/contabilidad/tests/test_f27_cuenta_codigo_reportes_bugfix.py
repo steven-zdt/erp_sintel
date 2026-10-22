@@ -113,9 +113,7 @@ class CuentaCodigoReportesBugfixTests(SintelTestCase):
             self.perfil,
         )
         assert ok, recepcion
-        ok, recepcion, code = RecepcionCompraBusinessService.confirmar_recepcion(
-            recepcion.uuid
-        )
+        ok, recepcion, code = RecepcionCompraBusinessService.confirmar_recepcion(recepcion.uuid)
         assert ok, recepcion
 
         resultado = ExtractorInventario().contabilizar_pendientes()

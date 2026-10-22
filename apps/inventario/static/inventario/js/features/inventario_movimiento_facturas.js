@@ -134,7 +134,8 @@
                 this.renderResultados(resultados);
             } catch (err) {
                 console.error(`${MOD} Error en búsqueda (exception):`, err);
-                this.dropdownElement.innerHTML = '<div class="list-group-item text-danger small">Error: ' + (err.message || 'desconocido') + '</div>';
+                this.dropdownElement.innerHTML = '<div class="list-group-item text-danger small"></div>';
+                this.dropdownElement.firstChild.textContent = 'Error: ' + (err.message || 'desconocido');
                 this.dropdownElement.classList.remove('d-none');
             }
         }

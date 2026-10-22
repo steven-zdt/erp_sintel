@@ -95,6 +95,18 @@ class EmpleadoBusinessService:
         nuevo_estado = data.get("estado", empleado.estado)
         estado_anterior = empleado.estado
 
+        # El retiro ya genero contrato cerrado y liquidacion definitiva con esos datos:
+        # no se reescribe fecha ni motivo de un empleado ya retirado.
+        if estado_anterior == "RETIRADO":
+            cambia_retiro = any(
+                campo in data and data[campo] != getattr(empleado, campo)
+                for campo in ("fecha_retiro", "motivo_retiro")
+            )
+            if cambia_retiro:
+                raise ValidationError(
+                    {"estado": "El empleado ya esta retirado; no se puede cambiar su retiro."}
+                )
+
         if estado_anterior != "RETIRADO" and nuevo_estado == "RETIRADO":
             motivo_retiro = data.pop("motivo_retiro", None)
             fecha_retiro = data.pop("fecha_retiro", None)
@@ -304,6 +316,12 @@ class EmpleadoBusinessService:
                 "Anule las nominas antes de eliminar."
             )
 
+        if LiquidacionPrestacion.objects.filter(empleado=empleado).exists():
+            raise ValidationError(
+                "No se puede eliminar el empleado porque tiene liquidaciones de prestaciones "
+                "registradas (soporte del retiro). Elimine las liquidaciones primero."
+            )
+
         if (
             django_apps.get_model("proyectos", "TareaCorta")
             .objects.filter(empleado=empleado)
@@ -349,6 +367,21 @@ class ContratoBusinessService:
             "estado", contrato_existente.estado if contrato_existente else "ACTIVO"
         )
 
+        # Un contrato INACTIVO/HISTORICO solo admite cambiar su estado (reactivarlo): la regla
+        # estaba en el serializer, que este camino no ejecuta.
+        if (
+            contrato_existente
+            and contrato_existente.estado != "ACTIVO"
+            and estado_final != "ACTIVO"
+        ):
+            if set(data) - {"estado", "activo"}:
+                raise ValidationError(
+                    {
+                        "estado": f"No se puede editar un contrato {contrato_existente.estado.lower()}. "
+                        "Solo se puede cambiar su estado."
+                    }
+                )
+
         # Si el contrato quedara ACTIVO, desactivar contratos previos
         if estado_final == "ACTIVO":
             ContratoCRUDService.desactivar_contratos_previos(empleado, contrato_existente)
@@ -360,8 +393,12 @@ class ContratoBusinessService:
             return ContratoCRUDService.crear_contrato(empleado, data)
 
     @staticmethod
-    def preparar_datos_contrato(data: dict) -> dict:
-        """Normaliza y valida payload de contrato."""
+    def preparar_datos_contrato(data: dict, es_creacion: bool = True) -> dict:
+        """Normaliza y valida payload de contrato.
+
+        Los valores por defecto (montos en 0, estado ACTIVO) solo aplican al crear: un PATCH
+        parcial no debe borrar el saldo de prestamos ni reactivar un contrato cancelado.
+        """
         prepared_data = dict(data)
 
         # Normalizar fecha_fin vacia
@@ -372,13 +409,15 @@ class ContratoBusinessService:
 
         # Normalizar montos a Decimal
         for campo in ["auxilio_transporte", "prestamos_empresa"]:
+            if campo not in prepared_data and not es_creacion:
+                continue
             if campo not in prepared_data or prepared_data[campo] is None:
                 prepared_data[campo] = Decimal("0.00")
             elif isinstance(prepared_data[campo], str):
                 prepared_data[campo] = Decimal(prepared_data[campo] or "0.00")
 
         # Default estado
-        if "estado" not in prepared_data or prepared_data["estado"] is None:
+        if es_creacion and ("estado" not in prepared_data or prepared_data["estado"] is None):
             prepared_data["estado"] = "ACTIVO"
 
         return prepared_data
@@ -582,8 +621,17 @@ class DevengoBusinessService:
 
         # Extraer datos
         dias_laborados = data.get("dias_laborados", instance.dias_laborados if instance else 30)
-        otros_devengos = data.get("otros_devengos", Decimal("0"))
-        prestamos = data.get("prestamos", Decimal("0"))
+
+        # En una edicion parcial (PATCH) lo que no viene conserva el valor de la nomina: el
+        # serializer no aplica sus defaults en partial, y recalcular con 0 borraba los
+        # otros devengos, prestamos, descuentos y horas extras ya registrados.
+        def _valor(campo, defecto=Decimal("0")):
+            if campo in data:
+                return data[campo]
+            return getattr(instance, campo) if instance else defecto
+
+        otros_devengos = _valor("otros_devengos")
+        prestamos = _valor("prestamos")
         periodo_mes = data.get("periodo_mes")
         fecha_inicio = data.get("fecha_inicio", instance.fecha_inicio if instance else None)
         fecha_fin = data.get("fecha_fin", instance.fecha_fin if instance else None)
@@ -612,11 +660,11 @@ class DevengoBusinessService:
             dias_laborados=dias_laborados,
             otros_devengos=otros_devengos,
             prestamos=prestamos,
-            descuentos_operativos=data.get("descuentos_operativos", Decimal("0")),
-            horas_extras_diurnas=data.get("horas_extras_diurnas", 0),
-            horas_extras_nocturnas=data.get("horas_extras_nocturnas", 0),
-            recargo_nocturno_horas=data.get("recargo_nocturno_horas", 0),
-            recargo_festivo_horas=data.get("recargo_festivo_horas", 0),
+            descuentos_operativos=_valor("descuentos_operativos"),
+            horas_extras_diurnas=_valor("horas_extras_diurnas", 0),
+            horas_extras_nocturnas=_valor("horas_extras_nocturnas", 0),
+            recargo_nocturno_horas=_valor("recargo_nocturno_horas", 0),
+            recargo_festivo_horas=_valor("recargo_festivo_horas", 0),
         )
 
         # Preparar datos finales
@@ -786,6 +834,14 @@ class DevengoBusinessService:
         from apps.empresa.models import Empresa
 
         empresa = Empresa.get_solo()
+        if empresa is None or not empresa.nit:
+            # Sin empleador no hay XML de nomina electronica (antes: 500 por empresa None).
+            raise ValidationError(
+                {
+                    "empresa": "Configure los datos de la empresa (NIT) antes de liquidar "
+                    "nomina con resolucion DIAN activa."
+                }
+            )
 
         ahora = timezone.now()
         fec_nie = fecha_pago.isoformat() if hasattr(fecha_pago, "isoformat") else str(fecha_pago)
@@ -886,13 +942,43 @@ class DevengoBusinessService:
     @transaction.atomic
     def anular_devengo(devengo: Devengo) -> Devengo:
         """Anula un devengo y maneja implicaciones contables."""
+        if devengo.anulado:
+            raise ValidationError({"anulado": "La nomina ya esta anulada."})
+        if devengo.estado_pago == "PAGADO":
+            raise ValidationError(
+                {
+                    "estado_pago": "No se puede anular una nomina ya pagada: el dinero salio. "
+                    "Registre el reintegro o el ajuste correspondiente."
+                }
+            )
 
         return DevengoCRUDService.anular_devengo(devengo)
 
     @staticmethod
     @transaction.atomic
     def eliminar_devengo(devengo: Devengo) -> int:
-        """Elimina un devengo y revierte prestamos si aplica."""
+        """Elimina un devengo y revierte prestamos si aplica.
+
+        Una nomina aprobada/pagada, de un periodo ya aprobado/pagado/cerrado o con documento
+        electronico aceptado por la DIAN es evidencia contable: no se elimina, se anula.
+        """
+        if devengo.estado_pago != "PENDIENTE":
+            raise ValidationError(
+                {"estado_pago": "No se puede eliminar una nomina aprobada o pagada; anulela."}
+            )
+        if devengo.periodo_id and devengo.periodo.estado in {"APROBADO", "PAGADO", "CERRADO"}:
+            raise ValidationError(
+                {
+                    "periodo": f"No se puede eliminar una nomina de un periodo "
+                    f"{devengo.periodo.get_estado_display().lower()}; anulela."
+                }
+            )
+        from apps.empleados.models import TransmisionNominaDIAN
+
+        if TransmisionNominaDIAN.objects.filter(devengo=devengo, estado_dian="ACEPTADO").exists():
+            raise ValidationError(
+                {"transmision": "La DIAN ya acepto el documento electronico; anule la nomina."}
+            )
 
         # Revertir prestamo si existe
         if devengo.prestamos and devengo.prestamos > 0 and devengo.contrato:

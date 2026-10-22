@@ -62,6 +62,20 @@
                 return instanceToHide;
             }
 
+            if (prev) {
+                // Hacer dispose en plena transicion deja el callback de Bootstrap sin
+                // _config ("Cannot read properties of null (reading 'scroll')").
+                if (el.classList.contains('show') || el.classList.contains('showing')) {
+                    return prev;
+                }
+                if (el.classList.contains('hiding')) {
+                    el.addEventListener('hidden.bs.offcanvas', function () {
+                        mostrarOffcanvasSeguro(el, opts);
+                    }, { once: true });
+                    return prev;
+                }
+            }
+
             _limpiarBackdrops();
             if (prev) {
                 try { prev.dispose(); } catch (_) { /* noop */ }

@@ -2,11 +2,11 @@
 {# cuenta_offcanvas_form.html - Formulario Offcanvas para CuentaContable v2.60 #}
 {# ⚠️ Feature-Sliced Design: Template dedicado exclusivamente para CuentaContable #}
 {# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/cuentas-contables/render-offcanvas/crear/ o /editar/ #}
-<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-{% if cuenta %}editar{% else %}crear{% endif %}" 
-     aria-labelledby="offcanvas-cuenta-{% if cuenta %}editar{% else %}crear{% endif %}-label" 
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}" 
+     aria-labelledby="offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}-label" 
      style="width: 90%; max-width: 600px;">
   <div class="offcanvas-header border-bottom bg-primary text-white">
-    <h5 class="offcanvas-title" id="offcanvas-cuenta-{% if cuenta %}editar{% else %}crear{% endif %}-label">
+    <h5 class="offcanvas-title" id="offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}-label">
       <i class="bi bi-{% if cuenta %}pencil-square{% else %}plus-circle{% endif %} me-2"></i>
       {% if cuenta %}Editar{% else %}Crear{% endif %} Cuenta Contable
     </h5>
@@ -20,8 +20,8 @@
     {# ⚠️ v2.60: Componente modular de manejo de errores HTMX #}
     {% include 'core/partials/error_handler.html' %}
     
-    <form id="form-cuenta-{% if cuenta %}editar{% else %}crear{% endif %}" novalidate>
-      {% if cuenta %}<input type="hidden" id="input-id" name="id" value="{{ cuenta.id }}">{% endif %}
+    <form id="form-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}" novalidate>
+      {% if cuenta %}<input type="hidden" id="input-id" name="uuid" value="{{ cuenta.uuid }}">{% endif %}
       
       <div class="row g-3">
         <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DE LA CUENTA</h6></div>
@@ -98,7 +98,7 @@
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
       <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
-      <button type="button" class="btn btn-primary" id="btn-guardar-cuenta-{% if cuenta %}editar{% else %}crear{% endif %}">
+      <button type="button" class="btn btn-primary" id="btn-guardar-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}">
         <i class="bi bi-save me-2"></i>Guardar Cuenta
       </button>
     </div>
@@ -107,7 +107,7 @@
 
 <script>
 (function() {
-  const offcanvasId = 'offcanvas-cuenta-{% if cuenta %}editar{% else %}crear{% endif %}';
+  const offcanvasId = 'offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}';
   const offcanvasEl = document.getElementById(offcanvasId);
   const isEdit = '{% if cuenta %}true{% else %}false{% endif %}' === 'true';
   const cuentaId = '{% if cuenta %}{{ cuenta.id }}{% endif %}';
@@ -142,7 +142,7 @@
     initCatalogoNIIFBuscador();
     
     // Manejo de Guardado
-    const btnGuardar = document.getElementById(`btn-guardar-cuenta-${isEdit ? 'editar' : 'crear'}`);
+    const btnGuardar = document.getElementById(`btn-guardar-cuenta-contable-${isEdit ? 'editar' : 'crear'}`);
     if (btnGuardar) {
       btnGuardar.addEventListener('click', guardarCuenta);
     }

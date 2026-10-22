@@ -52,10 +52,17 @@ class ClienteCRUDService:
     @staticmethod
     @transaction.atomic
     def delete_cliente(cliente: Cliente):
-        """Deletes a client only if inactive."""
+        """Deletes a client only if inactive and without cartera (CASCADE borraria el historial)."""
         if cliente.activo:
             raise ValidationError(
                 {"detail": "No se puede eliminar un cliente activo. Inactívelo primero."}
+            )
+        if cliente.carteras.exists():
+            raise ValidationError(
+                {
+                    "detail": "No se puede eliminar el cliente porque tiene obligaciones de "
+                    "cartera registradas; eliminarlo borraria ese historial."
+                }
             )
         try:
             cliente.delete()
@@ -75,7 +82,9 @@ class ContactoCRUDService:
     @transaction.atomic
     def create_contacto(data: dict) -> ContactoCliente:
         try:
-            return ContactoCliente.objects.create(**data)
+            contacto = ContactoCliente.objects.create(**data)
+            ContactoCRUDService._un_solo_principal(contacto)
+            return contacto
         except IntegrityError as e:
             if "uniq_contacto_cliente_email" in str(e):
                 raise ValidationError(
@@ -88,8 +97,12 @@ class ContactoCRUDService:
     def update_contacto(contacto: ContactoCliente, data: dict) -> ContactoCliente:
         for field, value in data.items():
             setattr(contacto, field, value)
+        ContactoCRUDService._exigir_representante(
+            contacto, quitando=not contacto.activo or not contacto.es_representante_legal
+        )
         try:
             contacto.save()
+            ContactoCRUDService._un_solo_principal(contacto)
             return contacto
         except IntegrityError as e:
             if "uniq_contacto_cliente_email" in str(e):
@@ -101,7 +114,39 @@ class ContactoCRUDService:
     @staticmethod
     @transaction.atomic
     def delete_contacto(contacto: ContactoCliente):
+        ContactoCRUDService._exigir_representante(contacto, quitando=True)
         contacto.delete()
+
+    @staticmethod
+    def _un_solo_principal(contacto: ContactoCliente) -> None:
+        """Un cliente tiene un unico contacto principal: marcar uno desmarca los demas."""
+        if contacto.is_principal:
+            ContactoCliente.objects.filter(
+                cliente_id=contacto.cliente_id, is_principal=True
+            ).exclude(pk=contacto.pk).update(is_principal=False)
+
+    @staticmethod
+    def _exigir_representante(contacto: ContactoCliente, *, quitando: bool) -> None:
+        """Una persona juridica debe conservar al menos un representante legal activo."""
+        if not quitando or contacto.pk is None:
+            return
+        previo = ContactoCliente.objects.filter(pk=contacto.pk).first()
+        if previo is None or not (previo.es_representante_legal and previo.activo):
+            return  # no era un representante vigente: nada se pierde
+        if contacto.cliente.tipo_persona != "JURIDICA":
+            return
+        otros = ContactoCliente.objects.filter(
+            cliente_id=contacto.cliente_id, es_representante_legal=True, activo=True
+        ).exclude(pk=contacto.pk)
+        if not otros.exists():
+            raise ValidationError(
+                {
+                    "representante_legal": (
+                        "Una persona juridica debe conservar al menos un representante legal "
+                        "activo; designe otro antes de quitar este."
+                    )
+                }
+            )
 
 
 class CarteraCRUDService:

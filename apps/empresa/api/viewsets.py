@@ -5,6 +5,7 @@ ViewSets de la app empresa.
   `mi-empresa/` (GET/PATCH) es el endpoint que usa la UI (antes
   /api/v1/core/empresa/ en crm_sintel).
 - SedeViewSet / AreaViewSet: CRUD por UUID; escritura solo ADMIN.
+- MailInboxConfigViewSet: buzones de correo (Fase 6); escritura ADMIN + HTTPS.
 """
 
 import logging
@@ -24,7 +25,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, RequiresHTTPSForWrites
 from apps.empresa.api.serializers import (
     AreaDetailSerializer,
     AreaListSerializer,
@@ -33,6 +34,10 @@ from apps.empresa.api.serializers import (
     EmpresaHeaderSerializer,
     EmpresaListSerializer,
     EmpresaUpsertSerializer,
+    MailInboxConfigDetailSerializer,
+    MailInboxConfigListSerializer,
+    MailInboxConfigTestConnectionSerializer,
+    MailInboxConfigUpsertSerializer,
     SedeDetailSerializer,
     SedeListSerializer,
     SedeUpsertSerializer,
@@ -40,12 +45,19 @@ from apps.empresa.api.serializers import (
 from apps.empresa.choices.regimen import get_regimen_choices
 from apps.empresa.choices.responsabilidad_rut import get_responsabilidad_rut_choices
 from apps.empresa.choices.segmento_dian import get_segmento_dian_choices
-from apps.empresa.models import Area, Empresa, Sede
-from apps.empresa.services.business_service import AreaService, EmpresaService, SedeService
+from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
+from apps.empresa.services.business_service import (
+    AreaService,
+    EmpresaService,
+    MailInboxConfigService,
+    SedeService,
+)
 from apps.empresa.services.selectors import (
     DETAIL_FIELDS,
+    MAILINBOX_DETAIL_FIELDS,
     AreaSelector,
     EmpresaSelector,
+    MailInboxConfigSelector,
     SedeSelector,
 )
 
@@ -352,3 +364,116 @@ class AreaViewSet(_CatalogoViewSet):
         }
         html = render_to_string(template, context, request=request)
         return HttpResponse(html, content_type="text/html")
+
+
+class MailInboxConfigViewSet(_CatalogoViewSet):
+    """
+    Buzones de correo para la ingesta de facturas (Fase 6).
+
+    Lectura para autenticados (sin secretos); escritura y pruebas de conexion
+    solo ADMIN y, fuera de DEBUG, solo por HTTPS (el body lleva credenciales).
+    Filtros del listado: ?search=, ?is_active=true|false, ?provider=gmail|custom.
+    """
+
+    permission_classes = [IsAdminOrReadOnly, RequiresHTTPSForWrites]
+
+    def get_serializer_class(self):
+        if self.action == "list":
+            return MailInboxConfigListSerializer
+        if self.action == "retrieve":
+            return MailInboxConfigDetailSerializer
+        if self.action == "test_connection":
+            return MailInboxConfigTestConnectionSerializer
+        return MailInboxConfigUpsertSerializer
+
+    def get_queryset(self):
+        if self.action == "list":
+            params = self.request.query_params
+            is_active = params.get("is_active")
+            return MailInboxConfigSelector.get_list(
+                search=params.get("search"),
+                is_active=None if is_active is None else is_active.lower() == "true",
+                provider=params.get("provider"),
+            )
+        return MailInboxConfig.objects.only(*MAILINBOX_DETAIL_FIELDS)
+
+    def _detalle(self, config, status_code=status.HTTP_200_OK) -> Response:
+        return Response(MailInboxConfigDetailSerializer(config).data, status=status_code)
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            config = MailInboxConfigService.crear(serializer.validated_data)
+        except ValueError as e:
+            return self._error(e)
+        log.info("[mailinbox] creada %s", config.uuid)
+        return self._detalle(config, status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        instance = self.get_object()
+        serializer = self.get_serializer(
+            instance, data=request.data, partial=kwargs.get("partial", False)
+        )
+        serializer.is_valid(raise_exception=True)
+        try:
+            config = MailInboxConfigService.actualizar(instance.uuid, serializer.validated_data)
+        except ValueError as e:
+            return self._error(e)
+        return self._detalle(config)
+
+    def destroy(self, request, *args, **kwargs):
+        MailInboxConfigService.eliminar(self.get_object().uuid)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+    @extend_schema(responses={(200, "text/html"): OpenApiTypes.STR})
+    @action(detail=False, methods=["get"], url_path="render-offcanvas", url_name="render-offcanvas")
+    def render_offcanvas(self, request: Request, *args, **kwargs) -> HttpResponse:
+        """Formulario HTMX: ?uuid= edita, sin uuid crea."""
+        config_uuid = request.query_params.get("uuid")
+        instance = MailInboxConfigSelector.get_by_uuid(config_uuid) if config_uuid else None
+        template = (
+            "empresa/offcanvas_editar_mailinboxconfig.html"
+            if instance
+            else "empresa/offcanvas_crear_mailinboxconfig.html"
+        )
+        html = render_to_string(
+            template, {"config": instance, "is_edit": instance is not None}, request=request
+        )
+        return HttpResponse(html, content_type="text/html")
+
+    @staticmethod
+    def _resultado_prueba(ok: bool, message: str) -> Response:
+        return Response(
+            {"ok": ok, "message": message},
+            status=status.HTTP_200_OK if ok else status.HTTP_400_BAD_REQUEST,
+        )
+
+    @extend_schema(
+        operation_id="empresas_mail_inbox_config_test_connection", responses=OpenApiTypes.OBJECT
+    )
+    @action(detail=False, methods=["post"], url_path="test-connection", url_name="test-connection")
+    def test_connection(self, request: Request) -> Response:
+        """Prueba credenciales del formulario sin persistir nada."""
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return self._resultado_prueba(
+            *MailInboxConfigService.probar_conexion(serializer.validated_data)
+        )
+
+    @extend_schema(
+        operation_id="empresas_mail_inbox_config_test_connection_saved",
+        request=None,
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="test-connection",
+        url_name="test-connection-detail",
+    )
+    def test_connection_saved(self, request: Request, uuid=None) -> Response:
+        """Prueba la configuracion guardada (con su contrasena descifrada)."""
+        return self._resultado_prueba(
+            *MailInboxConfigService.probar_conexion_guardada(self.get_object().uuid)
+        )

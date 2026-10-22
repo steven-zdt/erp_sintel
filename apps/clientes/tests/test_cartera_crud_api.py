@@ -144,9 +144,7 @@ def test_cartera_api_endpoints(client, admin_user, empresa):
     assert data["results"][0]["numero_factura"] == "FE-456"
 
     # 2. Test GET kpis (lee de Factura.VENTA, no de Cartera)
-    resp = client.get(
-        "/api/v1/clientes/cartera/kpis/"
-    )
+    resp = client.get("/api/v1/clientes/cartera/kpis/")
     assert resp.status_code == 200
     kpis = resp.json()
     assert Decimal(kpis["pendiente_monto"]) == Decimal("500.00")

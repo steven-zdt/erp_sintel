@@ -33,7 +33,7 @@ router.register(
 )  # ANTES de r''
 router.register(r"", GastoViewSet, basename="gastos")  # AL FINAL
 
-logger.info("OK: GastoViewSet y ResolucionDIANViewSet registrados en el router de gastos")
+logger.debug("OK: GastoViewSet y ResolucionDIANViewSet registrados en el router de gastos")
 
 urlpatterns = router.urls
 

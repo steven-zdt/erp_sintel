@@ -39,6 +39,19 @@ _REGLAS = [
 ]
 
 
+def _otro_perfil():
+    """Perfil distinto del solicitante (I-09: nadie aprueba su propio traslado)."""
+    from apps.perfil.models import Perfil
+    from apps.usuarios.models import User
+
+    usuario, _ = User.objects.get_or_create(
+        username="aprobador_l5",
+        defaults={"email": "aprobador_l5@sintel.net.co", "rol": "ADMIN"},
+    )
+    perfil, _ = Perfil.objects.get_or_create(user=usuario)
+    return perfil
+
+
 class ExtractorInventarioTests(SintelTestCase):
     def setUp(self):
         super().setUp()
@@ -125,9 +138,7 @@ class ExtractorInventarioTests(SintelTestCase):
             self.perfil,
         )
         assert ok, recepcion
-        ok, recepcion, _ = RecepcionCompraBusinessService.confirmar_recepcion(
-            recepcion.uuid
-        )
+        ok, recepcion, _ = RecepcionCompraBusinessService.confirmar_recepcion(recepcion.uuid)
         assert ok, recepcion
         return orden, recepcion
 
@@ -255,7 +266,7 @@ class ExtractorInventarioTests(SintelTestCase):
         )
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
-            usuario_id=self.perfil.id,
+            usuario_id=_otro_perfil().id,
         )
         TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
         TrasladoInventarioService.recibir(
@@ -279,7 +290,6 @@ class ExtractorInventarioTests(SintelTestCase):
             AsientoContable.objects.all().count(),
             asientos_antes,
         )
-
 
     # ---- E2E ----
 
@@ -318,9 +328,7 @@ class ExtractorInventarioTests(SintelTestCase):
                 self.perfil,
             )
             assert ok, recepcion
-            ok, recepcion, _ = RecepcionCompraBusinessService.confirmar_recepcion(
-                recepcion.uuid
-            )
+            ok, recepcion, _ = RecepcionCompraBusinessService.confirmar_recepcion(recepcion.uuid)
             assert ok, recepcion
 
         _recibir("60")
@@ -373,7 +381,7 @@ class ExtractorInventarioTests(SintelTestCase):
         )
         traslado = TrasladoInventarioService.aprobar(
             traslado_uuid=traslado.uuid,
-            usuario_id=self.perfil.id,
+            usuario_id=_otro_perfil().id,
         )
         TrasladoInventarioService.enviar(traslado_uuid=traslado.uuid)
         TrasladoInventarioService.recibir(

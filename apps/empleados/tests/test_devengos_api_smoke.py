@@ -408,4 +408,4 @@ def test_devengo_detalle_y_pdf(client, admin_user, empresa):
     assert resp_pdf.status_code == 200, resp_pdf.content
     assert b"{#" not in resp_pdf.content
     assert "Desprendible de Pago de Nómina".encode() in resp_pdf.content
-    assert b"1,840,000" in resp_pdf.content  # currency_cop: separador de miles con coma
+    assert b"1.840.000" in resp_pdf.content  # currency_cop: separador de miles con punto

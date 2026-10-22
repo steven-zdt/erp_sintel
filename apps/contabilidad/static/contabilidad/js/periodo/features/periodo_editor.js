@@ -58,8 +58,8 @@
    * ⚠️ Error Boundary: Errores delegados a UIManager
    */
   async function handleSave(mode, btn) {
-    const formId = mode === 'create' ? '#form-periodo-crear' : '#form-periodo-editar';
-    const offcanvasId = mode === 'create' ? '#offcanvas-periodo-crear' : '#offcanvas-periodo-editar';
+    const formId = mode === 'create' ? '#form-periodo-contable-crear' : '#form-periodo-contable-editar';
+    const offcanvasId = mode === 'create' ? '#offcanvas-periodo-contable-crear' : '#offcanvas-periodo-contable-editar';
 
     if (!w.PeriodoAPI) {
       console.error(MOD, 'PeriodoAPI no está disponible');
@@ -75,12 +75,12 @@
       if (mode === 'create') {
         result = await w.PeriodoAPI.create(data);
       } else {
-        const id = d.querySelector('#input-id')?.value;
+        const id = d.querySelector(`${formId} [name="uuid"]`)?.value;
         if (!id) {
           console.error(MOD, 'ID de periodo no encontrado para actualización');
           return;
         }
-        result = await w.PeriodoAPI.update(parseInt(id), data);
+        result = await w.PeriodoAPI.update(id, data); // el hidden name="uuid" del propio formulario
       }
 
       // Éxito: Recargar tabla y cerrar offcanvas
@@ -213,7 +213,7 @@
   function attachEditorListeners() {
     // Guardar crear
     d.addEventListener('click', (ev) => {
-      const btn = ev.target.closest('#btn-guardar-periodo-crear');
+      const btn = ev.target.closest('#btn-guardar-periodo-contable-crear');
       if (btn) {
         ev.preventDefault();
         if (btn.disabled) return;
@@ -223,7 +223,7 @@
 
     // Guardar editar
     d.addEventListener('click', (ev) => {
-      const btn = ev.target.closest('#btn-guardar-periodo-editar');
+      const btn = ev.target.closest('#btn-guardar-periodo-contable-editar');
       if (btn) {
         ev.preventDefault();
         if (btn.disabled) return;
