@@ -303,8 +303,8 @@ pero ninguna pagina lo usaba todavia.
   {# [ALERT] ORDEN CRÍTICO DE CARGA - v2.60 #}
   {# 0. NOTYF (Feedback visual) #}
   <!-- [ALERT] v2.60: Fallback a cdnjs si jsdelivr falla -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.css" onerror="this.onerror=null; this.href='https://cdnjs.cloudflare.com/ajax/libs/notyf/3.10.0/notyf.min.css';">
-  <script src="https://cdn.jsdelivr.net/npm/notyf@3/notyf.min.js" onerror="this.onerror=null; this.src='https://cdnjs.cloudflare.com/ajax/libs/notyf/3.10.0/notyf.min.js';"></script>
+  <link rel="stylesheet" href="{% static 'core/vendor/notyf/notyf.min.css' %}">
+  <script src="{% static 'core/vendor/notyf/notyf.min.js' %}"></script>
   <script src="{% static 'core/js/common/notyf.init.js' %}"></script>
   
   {# [ALERT] CRÍTICO: HTMX debe cargarse ANTES de assets_core.html (ui-manager.js depende de HTMX) #}
@@ -312,41 +312,7 @@ pero ninguna pagina lo usaba todavia.
   {# [ALERT] Tabulator ya está cargado en base.html (línea 77) - ANTES de este bloque #}
   <!-- HTMX -->
   <!-- [ALERT] v2.60: Fallback automático a CDN alternativo si unpkg falla -->
-  <script src="https://unpkg.com/htmx.org@1.9.10" onerror="this.onerror=null; console.warn('[HTMX] Fallback: Intentando cargar desde cdnjs...'); this.src='https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.10/htmx.min.js';"></script>
-  <script>
-    // ⚠️ v2.60: Verificar que HTMX se cargó correctamente
-    (function() {
-      function checkHTMX(retries = 0) {
-        if (typeof htmx !== 'undefined') {
-          console.log('[HTMX] ✅ HTMX cargado correctamente');
-          return;
-        }
-        
-        if (retries < 2) {
-          console.warn(`[HTMX] [ALERT] HTMX no disponible. Reintento ${retries + 1}/2...`);
-          const script = document.createElement('script');
-          script.src = 'https://cdnjs.cloudflare.com/ajax/libs/htmx/1.9.10/htmx.min.js';
-          script.onload = function() {
-            console.log('[HTMX] ✅ HTMX cargado desde cdnjs (fallback)');
-          };
-          script.onerror = function() {
-            if (retries < 1) {
-              setTimeout(() => checkHTMX(retries + 1), 1000);
-            } else {
-              console.error('[HTMX] [CRITICAL] CRÍTICO: No se pudo cargar HTMX desde ningún CDN.');
-              console.error('[HTMX] [SUGGESTION] SOLUCIÓN: Implementa recursos locales en apps/core/static/core/vendor/');
-            }
-          };
-          document.head.appendChild(script);
-        } else {
-          console.error('[HTMX] ❌ CRÍTICO: HTMX no disponible después de múltiples intentos.');
-        }
-      }
-      
-      // Verificar después de un breve delay
-      setTimeout(checkHTMX, 100);
-    })();
-  </script>
+  <script src="{% static 'core/vendor/htmx/htmx.min.js' %}"></script>
   
   {# ⚠️ CRÍTICO: Setup global de CSRF para HTMX - Inyecta token automáticamente (ahora gestionado en ajax-setup-csrf.js) #}
   {# ⚠️ NOTA: CSRF para jQuery y HTMX gestionado centralmente en ajax-setup-csrf.js #}

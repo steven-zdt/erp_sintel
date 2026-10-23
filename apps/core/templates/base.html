@@ -13,13 +13,13 @@
     <!-- ⚠️ v2.40: Tailwind CDN removido (usar CSS locales exclusivamente) -->
     
     <!-- Bootstrap 5 CSS (requerido para modales) -->
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-T3c6CoIi6uLrA9TneNEoa7RxnatzjcDSCmG1MXxSR1GAsXEV/Dwwykc2MPK8M2HN" crossorigin="anonymous" onerror="this.onerror=null; this.href='https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/css/bootstrap.min.css';">
+    <link href="{% static 'core/vendor/bootstrap/css/bootstrap.min.css' %}" rel="stylesheet">
     
     <!-- Bootstrap Icons (requerido para iconos bi-*) -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.1/font/bootstrap-icons.css">
+    <link rel="stylesheet" href="{% static 'core/vendor/bootstrap-icons/bootstrap-icons.css' %}">
     
     <!-- Font Awesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{% static 'core/vendor/fontawesome/css/all.min.css' %}">
     
     <!-- ⚠️ v3.3: DataTables CSS ELIMINADO - Migrado completamente a Tabulator -->
     
@@ -76,7 +76,7 @@
     
     <!-- Bootstrap 5 Bundle JS (requerido para modales y componentes interactivos) -->
     <!-- ⚠️ NOTA: integrity removido temporalmente debido a problemas de validación SRI con CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js" crossorigin="anonymous" onerror="this.onerror=null; this.src='https://cdnjs.cloudflare.com/ajax/libs/bootstrap/5.3.2/js/bootstrap.bundle.min.js';"></script>
+    <script src="{% static 'core/vendor/bootstrap/js/bootstrap.bundle.min.js' %}"></script>
     
     <!-- Tabulator JS -->
     <!-- ⚠️ v2.70: Tabulator debe cargarse ANTES de tabulator.factory.js -->
