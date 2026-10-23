@@ -355,43 +355,74 @@
     var TABLA_RESOLUCIONES_URL = '/api/v1/gastos/resoluciones/dt/';
     var _resolucionesTablaInicializada = false;
 
+    function relativoResolucion(iso) {
+        var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+        var dias = Math.round((new Date(iso + 'T00:00:00') - hoy) / 86400000);
+        if (dias === 0) return 'vence hoy';
+        if (dias === 1) return 'vence mañana';
+        if (dias === -1) return 'venció ayer';
+        return dias > 0 ? 'en ' + dias + ' días' : 'venció hace ' + (-dias) + ' días';
+    }
+
     function renderResolucion(data, type, row) {
-        return '<div style="line-height:1.35;">' +
-            '<div class="fw-semibold text-dark" style="font-size:0.85rem;">' + escapeHtmlGasto(row.numero_resolucion || '—') + '</div>' +
-            '<div class="mt-1" style="font-size:0.72rem;"><span class="text-muted">Prefijo:</span> ' +
-            '<code class="text-secondary">' + escapeHtmlGasto(row.prefijo || '—') + '</code></div>' +
+        return '<div class="lh-sm">' +
+            '<div class="fw-semibold">' + escapeHtmlGasto(row.numero_resolucion || '—') + '</div>' +
+            '<div class="erp-party__meta mt-1">Prefijo <span class="font-monospace">' + escapeHtmlGasto(row.prefijo || '—') + '</span></div>' +
             '</div>';
     }
 
+    // Cuanto del rango autorizado ya se uso (conteo_documentos): avisa cuando se esta acabando.
     function renderRango(data, type, row) {
-        return '<div style="font-size:0.78rem;"><span class="text-muted">Desde:</span> ' + escapeHtmlGasto(row.rango_desde) +
-            ' &nbsp;<span class="text-muted">Hasta:</span> ' + escapeHtmlGasto(row.rango_hasta) + '</div>';
+        var desde = parseInt(row.rango_desde, 10) || 0;
+        var hasta = parseInt(row.rango_hasta, 10) || 0;
+        var total = Math.max(0, hasta - desde + 1);
+        var usados = parseInt(row.conteo_documentos, 10) || 0;
+        var pct = total > 0 ? Math.min(100, Math.round((usados / total) * 100)) : 0;
+        var restantes = Math.max(0, total - usados);
+        var color = pct >= 90 ? 'var(--erp-danger)' : pct >= 70 ? '#d97706' : 'var(--erp-ok)';
+        return '<div style="min-width:170px;line-height:1.2;">' +
+            '<div class="small"><span class="fw-semibold erp-num">' + usados + '</span> de <span class="erp-num">' + total + '</span> usados' +
+            ' <span class="text-muted">· del ' + desde + ' al ' + hasta + '</span></div>' +
+            '<div class="progress mt-1" style="height:6px;border-radius:3px;" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Numeración usada">' +
+            '<div class="progress-bar" style="width:' + pct + '%;background:' + color + ';"></div></div>' +
+            '<div class="erp-party__meta mt-1">' + (restantes > 0 ? 'Quedan ' + restantes + ' números' : 'Se agotó el rango') + '</div></div>';
+    }
+
+    function renderVenceResolucion(value) {
+        if (!value) return '<span class="text-muted">—</span>';
+        var f = new Date(value + 'T00:00:00');
+        var txt = isNaN(f.getTime()) ? escapeHtmlGasto(value) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+        return '<div class="erp-date lh-sm"><div class="erp-date__main">' + txt + '</div><div class="erp-date__rel">' + relativoResolucion(value) + '</div></div>';
     }
 
     function renderEstadoResolucion(data, type, row) {
-        if (row.vigente) {
-            return '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-20 px-2 py-1">Vigente</span>';
+        var vencida = row.fecha_fin && new Date(row.fecha_fin + 'T00:00:00') < new Date(new Date().setHours(0, 0, 0, 0));
+        if (row.vigente && !vencida) {
+            return '<span class="erp-badge erp-badge--ok" title="Es la resolución que usan los documentos nuevos"><i class="bi bi-check-circle-fill"></i>Vigente</span>';
         }
-        return '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-20 px-2 py-1">Vencida/Inactiva</span>';
+        if (vencida) {
+            return '<span class="erp-badge erp-badge--danger" title="Su plazo ya terminó: pide una nueva a la DIAN"><i class="bi bi-calendar-x"></i>Vencida</span>';
+        }
+        return '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactiva</span>';
     }
 
     function renderAccionesResolucion(data, type, row) {
         var desactivarBtn = '';
         if (row.vigente) {
             desactivarBtn = '<button type="button" class="btn btn-outline-warning btn-deactivate-resolucion" data-uuid="' +
-                escapeHtmlGasto(row.uuid) + '" title="Desactivar"><i class="bi bi-slash-circle"></i></button>';
+                escapeHtmlGasto(row.uuid) + '" title="Desactivar: deja de usarse para numerar" aria-label="Desactivar resolución"><i class="bi bi-slash-circle"></i></button>';
         }
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-primary btn-edit-resolucion" data-uuid="' + escapeHtmlGasto(row.uuid) +
-            '" title="Editar Resolución"><i class="bi bi-pencil"></i></button>' + desactivarBtn + '</div>';
+            '<button type="button" class="btn btn-outline-secondary btn-edit-resolucion" data-uuid="' + escapeHtmlGasto(row.uuid) +
+            '" title="Editar" aria-label="Editar resolución"><i class="bi bi-pencil"></i></button>' + desactivarBtn + '</div>';
     }
 
     var RESOLUCIONES_COLUMNS = [
         { data: null, title: 'Resolución', render: renderResolucion },
-        { data: null, title: 'Rango Autorizado', orderable: false, render: renderRango },
-        { data: 'fecha_fin', title: 'Vencimiento' },
+        { data: null, title: 'Numeración usada', orderable: false, render: renderRango },
+        { data: 'fecha_fin', title: 'Vence', render: function (v) { return renderVenceResolucion(v); } },
         { data: null, title: 'Estado', render: renderEstadoResolucion },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesResolucion },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesResolucion },
     ];
 
     function initResolucionesTabla() {
@@ -400,6 +431,12 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_RESOLUCIONES_SELECTOR, TABLA_RESOLUCIONES_URL, RESOLUCIONES_COLUMNS, {
             pageLength: 20,
             order: [[2, 'desc']],
+            emptyTable: '<div class="erp-empty"><i class="bi bi-file-earmark-lock2"></i>' +
+                '<strong>Aún no tienes resoluciones</strong>' +
+                'Registra la que te dio la DIAN con «Nueva resolución»: sin ella no puedes emitir documentos soporte.</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos resoluciones con ese filtro</strong>' +
+                'Prueba otra búsqueda.</div>',
         });
         insertarFilaFiltrosResoluciones();
         bindFiltrosResoluciones();

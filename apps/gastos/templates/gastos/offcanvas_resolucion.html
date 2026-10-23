@@ -1,64 +1,67 @@
 {% extends "core/partials/_base_offcanvas.html" %}
 
-{% block offcanvas_title %}Nueva Resolucion DIAN{% endblock %}
+{% block offcanvas_title %}{% if instance.uuid %}Editar resolución DIAN{% else %}Nueva resolución DIAN{% endif %}{% endblock %}
 
 {% block offcanvas_body %}
+  <p class="small text-muted">Copia los datos tal como aparecen en la resolución que te entregó la DIAN.</p>
   <form id="resolucion-form" class="row g-3 needs-validation" novalidate>
     {% csrf_token %}
     {% if instance.uuid %}<input type="hidden" name="uuid" value="{{ instance.uuid }}">{% endif %}
 
     <div class="mb-3">
-      <label for="numero_resolucion" class="form-label">Numero Resolucion</label>
+      <label for="numero_resolucion" class="form-label fw-bold">Número de resolución <span class="text-danger">*</span></label>
       <input type="text" class="form-control" id="numero_resolucion" name="numero_resolucion" value="{{ instance.numero_resolucion }}" required>
     </div>
 
     <div class="mb-3">
-      <label for="prefijo" class="form-label">Prefijo</label>
+      <label for="prefijo" class="form-label fw-bold">Prefijo <span class="text-danger">*</span></label>
       <input type="text" class="form-control" id="prefijo" name="prefijo" value="{{ instance.prefijo }}" maxlength="10" required>
+      <div class="form-text">Las letras que van antes del consecutivo, por ejemplo DS.</div>
     </div>
 
     <div class="row">
       <div class="col-md-6 mb-3">
-        <label for="rango_desde" class="form-label">Rango Desde</label>
+        <label for="rango_desde" class="form-label fw-bold">Numeración desde <span class="text-danger">*</span></label>
         <input type="number" class="form-control" id="rango_desde" name="rango_desde" value="{{ instance.rango_desde }}" min="1" required>
       </div>
       <div class="col-md-6 mb-3">
-        <label for="rango_hasta" class="form-label">Rango Hasta</label>
+        <label for="rango_hasta" class="form-label fw-bold">Numeración hasta <span class="text-danger">*</span></label>
         <input type="number" class="form-control" id="rango_hasta" name="rango_hasta" value="{{ instance.rango_hasta }}" min="1" required>
       </div>
     </div>
 
     <div class="row">
       <div class="col-md-6 mb-3">
-        <label for="fecha_resolucion" class="form-label">Fecha Emisión *</label>
+        <label for="fecha_resolucion" class="form-label fw-bold">Fecha de emisión <span class="text-danger">*</span></label>
         <input type="date" class="form-control" id="fecha_resolucion" name="fecha_resolucion" value="{{ instance.fecha_resolucion|date:'Y-m-d' }}" required>
       </div>
       <div class="col-md-6 mb-3">
-        <label for="fecha_inicio" class="form-label">Fecha Inicio Aplicación</label>
+        <label for="fecha_inicio" class="form-label fw-bold">Empieza a usarse</label>
         <input type="date" class="form-control" id="fecha_inicio" name="fecha_inicio"
                value="{% if instance.fecha_inicio %}{{ instance.fecha_inicio|date:'Y-m-d' }}{% else %}{% now "Y-m-d" %}{% endif %}">
-        <div class="form-text">Por defecto: hoy</div>
+        <div class="form-text">Si no la cambias, desde hoy.</div>
       </div>
     </div>
     <div class="row">
       <div class="col-md-6 mb-3">
-        <label for="fecha_fin" class="form-label">Fecha Fin *</label>
+        <label for="fecha_fin" class="form-label fw-bold">Vence <span class="text-danger">*</span></label>
         <input type="date" class="form-control" id="fecha_fin" name="fecha_fin" value="{{ instance.fecha_fin|date:'Y-m-d' }}" required>
       </div>
     </div>
 
     <div class="mb-3">
-      <label for="clave_tecnica" class="form-label">Clave Tecnica</label>
+      <label for="clave_tecnica" class="form-label fw-bold">Clave técnica <span class="badge text-bg-light fw-normal ms-1">Opcional</span></label>
       <input type="text" class="form-control" id="clave_tecnica" name="clave_tecnica" value="{{ instance.clave_tecnica }}">
     </div>
 
     <div class="form-check form-switch mb-3">
       <input class="form-check-input" type="checkbox" role="switch" id="vigente" name="vigente" {% if instance.vigente or not instance %}checked{% endif %}>
-      <label class="form-check-label" for="vigente">Vigente</label>
+      <label class="form-check-label fw-bold" for="vigente">Resolución vigente</label>
+      <div class="form-text mt-0">Es la que usarán los documentos nuevos.</div>
     </div>
 
     <div class="d-grid gap-2">
-      <button type="submit" class="btn btn-primary">Guardar Resolucion</button>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check-circle me-1"></i>Guardar resolución</button>
       <button type="button" class="btn btn-outline-secondary" onclick="window.UIManager?.handleOffcanvas('#offcanvas-resolucion-editor', 'hide')">Cancelar</button>
     </div>
   </form>

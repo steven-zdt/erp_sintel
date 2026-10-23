@@ -30,7 +30,7 @@
               role="tab"
               aria-controls="subtab-plantillas"
               aria-selected="false">
-        <i class="bi bi-journals me-2"></i>Plantillas de Numeración
+        <i class="bi bi-journals me-2"></i>Numeración
       </button>
     </li>
     <li class="nav-item" role="presentation">
@@ -107,65 +107,25 @@
     {# existia el formulario de creacion, sin ningun lugar para VER las ya #}
     {# creadas (una plantilla desactivada era invisible en todas partes). #}
     <div class="tab-pane fade" id="subtab-plantillas" role="tabpanel" aria-labelledby="subtab-plantillas-btn">
-      <div class="card shadow-sm">
-        <div class="card-header bg-white py-3">
-          <div class="d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
-              <i class="bi bi-journals me-2 text-secondary"></i>Plantillas de Numeración
-            </h6>
-            <button class="btn btn-primary btn-sm"
-                    hx-get="/api/v1/compras/plantillas/render-offcanvas/crear/"
-                    hx-target="#offcanvas-container-plantillas"
-                    hx-swap="innerHTML"
-                    data-module="compras"
-                    title="Crear plantilla de numeración">
-              <i class="bi bi-plus-lg me-1"></i>Nueva Plantilla
-            </button>
-          </div>
-        </div>
-        <div class="card-body">
-          {# Tabla -- esqueleto estatico, poblado via ajax por compras_list.js #}
-          {% include 'compras/partials/tabla_plantillas.html' %}
-        </div>
-      </div>
-    </div>
-
-    {# ── TAB 3: Requisiciones de Compra ───────────────────────────────── #}
-    <div class="tab-pane fade" id="subtab-requisiciones" role="tabpanel" aria-labelledby="subtab-requisiciones-btn">
-
       <div class="erp-page-header">
         <div class="erp-page-header__text">
           <p class="erp-page-header__hint">
-            El pedido interno de lo que necesitas comprar. Se aprueba y luego se convierte en una orden de compra para tu proveedor.
+            Cómo se numeran tus órdenes y requisiciones: prefijo, rango y por cuál número va cada una. La vigente es la que se usa al crear.
           </p>
         </div>
         <div class="erp-page-header__actions">
           <button class="btn btn-primary btn-sm"
-                  hx-get="/api/v1/compras/requisiciones/render-offcanvas/crear/"
-                  hx-target="#offcanvas-container-requisiciones"
-                  hx-swap="innerHTML">
-            <i class="bi bi-plus-lg me-1"></i>Nueva requisición
+                  hx-get="/api/v1/compras/plantillas/render-offcanvas/crear/"
+                  hx-target="#offcanvas-container-plantillas"
+                  hx-swap="innerHTML"
+                  data-module="compras"
+                  title="Crear plantilla de numeración">
+            <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
           </button>
         </div>
       </div>
-
-      {# Indicadores (HTMX); las tarjetas con data-estado filtran la tabla -- ver requisiciones_list.js #}
-      <div id="requisiciones-kpis-panel"
-           hx-get="/api/v1/compras/requisiciones/render-kpis/"
-           hx-trigger="load, requisicion-updated from:body, requisicion-changed from:body"
-           hx-target="this"
-           hx-swap="innerHTML"></div>
-
-      <div class="d-flex align-items-center gap-2 small text-muted mb-2">
-        <span id="requisiciones-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
-        <span id="requisiciones-filtro-chip" class="erp-filter-chip d-none">
-          <span id="requisiciones-filtro-chip-texto"></span>
-          <button type="button" id="requisiciones-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
-        </span>
-      </div>
-
-      {# Tabla -- esqueleto estatico, poblado via ajax por requisiciones_list.js #}
-      {% include 'compras/requisiciones/partials/tabla_requisiciones.html' %}
+      {# Tabla -- esqueleto estatico, poblado via ajax por compras_list.js #}
+      {% include 'compras/partials/tabla_plantillas.html' %}
     </div>
 
     {# ── TAB 4: Facturas de Compra ────────────────────────────────────── #}
@@ -181,20 +141,20 @@
     {# Sin Editar/Eliminar (readonly=True): política de inmutabilidad       #}
     {# fiscal de documentos electronicos importados.                       #}
     <div class="tab-pane fade" id="subtab-facturas-compra" role="tabpanel" aria-labelledby="subtab-facturas-compra-btn">
-      <div class="card shadow-sm">
-        <div class="card-header bg-white py-3">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h6 class="mb-0 fw-bold text-dark">
-              <i class="bi bi-receipt-cutoff me-2 text-primary"></i>Facturas de Compra
-            </h6>
-            <a href="#facturas" class="small text-muted" title="Sincronizar buzón, importar XML o Listado DIAN se gestiona desde el módulo Facturas (pestaña Compras)">
-              <i class="bi bi-envelope-arrow-down me-1"></i>Sincronizar / Importar en Facturas
-            </a>
-          </div>
+      <div class="erp-page-header">
+        <div class="erp-page-header__text">
+          <p class="erp-page-header__hint">
+            Las facturas que tus proveedores te emitieron. Aquí solo se consultan: se importan desde el módulo Facturas.
+          </p>
         </div>
-        <div class="card-body" data-facturas-list-root="compras-facturas">
-          {% include 'facturas/partials/tabla_facturas.html' with table_id="tabla-facturas-compra-modulo-compras" tipo="compra" readonly=True %}
+        <div class="erp-page-header__actions">
+          <a href="#facturas" class="btn btn-outline-secondary btn-sm" title="Sincronizar buzón, importar XML o Listado DIAN se gestiona desde el módulo Facturas (pestaña Compras)">
+            <i class="bi bi-envelope-arrow-down me-1"></i>Importar en Facturas
+          </a>
         </div>
+      </div>
+      <div data-facturas-list-root="compras-facturas">
+        {% include 'facturas/partials/tabla_facturas.html' with table_id="tabla-facturas-compra-modulo-compras" tipo="compra" readonly=True %}
       </div>
     </div>
 

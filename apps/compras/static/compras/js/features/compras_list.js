@@ -325,29 +325,37 @@
     var _plantillasTablaInicializada = false;
 
     function renderPrefijoPlantilla(value) {
-        return value ? escapeHtmlOrden(value) : '<span class="text-muted small">—</span>';
+        return value ? '<span class="font-monospace">' + escapeHtmlOrden(value) + '</span>' : '<span class="text-muted small">Sin prefijo</span>';
+    }
+
+    function renderNombrePlantilla(value) {
+        return '<span class="fw-semibold">' + escapeHtmlOrden(value || '—') + '</span>';
     }
 
     function renderRangoPlantilla(data, type, row) {
-        return escapeHtmlOrden(row.rango_desde) + ' – ' + escapeHtmlOrden(row.rango_hasta);
+        return '<span class="erp-num small">' + escapeHtmlOrden(row.rango_desde) + ' a ' + escapeHtmlOrden(row.rango_hasta) + '</span>';
+    }
+
+    function renderSiguientePlantilla(data, type, row) {
+        var pref = row.prefijo ? escapeHtmlOrden(row.prefijo) + '-' : '';
+        return '<span class="font-monospace fw-semibold">' + pref + escapeHtmlOrden(row.consecutivo_actual) + '</span>';
     }
 
     var TIPO_DOCUMENTO_LABELS_PLANTILLA = {
-        ORDEN_COMPRA: 'Orden de Compra',
-        REQUISICION: 'Requisición de Compra',
+        ORDEN_COMPRA: 'Órdenes de compra',
+        REQUISICION: 'Requisiciones',
     };
 
     function renderTipoDocumentoPlantilla(value) {
         var label = TIPO_DOCUMENTO_LABELS_PLANTILLA[value] || value;
-        return '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-20 px-2 py-1">' +
-            escapeHtmlOrden(label) + '</span>';
+        return '<span class="erp-badge erp-badge--info"><i class="bi bi-journals"></i>' + escapeHtmlOrden(label) + '</span>';
     }
 
     function renderVigentePlantilla(value) {
         if (value) {
-            return '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-20 px-2 py-1">Vigente</span>';
+            return '<span class="erp-badge erp-badge--ok" title="Es la que se usa al crear documentos nuevos"><i class="bi bi-check-circle-fill"></i>Vigente</span>';
         }
-        return '<span class="badge bg-secondary bg-opacity-10 text-secondary border border-secondary border-opacity-20 px-2 py-1">Inactiva</span>';
+        return '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactiva</span>';
     }
 
     function renderAccionesPlantilla(data, type, row) {
@@ -355,21 +363,21 @@
         var toggleIcon = row.vigente ? 'bi-toggle2-off' : 'bi-toggle2-on';
         var toggleCls = row.vigente ? 'btn-outline-secondary' : 'btn-outline-success';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-primary btn-editar-plantilla" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Editar">' +
+            '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Editar" aria-label="Editar plantilla">' +
             '<i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn ' + toggleCls + ' btn-toggle-plantilla" data-uuid="' + escapeHtmlOrden(row.uuid) +
-            '" data-vigente="' + (row.vigente ? 'true' : 'false') + '" title="' + toggleLabel + '"><i class="bi ' + toggleIcon + '"></i></button>' +
+            '" data-vigente="' + (row.vigente ? 'true' : 'false') + '" title="' + toggleLabel + '" aria-label="' + toggleLabel + ' plantilla"><i class="bi ' + toggleIcon + '"></i></button>' +
             '</div>';
     }
 
     var PLANTILLAS_COLUMNS = [
-        { data: 'nombre', title: 'Nombre' },
-        { data: 'tipo_documento', title: 'Tipo de Documento', render: function (v) { return renderTipoDocumentoPlantilla(v); } },
+        { data: 'nombre', title: 'Nombre', render: function (v) { return renderNombrePlantilla(v); } },
+        { data: 'tipo_documento', title: 'Para', render: function (v) { return renderTipoDocumentoPlantilla(v); } },
         { data: 'prefijo', title: 'Prefijo', render: function (v) { return renderPrefijoPlantilla(v); } },
         { data: null, title: 'Rango', orderable: false, render: renderRangoPlantilla },
-        { data: 'consecutivo_actual', title: 'Siguiente Consecutivo' },
+        { data: 'consecutivo_actual', title: 'Siguiente número', render: renderSiguientePlantilla },
         { data: 'vigente', title: 'Estado', render: function (v) { return renderVigentePlantilla(v); } },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesPlantilla },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesPlantilla },
     ];
 
     function initPlantillasTabla() {
@@ -378,6 +386,12 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_PLANTILLAS_SELECTOR, TABLA_PLANTILLAS_URL, PLANTILLAS_COLUMNS, {
             pageLength: 20,
             order: [[5, 'desc']],
+            emptyTable: '<div class="erp-empty"><i class="bi bi-journals"></i>' +
+                '<strong>Aún no hay plantillas de numeración</strong>' +
+                'Crea la primera con «Nueva plantilla».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos plantillas con esa búsqueda</strong>' +
+                'Prueba otro nombre.</div>',
         });
         _plantillasTablaInicializada = true;
     }

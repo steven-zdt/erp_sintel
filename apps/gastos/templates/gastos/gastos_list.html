@@ -18,7 +18,7 @@
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="gastos-tab-resoluciones" data-bs-toggle="tab" data-bs-target="#gastos-tab-pane-resoluciones"
                 type="button" role="tab" aria-controls="gastos-tab-pane-resoluciones" aria-selected="false">
-          <i class="bi bi-file-text me-2"></i>Resoluciones DIAN
+          <i class="bi bi-file-text me-2"></i>Numeración DIAN
           <span data-module="resoluciones" data-loading-icon class="ms-2 d-none">
             <i class="bi bi-hourglass-split"></i>
           </span>
@@ -98,16 +98,22 @@
       <div class="tab-pane fade" id="gastos-tab-pane-resoluciones" role="tabpanel"
            aria-labelledby="gastos-tab-resoluciones" tabindex="0">
         
-        {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
-        <div class="d-flex justify-content-end align-items-center mb-3" data-module="resoluciones">
-          <button class="btn btn-primary btn-sm"
-                  hx-get="/api/v1/gastos/render-offcanvas/resolucion/"
-                  hx-target="#offcanvas-container-gastos"
-                  hx-swap="innerHTML"
-                  data-module="resoluciones"
-                  data-create-button>
-            <i class="bi bi-plus-lg me-1"></i>Nueva Resolucion
-          </button>
+        <div class="erp-page-header" data-module="resoluciones">
+          <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+              La autorización de la DIAN para numerar tus documentos soporte. Cada gasto que emitas toma el siguiente número del rango mientras la resolución esté vigente.
+            </p>
+          </div>
+          <div class="erp-page-header__actions">
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/gastos/render-offcanvas/resolucion/"
+                    hx-target="#offcanvas-container-gastos"
+                    hx-swap="innerHTML"
+                    data-module="resoluciones"
+                    data-create-button>
+              <i class="bi bi-plus-lg me-1"></i>Nueva resolución
+            </button>
+          </div>
         </div>
 
         {# Tabla -- esqueleto estatico, poblado via ajax por gasto_list.js #}
