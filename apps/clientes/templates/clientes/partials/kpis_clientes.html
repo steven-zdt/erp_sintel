@@ -1,12 +1,52 @@
-{% load sintel_ui %}
-{# kpis_clientes.html — Fragmento HTMX: solo KPIs (la tabla ya no vive aqui, #}
-{# ver partials/tabla_clientes.html -- DataTables). #}
+{% load currency_filters %}
+{# kpis_clientes.html — Fragmento HTMX: indicadores. Las tarjetas con data-filtro-cl filtran la tabla (clientes.list.js). #}
 
-<div class="row g-3 mb-3" id="clientes-kpis">
-  {% sintel_kpi_card icon="people" color="primary" value=kpis.total label="Total" %}
-  {% sintel_kpi_card icon="person-check" color="success" value=kpis.activos label="Activos" %}
-  {% sintel_kpi_card icon="building" color="info" value=kpis.juridicas label="Jurídicas" %}
-  {% sintel_kpi_card icon="person" color="secondary" value=kpis.naturales label="Naturales" %}
-  {% sintel_kpi_card icon="shield-check" color="warning" value=kpis.retenedores label="Retenedores" %}
-  {% sintel_kpi_card icon="person-x" color="danger" value=kpis.inactivos label="Inactivos" %}
+<div class="erp-kpi-grid" id="clientes-kpis">
+
+  <div class="erp-kpi {% if por_cobrar.vencido %}erp-kpi--danger{% else %}erp-kpi--info{% endif %}" role="group" aria-label="Cartera por cobrar">
+    <span class="erp-kpi__icon"><i class="bi bi-cash-coin"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Por cobrar</div>
+      <div class="erp-kpi__value erp-num">$ {{ por_cobrar.monto|format_cop }}</div>
+      <div class="erp-kpi__sub">
+        {% if not por_cobrar.clientes %}
+          Nadie te debe: cartera al día
+        {% else %}
+          {{ por_cobrar.clientes }} cliente{{ por_cobrar.clientes|pluralize }}
+          {% if por_cobrar.vencido %}· <span class="erp-trend erp-trend--down">$ {{ por_cobrar.vencido|format_cop }} vencido</span>{% else %}· nada vencido{% endif %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-filtro-cl="ACTIVO" aria-pressed="false"
+          title="Ver solo los clientes activos">
+    <span class="erp-kpi__icon"><i class="bi bi-person-check"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Activos</span>
+      <span class="erp-kpi__value d-block erp-num">{{ kpis.activos }}</span>
+      <span class="erp-kpi__sub d-block">de {{ kpis.total }} en total</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--pending" data-filtro-cl="RETENEDOR" aria-pressed="false"
+          title="Ver solo los clientes que practican retenciones">
+    <span class="erp-kpi__icon"><i class="bi bi-shield-check"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Retenedores</span>
+      <span class="erp-kpi__value d-block erp-num">{{ kpis.retenedores }}</span>
+      <span class="erp-kpi__sub d-block">Descuentan impuestos al pagarte</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi" data-filtro-cl="INACTIVO" aria-pressed="false"
+          title="Ver solo los clientes inactivos">
+    <span class="erp-kpi__icon"><i class="bi bi-person-dash"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Inactivos</span>
+      <span class="erp-kpi__value d-block erp-num">{{ kpis.inactivos }}</span>
+      <span class="erp-kpi__sub d-block">No aparecen al crear ventas</span>
+    </span>
+  </button>
+
 </div>

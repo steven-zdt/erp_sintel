@@ -157,16 +157,35 @@
      */
     function validarCamposRequeridos(payload) {
         const requeridos = [
-            { campo: 'tipo_persona',       etiqueta: 'Tipo de Persona' },
-            { campo: 'tipo_documento',     etiqueta: 'Tipo de Documento' },
-            { campo: 'numero_documento',   etiqueta: 'Número de Documento' },
-            { campo: 'razon_social',       etiqueta: 'Razón Social' },
-            { campo: 'regimen_tributario', etiqueta: 'Régimen Tributario' },
+            { campo: 'tipo_persona',       mensaje: 'Indica si es una empresa o una persona natural.' },
+            { campo: 'tipo_documento',     mensaje: 'Elige el tipo de documento.' },
+            { campo: 'numero_documento',   mensaje: 'Escribe el número de documento.' },
+            { campo: 'razon_social',       mensaje: 'Escribe el nombre o la razón social.' },
+            { campo: 'regimen_tributario', mensaje: 'Elige el régimen tributario.' },
         ];
-        const faltantes = requeridos
-            .filter(r => !payload[r.campo])
-            .map(r => r.etiqueta);
-        return faltantes.length ? 'Campos obligatorios incompletos: ' + faltantes.join(', ') + '.' : null;
+        limpiarErrores();
+        const faltantes = requeridos.filter(r => !payload[r.campo]);
+        faltantes.forEach(r => marcarError(d.querySelector(DOM.fields[r.campo]), r.mensaje));
+        if (!faltantes.length) return null;
+        const primero = d.querySelector(DOM.fields[faltantes[0].campo]);
+        if (primero) {
+            primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            primero.focus({ preventScroll: true });
+        }
+        return 'Revisa los campos marcados en rojo antes de guardar.';
+    }
+
+    // ── Errores junto al campo ──────────────────────────────────────────────
+
+    function limpiarErrores() {
+        d.querySelectorAll(DOM.form + ' .is-invalid').forEach(el => el.classList.remove('is-invalid'));
+    }
+
+    function marcarError(el, mensaje) {
+        if (!el) return;
+        el.classList.add('is-invalid');
+        const fb = el.parentNode && el.parentNode.querySelector('.invalid-feedback');
+        if (fb) fb.textContent = mensaje;
     }
 
     async function guardarCliente() {
@@ -248,6 +267,9 @@
                         const lista = d.createElement('ul');
                         lista.className = 'mb-0';
                         fields.forEach(function(field) {
+                            if (DOM.fields[field]) {
+                                marcarError(d.querySelector(DOM.fields[field]), formatApiError(errorData[field]));
+                            }
                             const li = d.createElement('li');
                             const etiqueta = d.createElement('strong');
                             const nombre = field === 'non_field_errors' ? 'General' : field.replace(/_/g, ' ');
@@ -301,6 +323,33 @@
             }
             // Sincronizar visibilidad del boton Eliminar
             w.ClienteUtils._actualizarBotonesEliminar(contenedorContactos);
+        }
+
+        // Un campo marcado en rojo vuelve a la normalidad en cuanto se corrige.
+        const formEl = d.querySelector(DOM.form);
+        if (formEl) {
+            const quitarError = (ev) => {
+                if (ev.target.classList && ev.target.classList.contains('is-invalid')) {
+                    ev.target.classList.remove('is-invalid');
+                    if (!formEl.querySelector('.is-invalid')) {
+                        const fb = offcanvasEl.querySelector(DOM.feedback);
+                        if (fb) fb.classList.add('d-none');
+                    }
+                }
+            };
+            formEl.addEventListener('input', quitarError);
+            formEl.addEventListener('change', quitarError);
+        }
+
+        // Al elegir el tipo de persona se sugiere el documento habitual (solo si aun esta vacio).
+        const selPersona = d.querySelector(DOM.fields.tipo_persona);
+        const selDocumento = d.querySelector(DOM.fields.tipo_documento);
+        if (selPersona && selDocumento) {
+            selPersona.addEventListener('change', () => {
+                if (selDocumento.value) return;
+                if (selPersona.value === 'JURIDICA') selDocumento.value = 'NIT';
+                else if (selPersona.value === 'NATURAL') selDocumento.value = 'CC';
+            });
         }
 
         // [v3.5.0] Lógica de Retenciones

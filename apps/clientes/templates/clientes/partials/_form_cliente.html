@@ -1,0 +1,259 @@
+{% load l10n %}
+{# _form_cliente.html — cuerpo del formulario de cliente, compartido por crear y editar. #}
+{# `cliente` es opcional (ausente al crear). Ids y clases los lee clientes.editor.js.    #}
+
+{# ── Paso 1: quién es ─────────────────────────────────────────────────── #}
+<section class="erp-step">
+  <div class="erp-step__head">
+    <span class="erp-step__num">1</span>
+    <div>
+      <h6 class="erp-step__title">¿Quién es el cliente?</h6>
+      <p class="erp-step__hint">Los datos con que aparecerá en tus ventas y facturas.</p>
+    </div>
+  </div>
+  <div class="row g-3">
+    <div class="col-sm-6">
+      <label for="cliente-tipo_persona" class="form-label">Tipo de persona <span class="text-danger" title="Obligatorio">*</span></label>
+      <select class="form-select" id="cliente-tipo_persona" name="tipo_persona" required>
+        <option value="">Selecciona…</option>
+        <option value="JURIDICA" {% if cliente.tipo_persona == 'JURIDICA' %}selected{% endif %}>Empresa (persona jurídica)</option>
+        <option value="NATURAL" {% if cliente.tipo_persona == 'NATURAL' %}selected{% endif %}>Persona natural</option>
+      </select>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-6">
+      <label for="cliente-tipo_documento" class="form-label">Tipo de documento <span class="text-danger" title="Obligatorio">*</span></label>
+      <select class="form-select" id="cliente-tipo_documento" name="tipo_documento" required>
+        <option value="">Selecciona…</option>
+        <option value="NIT" {% if cliente.tipo_documento == 'NIT' %}selected{% endif %}>NIT</option>
+        <option value="CC" {% if cliente.tipo_documento == 'CC' %}selected{% endif %}>Cédula de ciudadanía</option>
+        <option value="CE" {% if cliente.tipo_documento == 'CE' %}selected{% endif %}>Cédula de extranjería</option>
+        <option value="PA" {% if cliente.tipo_documento == 'PA' %}selected{% endif %}>Pasaporte</option>
+      </select>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-6">
+      <label for="cliente-numero_documento" class="form-label">Número de documento <span class="text-danger" title="Obligatorio">*</span></label>
+      <input type="text" class="form-control" id="cliente-numero_documento" name="numero_documento"
+             value="{{ cliente.numero_documento|default:'' }}" required placeholder="Ej: 900123456-7" />
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-6">
+      <label for="cliente-regimen_tributario" class="form-label">Régimen tributario <span class="text-danger" title="Obligatorio">*</span></label>
+      <select class="form-select" id="cliente-regimen_tributario" name="regimen_tributario" required>
+        <option value="">Selecciona…</option>
+        <option value="ORDINARIO" {% if cliente.regimen_tributario == 'ORDINARIO' %}selected{% endif %}>Régimen ordinario</option>
+        <option value="SIMPLE" {% if cliente.regimen_tributario == 'SIMPLE' %}selected{% endif %}>Régimen simple</option>
+        <option value="NO_RESP" {% if cliente.regimen_tributario == 'NO_RESP' %}selected{% endif %}>No responsable de IVA</option>
+      </select>
+      <div class="form-text">Si no lo sabes, míralo en su RUT.</div>
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-8">
+      <label for="cliente-razon_social" class="form-label">Razón social o nombre completo <span class="text-danger" title="Obligatorio">*</span></label>
+      <input type="text" class="form-control" id="cliente-razon_social" name="razon_social"
+             value="{{ cliente.razon_social|default:'' }}" required placeholder="Como figura en su documento" />
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-4">
+      <label for="cliente-nombre_comercial" class="form-label">Nombre comercial</label>
+      <input type="text" class="form-control" id="cliente-nombre_comercial" name="nombre_comercial"
+             value="{{ cliente.nombre_comercial|default:'' }}" placeholder="Opcional" />
+    </div>
+  </div>
+</section>
+
+{# ── Paso 2: cómo contactarlo ─────────────────────────────────────────── #}
+<section class="erp-step">
+  <div class="erp-step__head">
+    <span class="erp-step__num">2</span>
+    <div>
+      <h6 class="erp-step__title">¿Cómo contactarlo?</h6>
+      <p class="erp-step__hint">Opcional, pero útil para enviarle facturas y cobros.</p>
+    </div>
+  </div>
+  <div class="row g-3">
+    <div class="col-sm-6">
+      <label for="cliente-email" class="form-label">Correo</label>
+      <input type="email" class="form-control" id="cliente-email" name="email"
+             value="{{ cliente.email|default:'' }}" placeholder="correo@ejemplo.com" />
+    </div>
+    <div class="col-sm-6">
+      <label for="cliente-telefono" class="form-label">Teléfono</label>
+      <input type="text" class="form-control" id="cliente-telefono" name="telefono"
+             value="{{ cliente.telefono|default:'' }}" placeholder="Ej: 601 555 0101" />
+    </div>
+    <div class="col-sm-8">
+      <label for="cliente-direccion" class="form-label">Dirección</label>
+      <input type="text" class="form-control" id="cliente-direccion" name="direccion"
+             value="{{ cliente.direccion|default:'' }}" placeholder="Calle, número, barrio" />
+    </div>
+    <div class="col-sm-4">
+      <label for="cliente-ciudad" class="form-label">Ciudad</label>
+      <input type="text" class="form-control" id="cliente-ciudad" name="ciudad"
+             value="{{ cliente.ciudad|default:'' }}" placeholder="Ej: Bogotá" />
+    </div>
+    <div class="col-12">
+      <div class="form-check form-switch">
+        <input class="form-check-input" type="checkbox" id="cliente-activo" name="activo"
+               {% if not cliente or cliente.activo %}checked{% endif %} />
+        <label class="form-check-label small fw-semibold" for="cliente-activo">Cliente activo</label>
+        <div class="form-text mt-0">Si lo desactivas, ya no aparece al crear ventas, pero conserva su historial.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ── Paso 3: personas de contacto ─────────────────────────────────────── #}
+<section class="erp-step">
+  <div class="erp-step__head">
+    <span class="erp-step__num">3</span>
+    <div class="flex-grow-1">
+      <h6 class="erp-step__title">Personas de contacto</h6>
+      <p class="erp-step__hint" id="cliente-contactos-hint">
+        Quién atiende por parte del cliente. Si es una empresa, marca al menos a una persona como <strong>representante legal</strong>.
+      </p>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="btn-agregar-contacto">
+      <i class="bi bi-plus-lg me-1"></i>Agregar persona
+    </button>
+  </div>
+  <div id="contenedor-contactos">
+    {# Contactos pre-cargados del servidor (al editar); al crear los inyecta clientes.utils.js #}
+    {% for contacto in contactos %}
+    <div class="card mb-2 contacto-item border-0 bg-light" data-contacto-id="{{ contacto.id }}">
+      <div class="card-body">
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label small">Nombre completo *</label>
+            <input type="text" class="form-control form-control-sm contacto-nombre"
+                   value="{{ contacto.nombre_completo }}" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Cargo</label>
+            <input type="text" class="form-control form-control-sm contacto-cargo"
+                   value="{{ contacto.cargo|default:'' }}" />
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Correo *</label>
+            <input type="email" class="form-control form-control-sm contacto-email"
+                   value="{{ contacto.email }}" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label small">Teléfono</label>
+            <input type="text" class="form-control form-control-sm contacto-telefono"
+                   value="{{ contacto.telefono|default:'' }}" />
+          </div>
+          <div class="col-12 d-flex align-items-center justify-content-between pt-1 flex-wrap gap-2">
+            <div class="d-flex gap-3 flex-wrap">
+              <div class="form-check">
+                <input class="form-check-input contacto-activo" type="checkbox"
+                       {% if contacto.activo %}checked{% endif %} />
+                <label class="form-check-label small">Activo</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input contacto-principal" type="checkbox"
+                       {% if contacto.is_principal %}checked{% endif %} />
+                <label class="form-check-label small">Principal</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input contacto-representante-legal" type="checkbox"
+                       {% if contacto.es_representante_legal %}checked{% endif %} />
+                <label class="form-check-label small">Representante legal</label>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-contacto">
+              <i class="bi bi-trash"></i> Quitar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# ── Paso 4: retenciones y notas (opcional) ───────────────────────────── #}
+<section class="erp-step">
+  <button class="erp-step__head erp-step__toggle" type="button"
+          data-bs-toggle="collapse" data-bs-target="#cliente-opcionales"
+          aria-expanded="{% if cliente.es_retenedor or cliente.observaciones %}true{% else %}false{% endif %}"
+          aria-controls="cliente-opcionales">
+    <span class="erp-step__num">4</span>
+    <span class="flex-grow-1 text-start">
+      <span class="erp-step__title d-block">Retenciones y notas <span class="badge text-bg-light fw-normal">Opcional</span></span>
+      <span class="erp-step__hint d-block">Si el cliente te descuenta impuestos al pagarte, indícalo aquí para que tus ventas calculen «A cobrar».</span>
+    </span>
+    <i class="bi bi-chevron-down erp-step__chev" aria-hidden="true"></i>
+  </button>
+
+  <div class="collapse {% if cliente.es_retenedor or cliente.observaciones %}show{% endif %}" id="cliente-opcionales">
+    <div class="row g-3 pt-2">
+      <div class="col-12">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch"
+                 id="cliente-es_retenedor" name="es_retenedor"
+                 {% if cliente.es_retenedor %}checked{% endif %} />
+          <label class="form-check-label small fw-semibold" for="cliente-es_retenedor">Es agente retenedor</label>
+          <div class="form-text mt-0">Al pagarte te descuenta parte del valor y se lo gira a la DIAN.</div>
+        </div>
+      </div>
+
+      <div class="col-12 {% if not cliente.es_retenedor %}d-none{% endif %}" id="contenedor-retenciones">
+        <div class="row g-2">
+          <div class="col-sm-4">
+            <div class="erp-card-soft">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="cliente-aplica_retefuente" name="aplica_retefuente"
+                       {% if cliente.aplica_retefuente %}checked{% endif %} />
+                <label class="form-check-label small fw-semibold" for="cliente-aplica_retefuente">ReteFuente</label>
+              </div>
+              <div class="input-group input-group-sm">
+                <input type="number" step="0.01" min="0" max="100" class="form-control"
+                       id="cliente-retefuente_porcentaje" name="retefuente_porcentaje"
+                       value="{{ cliente.retefuente_porcentaje|default:0|unlocalize }}" aria-label="Porcentaje de ReteFuente" />
+                <span class="input-group-text">%</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <div class="erp-card-soft">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="cliente-aplica_reteica" name="aplica_reteica"
+                       {% if cliente.aplica_reteica %}checked{% endif %} />
+                <label class="form-check-label small fw-semibold" for="cliente-aplica_reteica">ReteICA</label>
+              </div>
+              <div class="input-group input-group-sm">
+                <input type="number" step="0.001" min="0" max="100" class="form-control"
+                       id="cliente-reteica_porcentaje" name="reteica_porcentaje"
+                       value="{{ cliente.reteica_porcentaje|default:0|unlocalize }}" aria-label="Porcentaje de ReteICA" />
+                <span class="input-group-text">%</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-sm-4">
+            <div class="erp-card-soft">
+              <div class="form-check form-switch mb-2">
+                <input class="form-check-input" type="checkbox" role="switch" id="cliente-aplica_reteiva" name="aplica_reteiva"
+                       {% if cliente.aplica_reteiva %}checked{% endif %} />
+                <label class="form-check-label small fw-semibold" for="cliente-aplica_reteiva">ReteIVA</label>
+              </div>
+              <div class="input-group input-group-sm">
+                <input type="number" step="0.01" min="0" max="100" class="form-control"
+                       id="cliente-reteiva_porcentaje" name="reteiva_porcentaje"
+                       value="{{ cliente.reteiva_porcentaje|default:0|unlocalize }}" aria-label="Porcentaje de ReteIVA" />
+                <span class="input-group-text">%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-12">
+        <label for="cliente-observaciones" class="form-label">Observaciones</label>
+        <textarea class="form-control" id="cliente-observaciones" name="observaciones" rows="3"
+                  placeholder="Notas internas sobre este cliente…">{{ cliente.observaciones|default:'' }}</textarea>
+      </div>
+    </div>
+  </div>
+</section>

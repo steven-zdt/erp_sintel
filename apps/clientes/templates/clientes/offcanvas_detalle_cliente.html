@@ -1,3 +1,4 @@
+{% load currency_filters %}
 {# offcanvas_detalle_cliente.html - Detalle Cliente v3.10 (con Historial Facturas) #}
 {# Zero JS in HTML — toda la lógica en clientes.list.js #}
 
@@ -8,10 +9,17 @@
      aria-labelledby="offcanvas-cliente-label">
 
   <div class="offcanvas-header border-bottom">
-    <h5 class="offcanvas-title" id="offcanvas-cliente-label">
-      <i class="bi bi-person-badge me-2 text-primary"></i>
-      {{ cliente.razon_social }}
-    </h5>
+    <div class="erp-party">
+      <span class="erp-avatar" style="--avatar-bg:#0891b2; width:42px; height:42px; font-size:0.85rem;" aria-hidden="true">{{ cliente.razon_social|slice:":2"|upper }}</span>
+      <div class="min-w-0">
+        <h5 class="offcanvas-title mb-1" id="offcanvas-cliente-label">{{ cliente.razon_social }}</h5>
+        <div class="d-flex flex-wrap gap-1">
+          {% if cliente.activo %}<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activo</span>{% else %}<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactivo</span>{% endif %}
+          {% if cliente.tipo_persona == 'JURIDICA' %}<span class="erp-badge erp-badge--info"><i class="bi bi-building"></i>Empresa</span>{% else %}<span class="erp-badge"><i class="bi bi-person"></i>Persona</span>{% endif %}
+          {% if cliente.es_retenedor %}<span class="erp-badge erp-badge--pending" title="Te descuenta retenciones al pagarte"><i class="bi bi-shield-check"></i>Retenedor</span>{% endif %}
+        </div>
+      </div>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
@@ -36,119 +44,72 @@
     {# ── TAB: INFORMACIÓN ─────────────────────────────────────── #}
     <div class="tab-pane fade show active p-3" id="tab-info" role="tabpanel" tabindex="0">
 
-      {# Identificación #}
-      <div class="mb-4">
-        <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-card-text me-2"></i>Identificación
-        </h6>
-        <div class="row g-3">
-          <div class="col-6">
-            <span class="text-muted d-block small">Tipo Persona</span>
-            <strong>{{ cliente.get_tipo_persona_display }}</strong>
+      {# Cifras clave: lo primero que se quiere saber de un cliente es si debe #}
+      <div class="erp-stat-row mb-3">
+        <div class="erp-stat {% if cartera.pendiente_count %}erp-stat--accent{% endif %}" {% if cartera.pendiente_count %}style="background:var(--erp-danger-soft)"{% endif %}>
+          <div class="erp-stat__label">Te debe</div>
+          <div class="erp-stat__value erp-num">$ {{ cartera.pendiente_monto|format_cop }}</div>
+          <div class="erp-stat__hint">
+            {% if cartera.pendiente_count %}{{ cartera.pendiente_count }} factura{{ cartera.pendiente_count|pluralize }} por cobrar{% elif cartera.total_count %}Está al día{% else %}Aún sin facturas{% endif %}
           </div>
-          <div class="col-6">
-            <span class="text-muted d-block small">Tipo Documento</span>
-            <strong>{{ cliente.get_tipo_documento_display }}</strong>
-          </div>
-          <div class="col-6">
-            <span class="text-muted d-block small">Número Documento</span>
-            <strong>{{ cliente.numero_documento }}</strong>
-          </div>
-          <div class="col-6">
-            <span class="text-muted d-block small">Régimen Tributario</span>
-            <strong>{{ cliente.get_regimen_tributario_display }}</strong>
-          </div>
-          {% if cliente.nombre_comercial %}
-          <div class="col-12">
-            <span class="text-muted d-block small">Nombre Comercial</span>
-            <strong>{{ cliente.nombre_comercial }}</strong>
-          </div>
-          {% endif %}
-          <div class="col-6">
-            <span class="text-muted d-block small">Estado</span>
-            {% if cliente.activo %}
-              <span class="badge bg-success">Activo</span>
-            {% else %}
-              <span class="badge bg-secondary">Inactivo</span>
-            {% endif %}
-          </div>
-          <div class="col-6">
-            <span class="text-muted d-block small">Retenedor</span>
-            {% if cliente.es_retenedor %}
-              <span class="badge bg-warning text-dark">Si</span>
-            {% else %}
-              <span class="badge bg-light text-muted border">No</span>
-            {% endif %}
-          </div>
+        </div>
+        <div class="erp-stat">
+          <div class="erp-stat__label">Facturas pagadas</div>
+          <div class="erp-stat__value erp-num">{{ cartera.cobrada_count|default:0 }}</div>
+          <div class="erp-stat__hint">de {{ cartera.total_count|default:0 }} en total</div>
         </div>
       </div>
 
-      {# Contacto y Ubicación #}
       <div class="mb-4">
-        <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-geo-alt me-2"></i>Contacto y Ubicación
-        </h6>
-        <div class="row g-3">
-          {% if cliente.email %}
-          <div class="col-12">
-            <span class="text-muted d-block small">Email</span>
-            <a href="mailto:{{ cliente.email }}" class="text-decoration-none">{{ cliente.email }}</a>
-          </div>
-          {% endif %}
-          <div class="col-6">
-            <span class="text-muted d-block small">Teléfono</span>
-            <strong>{{ cliente.telefono|default:'—' }}</strong>
-          </div>
-          <div class="col-6">
-            <span class="text-muted d-block small">Ciudad</span>
-            <strong>{{ cliente.ciudad|default:'—' }}</strong>
-          </div>
-          {% if cliente.direccion %}
-          <div class="col-12">
-            <span class="text-muted d-block small">Dirección</span>
-            <strong>{{ cliente.direccion }}</strong>
-          </div>
-          {% endif %}
+        <p class="erp-section"><i class="bi bi-card-text"></i>Identificación</p>
+        <div class="erp-card-soft">
+          <dl class="erp-dl mb-0">
+            <div><dt>{{ cliente.get_tipo_documento_display }}</dt><dd>{{ cliente.numero_documento }}</dd></div>
+            {% if cliente.nombre_comercial %}<div><dt>Nombre comercial</dt><dd>{{ cliente.nombre_comercial }}</dd></div>{% endif %}
+            <div><dt>Régimen tributario</dt><dd>{{ cliente.get_regimen_tributario_display }}</dd></div>
+          </dl>
         </div>
       </div>
 
-      {# Personas de Contacto #}
       <div class="mb-4">
-        <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-people me-2"></i>Personas de Contacto
-        </h6>
+        <p class="erp-section"><i class="bi bi-geo-alt"></i>Contacto y ubicación</p>
+        <div class="erp-card-soft">
+          <dl class="erp-dl mb-0">
+            <div><dt>Correo</dt><dd>{% if cliente.email %}<a href="mailto:{{ cliente.email }}" class="text-decoration-none">{{ cliente.email }}</a>{% else %}<span class="text-muted fw-normal">Sin correo</span>{% endif %}</dd></div>
+            <div><dt>Teléfono</dt><dd>{{ cliente.telefono|default:'—' }}</dd></div>
+            <div><dt>Ciudad</dt><dd>{{ cliente.ciudad|default:'—' }}</dd></div>
+            {% if cliente.direccion %}<div><dt>Dirección</dt><dd>{{ cliente.direccion }}</dd></div>{% endif %}
+          </dl>
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <p class="erp-section"><i class="bi bi-people"></i>Personas de contacto</p>
         {% if contactos %}
           {% for contacto in contactos %}
-          <div class="card mb-2 border-0 bg-light">
-            <div class="card-body p-3">
-              <div class="d-flex justify-content-between align-items-start mb-1">
-                <strong class="small">{{ contacto.nombre_completo }}</strong>
-                {% if contacto.is_principal %}
-                  <span class="badge bg-primary ms-1">Principal</span>
-                {% endif %}
-                {% if contacto.es_representante_legal %}
-                  <span class="badge bg-info text-dark ms-1">Representante Legal</span>
-                {% endif %}
-              </div>
-              <div class="small text-muted">
-                {% if contacto.cargo %}{{ contacto.cargo }} &mdash; {% endif %}
-                {{ contacto.email }}{% if contacto.telefono %} · {{ contacto.telefono }}{% endif %}
-              </div>
+          <div class="erp-card-soft mb-2">
+            <div class="d-flex justify-content-between align-items-start gap-2 flex-wrap">
+              <strong class="small">{{ contacto.nombre_completo }}</strong>
+              <span class="d-flex gap-1">
+                {% if contacto.is_principal %}<span class="erp-badge erp-badge--info">Principal</span>{% endif %}
+                {% if contacto.es_representante_legal %}<span class="erp-badge">Representante legal</span>{% endif %}
+              </span>
+            </div>
+            <div class="small text-muted">
+              {% if contacto.cargo %}{{ contacto.cargo }} &mdash; {% endif %}
+              {{ contacto.email }}{% if contacto.telefono %} · {{ contacto.telefono }}{% endif %}
             </div>
           </div>
           {% endfor %}
         {% else %}
-          <p class="text-muted small">No hay contactos registrados</p>
+          <div class="erp-empty py-3"><i class="bi bi-person-plus"></i>Aún no hay personas de contacto. Agrégalas desde la pestaña «Contactos».</div>
         {% endif %}
       </div>
 
-      {# Observaciones #}
       {% if cliente.observaciones %}
       <div class="mb-3">
-        <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-file-text me-2"></i>Observaciones
-        </h6>
-        <p class="small">{{ cliente.observaciones }}</p>
+        <p class="erp-section"><i class="bi bi-file-text"></i>Observaciones</p>
+        <p class="small mb-0">{{ cliente.observaciones }}</p>
       </div>
       {% endif %}
 

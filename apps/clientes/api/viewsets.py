@@ -29,6 +29,7 @@ from apps.clientes.services.api_mixins import (
 )
 from apps.clientes.services.selectors import (
     CarteraSelector,
+    ClienteSelector,
 )
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.pagination import StandardResultsSetPagination
@@ -390,7 +391,15 @@ class ClienteViewSet(
         # PERFORMANCE BIBLE: Cargar contactos con .only()
         contactos = self.contacto_selector.get_contacto_list(cliente_id=cliente.id)
 
-        context = {"cliente": cliente, "contactos": contactos, "modo": "detalle"}
+        cartera = ClienteSelector.get_cartera_resumen([str(cliente.uuid)]).get(
+            str(cliente.uuid), {}
+        )
+        context = {
+            "cliente": cliente,
+            "contactos": contactos,
+            "cartera": cartera,
+            "modo": "detalle",
+        }
 
         return render_template_safe(
             context, "clientes/offcanvas_detalle_cliente.html", request=request
@@ -491,7 +500,7 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
                 cliente = (
                     Cliente.objects.filter(id=int(cliente_id)).only("id", "razon_social").first()
                 )
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 cliente = None
             if not cliente:
                 return Response(

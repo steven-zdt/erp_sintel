@@ -19,4 +19,5 @@ class ClienteKpisView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["kpis"] = ClienteSelector.get_kpis()
+        context["por_cobrar"] = ClienteSelector.get_por_cobrar()
         return context

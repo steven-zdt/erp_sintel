@@ -1,8 +1,9 @@
+import datetime as dt
 from decimal import Decimal
 
 from django.db.models import Case, Count, DecimalField, F, IntegerField, Q, Sum, When
 
-from ..models import Cliente, ContactoCliente
+from ..models import Cartera, Cliente, ContactoCliente
 
 LIST_FIELDS = (
     "id",
@@ -108,6 +109,22 @@ class ClienteSelector:
             ),
             retenedores=Count(Case(When(es_retenedor=True, then=1), output_field=IntegerField())),
         )
+
+    @staticmethod
+    def get_por_cobrar() -> dict:
+        """Cartera pendiente: monto, clientes con deuda y cuanto de eso ya vencio."""
+        pendientes = Cartera.objects.exclude(estado_pago="PAGADA")
+        vencida = Q(fecha_vencimiento__lt=dt.date.today())
+        resumen = pendientes.aggregate(
+            monto=Sum("saldo"),
+            clientes=Count("cliente", distinct=True),
+            vencido=Sum("saldo", filter=vencida),
+        )
+        return {
+            "monto": resumen["monto"] or Decimal("0"),
+            "clientes": resumen["clientes"] or 0,
+            "vencido": resumen["vencido"] or Decimal("0"),
+        }
 
     @staticmethod
     def get_cliente_detail(pk: int):

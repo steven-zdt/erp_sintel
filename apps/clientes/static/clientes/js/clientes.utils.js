@@ -41,7 +41,7 @@
             }
 
             const contactoHTML = `
-                <div class="card mb-2 contacto-item">
+                <div class="card mb-2 contacto-item border-0 bg-light">
                     <div class="card-body p-3">
                         <div class="row g-2">
                             <div class="col-md-4">

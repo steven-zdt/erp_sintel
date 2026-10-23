@@ -1,191 +1,36 @@
-{# offcanvas_crear_cliente.html - Offcanvas para CREAR cliente v2.62 #}
-{# Feature-Sliced: Template modular solo para creación #}
-{# HTMX: Auto-inicialización del offcanvas #}
-
-{# CSS scoped: solo afecta este offcanvas, no interfiere con otros estilos #}
+{# offcanvas_crear_cliente.html — Nuevo cliente. El cuerpo del formulario vive en partials/_form_cliente.html #}
 <style>
-  #offcanvas-cliente {
-    width: 680px !important;
-  }
-  #offcanvas-cliente .offcanvas-body {
-    padding: 1.5rem;
-  }
-  #offcanvas-cliente .section-divider {
-    margin-bottom: 1.75rem;
-  }
-  #offcanvas-cliente .form-label {
-    font-size: 0.8rem;
-    font-weight: 600;
-    color: #495057;
-    margin-bottom: 0.3rem;
-    letter-spacing: 0.01em;
-  }
-  #offcanvas-cliente .form-control,
-  #offcanvas-cliente .form-select {
-    font-size: 0.875rem;
-    border-radius: 6px;
-    border-color: #dee2e6;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
-  }
-  #offcanvas-cliente .form-control:focus,
-  #offcanvas-cliente .form-select:focus {
-    border-color: #0d6efd;
-    box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
-  }
-  #offcanvas-cliente .section-title {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #0d6efd;
-    border-bottom: 2px solid #e9ecef;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
-  }
-  #offcanvas-cliente .offcanvas-footer {
-    border-top: 1px solid #dee2e6;
-    padding: 1rem 1.5rem;
-    background: #f8f9fa;
-  }
+  #offcanvas-cliente { width: 680px !important; max-width: 100vw; }
+  #offcanvas-cliente .form-label { font-size: 0.82rem; font-weight: 600; color: #374151; margin-bottom: 0.3rem; }
+  #offcanvas-cliente .offcanvas-footer { border-top: 1px solid var(--erp-border); padding: 0.85rem 1.5rem; background: #f9fafb; }
 </style>
 
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cliente" aria-labelledby="offcanvas-cliente-label">
   <div class="offcanvas-header border-bottom py-3 px-4">
-    <h5 class="offcanvas-title fw-semibold" id="offcanvas-cliente-label">
-      <i class="bi bi-person-plus-fill text-primary me-2"></i>Nuevo Cliente
-    </h5>
+    <div>
+      <h5 class="offcanvas-title fw-semibold" id="offcanvas-cliente-label">
+        <i class="bi bi-person-plus-fill text-primary me-2"></i>Nuevo cliente
+      </h5>
+      <p class="small text-muted mb-0 mt-1">Con nombre, documento y régimen ya puedes venderle; el resto lo completas cuando quieras.</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
-  <div class="offcanvas-body">
-
-    {# Contenedor de errores para Error Boundary Pattern #}
+  <div class="offcanvas-body px-4 py-3">
+    {# Contenedor de errores (Error Boundary Pattern) #}
     <div id="form-cliente-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
     <div id="cliente-feedback" class="alert d-none" role="alert" aria-live="polite"></div>
 
-    <form id="form-cliente" method="POST" onsubmit="return false;">
-
-      {# ── Sección: Identificación ───────────────────────────────────── #}
-      <div class="section-divider">
-        <p class="section-title">
-          <i class="bi bi-card-text me-1"></i>Identificación
-        </p>
-        <div class="row g-3">
-          <div class="col-6">
-            <label for="cliente-tipo_persona" class="form-label">Tipo Persona *</label>
-            <select class="form-select" id="cliente-tipo_persona" name="tipo_persona" required>
-              <option value="">Seleccionar...</option>
-              <option value="NATURAL">Persona natural</option>
-              <option value="JURIDICA">Persona jurídica</option>
-            </select>
-          </div>
-          <div class="col-6">
-            <label for="cliente-tipo_documento" class="form-label">Tipo Documento *</label>
-            <select class="form-select" id="cliente-tipo_documento" name="tipo_documento" required>
-              <option value="">Seleccionar...</option>
-              <option value="CC">Cédula de ciudadanía</option>
-              <option value="CE">Cédula de extranjería</option>
-              <option value="NIT">NIT</option>
-              <option value="PA">Pasaporte</option>
-            </select>
-          </div>
-          <div class="col-6">
-            <label for="cliente-numero_documento" class="form-label">Número Documento *</label>
-            <input type="text" class="form-control" id="cliente-numero_documento" name="numero_documento"
-                   required placeholder="Ej: 900123456-7" />
-          </div>
-          <div class="col-6">
-            <label for="cliente-regimen_tributario" class="form-label">Régimen Tributario *</label>
-            <select class="form-select" id="cliente-regimen_tributario" name="regimen_tributario" required>
-              <option value="">Seleccionar...</option>
-              <option value="SIMPLE">Régimen Simple</option>
-              <option value="ORDINARIO">Régimen Ordinario</option>
-              <option value="NO_RESP">No responsable de IVA</option>
-            </select>
-          </div>
-          <div class="col-8">
-            <label for="cliente-razon_social" class="form-label">Razón Social / Nombre completo *</label>
-            <input type="text" class="form-control" id="cliente-razon_social" name="razon_social"
-                   required placeholder="Razón social o nombre completo" />
-          </div>
-          <div class="col-4">
-            <label for="cliente-nombre_comercial" class="form-label">Nombre Comercial</label>
-            <input type="text" class="form-control" id="cliente-nombre_comercial" name="nombre_comercial"
-                   placeholder="Opcional" />
-          </div>
-        </div>
-      </div>
-
-      {# ── Sección: Contacto y Ubicación ────────────────────────────── #}
-      <div class="section-divider">
-        <p class="section-title">
-          <i class="bi bi-geo-alt me-1"></i>Contacto y Ubicación
-        </p>
-        <div class="row g-3">
-          <div class="col-6">
-            <label for="cliente-email" class="form-label">Email</label>
-            <input type="email" class="form-control" id="cliente-email" name="email"
-                   placeholder="correo@ejemplo.com" />
-          </div>
-          <div class="col-6">
-            <label for="cliente-telefono" class="form-label">Teléfono</label>
-            <input type="text" class="form-control" id="cliente-telefono" name="telefono"
-                   placeholder="Número de teléfono" />
-          </div>
-          <div class="col-8">
-            <label for="cliente-direccion" class="form-label">Dirección</label>
-            <input type="text" class="form-control" id="cliente-direccion" name="direccion"
-                   placeholder="Dirección completa" />
-          </div>
-          <div class="col-4">
-            <label for="cliente-ciudad" class="form-label">Ciudad</label>
-            <input type="text" class="form-control" id="cliente-ciudad" name="ciudad"
-                   placeholder="Ciudad" />
-          </div>
-          <div class="col-12 pt-1">
-            <label class="form-label d-block">Estado</label>
-            <div class="form-check form-switch">
-              <input class="form-check-input" type="checkbox" id="cliente-activo" name="activo" checked />
-              <label class="form-check-label small fw-medium" for="cliente-activo">Activo</label>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {# ── Sección: Personas de Contacto (Dinámica) ─────────────────── #}
-      <div class="section-divider">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <p class="section-title mb-0">
-            <i class="bi bi-people me-1"></i>Personas de Contacto
-          </p>
-          <button type="button" class="btn btn-sm btn-outline-primary" id="btn-agregar-contacto">
-            <i class="bi bi-plus-lg me-1"></i>Agregar Contacto
-          </button>
-        </div>
-        <div id="contenedor-contactos">
-          {# Los contactos se agregan dinámicamente aquí mediante JS #}
-        </div>
-      </div>
-
-      {# ── Sección: Configuración Contable ──────────────────────────── #}
-
-      {# ── Sección: Observaciones ───────────────────────────────────── #}
-      <div class="mb-2">
-        <p class="section-title">
-          <i class="bi bi-file-text me-1"></i>Observaciones
-        </p>
-        <textarea class="form-control" id="cliente-observaciones" name="observaciones" rows="3"
-                  placeholder="Observaciones adicionales"></textarea>
-      </div>
-
+    <form id="form-cliente" method="POST" onsubmit="return false;" novalidate>
+      {% include 'clientes/partials/_form_cliente.html' %}
     </form>
   </div>
 
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
-      <button type="button" class="btn btn-primary btn-sm px-4" id="btn-guardar-cliente">
-        <i class="bi bi-save me-1"></i>Guardar Cliente
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-guardar-cliente">
+        <i class="bi bi-save me-1"></i>Guardar cliente
       </button>
     </div>
   </div>
