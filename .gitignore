@@ -25,3 +25,4 @@ celerybeat-schedule*
 
 # Credenciales locales de dev (no subir)
 ACCESO_ADMIN.md
+root.crt

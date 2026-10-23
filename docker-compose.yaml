@@ -10,9 +10,9 @@
 #   docker compose -f docker-compose.yaml -f docker-compose.dev.yaml up --build
 #
 # Postgres y Redis NO publican puertos: solo los ven los servicios del stack.
-# La web escucha en ERP_HTTP_PORT (8000). En produccion va detras de un proxy con
-# TLS (settings.prod redirige a https y la configuracion de buzones exige HTTPS);
-# sin proxy, definir SECURE_SSL_REDIRECT=False solo para pruebas.
+# La web escucha en 127.0.0.1:ERP_HTTP_PORT (8000). El servicio "proxy" (Caddy, CA
+# interna, sin internet) publica 443/80 para la red local: definir ERP_HOST en .env
+# (settings.prod redirige a https y la configuracion de buzones exige HTTPS).
 
 x-app: &app
   build:
@@ -77,7 +77,8 @@ services:
   web:
     <<: *app
     ports:
-      - "${ERP_HTTP_PORT:-8000}:8000"
+      # Solo loopback: la red entra por el servicio proxy (TLS), no directo a gunicorn.
+      - "127.0.0.1:${ERP_HTTP_PORT:-8000}:8000"
     healthcheck:
       # Host localhost + X-Forwarded-Proto: evita el redirect a https de settings.prod.
       test:
@@ -96,6 +97,24 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+
+  # Proxy TLS para la red interna: certificado de la CA propia de Caddy (sin internet).
+  proxy:
+    image: caddy:2-alpine
+    environment:
+      ERP_HOST: ${ERP_HOST:?Defina ERP_HOST (nombre DNS interno o IP del servidor) en .env}
+      ERP_HTTPS_PORT: ${ERP_HTTPS_PORT:-8443}
+    ports:
+      - "${ERP_HTTPS_PORT:-8443}:443"
+      - "${ERP_HTTP_REDIRECT_PORT:-8080}:80"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
 
   worker:
     <<: *app
@@ -124,3 +143,5 @@ volumes:
   redisdata:
   media:
   media_private:
+  caddy_data:
+  caddy_config:

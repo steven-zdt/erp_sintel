@@ -1,0 +1,31 @@
+# Proxy TLS para la red interna (sin internet): Caddy emite los certificados con su
+# CA propia ("tls internal"), sin ACME publico. Los equipos de la red deben confiar
+# en esa CA una vez (ver README, "HTTPS en red interna").
+{
+	# Sin consulta a Let's Encrypt ni telemetria.
+	auto_https disable_redirects
+	# Los clientes que entran por IP no envian SNI: sin esto Caddy no elige certificado.
+	default_sni {$ERP_HOST}
+}
+
+# ERP_HOST: nombre DNS interno o IP del servidor (p. ej. erp.sintel.local, 192.168.1.10).
+https://{$ERP_HOST} {
+	tls internal
+	encode zstd gzip
+	request_body {
+		max_size 50MB
+	}
+	reverse_proxy web:8000 {
+		# Caddy ya envia X-Forwarded-Proto/For; settings.prod lee el primero.
+		health_uri /health/
+		health_headers {
+			Host localhost
+			X-Forwarded-Proto https
+		}
+	}
+}
+
+# HTTP -> HTTPS (el ERP exige TLS para escrituras y cookies seguras).
+http://{$ERP_HOST} {
+	redir https://{$ERP_HOST}:{$ERP_HTTPS_PORT}{uri} permanent
+}
