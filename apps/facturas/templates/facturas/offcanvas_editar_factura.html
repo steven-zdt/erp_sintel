@@ -7,22 +7,19 @@
      aria-labelledby="offcanvas-factura-label" style="width: 95%; max-width: 1060px;">
 
   {# ── HEADER ─────────────────────────────────────────────────────── #}
-  <div class="offcanvas-header border-bottom" style="background: linear-gradient(135deg,#1e3a5f 0%,#2563a8 100%);">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <div class="d-flex flex-column">
-      <h5 class="offcanvas-title text-white mb-1" id="offcanvas-factura-label">
-        <i class="bi bi-receipt me-2"></i>
-        {% if factura %}{{ factura.numero }}{% else %}Nueva Factura{% endif %}
+      <h5 class="offcanvas-title fw-semibold mb-1" id="offcanvas-factura-label">
+        {% if factura %}Factura {{ factura.numero }}{% else %}Nueva factura{% endif %}
       </h5>
       {% if factura %}
       <div class="d-flex gap-2 flex-wrap">
         {# Badge Estado #}
         {% with e=factura.estado %}
-        <span class="badge
-          {% if e == 'BORRADOR' %}bg-secondary
-          {% elif e == 'ENVIADA' %}bg-info text-dark
-          {% elif e == 'ACEPTADA' %}bg-success
-          {% elif e == 'RECHAZADA' %}bg-danger
-          {% else %}bg-dark{% endif %}">
+        <span class="erp-badge
+          {% if e == 'ENVIADA' %}erp-badge--info
+          {% elif e == 'ACEPTADA' %}erp-badge--ok
+          {% elif e == 'RECHAZADA' or e == 'ANULADA' %}erp-badge--danger{% endif %}">
           <i class="bi bi-circle-fill me-1" style="font-size:.55rem;vertical-align:middle;"></i>
           {{ factura.get_estado_display }}
         </span>
@@ -30,27 +27,27 @@
         {# Badge Estado Pago #}
         {% if factura.estado_pago %}
         {% with p=factura.estado_pago %}
-        <span class="badge
-          {% if p == 'PAGADA' %}bg-success
-          {% elif p == 'PAGO_PARCIAL' %}bg-warning text-dark
-          {% else %}bg-danger{% endif %}">
+        <span class="erp-badge
+          {% if p == 'PAGADA' %}erp-badge--ok
+          {% elif p == 'PAGO_PARCIAL' %}erp-badge--pending
+          {% else %}erp-badge--danger{% endif %}">
           <i class="bi bi-cash me-1"></i>{{ factura.get_estado_pago_display }}
         </span>
         {% endwith %}
         {% endif %}
         {# Badge Naturaleza #}
         {% if factura.naturaleza %}
-        <span class="badge {% if factura.naturaleza == 'VENTA' %}bg-primary{% else %}bg-warning text-dark{% endif %}">
-          {% if factura.naturaleza == 'VENTA' %}<i class="bi bi-arrow-up-right me-1"></i>Venta
-          {% else %}<i class="bi bi-arrow-down-left me-1"></i>Compra{% endif %}
+        <span class="erp-badge {% if factura.naturaleza == 'VENTA' %}erp-badge--ok{% else %}erp-badge--info{% endif %}">
+          {% if factura.naturaleza == 'VENTA' %}<i class="bi bi-arrow-up-right"></i>La emitiste (venta)
+          {% else %}<i class="bi bi-arrow-down-left"></i>Te la emitieron (compra){% endif %}
         </span>
         {% endif %}
         {# Badge Moneda #}
-        <span class="badge bg-light text-dark border">{{ factura.moneda|default:"COP" }}</span>
+        <span class="erp-badge">{{ factura.moneda|default:"COP" }}</span>
       </div>
       {% endif %}
     </div>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
   <div class="offcanvas-body p-0 d-flex flex-column" style="overflow:hidden;">
@@ -76,12 +73,12 @@
         </li>
         <li class="nav-item">
           <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-partes">
-            <i class="bi bi-people me-1"></i>Emisor / Receptor
+            <i class="bi bi-people me-1"></i>Quién y a quién
           </a>
         </li>
         <li class="nav-item">
           <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-comercial">
-            <i class="bi bi-link-45deg me-1"></i>Comercial
+            <i class="bi bi-link-45deg me-1"></i>Cliente o proveedor
             {% if factura and factura.cliente_uuid or factura and factura.proveedor_uuid %}
             <span class="badge bg-success rounded-pill ms-1" style="font-size:.6rem;">●</span>
             {% endif %}
@@ -89,7 +86,7 @@
         </li>
         <li class="nav-item">
           <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-items">
-            <i class="bi bi-list-ul me-1"></i>Ítems
+            <i class="bi bi-list-ul me-1"></i>Lo facturado
             {% if factura and factura.items.exists %}
             <span class="badge bg-secondary rounded-pill ms-1" style="font-size:.6rem;">{{ factura.items.count }}</span>
             {% endif %}
@@ -97,7 +94,7 @@
         </li>
         <li class="nav-item">
           <a class="nav-link small fw-semibold" data-bs-toggle="tab" href="#ftab-dian">
-            <i class="bi bi-shield-check me-1"></i>DIAN
+            <i class="bi bi-shield-check me-1"></i>Respuesta DIAN
             {% if factura and factura.dian_validation_code %}
             <span class="badge bg-success rounded-pill ms-1" style="font-size:.6rem;">✓</span>
             {% endif %}
@@ -118,7 +115,7 @@
           {# Fila 1: identificación #}
           <div class="row g-3 mb-3">
             <div class="col-md-4">
-              <label for="factura-numero" class="form-label small text-muted mb-1">Número de Factura</label>
+              <label for="factura-numero" class="form-label small text-muted mb-1">Número de la factura</label>
               <input type="text" class="form-control form-control-sm bg-light"
                      id="factura-numero" name="numero"
                      value="{% if factura %}{{ factura.numero }}{% endif %}" readonly>
@@ -133,7 +130,7 @@
               </select>
             </div>
             <div class="col-md-4">
-              <label for="factura-fecha-emision" class="form-label small text-muted mb-1">Fecha de Emisión</label>
+              <label for="factura-fecha-emision" class="form-label small text-muted mb-1">Fecha de emisión</label>
               <input type="datetime-local" class="form-control form-control-sm bg-light"
                      id="factura-fecha-emision" name="fecha_emision"
                      value="{% if factura and factura.fecha_emision %}{{ factura.fecha_emision|date:'Y-m-d\TH:i' }}{% endif %}" readonly>
@@ -144,8 +141,8 @@
           <div class="card border-primary mb-3">
             <div class="card-header bg-primary bg-opacity-10 border-primary py-2 d-flex align-items-center gap-2">
               <i class="bi bi-pencil-square text-primary"></i>
-              <span class="small fw-semibold text-primary">Gestión Manual</span>
-              <span class="badge bg-primary ms-auto">Editable</span>
+              <span class="small fw-semibold text-primary">Lo que tú gestionas</span>
+              <span class="erp-badge erp-badge--info ms-auto">Editable</span>
             </div>
             <div class="card-body py-3">
               <div class="row g-3">
@@ -159,7 +156,7 @@
                   </select>
                 </div>
                 <div class="col-md-4">
-                  <label for="factura-estado-pago" class="form-label small fw-semibold">Estado de Pago</label>
+                  <label for="factura-estado-pago" class="form-label small fw-semibold">¿Ya se pagó?</label>
                   <input type="hidden" name="estado_pago" value="{% if factura %}{{ factura.estado_pago }}{% endif %}">
                   <select class="form-select form-select-sm select-shield" id="factura-estado-pago" data-target="estado_pago">
                     {% for value, label in estados_pago %}
@@ -177,26 +174,26 @@
                   </select>
                 </div>
                 <div class="col-md-4">
-                  <label for="factura-fecha-vencimiento" class="form-label small fw-semibold">Fecha de Vencimiento</label>
+                  <label for="factura-fecha-vencimiento" class="form-label small fw-semibold">Fecha de vencimiento</label>
                   <input type="date" class="form-control form-control-sm"
                          id="factura-fecha-vencimiento" name="fecha_vencimiento"
                          value="{% if factura and factura.fecha_vencimiento %}{{ factura.fecha_vencimiento|date:'Y-m-d' }}{% endif %}">
                 </div>
                 <div class="col-md-4">
-                  <label for="factura-forma-pago" class="form-label small fw-semibold">Forma de Pago</label>
+                  <label for="factura-forma-pago" class="form-label small fw-semibold">Forma de pago</label>
                   <input type="text" class="form-control form-control-sm"
                          id="factura-forma-pago" name="forma_pago"
                          value="{% if factura %}{{ factura.forma_pago }}{% endif %}"
                          placeholder="Ej: Transferencia">
                 </div>
                 <div class="col-md-4">
-                  <label for="factura-payment-due-date" class="form-label small fw-semibold">Fecha Límite de Pago</label>
+                  <label for="factura-payment-due-date" class="form-label small fw-semibold">Fecha límite de pago</label>
                   <input type="date" class="form-control form-control-sm"
                          id="factura-payment-due-date" name="payment_due_date"
                          value="{% if factura and factura.payment_due_date %}{{ factura.payment_due_date|date:'Y-m-d' }}{% endif %}">
                 </div>
                 <div class="col-md-4">
-                  <label for="factura-medio-pago-codigo" class="form-label small fw-semibold">Código Medio de Pago</label>
+                  <label for="factura-medio-pago-codigo" class="form-label small fw-semibold">Código del medio de pago</label>
                   <input type="text" class="form-control form-control-sm"
                          id="factura-medio-pago-codigo" name="medio_pago_codigo"
                          value="{% if factura %}{{ factura.medio_pago_codigo }}{% endif %}"
@@ -215,8 +212,8 @@
             <div class="col-md-6">
               <div class="card h-100">
                 <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
-                  <span class="small fw-semibold"><i class="bi bi-building me-1"></i>Emisor</span>
-                  <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+                  <span class="small fw-semibold"><i class="bi bi-building me-1"></i>Quién la emitió</span>
+                  <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>Viene del XML</span>
                 </div>
                 <div class="card-body py-3">
                   <div class="row g-2">
@@ -226,7 +223,7 @@
                              id="factura-emisor-nit" name="emisor_nit" value="{% if factura %}{{ factura.emisor_nit }}{% endif %}" readonly>
                     </div>
                     <div class="col-12">
-                      <label for="factura-emisor-razon-social" class="form-label small text-muted mb-1">Razón Social</label>
+                      <label for="factura-emisor-razon-social" class="form-label small text-muted mb-1">Razón social</label>
                       <input type="text" class="form-control form-control-sm bg-light"
                              id="factura-emisor-razon-social" name="emisor_razon_social" value="{% if factura %}{{ factura.emisor_razon_social }}{% endif %}" readonly>
                     </div>
@@ -236,7 +233,7 @@
                              id="factura-emisor-direccion" name="emisor_direccion" value="{% if factura %}{{ factura.emisor_direccion }}{% endif %}" readonly>
                     </div>
                     <div class="col-6">
-                      <label for="factura-emisor-email" class="form-label small text-muted mb-1">Email</label>
+                      <label for="factura-emisor-email" class="form-label small text-muted mb-1">Correo</label>
                       <input type="email" class="form-control form-control-sm bg-light"
                              id="factura-emisor-email" name="emisor_email" value="{% if factura %}{{ factura.emisor_email }}{% endif %}" readonly>
                     </div>
@@ -253,8 +250,8 @@
             <div class="col-md-6">
               <div class="card h-100">
                 <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
-                  <span class="small fw-semibold"><i class="bi bi-person-badge me-1"></i>Receptor</span>
-                  <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+                  <span class="small fw-semibold"><i class="bi bi-person-badge me-1"></i>A quién se la emitieron</span>
+                  <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>Viene del XML</span>
                 </div>
                 <div class="card-body py-3">
                   <div class="row g-2">
@@ -264,7 +261,7 @@
                              id="factura-receptor-nit" name="receptor_nit" value="{% if factura %}{{ factura.receptor_nit }}{% endif %}" readonly>
                     </div>
                     <div class="col-12">
-                      <label for="factura-receptor-razon-social" class="form-label small text-muted mb-1">Razón Social</label>
+                      <label for="factura-receptor-razon-social" class="form-label small text-muted mb-1">Razón social</label>
                       <input type="text" class="form-control form-control-sm bg-light"
                              id="factura-receptor-razon-social" name="receptor_razon_social" value="{% if factura %}{{ factura.receptor_razon_social }}{% endif %}" readonly>
                     </div>
@@ -274,7 +271,7 @@
                              id="factura-receptor-direccion" name="receptor_direccion" value="{% if factura %}{{ factura.receptor_direccion }}{% endif %}" readonly>
                     </div>
                     <div class="col-6">
-                      <label for="factura-receptor-email" class="form-label small text-muted mb-1">Email</label>
+                      <label for="factura-receptor-email" class="form-label small text-muted mb-1">Correo</label>
                       <input type="email" class="form-control form-control-sm bg-light"
                              id="factura-receptor-email" name="receptor_email" value="{% if factura %}{{ factura.receptor_email }}{% endif %}" readonly>
                     </div>
@@ -323,7 +320,7 @@
                      style="z-index:1060;width:100%;top:100%;left:0;max-height:190px;overflow-y:auto;"></div>
               </div>
               <div class="form-text mb-3">
-                <i class="bi bi-info-circle me-1"></i>Escribe 2+ caracteres para buscar. Usa <strong>Nuevo</strong> si el cliente no existe aún.
+                <i class="bi bi-info-circle me-1"></i>Escribe al menos 2 letras para buscar. Usa <strong>Nuevo</strong> si el cliente aún no existe.
               </div>
 
               {# Ficha dinámica del cliente — actualizada por JS al seleccionar #}
@@ -459,7 +456,7 @@
           <div class="card border-info mb-3">
             <div class="card-header bg-info bg-opacity-10 border-info py-2 d-flex align-items-center gap-2">
               <i class="bi bi-file-earmark-text text-info"></i>
-              <span class="small fw-semibold text-info">Cotización Asociada</span>
+              <span class="small fw-semibold text-info">Cotización de origen</span>
               {% if factura and factura.cotizacion_uuid %}
               <span class="badge bg-info text-dark ms-auto">Vinculada</span>
               {% else %}
@@ -473,7 +470,7 @@
               <select class="form-select form-select-sm" id="factura-cotizacion_uuid" name="cotizacion_uuid"
                       data-current="{% if factura and factura.cotizacion_uuid %}{{ factura.cotizacion_uuid }}{% endif %}"
                       data-current-label="{% if factura and factura.cotizacion_numero %}{{ factura.cotizacion_numero }}{% endif %}">
-                <option value="">— Sin cotización vinculada —</option>
+                <option value="">Sin cotización vinculada</option>
                 {% if factura and factura.cotizacion_uuid %}
                   <option value="{{ factura.cotizacion_uuid }}" selected>
                     {{ factura.cotizacion_numero|default:"Cotización vinculada" }}
@@ -482,7 +479,7 @@
               </select>
               <div class="form-text mt-1 small">
                 <i class="bi bi-info-circle me-1"></i>
-                Relación no estricta: la factura conserva su historial si la cotización se elimina.
+                Si la cotización se elimina, la factura conserva su historial.
               </div>
             </div>
           </div>
@@ -495,8 +492,8 @@
           {# Tabla de ítems #}
           <div class="card mb-3">
             <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
-              <span class="small fw-semibold"><i class="bi bi-list-ul me-1"></i>Ítems de la Factura</span>
-              <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+              <span class="small fw-semibold"><i class="bi bi-list-ul me-1"></i>Lo facturado de la Factura</span>
+              <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>Viene del XML</span>
             </div>
             <div class="card-body p-0">
               <div class="table-responsive">
@@ -549,7 +546,7 @@
           <div class="card">
             <div class="card-header bg-secondary text-white py-2 d-flex justify-content-between align-items-center">
               <span class="small fw-semibold"><i class="bi bi-calculator me-1"></i>Resumen de Totales</span>
-              <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>XML</span>
+              <span class="badge bg-light text-secondary"><i class="bi bi-lock-fill me-1"></i>Viene del XML</span>
             </div>
             <div class="card-body py-3">
               <div class="row justify-content-end">
@@ -596,13 +593,13 @@
               <div class="row g-3">
                 {% if factura.dian_validation_code %}
                 <div class="col-md-4">
-                  <label class="form-label small text-muted mb-1">Código Validación</label>
+                  <label class="form-label small text-muted mb-1">Código de validación</label>
                   <div class="form-control form-control-sm bg-light small">{{ factura.dian_validation_code }}</div>
                 </div>
                 {% endif %}
                 {% if factura.dian_validation_fecha %}
                 <div class="col-md-4">
-                  <label class="form-label small text-muted mb-1">Fecha Validación</label>
+                  <label class="form-label small text-muted mb-1">Fecha de validación</label>
                   <div class="form-control form-control-sm bg-light small">{{ factura.dian_validation_fecha|date:"d/m/Y" }}</div>
                 </div>
                 {% endif %}
@@ -651,14 +648,14 @@
       {# ── FOOTER fijo ───────────────────────────────────────────────── #}
       <div class="d-flex justify-content-between align-items-center gap-2 px-3 py-3 border-top bg-light flex-shrink-0">
         <span class="text-muted small">
-          {% if factura %}<i class="bi bi-clock-history me-1"></i>Última actualización: —{% endif %}
+          {% if factura %}<i class="bi bi-clock-history me-1"></i>Edita solo lo marcado como editable: lo demás viene del XML{% endif %}
         </span>
         <div class="d-flex gap-2">
           <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="offcanvas">
-            <i class="bi bi-x-circle me-1"></i>Cancelar
+            Cancelar
           </button>
           <button type="submit" class="btn btn-sm btn-primary" id="btn-guardar-factura">
-            <i class="bi bi-check-circle me-1"></i>Guardar Cambios
+            <i class="bi bi-check-circle me-1"></i>Guardar cambios
           </button>
         </div>
       </div>

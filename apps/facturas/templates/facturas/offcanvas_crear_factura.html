@@ -42,13 +42,13 @@
     {% if factura %}
     {# ══ MODO DETALLE ═══════════════════════════════════════════════════════ #}
     <div class="card mb-3 border-0 shadow-sm">
-      <div class="card-header bg-primary text-white">
-        <h6 class="mb-0"><i class="bi bi-info-circle me-2"></i>Información</h6>
+      <div class="card-header bg-white">
+        <h6 class="mb-0 fw-semibold"><i class="bi bi-info-circle me-2 text-primary"></i>Datos de la factura</h6>
       </div>
       <div class="card-body">
         <div class="row g-3">
           <div class="col-12">
-            <div class="text-muted small">Receptor</div>
+            <div class="text-muted small">A quién se la emitieron</div>
             <div class="fw-bold">{{ factura.receptor_razon_social|default:"N/A" }}</div>
           </div>
           <div class="col-6">
@@ -81,7 +81,7 @@
     <div class="d-flex flex-column gap-2">
       <button type="button" class="btn btn-outline-danger btn-sm"
               data-action="eliminar-factura" data-factura-id="{{ factura.id }}">
-        <i class="bi bi-trash me-2"></i>Eliminar Factura
+        <i class="bi bi-trash me-2"></i>Eliminar factura
       </button>
     </div>
 
@@ -93,8 +93,8 @@
          onclick="document.getElementById('archivoFactura').click()">
       <i class="bi bi-file-earmark-arrow-up fs-1 text-primary mb-2 d-block"></i>
       <div class="fw-semibold fs-6">Arrastra archivos XML aquí</div>
-      <div class="text-muted small mb-3">o haz clic para seleccionar</div>
-      <span class="badge bg-primary">XML UBL 2.1 — individual o masiva</span>
+      <div class="text-muted small mb-3">o toca aquí para elegirlos</div>
+      <span class="erp-badge erp-badge--info">XML de factura o nota crédito — uno o varios a la vez</span>
     </div>
 
     {# Input oculto — múltiple #}
@@ -104,7 +104,7 @@
     {# Barra de progreso global #}
     <div id="upload-progress-wrap" class="mb-3 d-none">
       <div class="d-flex justify-content-between small mb-1">
-        <span id="upload-progress-label" class="text-muted">Procesando...</span>
+        <span id="upload-progress-label" class="text-muted">Procesando…</span>
         <span id="upload-progress-pct" class="fw-semibold">0%</span>
       </div>
       <div class="progress" style="height:8px;">
@@ -161,8 +161,7 @@
 
     <div class="alert alert-light border small mb-0">
       <i class="bi bi-info-circle text-primary me-1"></i>
-      Soporta facturas electrónicas y notas crédito UBL 2.1.
-      Los duplicados (mismo CUFE) se detectan automáticamente.
+      Sirve para facturas electrónicas y notas crédito. Si subes una que ya existe (mismo CUFE) se detecta sola y no se duplica.
     </div>
 
     {% endif %}
