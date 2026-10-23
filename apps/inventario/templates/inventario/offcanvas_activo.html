@@ -1,27 +1,35 @@
 {# offcanvas_activo.html - Offcanvas Activos Fijos v3.5 - Nucleus #}
 {% load static %}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-activos" aria-labelledby="offcanvas-activos-label" style="width: 90%; max-width: 700px;">
-  <div class="offcanvas-header border-bottom bg-light">
-    <h5 class="offcanvas-title" id="offcanvas-activos-label">
-      <i class="bi bi-building me-2"></i>
-      <span id="offcanvas-activos-titulo">{% if activo %}Editar Activo Fijo{% else %}Nuevo Activo Fijo{% endif %}</span>
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <div>
+    <h5 class="offcanvas-title fw-semibold" id="offcanvas-activos-label">
+      <span id="offcanvas-activos-titulo">{% if activo %}Editar activo fijo{% else %}Nuevo activo fijo{% endif %}</span>
     </h5>
+    <p class="small text-muted mb-0 mt-1">{% if activo %}Mantén al día su estado y quién lo tiene a cargo.{% else %}Con código y nombre ya queda registrado; el resto lo puedes completar después.{% endif %}</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
-  <div class="offcanvas-body">
+  <div class="offcanvas-body px-4">
     <div id="form-activo-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
-    <form id="form-activo" method="POST" onsubmit="return false;">
+    <form id="form-activo" class="erp-steps" method="POST" onsubmit="return false;">
       <input type="hidden" id="activo-id" name="id" value="{% if activo %}{{ activo.uuid }}{% endif %}">
       <div class="row g-3">
+        <div class="col-12 ">
+          <div class="erp-step__head mb-0">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div><h6 class="erp-step__title">¿Qué activo es?</h6><p class="erp-step__hint">El código lo identifica en tus registros.</p></div>
+          </div>
+        </div>
         <div class="col-md-6">
-          <label for="activo-codigo" class="form-label text-danger fw-bold">Código *</label>
+          <label for="activo-codigo" class="form-label fw-bold">Código <span class="text-danger">*</span></label>
           <input type="text" class="form-control font-monospace" id="activo-codigo" name="codigo"
                  value="{% if activo %}{{ activo.codigo }}{% endif %}" placeholder="Ej: ACT001"
                  required minlength="2" maxlength="64" autocomplete="off">
-          <small class="form-text text-muted">Código de identificación único del activo fijo (2 a 64 caracteres).</small>
+          <small class="form-text text-muted">Único por activo, de 2 a 64 caracteres.</small>
         </div>
         <div class="col-md-6">
-          <label for="activo-nombre" class="form-label text-danger fw-bold">Nombre *</label>
+          <label for="activo-nombre" class="form-label fw-bold">Nombre <span class="text-danger">*</span></label>
           <input type="text" class="form-control" id="activo-nombre" name="nombre" value="{% if activo %}{{ activo.nombre }}{% endif %}" required>
         </div>
         <div class="col-md-6">
@@ -41,11 +49,17 @@
           <label for="activo-modelo" class="form-label">Modelo</label>
           <input type="text" class="form-control" id="activo-modelo" name="modelo" value="{% if activo %}{{ activo.modelo|default:'' }}{% endif %}">
         </div>
+        <div class="col-12 mt-3">
+          <div class="erp-step__head mb-0">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div><h6 class="erp-step__title">¿En qué estado está y quién lo tiene?</h6><p class="erp-step__hint">Así sabes dónde está y quién responde por él.</p></div>
+          </div>
+        </div>
         <div class="col-md-6">
-          <label for="activo-estado" class="form-label text-danger fw-bold">Estado *</label>
+          <label for="activo-estado" class="form-label fw-bold">Estado <span class="text-danger">*</span></label>
           <select class="form-select" id="activo-estado" name="estado" required>
-            <option value="ACTIVO" {% if not activo or activo.estado == 'ACTIVO' %}selected{% endif %}>Activo / En Uso</option>
-            <option value="MANTENIMIENTO" {% if activo and activo.estado == 'MANTENIMIENTO' %}selected{% endif %}>En Mantenimiento</option>
+            <option value="ACTIVO" {% if not activo or activo.estado == 'ACTIVO' %}selected{% endif %}>En uso</option>
+            <option value="MANTENIMIENTO" {% if activo and activo.estado == 'MANTENIMIENTO' %}selected{% endif %}>En mantenimiento</option>
             <option value="BAJA" {% if activo and activo.estado == 'BAJA' %}selected{% endif %}>De Baja</option>
             <option value="VENDIDO" {% if activo and activo.estado == 'VENDIDO' %}selected{% endif %}>Vendido</option>
           </select>
@@ -58,25 +72,37 @@
           <label for="activo-responsable" class="form-label">Responsable</label>
           <input type="text" class="form-control" id="activo-responsable" name="responsable" value="{% if activo %}{{ activo.responsable|default:'' }}{% endif %}">
         </div>
+        <div class="col-12 mt-3">
+          <div class="erp-step__head mb-0">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div><h6 class="erp-step__title">¿Cuándo y a qué costo lo compraste?</h6><p class="erp-step__hint">Sirve para saber cuánto vale tu patrimonio.</p></div>
+          </div>
+        </div>
         <div class="col-md-6">
-          <label for="activo-fecha-adquisicion" class="form-label">Fecha de Adquisición</label>
+          <label for="activo-fecha-adquisicion" class="form-label">Fecha de compra</label>
           <input type="date" class="form-control" id="activo-fecha-adquisicion" name="fecha_adquisicion" value="{% if activo and activo.fecha_adquisicion %}{{ activo.fecha_adquisicion|date:'Y-m-d' }}{% endif %}">
         </div>
         <div class="col-md-6">
-          <label for="activo-costo-adquisicion" class="form-label">Costo de Adquisición</label>
+          <label for="activo-costo-adquisicion" class="form-label">Costo de compra</label>
           <div class="input-group">
             <span class="input-group-text">$</span>
             <input type="number" class="form-control" id="activo-costo-adquisicion" name="costo_adquisicion" step="0.01" value="{% if activo %}{{ activo.costo_adquisicion|stringformat:'.2f' }}{% else %}0.00{% endif %}">
           </div>
         </div>
+        <div class="col-12 mt-3">
+          <div class="erp-step__head mb-0">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div><h6 class="erp-step__title">Detalles <span class="badge text-bg-light fw-normal ms-1">Opcional</span></h6><p class="erp-step__hint">Marca, modelo y notas que ayuden a reconocerlo.</p></div>
+          </div>
+        </div>
         <div class="col-12">
-          <label for="activo-descripcion" class="form-label">Descripción</label>
+          <label for="activo-descripcion" class="form-label visually-hidden">Descripción</label>
           <textarea class="form-control" id="activo-descripcion" name="descripcion" rows="2">{% if activo %}{{ activo.descripcion|default:'' }}{% endif %}</textarea>
         </div>
       </div>
       <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
-        <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
-        <button type="button" class="btn btn-primary" id="btn-guardar-activo">{% if activo %}Actualizar{% else %}Crear{% endif %} Activo</button>
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="btn-guardar-activo"><i class="bi bi-check-circle me-1"></i>{% if activo %}Guardar cambios{% else %}Guardar activo{% endif %}</button>
       </div>
     </form>
   </div>

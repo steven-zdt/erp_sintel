@@ -285,15 +285,9 @@
         if (form) {
             const selectCategoria = form.querySelector('#activo-categoria');
             if (selectCategoria) {
-                const activoId = obtenerActivoId();
-                // Si es edición, obtener la categoría del activo
-                if (activoId) {
-                    // La categoría ya viene en el template, solo cargar opciones
-                    cargarCategorias();
-                } else {
-                    // Si es creación, cargar categorías sin selección
-                    cargarCategorias();
-                }
+                // El template pinta la categoria actual (UUID) como seleccionada: se re-selecciona tras cargar las
+                // opciones; sin esto el formulario quedaba en "Seleccione..." y al guardar se perdia la categoria.
+                cargarCategorias(selectCategoria.value || null);
             }
 
 

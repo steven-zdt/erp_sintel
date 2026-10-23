@@ -29,30 +29,41 @@
         return div.innerHTML;
     }
 
+    // Columnas 0 y 1 conservan los datos planos (codigo y nombre) para que el buscador y el orden sigan
+    // funcionando; el aspecto lo da el render.
     function renderCodigo(value) {
-        return value ? escapeHtml(value) : '<span class="text-muted">---</span>';
+        return value
+            ? '<span class="font-monospace text-muted" style="font-size:.8rem">' + escapeHtml(value) + '</span>'
+            : '<span class="text-muted">---</span>';
+    }
+
+    function renderNombre(value, type, row) {
+        if (type !== 'display') return value;
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#0e7490;border-radius:10px" aria-hidden="true"><i class="bi bi-tools"></i></span>' +
+            '<div class="erp-party__name text-truncate" style="max-width:300px" title="' + escapeHtml(value || '') + '">' + escapeHtml(value || '—') + '</div></div>';
     }
 
     function renderCategoria(data, type, row) {
-        if (!row.categoria) return '<span class="text-muted">Sin categoría</span>';
-        return escapeHtml(row.categoria_nombre || '');
+        if (!row.categoria) return '<span class="text-muted small">Sin categoría</span>';
+        return '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtml(row.categoria_nombre || '') + '</span>';
     }
 
     function renderPrecioVenta(value) {
         var n = parseFloat(value) || 0;
-        return '$' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
+        return '<div class="text-end erp-money erp-num">$' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</div>';
     }
 
     function renderActivo(value) {
-        if (value) return '<span class="badge bg-success">Activo</span>';
-        return '<span class="badge bg-secondary">Inactivo</span>';
+        return value
+            ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activo</span>'
+            : '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactivo</span>';
     }
 
     function renderAcciones(data, type, row) {
         return '<div class="btn-group btn-group-sm" role="group">' +
-            '<button type="button" class="btn btn-outline-primary btn-edit-servicio" data-uuid="' + escapeHtml(row.id) + '" title="Editar">' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-servicio" data-uuid="' + escapeHtml(row.id) + '" title="Editar" aria-label="Editar servicio">' +
             '<i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-servicio" data-uuid="' + escapeHtml(row.id) + '" title="Eliminar">' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-servicio" data-uuid="' + escapeHtml(row.id) + '" title="Eliminar" aria-label="Eliminar servicio">' +
             '<i class="bi bi-trash"></i></button>' +
             '</div>';
     }
@@ -62,11 +73,11 @@
     // usan row.id (mismo patron ya documentado en productos_list.js).
     var COLUMNS = [
         { data: 'codigo', title: 'Código', render: function (v) { return renderCodigo(v); } },
-        { data: 'nombre', title: 'Servicio' },
+        { data: 'nombre', title: 'Servicio', render: renderNombre },
         { data: null, title: 'Categoría', render: renderCategoria },
-        { data: 'precio_venta', title: 'Precio Venta', render: function (v) { return renderPrecioVenta(v); } },
+        { data: 'precio_venta', title: 'Precio de venta', className: 'text-end', render: function (v) { return renderPrecioVenta(v); } },
         { data: 'activo', title: 'Estado', render: function (v) { return renderActivo(v); } },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
     ];
 
     function initTabla() {
@@ -75,6 +86,13 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, TABLA_URL, COLUMNS, {
             pageLength: 20,
             order: [[1, 'asc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.id; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-tools"></i>' +
+                '<strong>Aún no tienes servicios</strong>' +
+                'Crea el primero con el botón «Nuevo servicio».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos servicios con esa búsqueda</strong>' +
+                'Prueba con otro nombre o código.</div>',
         });
         _tablaInicializada = true;
     }
@@ -94,6 +112,13 @@
         _delegated = true;
 
         d.body.addEventListener('click', async (e) => {
+            // Toda la fila abre el servicio (los botones siguen ahi para teclado y lectores).
+            const fila = e.target.closest('#tabla-servicios tbody tr');
+            if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                fila.querySelector('.btn-edit-servicio')?.click();
+                return;
+            }
+
             // Botón Editar
             const btnEdit = e.target.closest('.btn-edit-servicio');
             if (btnEdit) {

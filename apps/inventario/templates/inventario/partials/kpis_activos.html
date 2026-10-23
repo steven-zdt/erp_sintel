@@ -1,34 +1,54 @@
-{# kpis_activos.html — KPIs de Activos Fijos (extraidos de la tabla al migrar a DataTables) #}
-<div id="activos-kpis" class="d-flex gap-2 mb-2 flex-wrap">
-  <div class="kpi-card">
-    <div class="kpi-label">Total</div>
-    <div class="kpi-val">{{ kpi_total }}</div>
+{% load currency_filters %}
+{# kpis_activos.html — Fragmento HTMX. Las tarjetas con data-filtro-act filtran la tabla (activos_list.js). #}
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="activos-kpis" style="--erp-kpi-min: 170px;">
+
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Valor de los activos">
+    <span class="erp-kpi__icon"><i class="bi bi-building"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Valor de los activos</div>
+      <div class="erp-kpi__value erp-num">$ {{ kpi_valor_total|format_cop }}</div>
+      <div class="erp-kpi__sub">{{ kpi_total }} activo{{ kpi_total|pluralize }} · valor de compra</div>
+    </div>
   </div>
+
   {% for item in kpi_por_estado %}
   {% if item.estado == "ACTIVO" %}
-  <div class="kpi-card border-success">
-    <div class="kpi-label" style="color:var(--bs-success)">En Uso</div>
-    <div class="kpi-val text-success">{{ item.cnt }}</div>
-  </div>
+  <button type="button" class="erp-kpi erp-kpi--ok" data-filtro-act="ACTIVO" aria-pressed="false" title="Ver los activos en uso">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">En Uso</span>
+      <span class="erp-kpi__value d-block erp-num">{{ item.cnt }}</span>
+      <span class="erp-kpi__sub d-block">Funcionando con normalidad</span>
+    </span>
+  </button>
   {% elif item.estado == "MANTENIMIENTO" %}
-  <div class="kpi-card border-warning">
-    <div class="kpi-label" style="color:var(--bs-warning)">Mantenimiento</div>
-    <div class="kpi-val text-warning">{{ item.cnt }}</div>
-  </div>
+  <button type="button" class="erp-kpi erp-kpi--pending" data-filtro-act="MANTENIMIENTO" aria-pressed="false" title="Ver los activos en mantenimiento">
+    <span class="erp-kpi__icon"><i class="bi bi-tools"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">En mantenimiento</span>
+      <span class="erp-kpi__value d-block erp-num">{{ item.cnt }}</span>
+      <span class="erp-kpi__sub d-block">Fuera de uso por ahora</span>
+    </span>
+  </button>
   {% elif item.estado == "BAJA" %}
-  <div class="kpi-card border-danger">
-    <div class="kpi-label" style="color:var(--bs-danger)">De Baja</div>
-    <div class="kpi-val text-danger">{{ item.cnt }}</div>
-  </div>
+  <button type="button" class="erp-kpi erp-kpi--danger" data-filtro-act="BAJA" aria-pressed="false" title="Ver los activos dados de baja">
+    <span class="erp-kpi__icon"><i class="bi bi-x-octagon"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">De baja</span>
+      <span class="erp-kpi__value d-block erp-num">{{ item.cnt }}</span>
+      <span class="erp-kpi__sub d-block">Ya no están en la empresa</span>
+    </span>
+  </button>
   {% elif item.estado == "VENDIDO" %}
-  <div class="kpi-card border-secondary">
-    <div class="kpi-label" style="color:var(--bs-secondary)">Vendido</div>
-    <div class="kpi-val text-secondary">{{ item.cnt }}</div>
-  </div>
+  <button type="button" class="erp-kpi" data-filtro-act="VENDIDO" aria-pressed="false" title="Ver los activos vendidos">
+    <span class="erp-kpi__icon"><i class="bi bi-tag"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Vendidos</span>
+      <span class="erp-kpi__value d-block erp-num">{{ item.cnt }}</span>
+      <span class="erp-kpi__sub d-block">Se vendieron a terceros</span>
+    </span>
+  </button>
   {% endif %}
   {% endfor %}
-  <div class="kpi-card">
-    <div class="kpi-label">Valor Libros</div>
-    <div class="kpi-val">${{ kpi_valor_total|floatformat:"0g" }}</div>
-  </div>
+
 </div>

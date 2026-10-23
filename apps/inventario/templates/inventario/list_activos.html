@@ -1,37 +1,42 @@
-{# list_activos.html - Módulo Activos Fijos v3.10.4 - Presentación Compacta #}
-<style>
-  #activos-kpis .kpi-card { background:#f8f9fa; border:1px solid #e9ecef; border-radius:8px; padding:8px 14px; }
-  #activos-kpis .kpi-label { font-size:.68rem; text-transform:uppercase; letter-spacing:.05em; color:#6c757d; }
-  #activos-kpis .kpi-val { font-size:1.1rem; font-weight:700; line-height:1.2; }
-</style>
-
+{# list_activos.html - Activos Fijos: cabecera, tarjetas-filtro (HTMX) y tabla DataTables #}
 <div class="ui-module h-100 d-flex flex-column">
   <div id="feedback-activos-list" class="alert d-none mb-2" role="alert"></div>
 
-  {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
-  <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
-    <div class="d-flex gap-1">
-      <button type="button" class="btn btn-sm btn-outline-secondary"
-              onclick="window.ActivosList?.recargar()"
-              title="Recargar">
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Los bienes de tu empresa que duran años: equipos, vehículos, muebles. Sigue su estado, quién los tiene y cuánto costaron.
+      </p>
+    </div>
+    <div class="erp-page-header__actions">
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              onclick="window.ActivosList?.recargar()" title="Actualizar" aria-label="Actualizar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
-      <button type="button" class="btn btn-sm btn-primary" id="btn-nuevo-activo"
+      <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-activo"
               hx-get="/api/v1/inventario/activos/gestor-offcanvas/"
               hx-target="#offcanvas-container-activos"
               hx-swap="innerHTML"
               hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-activos'); }">
-        <i class="bi bi-plus-lg me-1"></i>Nuevo Activo
+        <i class="bi bi-plus-lg me-1"></i>Nuevo activo
       </button>
     </div>
   </div>
 
-  {# KPIs -- siguen server-rendered via HTMX (kpis_activos.html) #}
+  {# Indicadores (HTMX); las tarjetas con data-filtro-act filtran la tabla -- ver activos_list.js #}
   <div id="activos-kpis-panel"
        hx-get="{% url 'inventario:activo-tabla' %}"
        hx-trigger="load, activo-updated from:body"
        hx-target="this"
        hx-swap="innerHTML"></div>
+
+  <div class="d-flex align-items-center gap-2 small text-muted mb-2">
+    <span id="activos-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+    <span id="activos-filtro-chip" class="erp-filter-chip d-none">
+      <span id="activos-filtro-chip-texto"></span>
+      <button type="button" id="activos-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+    </span>
+  </div>
 
   {# Tabla -- esqueleto estatico, poblado via ajax por activos_list.js #}
   <div class="flex-grow-1 w-100">

@@ -20,17 +20,20 @@ from django.utils.safestring import mark_safe
 from apps.inventario.models import CategoriaItem
 
 _BADGE_APLICACION = {
-    "TODO": ("bg-primary", "Todos"),
-    "PRODUCTO": ("bg-info", "Productos"),
-    "SERVICIO": ("bg-warning", "Servicios"),
-    "ACTIVO": ("bg-secondary", "Activos"),
+    "TODO": ("bi-grid", "Todo"),
+    "PRODUCTO": ("bi-box-seam", "Productos"),
+    "SERVICIO": ("bi-tools", "Servicios"),
+    "ACTIVO": ("bi-pc-display", "Activos fijos"),
 }
 
 
 class CategoriaItemTable(tables.Table):
     nombre = tables.Column(verbose_name="Nombre")
-    descripcion = tables.Column(verbose_name="Descripción")
-    aplicacion = tables.Column(verbose_name="Aplicación")
+    descripcion = tables.Column(
+        verbose_name="Descripción",
+        default=mark_safe('<span class="text-muted small">Sin descripción</span>'),
+    )
+    aplicacion = tables.Column(verbose_name="Se usa en")
     activo = tables.Column(verbose_name="Estado")
     acciones = tables.Column(empty_values=(), orderable=False, verbose_name="")
 
@@ -39,27 +42,40 @@ class CategoriaItemTable(tables.Table):
         fields = ()
         sequence = ("nombre", "descripcion", "aplicacion", "activo", "acciones")
         attrs = {"class": "table table-hover align-middle mb-0", "id": "tabla-categorias"}
-        empty_text = "No hay categorías registradas"
+        row_attrs = {"data-uuid": lambda record: str(record.uuid)}
+        empty_text = "Aún no tienes categorías: crea la primera con «Nueva categoría»"
         order_by = "nombre"
+
+    def render_nombre(self, value):
+        return format_html(
+            '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#64748b;border-radius:10px" '
+            'aria-hidden="true"><i class="bi bi-tag"></i></span>'
+            '<div class="erp-party__name">{}</div></div>',
+            value,
+        )
 
     def render_descripcion(self, value):
         if not value:
-            return mark_safe('<span class="text-muted">Sin descripción</span>')
-        return value
+            return mark_safe('<span class="text-muted small">Sin descripción</span>')
+        return format_html('<span class="small">{}</span>', value)
 
     def render_aplicacion(self, value):
-        cls, label = _BADGE_APLICACION.get(value, ("bg-secondary", value or "-"))
-        return format_html('<span class="badge {}">{}</span>', cls, label)
+        icono, label = _BADGE_APLICACION.get(value, ("bi-tag", value or "-"))
+        return format_html('<span class="erp-badge"><i class="bi {}"></i>{}</span>', icono, label)
 
     def render_activo(self, value):
         if value:
-            return mark_safe('<span class="badge bg-success">Activo</span>')
-        return mark_safe('<span class="badge bg-secondary">Inactivo</span>')
+            return mark_safe(
+                '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activa</span>'
+            )
+        return mark_safe(
+            '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactiva</span>'
+        )
 
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm" role="group">'
-            '<button type="button" class="btn btn-outline-primary btn-edit-categoria" data-uuid="{0}" title="Editar" aria-label="Editar categoría">'
+            '<button type="button" class="btn btn-outline-secondary btn-edit-categoria" data-uuid="{0}" title="Editar" aria-label="Editar categoría">'
             '<i class="bi bi-pencil"></i></button>'
             '<button type="button" class="btn btn-outline-danger btn-delete-categoria" data-uuid="{0}" title="Eliminar" aria-label="Eliminar categoría">'
             '<i class="bi bi-trash"></i></button>'

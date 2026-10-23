@@ -27,10 +27,10 @@
     let _tablaInicializada = false;
 
     var BADGE_ESTADO = {
-        ACTIVO: ['bg-success', 'bi-check-circle-fill', 'En Uso'],
-        MANTENIMIENTO: ['bg-warning', 'bi-tools', 'Mantenimiento'],
-        BAJA: ['bg-danger', 'bi-x-circle-fill', 'De Baja'],
-        VENDIDO: ['bg-secondary', 'bi-tag-fill', 'Vendido'],
+        ACTIVO: ['erp-badge--ok', 'bi-check-circle-fill', 'En uso'],
+        MANTENIMIENTO: ['erp-badge--pending', 'bi-tools', 'En mantenimiento'],
+        BAJA: ['erp-badge--danger', 'bi-x-octagon-fill', 'De baja'],
+        VENDIDO: ['', 'bi-tag-fill', 'Vendido'],
     };
 
     function escapeHtml(str) {
@@ -40,31 +40,34 @@
     }
 
     function renderActivo(data, type, row) {
-        var cat = row.categoria ? '<span class="badge bg-light text-secondary border" style="font-size:.65rem;font-weight:500">' +
-            escapeHtml(row.categoria_nombre || '') + '</span>' : '';
-        var cod = row.codigo ? '<span class="font-monospace text-muted me-1" style="font-size:.72rem">' + escapeHtml(row.codigo) + '</span>' : '';
-        var resp = row.responsable ? '<div class="mt-1"><span class="text-muted" style="font-size:.72rem"><i class="bi bi-person me-1"></i>' +
-            escapeHtml(row.responsable) + '</span></div>' : '';
-        return '<div class="py-1 lh-sm"><div class="fw-semibold">' + escapeHtml(row.nombre || '—') + '</div>' +
-            '<div class="d-flex align-items-center gap-1 mt-1">' + cod + cat + '</div>' + resp + '</div>';
+        var cat = row.categoria
+            ? '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtml(row.categoria_nombre || '') + '</span>' : '';
+        var cod = row.codigo ? '<span class="font-monospace text-muted" style="font-size:.74rem">' + escapeHtml(row.codigo) + '</span>' : '';
+        var resp = row.responsable
+            ? '<div class="erp-party__meta mt-1"><i class="bi bi-person me-1"></i>' + escapeHtml(row.responsable) + '</div>' : '';
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#b45309;border-radius:10px" aria-hidden="true"><i class="bi bi-pc-display"></i></span>' +
+            '<div class="min-w-0" style="max-width:300px"><div class="erp-party__name text-truncate" title="' + escapeHtml(row.nombre || '') + '">' + escapeHtml(row.nombre || '—') + '</div>' +
+            '<div class="d-flex align-items-center gap-2 mt-1">' + cod + cat + '</div>' + resp + '</div></div>';
     }
 
     function renderAdquisicion(data, type, row) {
-        var fecha = row.fecha_adquisicion ? new Date(row.fecha_adquisicion + 'T00:00:00').toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
-        var costo = row.costo_adquisicion ? '<div class="fw-semibold mt-1">$' + Number(row.costo_adquisicion).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</div>' : '';
-        return '<div class="text-end lh-sm"><div class="text-muted" style="font-size:.8rem">' + fecha + '</div>' + costo + '</div>';
+        var fecha = row.fecha_adquisicion
+            ? new Date(row.fecha_adquisicion + 'T00:00:00').toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Sin fecha';
+        var costo = row.costo_adquisicion
+            ? '<div class="erp-money erp-num">$' + Number(row.costo_adquisicion).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</div>' : '';
+        return '<div class="text-end lh-sm">' + costo + '<div class="erp-party__meta">' + fecha + '</div></div>';
     }
 
     function renderEstado(data, type, row) {
-        var cfg = BADGE_ESTADO[row.estado] || ['bg-secondary', 'bi-question-circle', row.estado_display || row.estado || '—'];
-        return '<span class="badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + ' me-1"></i>' + escapeHtml(cfg[2]) + '</span>';
+        var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle', row.estado_display || row.estado || '—'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
     }
 
     function renderAcciones(data, type, row) {
         return '<div class="btn-group btn-group-sm" role="group">' +
-            '<button type="button" class="btn btn-outline-primary btn-edit-activo" data-uuid="' + escapeHtml(row.id) + '" title="Editar">' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-activo" data-uuid="' + escapeHtml(row.id) + '" title="Editar" aria-label="Editar activo">' +
             '<i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-activo" data-uuid="' + escapeHtml(row.id) + '" title="Eliminar">' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-activo" data-uuid="' + escapeHtml(row.id) + '" title="Eliminar" aria-label="Eliminar activo">' +
             '<i class="bi bi-trash"></i></button>' +
             '</div>';
     }
@@ -74,10 +77,58 @@
     // usan row.id (mismo patron ya documentado en productos_list.js).
     var COLUMNS = [
         { data: null, title: 'Activo', render: renderActivo },
-        { data: null, title: 'Adquisición', className: 'text-end', render: renderAdquisicion },
+        { data: null, title: 'Costo y fecha de compra', className: 'text-end', render: renderAdquisicion },
         { data: null, title: 'Estado', render: renderEstado },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
     ];
+
+    // Filtro desde las tarjetas: usa el filtro de la columna Estado (2). Las tarjetas se re-renderizan por
+    // HTMX, asi que el filtro activo vive aqui y se repinta tras cada swap.
+    var ETIQUETA_FILTRO = { ACTIVO: 'En uso', MANTENIMIENTO: 'En mantenimiento', BAJA: 'De baja', VENDIDO: 'Vendidos' };
+    var filtroActivo = '';
+
+    function pintarFiltro() {
+        d.querySelectorAll('#activos-kpis-panel [data-filtro-act]').forEach(function (card) {
+            var activa = card.dataset.filtroAct === filtroActivo;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        var chip = d.getElementById('activos-filtro-chip');
+        var hint = d.getElementById('activos-filtro-hint');
+        var texto = d.getElementById('activos-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !filtroActivo);
+            hint.classList.toggle('d-none', !!filtroActivo);
+            if (filtroActivo) texto.textContent = 'Mostrando: ' + ETIQUETA_FILTRO[filtroActivo];
+        }
+    }
+
+    function filtrarActivos(filtro) {
+        filtroActivo = filtro || '';
+        var dt = w.Sintel.Core.DataTablesFactory.get(TABLA_SELECTOR);
+        if (dt) dt.column(2).search(filtroActivo).draw();
+        pintarFiltro();
+    }
+
+    var _filtroEnlazado = false;
+    function bindFiltros() {
+        if (_filtroEnlazado) return;
+        _filtroEnlazado = true;
+        var panel = d.getElementById('activos-kpis-panel');
+        if (panel) {
+            panel.addEventListener('click', function (ev) {
+                var card = ev.target.closest('[data-filtro-act]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                filtrarActivos(card.dataset.filtroAct === filtroActivo ? '' : card.dataset.filtroAct);
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', function (ev) {
+            if (ev.target && ev.target.id === 'activos-kpis-panel') pintarFiltro();
+        });
+        var quitar = d.getElementById('activos-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', function () { filtrarActivos(''); });
+    }
 
     function initTabla() {
         if (_tablaInicializada) return;
@@ -85,7 +136,15 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, TABLA_URL, COLUMNS, {
             pageLength: 20,
             order: [[0, 'asc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.id; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-pc-display"></i>' +
+                '<strong>Aún no tienes activos fijos</strong>' +
+                'Registra el primero con el botón «Nuevo activo».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos activos con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
+        bindFiltros();
         _tablaInicializada = true;
     }
 
@@ -106,6 +165,13 @@
         _delegated = true;
 
         d.body.addEventListener('click', async (e) => {
+            // Toda la fila abre el activo (los botones siguen ahi para teclado y lectores).
+            const fila = e.target.closest('#tabla-activos tbody tr');
+            if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                fila.querySelector('.btn-edit-activo')?.click();
+                return;
+            }
+
             // Botón Editar
             const btnEdit = e.target.closest('.btn-edit-activo');
             if (btnEdit) {

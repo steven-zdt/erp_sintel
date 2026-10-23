@@ -2,29 +2,31 @@
 <div class="ui-module h-100 d-flex flex-column">
     <div id="feedback-servicios-list" class="alert d-none mb-2" role="alert"></div>
     
-    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-        <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold text-info"><i class="bi bi-tools me-2"></i>Servicios</h5>
-            <span class="badge bg-light text-dark border">Intangibles</span>
+    <div class="erp-page-header">
+        <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+                Lo que vendes sin inventario físico: instalaciones, soporte, consultoría. Registra cada vez que lo prestas para llevar su historial.
+            </p>
         </div>
-        <div class="btn-group shadow-sm">
-            <button type="button" class="btn btn-primary" id="btn-nuevo-servicio"
-                    hx-get="/api/v1/inventario/servicios/gestor-offcanvas/"
-                    hx-target="#offcanvas-container-servicios"
-                    hx-swap="innerHTML"
-                    hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-inventario-servicio'); }">
-                <i class="bi bi-plus-lg me-1"></i> Nuevo Servicio
+        <div class="erp-page-header__actions">
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+                    title="Actualizar" aria-label="Actualizar"
+                    onclick="window.Sintel?.Inventario?.Servicios?.List?.recargar()">
+                <i class="bi bi-arrow-clockwise"></i>
             </button>
-            <button type="button" class="btn btn-success" id="btn-registrar-historial"
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-registrar-historial"
                     hx-get="/api/v1/inventario/servicios/historial-offcanvas/"
                     hx-target="#offcanvas-container-historial-servicio"
                     hx-swap="innerHTML"
                     hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-historial-servicio'); }">
-                <i class="bi bi-clock-history me-1"></i> Registrar Historial
+                <i class="bi bi-clock-history me-1"></i>Registrar servicio prestado
             </button>
-            <button type="button" class="btn btn-outline-secondary"
-                    onclick="window.Sintel?.Inventario?.Servicios?.List?.recargar()">
-                <i class="bi bi-arrow-clockwise"></i>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-servicio"
+                    hx-get="/api/v1/inventario/servicios/gestor-offcanvas/"
+                    hx-target="#offcanvas-container-servicios"
+                    hx-swap="innerHTML"
+                    hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-inventario-servicio'); }">
+                <i class="bi bi-plus-lg me-1"></i>Nuevo servicio
             </button>
         </div>
     </div>

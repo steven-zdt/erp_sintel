@@ -28,6 +28,13 @@
         _delegated = true;
 
         d.body.addEventListener('click', async (e) => {
+            // Toda la fila abre la categoria (los botones siguen ahi para teclado y lectores).
+            const fila = e.target.closest('#tabla-categorias tbody tr');
+            if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                fila.querySelector('.btn-edit-categoria')?.click();
+                return;
+            }
+
             const btnEdit = e.target.closest('.btn-edit-categoria');
             if (btnEdit) {
                 e.preventDefault();
