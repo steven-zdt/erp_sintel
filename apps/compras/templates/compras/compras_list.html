@@ -132,26 +132,40 @@
 
     {# ── TAB 3: Requisiciones de Compra ───────────────────────────────── #}
     <div class="tab-pane fade" id="subtab-requisiciones" role="tabpanel" aria-labelledby="subtab-requisiciones-btn">
-      <div class="card shadow-sm">
-        <div class="card-header bg-white py-3">
-          <div class="d-flex justify-content-between align-items-center">
-            <h6 class="mb-0 fw-bold text-dark">
-              <i class="bi bi-clipboard-check me-2 text-primary"></i>Requisiciones de Compra
-            </h6>
-            <button class="btn btn-primary btn-sm"
-                    hx-get="/api/v1/compras/requisiciones/render-offcanvas/crear/"
-                    hx-target="#offcanvas-container-requisiciones"
-                    hx-swap="innerHTML"
-                    title="Crear requisición de compra">
-              <i class="bi bi-plus-lg me-1"></i>Nueva Requisición
-            </button>
-          </div>
+
+      <div class="erp-page-header">
+        <div class="erp-page-header__text">
+          <p class="erp-page-header__hint">
+            El pedido interno de lo que necesitas comprar. Se aprueba y luego se convierte en una orden de compra para tu proveedor.
+          </p>
         </div>
-        <div class="card-body">
-          {# Tabla -- esqueleto estatico, poblado via ajax por requisiciones_list.js #}
-          {% include 'compras/requisiciones/partials/tabla_requisiciones.html' %}
+        <div class="erp-page-header__actions">
+          <button class="btn btn-primary btn-sm"
+                  hx-get="/api/v1/compras/requisiciones/render-offcanvas/crear/"
+                  hx-target="#offcanvas-container-requisiciones"
+                  hx-swap="innerHTML">
+            <i class="bi bi-plus-lg me-1"></i>Nueva requisición
+          </button>
         </div>
       </div>
+
+      {# Indicadores (HTMX); las tarjetas con data-estado filtran la tabla -- ver requisiciones_list.js #}
+      <div id="requisiciones-kpis-panel"
+           hx-get="/api/v1/compras/requisiciones/render-kpis/"
+           hx-trigger="load, requisicion-updated from:body, requisicion-changed from:body"
+           hx-target="this"
+           hx-swap="innerHTML"></div>
+
+      <div class="d-flex align-items-center gap-2 small text-muted mb-2">
+        <span id="requisiciones-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+        <span id="requisiciones-filtro-chip" class="erp-filter-chip d-none">
+          <span id="requisiciones-filtro-chip-texto"></span>
+          <button type="button" id="requisiciones-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+        </span>
+      </div>
+
+      {# Tabla -- esqueleto estatico, poblado via ajax por requisiciones_list.js #}
+      {% include 'compras/requisiciones/partials/tabla_requisiciones.html' %}
     </div>
 
     {# ── TAB 4: Facturas de Compra ────────────────────────────────────── #}

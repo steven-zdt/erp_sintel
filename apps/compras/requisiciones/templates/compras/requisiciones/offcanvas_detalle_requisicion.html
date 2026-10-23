@@ -1,6 +1,6 @@
 {# offcanvas_detalle_requisicion.html - Detalle + maquina de estados de RequisicionCompra #}
 <style>
-  #offcanvas-requisicion-detalle { width: 800px !important; }
+  #offcanvas-requisicion-detalle { width: 800px !important; max-width: 100vw; }
   #offcanvas-requisicion-detalle .offcanvas-body { padding: 1.5rem; }
   #offcanvas-requisicion-detalle .section-divider { margin-bottom: 1.75rem; }
   #offcanvas-requisicion-detalle .info-label {
@@ -9,8 +9,8 @@
   }
   #offcanvas-requisicion-detalle .info-value { font-size: 0.875rem; font-weight: 500; color: #212529; }
   #offcanvas-requisicion-detalle .section-title {
-    font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
-    color: #0d6efd; border-bottom: 2px solid #e9ecef; padding-bottom: 0.5rem; margin-bottom: 1rem;
+    font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--erp-ink-soft); margin-bottom: 0.75rem;
   }
   #offcanvas-requisicion-detalle .offcanvas-footer {
     border-top: 1px solid #dee2e6; padding: 1rem 1.5rem; background: #f8f9fa;
@@ -29,20 +29,60 @@
       <h5 class="offcanvas-title fw-semibold me-3" id="offcanvas-requisicion-detalle-label">
         <i class="bi bi-file-earmark-text text-primary me-2"></i>{{ instance.numero_documento }}
       </h5>
-      {% if instance.estado == 'BORRADOR' %}<span class="badge bg-secondary">Borrador</span>
-      {% elif instance.estado == 'PENDIENTE_APROBACION' %}<span class="badge bg-warning text-dark">Pendiente de Aprobación</span>
-      {% elif instance.estado == 'APROBADA' %}<span class="badge bg-success">Aprobada</span>
-      {% elif instance.estado == 'RECHAZADA' %}<span class="badge bg-danger">Rechazada</span>
-      {% elif instance.estado == 'CANCELADA' %}<span class="badge bg-dark">Cancelada</span>
-      {% elif instance.estado == 'EN_PROCESO_COMPRA' %}<span class="badge bg-info text-dark">En Proceso de Compra</span>
-      {% elif instance.estado == 'PARCIALMENTE_ATENDIDA' %}<span class="badge bg-info text-dark">Parcialmente Atendida</span>
-      {% elif instance.estado == 'ATENDIDA' %}<span class="badge bg-success">Atendida</span>
+      {% if instance.estado == 'BORRADOR' %}<span class="erp-badge"><i class="bi bi-pencil-square"></i>Borrador</span>
+      {% elif instance.estado == 'PENDIENTE_APROBACION' %}<span class="erp-badge erp-badge--pending"><i class="bi bi-hourglass-split"></i>Por aprobar</span>
+      {% elif instance.estado == 'APROBADA' %}<span class="erp-badge erp-badge--info"><i class="bi bi-check2-circle"></i>Lista para ordenar</span>
+      {% elif instance.estado == 'RECHAZADA' %}<span class="erp-badge erp-badge--danger"><i class="bi bi-x-circle-fill"></i>Rechazada</span>
+      {% elif instance.estado == 'CANCELADA' %}<span class="erp-badge erp-badge--danger"><i class="bi bi-slash-circle"></i>Cancelada</span>
+      {% elif instance.estado == 'EN_PROCESO_COMPRA' %}<span class="erp-badge erp-badge--info"><i class="bi bi-truck"></i>En compra</span>
+      {% elif instance.estado == 'PARCIALMENTE_ATENDIDA' %}<span class="erp-badge erp-badge--info"><i class="bi bi-box-arrow-in-down"></i>Atendida parcial</span>
+      {% elif instance.estado == 'ATENDIDA' %}<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Atendida</span>
       {% endif %}
     </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
   <div class="offcanvas-body">
+    {# ── Avance, siguiente paso y cifras clave ───────────────── #}
+    {% if instance.estado == 'RECHAZADA' %}
+      <div class="alert alert-danger py-2 small mb-3"><i class="bi bi-x-circle me-1"></i>No fue aprobada. Revisa las observaciones y, si hace falta, crea una nueva requisición.</div>
+    {% elif instance.estado == 'CANCELADA' %}
+      <div class="alert alert-secondary py-2 small mb-3"><i class="bi bi-slash-circle me-1"></i>Se canceló: ya no avanza en el ciclo de compra.</div>
+    {% else %}
+      {% if instance.estado == 'BORRADOR' %}{% include "compras/requisiciones/partials/flujo_requisicion.html" with paso=0 %}
+      {% elif instance.estado == 'PENDIENTE_APROBACION' %}{% include "compras/requisiciones/partials/flujo_requisicion.html" with paso=1 %}
+      {% elif instance.estado == 'APROBADA' %}{% include "compras/requisiciones/partials/flujo_requisicion.html" with paso=2 %}
+      {% elif instance.estado == 'EN_PROCESO_COMPRA' %}{% include "compras/requisiciones/partials/flujo_requisicion.html" with paso=3 %}
+      {% elif instance.estado == 'PARCIALMENTE_ATENDIDA' %}{% include "compras/requisiciones/partials/flujo_requisicion.html" with paso=3 parcial=True %}
+      {% elif instance.estado == 'ATENDIDA' %}{% include "compras/requisiciones/partials/flujo_requisicion.html" with paso=4 %}
+      {% endif %}
+      <p class="small text-muted text-center mb-3">
+        <strong>Siguiente paso:</strong>
+        {% if instance.estado == 'BORRADOR' %}envíala a aprobación cuando esté lista.
+        {% elif instance.estado == 'PENDIENTE_APROBACION' %}espera que el responsable la apruebe o la rechace.
+        {% elif instance.estado == 'APROBADA' %}ya puedes generar su orden de compra para un proveedor.
+        {% elif instance.estado == 'EN_PROCESO_COMPRA' %}hay una orden de compra en curso; falta recibir la mercancía.
+        {% elif instance.estado == 'PARCIALMENTE_ATENDIDA' %}llegó una parte de lo pedido; falta el resto.
+        {% else %}ninguno: todo lo pedido ya llegó.{% endif %}
+      </p>
+    {% endif %}
+    <div class="erp-stat-row mb-4">
+      <div class="erp-stat">
+        <div class="erp-stat__label">Total estimado</div>
+        <div class="erp-stat__value erp-num">$ {{ instance.total_estimado|format_cop }}</div>
+        <div class="erp-stat__hint">Subtotal $ {{ instance.subtotal_estimado|format_cop }} + IVA $ {{ instance.impuestos_estimados|format_cop }}</div>
+      </div>
+      <div class="erp-stat">
+        <div class="erp-stat__label">Se necesita para</div>
+        <div class="erp-stat__value" style="font-size:1.05rem">{{ instance.fecha_necesidad|date:'d/m/Y' }}</div>
+        <div class="erp-stat__hint">
+          {% if instance.prioridad == 'URGENTE' %}<span class="erp-badge erp-badge--danger"><i class="bi bi-lightning-charge-fill"></i>Urgente</span>
+          {% elif instance.prioridad == 'ALTA' %}<span class="erp-badge erp-badge--pending"><i class="bi bi-arrow-up-circle-fill"></i>Prioridad alta</span>
+          {% else %}Prioridad {{ instance.get_prioridad_display|lower }}{% endif %}
+        </div>
+      </div>
+    </div>
+
     <div class="section-divider">
       <p class="section-title">Información General</p>
       <div class="row g-3">
@@ -226,7 +266,7 @@
               <hr class="my-2">
               <div class="d-flex justify-content-between align-items-center">
                 <span class="fw-bold text-dark">Total Estimado:</span>
-                <h4 class="mb-0 fw-bold text-primary">{{ instance.total_estimado|currency_cop }}</h4>
+                <h4 class="mb-0 fw-bold text-primary">$ {{ instance.total_estimado|format_cop }}</h4>
               </div>
             </div>
           </div>
@@ -303,11 +343,11 @@
     <div class="d-flex justify-content-between w-100">
       <div class="d-flex flex-wrap gap-2">
         {% if instance.estado == 'BORRADOR' %}
-          <button type="button" class="btn btn-warning btn-sm btn-req-enviar-aprobacion" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="btn btn-primary btn-sm btn-req-enviar-aprobacion" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-send me-1"></i>Enviar a Aprobación
           </button>
           <button type="button" class="btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
-            <i class="bi bi-slash-circle me-1"></i>Cancelar
+            <i class="bi bi-slash-circle me-1"></i>Cancelar requisición
           </button>
         {% elif instance.estado == 'PENDIENTE_APROBACION' %}
           <button type="button" class="btn btn-success btn-sm btn-req-aprobar" data-uuid="{{ instance.uuid }}">
@@ -321,11 +361,11 @@
             <i class="bi bi-truck me-1"></i>Generar Orden de Compra
           </button>
           <button type="button" class="btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
-            <i class="bi bi-slash-circle me-1"></i>Cancelar
+            <i class="bi bi-slash-circle me-1"></i>Cancelar requisición
           </button>
         {% endif %}
       </div>
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cerrar</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
     </div>
   </div>
 </div>

@@ -52,16 +52,23 @@
     var TABLA_URL = '/api/v1/compras/requisiciones/dt/';
     var _tablaInicializada = false;
 
-    var BADGE_ESTADO_REQ = {
-        BORRADOR: ['bg-secondary bg-opacity-10 text-secondary', 'border-secondary border-opacity-20'],
-        PENDIENTE_APROBACION: ['bg-warning bg-opacity-10 text-warning-emphasis', 'border-warning border-opacity-20'],
-        APROBADA: ['bg-success bg-opacity-10 text-success', 'border-success border-opacity-20'],
-        RECHAZADA: ['bg-danger bg-opacity-10 text-danger', 'border-danger border-opacity-20'],
-        CANCELADA: ['bg-dark bg-opacity-10 text-dark', 'border-dark border-opacity-20'],
-        EN_PROCESO_COMPRA: ['bg-info bg-opacity-10 text-info-emphasis', 'border-info border-opacity-20'],
-        PARCIALMENTE_ATENDIDA: ['bg-info bg-opacity-10 text-info-emphasis', 'border-info border-opacity-20'],
-        ATENDIDA: ['bg-success bg-opacity-10 text-success', 'border-success border-opacity-20'],
+    // Un lenguaje por estado: color + icono + frase corta (igual en todos los modulos, ver erp-ui.css).
+    var ESTADO_REQ = {
+        BORRADOR: { clase: '', icono: 'bi-pencil-square', label: 'Borrador', ayuda: 'Aun no se envia a aprobacion' },
+        PENDIENTE_APROBACION: { clase: 'erp-badge--pending', icono: 'bi-hourglass-split', label: 'Por aprobar', ayuda: 'Espera el visto bueno' },
+        APROBADA: { clase: 'erp-badge--info', icono: 'bi-check2-circle', label: 'Lista para ordenar', ayuda: 'Aprobada: ya se puede generar su orden de compra' },
+        RECHAZADA: { clase: 'erp-badge--danger', icono: 'bi-x-circle-fill', label: 'Rechazada', ayuda: 'No fue aprobada' },
+        CANCELADA: { clase: 'erp-badge--danger', icono: 'bi-slash-circle', label: 'Cancelada', ayuda: 'Se cancelo' },
+        EN_PROCESO_COMPRA: { clase: 'erp-badge--info', icono: 'bi-truck', label: 'En compra', ayuda: 'Ya tiene una orden de compra en curso' },
+        PARCIALMENTE_ATENDIDA: { clase: 'erp-badge--info', icono: 'bi-box-arrow-in-down', label: 'Atendida parcial', ayuda: 'Llego una parte de lo pedido' },
+        ATENDIDA: { clase: 'erp-badge--ok', icono: 'bi-check-circle-fill', label: 'Atendida', ayuda: 'Todo lo pedido ya llego' },
     };
+    var ESTADOS_ABIERTOS = ['BORRADOR', 'PENDIENTE_APROBACION', 'APROBADA', 'EN_PROCESO_COMPRA', 'PARCIALMENTE_ATENDIDA'];
+    var PRIORIDAD_REQ = {
+        URGENTE: { clase: 'erp-badge--danger', icono: 'bi-lightning-charge-fill', label: 'Urgente' },
+        ALTA: { clase: 'erp-badge--pending', icono: 'bi-arrow-up-circle-fill', label: 'Alta' },
+    };
+    var AVATAR_COLORES = ['#0891b2', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#2563eb', '#ca8a04', '#475569'];
 
     function escapeHtmlReq(str) {
         var div = d.createElement('div');
@@ -69,71 +76,172 @@
         return div.innerHTML;
     }
 
+    function inicialesReq(nombre) {
+        var partes = String(nombre || '?').split(/\s+/).filter(function (p) {
+            return /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p.charAt(0));
+        });
+        return ((partes[0] || '?').charAt(0) + (partes[1] ? partes[1].charAt(0) : '')).toUpperCase();
+    }
+
+    function colorAvatarReq(nombre) {
+        var h = 0;
+        String(nombre || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+        return AVATAR_COLORES[h % AVATAR_COLORES.length];
+    }
+
+    function diasDesdeHoyReq(iso) {
+        var f = new Date(iso + 'T00:00:00');
+        if (isNaN(f.getTime())) return null;
+        var hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+        return Math.round((hoy - f) / 86400000);
+    }
+
     function formatFechaReq(iso) {
         if (!iso) return null;
         var parsed = new Date(iso + 'T00:00:00');
         if (isNaN(parsed.getTime())) return escapeHtmlReq(iso);
-        return parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+        return parsed.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
     }
 
-    function renderNumero(value) {
-        return '<span class="fw-bold text-primary" style="font-size:0.85rem;">' + escapeHtmlReq(value || '—') + '</span>';
+    function textoRelativoReq(dias) {
+        if (dias === null) return '';
+        if (dias === 0) return 'hoy';
+        if (dias === 1) return 'ayer';
+        if (dias > 1 && dias < 30) return 'hace ' + dias + ' días';
+        if (dias >= 30 && dias < 365) {
+            var m = Math.floor(dias / 30);
+            return 'hace ' + m + (m === 1 ? ' mes' : ' meses');
+        }
+        return '';
     }
 
-    function renderFechaReq(value) {
+    // El numero lleva la prioridad cuando importa: asi lo urgente se ve sin abrir nada.
+    function renderNumero(value, type, row) {
+        var p = PRIORIDAD_REQ[row && row.prioridad];
+        var prioridad = p ? '<div class="mt-1"><span class="erp-badge ' + p.clase + '"><i class="bi ' + p.icono + '"></i>' + p.label + '</span></div>' : '';
+        return '<div class="erp-date"><div class="fw-semibold erp-num">' + escapeHtmlReq(value || '—') + '</div>' + prioridad + '</div>';
+    }
+
+    function renderFechaSolicitud(value) {
         var f = formatFechaReq(value);
-        return f ? '<i class="bi bi-calendar2 me-1 text-muted"></i>' + f : '<span class="text-muted">—</span>';
+        if (!f) return '<span class="text-muted">—</span>';
+        var rel = textoRelativoReq(diasDesdeHoyReq(value));
+        return '<div class="erp-date"><div class="erp-date__main">' + f + '</div>' +
+            (rel ? '<div class="erp-date__rel">' + escapeHtmlReq(rel) + '</div>' : '') + '</div>';
     }
 
+    // La fecha de necesidad solo preocupa mientras la requisicion sigue abierta.
+    function renderFechaNecesidad(value, type, row) {
+        if (!value) return '<span class="text-muted small" title="No se definio fecha de necesidad">Sin fecha</span>';
+        var f = formatFechaReq(value);
+        var dias = diasDesdeHoyReq(value);
+        var nota = '';
+        if (row && ESTADOS_ABIERTOS.indexOf(row.estado) !== -1 && dias !== null) {
+            if (dias > 0) nota = '<div class="erp-date__rel" style="color:var(--erp-danger);font-weight:600">vencida hace ' + dias + (dias === 1 ? ' día' : ' días') + '</div>';
+            else if (dias === 0) nota = '<div class="erp-date__rel" style="color:var(--erp-pending);font-weight:600">se necesita hoy</div>';
+            else nota = '<div class="erp-date__rel">en ' + Math.abs(dias) + (dias === -1 ? ' día' : ' días') + '</div>';
+        }
+        return '<div class="erp-date"><div class="erp-date__main">' + f + '</div>' + nota + '</div>';
+    }
+
+    // Cotizacion de origen y proyecto van bajo el solicitante (sus columnas quedan ocultas).
     function renderSolicitante(data, type, row) {
-        return escapeHtmlReq(row.solicitante_nombre || '—');
+        var nombre = row.solicitante_nombre || '—';
+        var extra = [];
+        if (row.cotizacion_origen_numero) extra.push('<i class="bi bi-file-earmark-text"></i> ' + escapeHtmlReq(row.cotizacion_origen_numero));
+        if (row.proyecto_nombre) extra.push('<i class="bi bi-folder"></i> ' + escapeHtmlReq(row.proyecto_nombre));
+        var meta = extra.length ? '<div class="erp-party__meta text-truncate">' + extra.join(' · ') + '</div>' : '';
+        return '<div class="erp-party">' +
+            '<span class="erp-avatar" style="--avatar-bg:' + colorAvatarReq(nombre) + '" aria-hidden="true">' + escapeHtmlReq(inicialesReq(nombre)) + '</span>' +
+            '<div class="min-w-0" style="max-width:210px"><div class="erp-party__name text-truncate" title="' + escapeHtmlReq(nombre) + '">' + escapeHtmlReq(nombre) + '</div>' + meta + '</div></div>';
     }
 
-    function renderProyectoReq(data, type, row) {
-        if (!row.proyecto_nombre) return '<span class="text-muted small">—</span>';
-        return '<span class="badge bg-light text-dark border border-secondary"><i class="bi bi-folder text-secondary me-1"></i>' + escapeHtmlReq(row.proyecto_nombre) + '</span>';
-    }
-
-    function renderCotizacionOrigenReq(data, type, row) {
-        if (!row.cotizacion_origen_numero) return '<span class="text-muted small">—</span>';
-        return '<span class="badge bg-info bg-opacity-10 text-info-emphasis border border-info border-opacity-25">' +
-            '<i class="bi bi-file-earmark-text me-1"></i>' + escapeHtmlReq(row.cotizacion_origen_numero) + '</span>';
-    }
+    function renderProyectoReq() { return ''; }
+    function renderCotizacionOrigenReq() { return ''; }
 
     function renderTotalReq(value) {
         var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
             ? w.DOMUtils.formatCurrency(value) : value;
-        return '<span class="fw-bold text-dark">' + formatted + '</span>';
+        return '<div class="erp-money erp-num">' + formatted + '</div>';
     }
 
     function renderEstadoReq(value) {
-        var cfg = BADGE_ESTADO_REQ[value] || ['bg-secondary text-white', 'border-secondary'];
-        return '<span class="badge ' + cfg[0] + ' border ' + cfg[1] + ' px-2 py-1">' + escapeHtmlReq(value) + '</span>';
+        var e = ESTADO_REQ[value] || { clase: '', icono: 'bi-dot', label: value, ayuda: '' };
+        return '<span class="erp-badge ' + e.clase + '" title="' + escapeHtmlReq(e.ayuda) + '"><i class="bi ' + e.icono + '"></i>' + escapeHtmlReq(e.label) + '</span>';
     }
 
     function renderAccionesReq(data, type, row) {
         var canEdit = row.estado === 'BORRADOR';
         var canDelete = row.estado === 'BORRADOR';
-        var editCls = canEdit ? 'btn-outline-primary' : 'btn-light disabled';
+        var editCls = canEdit ? 'btn-outline-secondary' : 'btn-light disabled';
         var deleteCls = canDelete ? 'btn-outline-danger' : 'btn-light disabled';
+        var editTitle = canEdit ? 'Editar' : 'Solo se edita en borrador';
+        var deleteTitle = canDelete ? 'Eliminar' : 'Solo se elimina un borrador';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-info btn-view-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="Ver Detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn ' + editCls + ' btn-edit-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + deleteCls + ' btn-delete-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-view-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+            '<button type="button" class="btn ' + editCls + ' btn-edit-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn ' + deleteCls + ' btn-delete-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
     var REQ_COLUMNS = [
-        { data: 'numero_documento', title: 'Número', render: renderNumero },
-        { data: 'fecha_solicitud', title: 'Fecha Solicitud', render: renderFechaReq },
-        { data: 'fecha_necesidad', title: 'Fecha Necesidad', render: renderFechaReq },
+        { data: 'numero_documento', title: 'Requisición', className: 'text-start', render: renderNumero },
+        { data: 'fecha_solicitud', title: 'Solicitada', className: 'text-nowrap', render: renderFechaSolicitud },
+        { data: 'fecha_necesidad', title: 'Se necesita', className: 'text-nowrap', render: renderFechaNecesidad },
         { data: null, title: 'Solicitante', orderable: false, render: renderSolicitante },
-        { data: null, title: 'Cotización Origen', orderable: false, searchable: false, render: renderCotizacionOrigenReq },
-        { data: null, title: 'Proyecto', orderable: false, searchable: false, render: renderProyectoReq },
-        { data: 'total_estimado', title: 'Total Estimado', render: function(v) { return renderTotalReq(v); } },
+        { data: null, title: 'Cotización Origen', orderable: false, searchable: false, visible: false, render: renderCotizacionOrigenReq },
+        { data: null, title: 'Proyecto', orderable: false, searchable: false, visible: false, render: renderProyectoReq },
+        { data: 'total_estimado', title: 'Estimado', className: 'text-end', render: function(v) { return renderTotalReq(v); } },
         { data: 'estado', title: 'Estado', render: renderEstadoReq },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesReq },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesReq },
     ];
+
+    // Filtro por estado desde las tarjetas (columna 7 = estado, ver RequisicionCompraViewSet.dt()).
+    // Las tarjetas se re-renderizan por HTMX: el estado activo vive aqui y se repinta tras cada swap.
+    var estadoActivoReq = '';
+
+    function pintarFiltroReq() {
+        d.querySelectorAll('#requisiciones-kpis-panel [data-estado]').forEach(function (card) {
+            var activa = card.dataset.estado === estadoActivoReq;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        var chip = d.getElementById('requisiciones-filtro-chip');
+        var hint = d.getElementById('requisiciones-filtro-hint');
+        var texto = d.getElementById('requisiciones-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !estadoActivoReq);
+            hint.classList.toggle('d-none', !!estadoActivoReq);
+            if (estadoActivoReq) texto.textContent = 'Mostrando: ' + (ESTADO_REQ[estadoActivoReq] || {}).label;
+        }
+    }
+
+    function filtrarReqPorEstado(estado) {
+        estadoActivoReq = estado || '';
+        w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_SELECTOR, 7, estadoActivoReq);
+        pintarFiltroReq();
+    }
+
+    var _filtroReqEnlazado = false;
+    function bindFiltroEstadoReq() {
+        if (_filtroReqEnlazado) return;
+        _filtroReqEnlazado = true;
+        var panel = d.getElementById('requisiciones-kpis-panel');
+        if (panel) {
+            panel.addEventListener('click', function (ev) {
+                var card = ev.target.closest('[data-estado]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                filtrarReqPorEstado(card.dataset.estado === estadoActivoReq ? '' : card.dataset.estado);
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', function (ev) {
+            if (ev.target && ev.target.id === 'requisiciones-kpis-panel') pintarFiltroReq();
+        });
+        var quitar = d.getElementById('requisiciones-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', function () { filtrarReqPorEstado(''); });
+    }
 
     function initTabla() {
         if (_tablaInicializada) return;
@@ -142,7 +250,15 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, TABLA_URL, REQ_COLUMNS, {
             pageLength: 20,
             order: [[1, 'desc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-clipboard-check"></i>' +
+                '<strong>Aún no hay requisiciones</strong>' +
+                'Crea la primera con el botón «Nueva requisición».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos requisiciones con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
+        bindFiltroEstadoReq();
         _tablaInicializada = true;
     }
 
@@ -346,6 +462,12 @@
                 var uuid3 = btnDel.getAttribute('data-uuid');
                 if (uuid3) RequisicionesList.eliminar(uuid3);
                 return;
+            }
+
+            // Toda la fila abre el detalle (los botones siguen ahi para teclado y lectores).
+            var fila = e.target.closest('#tabla-requisiciones-compra tbody tr');
+            if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                RequisicionesList.verDetalle(fila.dataset.uuid);
             }
         });
 

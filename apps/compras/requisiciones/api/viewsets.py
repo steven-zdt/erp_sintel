@@ -30,9 +30,7 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class RequisicionCompraViewSet(
-    RequisicionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
-):
+class RequisicionCompraViewSet(RequisicionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     ViewSet para Requisiciones de Compra. Mismo patron que
     OrdenCompraViewSet (apps.compras.api.viewsets) -- SedeAwareModel,
@@ -429,6 +427,23 @@ class RequisicionCompraViewSet(
         return DataTableServer(spec).handle(request)
 
     # --- Acciones de Renderizado (UI/HTMX) ---
+
+    @action(
+        detail=False,
+        methods=["get"],
+        renderer_classes=[SafeTemplateHTMLRenderer],
+        url_path="render-kpis",
+    )
+    def render_kpis(self, request):
+        """Tarjetas de la lista (HTMX): una por etapa del ciclo de la requisicion."""
+        from apps.compras.requisiciones.services.selectors import RequisicionCompraSelector
+        from apps.core.api.utils import render_template_safe
+
+        return render_template_safe(
+            RequisicionCompraSelector.get_kpis(),
+            "compras/requisiciones/partials/kpis_requisiciones.html",
+            request=request,
+        )
 
     @action(
         detail=False,

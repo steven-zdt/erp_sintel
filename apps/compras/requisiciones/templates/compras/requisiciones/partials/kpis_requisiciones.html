@@ -1,0 +1,57 @@
+{% load currency_filters %}
+{# kpis_requisiciones.html — Fragmento HTMX. Las tarjetas con data-estado filtran la tabla (requisiciones_list.js). #}
+{# Cada tarjeta es una etapa: Borrador -> Por aprobar -> Aprobada (espera su orden) -> En compra -> Atendida. #}
+
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="requisiciones-kpis" style="--erp-kpi-min: 170px;">
+
+  <button type="button" class="erp-kpi" data-estado="BORRADOR" aria-pressed="false"
+          title="Ver los borradores: aún no se envían a aprobación">
+    <span class="erp-kpi__icon"><i class="bi bi-pencil-square"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Borradores</span>
+      <span class="erp-kpi__value d-block erp-num">{{ borrador.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ borrador.monto|format_cop }} · sin enviar</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--pending" data-estado="PENDIENTE_APROBACION" aria-pressed="false"
+          title="Ver las requisiciones que esperan aprobación">
+    <span class="erp-kpi__icon"><i class="bi bi-hourglass-split"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Por aprobar</span>
+      <span class="erp-kpi__value d-block erp-num">{{ pendiente.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ pendiente.monto|format_cop }}{% if pendientes_urgentes %} · <span class="erp-trend erp-trend--down">{{ pendientes_urgentes }} urgente{{ pendientes_urgentes|pluralize }}</span>{% endif %}</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--info" data-estado="APROBADA" aria-pressed="false"
+          title="Ver las requisiciones aprobadas que aún no tienen orden de compra">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Listas para ordenar</span>
+      <span class="erp-kpi__value d-block erp-num">{{ aprobada.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ aprobada.monto|format_cop }}{% if aprobadas_urgentes %} · <span class="erp-trend erp-trend--down">{{ aprobadas_urgentes }} urgente{{ aprobadas_urgentes|pluralize }}</span>{% endif %}</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--info" data-estado="EN_PROCESO_COMPRA" aria-pressed="false"
+          title="Ver las requisiciones que ya tienen una orden de compra en curso">
+    <span class="erp-kpi__icon"><i class="bi bi-truck"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">En compra</span>
+      <span class="erp-kpi__value d-block erp-num">{{ en_compra.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ en_compra.monto|format_cop }}{% if parcial_n %} · {{ parcial_n }} parcial{{ parcial_n|pluralize:",es" }}{% endif %}</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-estado="ATENDIDA" aria-pressed="false"
+          title="Ver las requisiciones ya atendidas por completo">
+    <span class="erp-kpi__icon"><i class="bi bi-box-seam"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Atendidas</span>
+      <span class="erp-kpi__value d-block erp-num">{{ atendida.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ atendida.monto|format_cop }} · completadas</span>
+    </span>
+  </button>
+
+</div>

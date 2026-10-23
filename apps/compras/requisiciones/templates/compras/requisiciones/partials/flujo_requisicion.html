@@ -1,0 +1,23 @@
+{# flujo_requisicion.html — Avance de una requisicion. Variables: `paso` (0 borrador, 1 por aprobar, 2 aprobada, 3 en compra, 4 atendida) y `parcial` (bool). #}
+<ol class="erp-flow" aria-label="Avance de la requisición">
+  <li class="erp-flow__step {% if paso > 0 %}is-done{% elif paso == 0 %}is-current{% endif %}">
+    <span class="erp-flow__dot">{% if paso > 0 %}<i class="bi bi-check-lg"></i>{% else %}1{% endif %}</span>
+    <span class="erp-flow__label">Borrador</span>
+  </li>
+  <li class="erp-flow__step {% if paso > 1 %}is-done{% elif paso == 1 %}is-current{% endif %}">
+    <span class="erp-flow__dot">{% if paso > 1 %}<i class="bi bi-check-lg"></i>{% else %}2{% endif %}</span>
+    <span class="erp-flow__label">Por aprobar</span>
+  </li>
+  <li class="erp-flow__step {% if paso > 2 %}is-done{% elif paso == 2 %}is-current{% endif %}">
+    <span class="erp-flow__dot">{% if paso > 2 %}<i class="bi bi-check-lg"></i>{% else %}3{% endif %}</span>
+    <span class="erp-flow__label">Aprobada</span>
+  </li>
+  <li class="erp-flow__step {% if paso > 3 %}is-done{% elif paso == 3 %}is-current{% endif %}">
+    <span class="erp-flow__dot">{% if paso > 3 %}<i class="bi bi-check-lg"></i>{% else %}4{% endif %}</span>
+    <span class="erp-flow__label">En compra{% if parcial %} <small>(parcial)</small>{% endif %}</span>
+  </li>
+  <li class="erp-flow__step {% if paso == 4 %}is-done{% endif %}">
+    <span class="erp-flow__dot">{% if paso == 4 %}<i class="bi bi-check-lg"></i>{% else %}5{% endif %}</span>
+    <span class="erp-flow__label">Atendida</span>
+  </li>
+</ol>

@@ -1,7 +1,7 @@
 {# offcanvas_crear_requisicion.html - Crear/Editar Requisicion de Compra #}
 {# Mismo patron visual que apps/compras/templates/tenant/compras/offcanvas_crear_compras.html #}
 <style>
-  #offcanvas-requisicion-crear { width: 800px !important; }
+  #offcanvas-requisicion-crear { width: 800px !important; max-width: 100vw; }
   #offcanvas-requisicion-crear .offcanvas-body { padding: 1.5rem; }
   #offcanvas-requisicion-crear .section-divider { margin-bottom: 1.75rem; }
   #offcanvas-requisicion-crear .form-label {
@@ -12,12 +12,21 @@
     font-size: 0.875rem; border-radius: 6px; border-color: #dee2e6;
     transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
+  /* Cada seccion es un paso numerado (el numero lo pone un contador CSS). */
+  #offcanvas-requisicion-crear form { counter-reset: erp-step; }
   #offcanvas-requisicion-crear .section-title {
-    font-size: 0.7rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
-    color: #0d6efd; border-bottom: 2px solid #e9ecef; padding-bottom: 0.5rem; margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.6rem; font-size: 0.98rem; font-weight: 650;
+    text-transform: none; letter-spacing: 0; color: var(--erp-ink); border: 0; padding-bottom: 0; margin-bottom: 0.9rem;
   }
+  #offcanvas-requisicion-crear .section-title::before {
+    counter-increment: erp-step; content: counter(erp-step); flex: 0 0 auto; width: 26px; height: 26px;
+    border-radius: 50%; display: grid; place-items: center; background: var(--erp-info-soft); color: #155e75;
+    font-size: 0.8rem; font-weight: 700;
+  }
+  #offcanvas-requisicion-crear .section-title > i { display: none; }
+  #offcanvas-requisicion-crear .section-divider { padding-bottom: 1.1rem; border-bottom: 1px solid var(--erp-border); }
   #offcanvas-requisicion-crear .offcanvas-footer {
-    border-top: 1px solid #dee2e6; padding: 1rem 1.5rem; background: #f8f9fa;
+    border-top: 1px solid var(--erp-border); padding: 0.85rem 1.5rem; background: #f9fafb;
   }
   #offcanvas-requisicion-crear .table-items th {
     font-size: 0.75rem; font-weight: 600; color: #6c757d; text-transform: uppercase; background-color: #f8f9fa;
@@ -26,10 +35,13 @@
 
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-requisicion-crear" aria-labelledby="offcanvas-requisicion-crear-label">
   <div class="offcanvas-header border-bottom py-3 px-4">
-    <h5 class="offcanvas-title fw-semibold" id="offcanvas-requisicion-crear-label">
-      <i class="bi bi-plus-circle text-primary me-2"></i>
-      {% if mode == 'edit' %}Editar Requisición{% else %}Nueva Requisición de Compra{% endif %}
-    </h5>
+    <div>
+      <h5 class="offcanvas-title fw-semibold" id="offcanvas-requisicion-crear-label">
+        <i class="bi bi-plus-circle text-primary me-2"></i>
+        {% if mode == 'edit' %}Editar requisición{% else %}Nueva requisición de compra{% endif %}
+      </h5>
+      <p class="small text-muted mb-0 mt-1">{% if mode == 'edit' %}Solo se edita mientras es un borrador.{% else %}Describe qué necesitas y por qué. Luego se envía a aprobación y de ahí sale la orden de compra.{% endif %}</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
@@ -45,7 +57,7 @@
       {# documento no pide quitarlos, solo no los incluye en su grid        #}
       {# compacto -- se reubican aqui sin eliminarlos).                     #}
       <div class="section-divider">
-        <p class="section-title"><i class="bi bi-file-earmark-text me-1"></i>Información General</p>
+        <p class="section-title"><i class="bi bi-file-earmark-text me-1"></i>¿Qué numeración y para cuándo?</p>
         <div class="row g-3 mb-3">
           {% if mode != 'edit' %}
           {# Plantilla de Numeración -- OBLIGATORIA, mismo patron que        #}
@@ -121,7 +133,7 @@
       {# distincion visible de "origen") y Proyecto (0..1, documento        #}
       {# #17-20 -- ahora tambien widget buscador+tabla en vez de <select>). #}
       <div class="section-divider">
-        <p class="section-title"><i class="bi bi-folder me-1"></i>Contexto</p>
+        <p class="section-title"><i class="bi bi-folder me-1"></i>¿Para quién y para qué proyecto?</p>
 
         {% if mode != 'edit' %}
         <div class="mb-4">
@@ -178,15 +190,16 @@
       </div>
 
       <div class="section-divider">
-        <label for="req-justificacion" class="form-label">Justificación *</label>
+        <p class="section-title">¿Por qué se necesita?</p>
+        <label for="req-justificacion" class="form-label visually-hidden">Justificación *</label>
         <textarea class="form-control" id="req-justificacion" name="justificacion" rows="3"
                   placeholder="Por que se necesita esta compra..." required>{% if instance %}{{ instance.justificacion }}{% endif %}</textarea>
-        <div class="form-text">Obligatoria para poder enviar la requisición a aprobación.</div>
+        <div class="form-text">Obligatoria: quien aprueba la lee para decidir.</div>
       </div>
 
       <div class="section-divider">
         <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
-          <p class="section-title mb-0 border-0 pb-0"><i class="bi bi-list-check me-1"></i>Items Solicitados</p>
+          <p class="section-title mb-0 border-0 pb-0"><i class="bi bi-list-check me-1"></i>¿Qué necesitas?</p>
           <div class="d-flex gap-2">
             {% if mode != 'edit' %}
             {# Panel manual: busca entre las cotizaciones ya vinculadas      #}
@@ -236,7 +249,8 @@
       </div>
 
       <div class="section-divider">
-        <label for="req-observaciones" class="form-label">Observaciones</label>
+        <p class="section-title">Notas <span class="badge text-bg-light fw-normal ms-1">Opcional</span></p>
+        <label for="req-observaciones" class="form-label visually-hidden">Observaciones</label>
         <textarea class="form-control" id="req-observaciones" name="observaciones" rows="2">{% if instance %}{{ instance.observaciones }}{% endif %}</textarea>
       </div>
     </form>
@@ -244,9 +258,9 @@
 
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
-      <button type="submit" class="btn btn-primary btn-sm px-4" id="btn-guardar-requisicion" form="requisicion-crear-form">
-        <i class="bi bi-save me-1"></i>{% if mode == 'edit' %}Guardar Cambios{% else %}Crear Requisición{% endif %}
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="submit" class="btn btn-primary btn-sm" id="btn-guardar-requisicion" form="requisicion-crear-form">
+        <i class="bi bi-save me-1"></i>{% if mode == 'edit' %}Guardar cambios{% else %}Crear requisición{% endif %}
       </button>
     </div>
   </div>

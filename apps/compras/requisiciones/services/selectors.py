@@ -72,9 +72,49 @@ class RequisicionCompraSelector:
     """Selectores optimizados de solo lectura para RequisicionCompra."""
 
     @staticmethod
-    def get_list(
-        search: str = None, estado: str = None, sede_ids=None, area_ids=None
-    ):
+    def get_kpis() -> dict:
+        """Cantidad y monto estimado por etapa del ciclo, para las tarjetas de la lista.
+
+        Etapas: borrador -> por aprobar -> aprobada (espera su orden) -> en compra
+        (en proceso o parcialmente atendida) -> atendida. Rechazadas y canceladas no
+        tienen tarjeta: salen del ciclo.
+        """
+        from django.db.models import Count, Q, Sum
+
+        qs = RequisicionCompraSelector.get_list()
+        urgentes = Q(prioridad__in=("ALTA", "URGENTE"))
+
+        def etapa(clave, *estados):
+            filtro = Q(estado__in=estados)
+            return {
+                f"{clave}_n": Count("id", filter=filtro),
+                f"{clave}_monto": Sum("total_estimado", filter=filtro),
+            }
+
+        agregados = qs.aggregate(
+            **etapa("borrador", "BORRADOR"),
+            **etapa("pendiente", "PENDIENTE_APROBACION"),
+            **etapa("aprobada", "APROBADA"),
+            **etapa("en_compra", "EN_PROCESO_COMPRA", "PARCIALMENTE_ATENDIDA"),
+            **etapa("atendida", "ATENDIDA"),
+            parcial_n=Count("id", filter=Q(estado="PARCIALMENTE_ATENDIDA")),
+            pendientes_urgentes=Count("id", filter=Q(estado="PENDIENTE_APROBACION") & urgentes),
+            aprobadas_urgentes=Count("id", filter=Q(estado="APROBADA") & urgentes),
+        )
+        resultado = {
+            clave: {
+                "n": agregados[f"{clave}_n"],
+                "monto": agregados[f"{clave}_monto"] or 0,
+            }
+            for clave in ("borrador", "pendiente", "aprobada", "en_compra", "atendida")
+        }
+        resultado["parcial_n"] = agregados["parcial_n"]
+        resultado["pendientes_urgentes"] = agregados["pendientes_urgentes"]
+        resultado["aprobadas_urgentes"] = agregados["aprobadas_urgentes"]
+        return resultado
+
+    @staticmethod
+    def get_list(search: str = None, estado: str = None, sede_ids=None, area_ids=None):
         qs = (
             filter_by_scope(RequisicionCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids)
             .select_related(
@@ -160,6 +200,7 @@ class RequisicionCompraSelector:
 
     @staticmethod
     def get_siguiente_consecutivo() -> int:
-        max_consecutivo = RequisicionCompra.objects.filter(
-        ).aggregate(max_val=Max("consecutivo"))["max_val"]
+        max_consecutivo = RequisicionCompra.objects.filter().aggregate(max_val=Max("consecutivo"))[
+            "max_val"
+        ]
         return (max_consecutivo + 1) if max_consecutivo is not None else 1
