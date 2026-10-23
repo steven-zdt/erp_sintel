@@ -226,6 +226,7 @@ class TransaccionBancariaCRUDService:
         # segundo abono en Cartera si se re-guarda una conciliacion ya
         # existente sin cambiar el flag, ej. solo se edita notas_conciliacion).
         conciliado_previo = transaccion.conciliado
+        factura_uuid_previa = transaccion.factura_uuid
 
         campos_a_guardar = []
         for field in CAMPOS_CONCILIACION:
@@ -276,6 +277,17 @@ class TransaccionBancariaCRUDService:
         # COMPRA->CxP) el mismo, nunca bloquea la conciliacion bancaria. Antes
         # este metodo repetia, con dos bloques try/except casi identicos, la
         # misma logica que ya vive (y esta probada) en ese servicio.
+        if conciliado_previo and not transaccion.conciliado and factura_uuid_previa:
+            from apps.bancos.services.payment_application_service import (
+                PaymentApplicationService,
+            )
+
+            PaymentApplicationService.revertir_documento(
+                factura_uuid_previa,
+                abs(transaccion.valor),
+                motivo="Movimiento des-conciliado.",
+            )
+
         if transaccion.factura_uuid and transaccion.conciliado and not conciliado_previo:
             from apps.bancos.services.payment_application_service import (
                 PaymentApplicationService,
@@ -483,10 +495,10 @@ class MovimientoBancarioAplicacionCRUDService:
 
     @staticmethod
     def _sincronizar_conciliado(transaccion: TransaccionBancaria):
-        """Solo ASCIENDE conciliado a True cuando el 100% del movimiento
-        esta aplicado -- nunca lo revierte a False (ver docstring de clase)."""
-        if transaccion.conciliado:
-            return
+        """`conciliado` sube a True cuando el 100% del movimiento esta aplicado y, desde el
+        reverso de abonos (B-07), vuelve a False si una aplicacion se borra o se reduce y ya no
+        queda completo. Un movimiento vinculado por el camino legado (factura/proveedor/cliente
+        en la propia transaccion) no se baja: ese vinculo se quita con `conciliar`."""
         monto_movimiento = abs(transaccion.valor)
         total_aplicado = sum(
             (
@@ -495,9 +507,17 @@ class MovimientoBancarioAplicacionCRUDService:
             ),
             Decimal("0.00"),
         )
-        if monto_movimiento - total_aplicado <= TOLERANCIA_APLICACION:
+        completo = monto_movimiento - total_aplicado <= TOLERANCIA_APLICACION
+        if not transaccion.conciliado and completo:
             transaccion.conciliado = True
             transaccion.save(update_fields=["conciliado"])
+        elif transaccion.conciliado and not completo:
+            vinculo_legado = (
+                transaccion.factura_uuid or transaccion.proveedor_uuid or transaccion.cliente_uuid
+            )
+            if not vinculo_legado:
+                transaccion.conciliado = False
+                transaccion.save(update_fields=["conciliado"])
 
     @staticmethod
     @transaction.atomic
@@ -664,6 +684,19 @@ class MovimientoBancarioAplicacionCRUDService:
                 monto_nuevo - monto_previo,
             )
 
+        es_factura_previa = (
+            tipo_referencia_previo in ("FACTURA_VENTA", "FACTURA_COMPRA") and referencia_uuid_previa
+        )
+        cambia_referencia = (
+            tipo_referencia_previo != tipo_referencia_final
+            or referencia_uuid_previa != referencia_uuid_final
+        )
+        # Reasignada a otra factura: la nueva compite por su saldo con el monto completo.
+        if cambia_referencia:
+            MovimientoBancarioAplicacionCRUDService._validar_saldo_factura(
+                tipo_referencia_final, referencia_uuid_final, monto_nuevo
+            )
+
         for field in (
             "tipo_referencia",
             "referencia_uuid",
@@ -677,6 +710,29 @@ class MovimientoBancarioAplicacionCRUDService:
                 setattr(aplicacion, field, data[field])
         aplicacion.full_clean()
         aplicacion.save()
+
+        # B-07: lo que la aplicacion ya abono se revierte si se reasigna a otra factura o si el
+        # monto baja (antes Cartera/CxP quedaban con el abono sin que nada lo respaldara).
+        if es_factura_previa:
+            from apps.bancos.services.payment_application_service import (
+                PaymentApplicationService,
+            )
+
+            if cambia_referencia:
+                PaymentApplicationService.revertir_documento(
+                    referencia_uuid_previa,
+                    monto_previo,
+                    motivo="Aplicacion bancaria reasignada a otra factura.",
+                )
+                PaymentApplicationService.sincronizar_documento(
+                    referencia_uuid_final, monto_nuevo, aplicacion.fecha_aplicacion
+                )
+            elif monto_nuevo < monto_previo:
+                PaymentApplicationService.revertir_documento(
+                    referencia_uuid_previa,
+                    monto_previo - monto_nuevo,
+                    motivo="Aplicacion bancaria reducida.",
+                )
 
         MovimientoBancarioAplicacionCRUDService._sincronizar_conciliado(transaccion)
 
@@ -709,7 +765,23 @@ class MovimientoBancarioAplicacionCRUDService:
     def eliminar_aplicacion(aplicacion: MovimientoBancarioAplicacion) -> None:
         aplicacion_uuid = aplicacion.uuid
         transaccion_id = aplicacion.transaccion_id
+        tipo_previo = aplicacion.tipo_referencia
+        referencia_previa = aplicacion.referencia_uuid
+        monto_previo = aplicacion.monto_aplicado
         aplicacion.delete()
+
+        # B-07: borrar la aplicacion revierte el abono que hizo en Cartera/CxP y, si el movimiento
+        # ya no queda aplicado al 100%, vuelve a pendiente.
+        if tipo_previo in ("FACTURA_VENTA", "FACTURA_COMPRA") and referencia_previa:
+            from apps.bancos.services.payment_application_service import (
+                PaymentApplicationService,
+            )
+
+            PaymentApplicationService.revertir_documento(
+                referencia_previa, monto_previo, motivo="Aplicacion bancaria eliminada."
+            )
+        transaccion = TransaccionBancaria.objects.select_for_update().get(pk=transaccion_id)
+        MovimientoBancarioAplicacionCRUDService._sincronizar_conciliado(transaccion)
         logger.info(
             "[MovimientoBancarioAplicacionCRUD] Eliminada aplicacion uuid=%s tx_id=%s",
             aplicacion_uuid,

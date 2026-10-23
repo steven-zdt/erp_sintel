@@ -80,6 +80,31 @@ class VentaListSerializer(serializers.ModelSerializer):
     factura_uuid = serializers.SerializerMethodField()
     estado_pago = serializers.SerializerMethodField()
     resolucion_prefijo = serializers.SerializerMethodField()
+    total_retenciones = serializers.SerializerMethodField()
+    total_a_cobrar = serializers.SerializerMethodField()
+
+    def _retenido(self, obj):
+        """Retenciones de la pagina completa en UNA consulta (sin N+1 por fila)."""
+        from decimal import Decimal
+
+        cache = self.root.__dict__.setdefault("_cache_retenido_listado", {})
+        if obj.id not in cache:
+            from apps.contabilidad.services.retenciones_service import RetencionesService
+
+            padre = self.parent
+            filas = list(padre.instance) if padre is not None and hasattr(padre, "child") else [obj]
+            por_doc = RetencionesService.totales_retenciones_por_documentos(
+                "ventas", "Venta", [f.id for f in filas]
+            )
+            for f in filas:
+                cache[f.id] = sum(por_doc.get(f.id, {}).values(), Decimal("0.00"))
+        return cache[obj.id]
+
+    def get_total_retenciones(self, obj) -> str:
+        return str(self._retenido(obj))
+
+    def get_total_a_cobrar(self, obj) -> str:
+        return str(obj.total_neto - self._retenido(obj))
 
     class Meta:
         model = Venta
@@ -92,6 +117,8 @@ class VentaListSerializer(serializers.ModelSerializer):
             "subtotal",
             "impuestos",
             "total_neto",
+            "total_retenciones",
+            "total_a_cobrar",
             "numero_factura",
             "cliente_id",
             "cliente_nombre",

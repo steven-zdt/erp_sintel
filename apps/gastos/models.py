@@ -164,6 +164,18 @@ class DocumentoSoporte(BaseModel):
         max_digits=12, decimal_places=2, validators=[MinValueValidator(Decimal("0.01"))]
     )
 
+    iva = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name=_("IVA"),
+        help_text=_(
+            "IVA del documento del proveedor (descontable). Es la base de la ReteIVA; "
+            "total = subtotal + IVA - retenciones."
+        ),
+    )
+
     RETEFUENTE_CHOICES = [
         ("0.00", "0% - Sin Retefuente"),
         ("0", "0% - Sin Retefuente"),

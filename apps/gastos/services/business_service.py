@@ -379,6 +379,17 @@ class GastoBusinessService:
             # DIAN. La resolucion solo controla la numeracion consecutiva del documento soporte.
             subtotal = Decimal(str(ds_data.get("subtotal", 0)))
             ds_data["subtotal"] = subtotal
+            try:
+                iva = Decimal(str(ds_data.get("iva") or 0))
+            except ArithmeticError:
+                iva = Decimal("-1")
+            if iva < 0:
+                return (
+                    False,
+                    {"error": "iva_invalido", "message": "El IVA no puede ser negativo."},
+                    400,
+                )
+            ds_data["iva"] = iva
 
             # [SSoT] Obtener retenciones configuradas para el proveedor
             from apps.contabilidad.services.retenciones_service import RetencionesService
@@ -396,13 +407,14 @@ class GastoBusinessService:
             monto_reteica = RetencionesService.calcular_monto_retencion(
                 "RETEICA", config_ret["reteica_porcentaje"], subtotal
             )
+            # La ReteIVA se calcula sobre el IVA del documento (sin IVA no hay ReteIVA)
             monto_reteiva = RetencionesService.calcular_monto_retencion(
-                "RETEIVA", config_ret["reteiva_porcentaje"], subtotal
+                "RETEIVA", config_ret["reteiva_porcentaje"], iva
             )
 
-            total_neto = (subtotal - monto_retefuente - monto_reteica - monto_reteiva).quantize(
-                Decimal("0.01")
-            )
+            total_neto = (
+                subtotal + iva - monto_retefuente - monto_reteica - monto_reteiva
+            ).quantize(Decimal("0.01"))
             ds_data["total"] = total_neto
 
             # 3. Persistencia via CRUD
@@ -414,11 +426,12 @@ class GastoBusinessService:
             # 4. Registrar Retenciones en Contabilidad (v3.7.1)
             for tipo in ["RETEFUENTE", "RETEICA", "RETEIVA"]:
                 pct = config_ret.get(f"{tipo.lower()}_porcentaje", Decimal("0.00"))
-                if pct > 0:
+                base = iva if tipo == "RETEIVA" else subtotal
+                if pct > 0 and base > 0:
                     RetencionesService.crear_retencion(
                         tipo=tipo,
                         porcentaje=pct,
-                        base=subtotal,
+                        base=base,
                         documento_origen_app="gastos",
                         documento_origen_modelo="DocumentoSoporte",
                         documento_origen_id=documento.id,

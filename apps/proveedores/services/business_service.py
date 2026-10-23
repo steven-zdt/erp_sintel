@@ -532,6 +532,34 @@ class CuentasPagarBusinessService:
         return cuenta_pagar_obj
 
     @staticmethod
+    @transaction.atomic
+    def revertir_abono_desde_conciliacion_bancaria(factura_uuid, monto, motivo=""):
+        """
+        Reverso (B-07) de un abono hecho por Bancos sobre una CxP: resta `monto` de lo pagado
+        (nunca mas de lo pagado) y lo deja anotado en las observaciones. Retorna la CxP, o None
+        si no hay nada que revertir.
+        """
+        from apps.proveedores.models import CuentasPagar
+
+        try:
+            monto = Decimal(str(monto or "0"))
+        except Exception:
+            return None
+        if monto <= Decimal("0"):
+            return None
+
+        cuenta = CuentasPagar.objects.select_for_update().filter(factura_uuid=factura_uuid).first()
+        if cuenta is None or cuenta.valor_pagado <= Decimal("0"):
+            return None
+
+        reverso = min(monto, cuenta.valor_pagado)
+        cuenta.valor_pagado -= reverso
+        nota = f"Reverso de abono bancario por {reverso}. {motivo}".strip()
+        cuenta.observaciones = f"{cuenta.observaciones} | {nota}" if cuenta.observaciones else nota
+        cuenta.save()
+        return cuenta
+
+    @staticmethod
     def registrar_abono_desde_conciliacion_bancaria(
         factura_uuid, monto, fecha=None, observaciones=None
     ):

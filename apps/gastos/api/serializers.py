@@ -343,7 +343,7 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
     # El documento soporte ya tiene numeracion DIAN, retenciones y total calculados con estos
     # datos: el formulario de edicion los reenvia, pero cambiarlos aqui no recalcula nada. En
     # vez de responder 200 y descartar el cambio en silencio, se rechaza con el motivo.
-    CAMPOS_EMITIDOS = ("proveedor", "resolucion_dian", "fecha", "subtotal")
+    CAMPOS_EMITIDOS = ("proveedor", "resolucion_dian", "fecha", "subtotal", "iva")
 
     def _rechazar_cambios_en_campos_emitidos(self) -> None:
         instancia = self.instance
@@ -363,9 +363,9 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
                 cambio = str(valor) not in actuales[campo]
             elif campo == "fecha":
                 cambio = str(valor)[:10] != str(instancia.fecha)
-            else:  # subtotal
+            else:  # subtotal / iva
                 try:
-                    cambio = Decimal(str(valor)) != instancia.subtotal
+                    cambio = Decimal(str(valor)) != getattr(instancia, campo)
                 except InvalidOperation:
                     cambio = True
             if cambio:
@@ -399,6 +399,7 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
             "descripcion",
             "observaciones",
             "subtotal",
+            "iva",
             "total_retefuente",
             "total_reteica",
             "total_reteiva",
@@ -428,6 +429,7 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
             "vendedor_direccion",
             "vendedor_telefono",
             "subtotal",
+            "iva",
             "total_retefuente",
             "total_reteica",
             "total_reteiva",
@@ -506,6 +508,13 @@ class GastoEntradaSerializer(DocumentoSoporteDetailSerializer):
 
     resolucion_dian = serializers.IntegerField(help_text="ID de la resolucion DIAN (obligatorio).")
     subtotal = serializers.DecimalField(max_digits=15, decimal_places=2)
+    iva = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        required=False,
+        min_value=0,
+        help_text="IVA del documento (base de la ReteIVA). Por defecto 0.",
+    )
     fecha = serializers.DateField(help_text="Fecha del documento del proveedor.")
 
     class Meta(DocumentoSoporteDetailSerializer.Meta):
@@ -513,5 +522,6 @@ class GastoEntradaSerializer(DocumentoSoporteDetailSerializer):
             *DocumentoSoporteDetailSerializer.Meta.fields,
             "resolucion_dian",
             "subtotal",
+            "iva",
             "fecha",
         )

@@ -91,3 +91,44 @@ class PaymentApplicationService:
                 exc,
             )
         return None
+
+    @staticmethod
+    def revertir_documento(factura_uuid, monto, motivo=""):
+        """Reverso (B-07) de lo abonado por `sincronizar_documento()`: se borro o redujo la
+        aplicacion bancaria, o se des-concilio el movimiento. Misma politica best-effort."""
+        if not factura_uuid or monto is None:
+            return None
+        try:
+            monto = Decimal(str(monto))
+        except Exception:
+            return None
+        if monto <= 0:
+            return None
+
+        from apps.facturas.models import Factura
+
+        factura = Factura.objects.filter(uuid=factura_uuid).only("id", "naturaleza").first()
+        if not factura:
+            return None
+        try:
+            if factura.naturaleza == "VENTA":
+                from apps.clientes.services.business_service import CarteraBusinessService
+
+                return CarteraBusinessService.revertir_abono_desde_conciliacion_bancaria(
+                    factura_uuid=factura_uuid, monto=monto, motivo=motivo
+                )
+            if factura.naturaleza == "COMPRA":
+                from apps.proveedores.services.business_service import (
+                    CuentasPagarBusinessService,
+                )
+
+                return CuentasPagarBusinessService.revertir_abono_desde_conciliacion_bancaria(
+                    factura_uuid=factura_uuid, monto=monto, motivo=motivo
+                )
+        except Exception as exc:
+            logger.warning(
+                "[PaymentApplicationService] No se pudo revertir abono de factura_uuid=%s: %s",
+                factura_uuid,
+                exc,
+            )
+        return None

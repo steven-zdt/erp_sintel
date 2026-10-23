@@ -163,6 +163,8 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
                     "proveedor": proveedor.id,
                     "fecha": self.hoy,
                     "subtotal": "1000000.00",
+                    # el proveedor con ReteIVA trae IVA (la ReteIVA se calcula sobre el IVA)
+                    "iva": "190000.00" if proveedor is prov_reteiva else "0",
                     "numero_documento_proveedor": ref,
                     "descripcion": f"Gasto {ref}",
                     "categoria_contable": categoria,
@@ -306,9 +308,12 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
             documento_origen_app="gastos", descripcion__contains="ReteIVA"
         )
         haber = dict(asiento.movimientos.filter(haber__gt=0).values_list("descripcion", "haber"))
-        # Base 1.000.000, ReteIVA 15 %: total neto 850.000 + retencion 150.000.
-        self.assertEqual(haber["RETEIVA"], D("150000.00"))
-        self.assertEqual(haber["PASIVO_COMPRA_GASTO"], D("850000.00"))
+        # Subtotal 1.000.000 + IVA 190.000; ReteIVA 15 % sobre el IVA = 28.500;
+        # total neto 1.161.500 (= 1.190.000 - 28.500).
+        self.assertEqual(haber["RETEIVA"], D("28500.00"))
+        self.assertEqual(haber["PASIVO_COMPRA_GASTO"], D("1161500.00"))
+        debe = dict(asiento.movimientos.filter(debe__gt=0).values_list("descripcion", "debe"))
+        self.assertEqual(debe["IVA_DESCONTABLE"], D("190000.00"))
 
     def test_gasto_con_categoria_usa_la_cuenta_de_la_categoria(self):
         ContabilidadBusinessService().ejecutar_integracion_completa()

@@ -396,6 +396,40 @@ class CarteraBusinessService:
 
     @staticmethod
     @transaction.atomic
+    def revertir_abono_desde_conciliacion_bancaria(factura_uuid, monto, motivo=""):
+        """
+        Reverso (B-07) de un abono hecho por Bancos: se borro/redujo la aplicacion o se
+        des-concilio el movimiento. Resta `monto` de lo pagado (nunca mas de lo pagado) y deja
+        una CarteraNota con el motivo. Igual que el abono: nunca propaga una excepcion al caller.
+        Retorna la Cartera, o None si no hay nada que revertir.
+        """
+        from decimal import Decimal
+
+        from ..models import Cartera, CarteraNota
+
+        try:
+            monto = Decimal(str(monto or "0"))
+        except Exception:
+            return None
+        if monto <= Decimal("0"):
+            return None
+
+        cartera = Cartera.objects.select_for_update().filter(factura_uuid=factura_uuid).first()
+        if cartera is None or cartera.valor_pagado <= Decimal("0"):
+            return None
+
+        reverso = min(monto, cartera.valor_pagado)
+        cartera.valor_pagado -= reverso
+        cartera.save()
+        CarteraNota.objects.create(
+            cartera=cartera,
+            tipo="OTRO",
+            texto=f"Reverso de abono bancario por {reverso}. {motivo}".strip(),
+        )
+        return cartera
+
+    @staticmethod
+    @transaction.atomic
     def registrar_abono_desde_conciliacion_bancaria(factura_uuid, monto, fecha=None):
         """
         DEUDA-C03 "Clientes + Cartera" (decision del usuario, 2026-09-11):

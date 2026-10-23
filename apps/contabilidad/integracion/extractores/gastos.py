@@ -46,6 +46,7 @@ class ExtractorGastos(AbstractExtractor):
                 "id",
                 "fecha",
                 "subtotal",
+                "iva",
                 "total",
                 "consecutivo",
                 # retefuente/reteica_porcentaje eliminados en v3.7.1 Pull Model
@@ -85,6 +86,11 @@ class ExtractorGastos(AbstractExtractor):
                 lado="DEBE",
             )
         )
+
+        # 1b. IVA descontable (DEBIT) del documento del proveedor, si lo trae
+        iva = getattr(doc, "iva", None) or Decimal("0")
+        if iva > 0:
+            lineas.append(LineaTransaccion(concepto="IVA_DESCONTABLE", monto=iva, lado="DEBE"))
 
         # 2. Retentions (CREDIT) — Pull Model v3.7.1: leer desde Retencion via @property
         # RETEIVA: procesar_gasto la descuenta del total; sin esta linea el asiento

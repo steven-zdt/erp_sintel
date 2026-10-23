@@ -1138,6 +1138,9 @@ class VentaBusinessService:
             },
             items_data=items_data,
         )
+        # Las retenciones configuradas en el cliente se fotografian mientras la venta aun es
+        # BORRADOR; al vincularse queda FACTURADA y ya no se recalcula.
+        VentaRetencionesService.sincronizar(venta)
         venta = VentaCRUDService.vincular_factura(venta, factura)
 
         # Mismo bug/fix que en vincular_factura_existente() -- propagar la
