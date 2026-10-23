@@ -389,3 +389,59 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-flow__step.is-current::before { background: var(--erp-ok); }
 .erp-flow__step.is-current .erp-flow__dot { border-color: var(--erp-info); color: #155e75; box-shadow: 0 0 0 3px var(--erp-info-soft); }
 
+
+/* ── Aviso destacado (todo en orden / hay algo pendiente) ─────────────── */
+.erp-callout {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--erp-radius);
+  background: var(--erp-ok-soft);
+  color: #166534;
+  font-weight: 600;
+}
+.erp-callout i { font-size: 1.3rem; }
+.erp-callout small { display: block; font-weight: 400; color: #166534; opacity: 0.85; }
+
+/* ── Barra comparativa (p. ej. ingresos frente a egresos) ─────────────── */
+.erp-bar { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--erp-neutral-soft); }
+.erp-bar__seg { height: 100%; min-width: 2px; }
+.erp-bar__seg--in { background: var(--erp-ok); }
+.erp-bar__seg--out { background: var(--erp-pending); }
+.erp-bar-legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.78rem; color: var(--erp-ink-soft); margin-top: 0.4rem; }
+.erp-bar-legend i { font-size: 0.6rem; vertical-align: middle; margin-right: 0.25rem; }
+
+/* ── Tarjeta de area: una cifra principal y tres de apoyo ─────────────── */
+.erp-area-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 0.75rem; }
+.erp-area {
+  --area-color: var(--erp-info);
+  --area-soft: var(--erp-info-soft);
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius);
+  box-shadow: var(--erp-shadow);
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+}
+.erp-area--ok { --area-color: var(--erp-ok); --area-soft: var(--erp-ok-soft); }
+.erp-area--pending { --area-color: var(--erp-pending); --area-soft: var(--erp-pending-soft); }
+.erp-area--danger { --area-color: var(--erp-danger); --area-soft: var(--erp-danger-soft); }
+.erp-area__head { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.6rem; }
+.erp-area__icon {
+  width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--area-soft); color: var(--area-color); font-size: 1.05rem; flex: 0 0 auto;
+}
+.erp-area__title { font-weight: 650; font-size: 0.92rem; color: var(--erp-ink); flex: 1 1 auto; margin: 0; }
+.erp-area__link { font-size: 0.78rem; font-weight: 600; text-decoration: none; color: var(--area-color); white-space: nowrap; }
+.erp-area__link:hover { text-decoration: underline; }
+.erp-area__main { font-size: 1.55rem; font-weight: 700; line-height: 1.15; }
+.erp-area__main-label { font-size: 0.78rem; color: var(--erp-ink-soft); margin-bottom: 0.6rem; }
+.erp-area__rows { margin: 0; border-top: 1px solid var(--erp-border); padding-top: 0.5rem; }
+.erp-area__rows > div { display: flex; justify-content: space-between; gap: 0.5rem; padding: 0.18rem 0; font-size: 0.84rem; }
+.erp-area__rows dt { font-weight: 400; color: var(--erp-ink-soft); }
+.erp-area__rows dd { margin: 0; font-weight: 600; }
+.erp-area__rows .is-alert { color: var(--erp-danger); }
+.erp-area__rows .is-warn { color: var(--erp-pending); }
+.erp-area__empty { font-size: 0.84rem; color: var(--erp-ink-soft); margin: 0; }

@@ -52,6 +52,8 @@
         console.log(`${MOD} Inicializando...`);
         try {
             _metricas = await cargarMetricas(forzar);
+            renderizarAtencion();
+            renderizarMes();
             renderizarWidgetFacturas();
             renderizarWidgetInventario();
             renderizarWidgetEmpleados();
@@ -61,6 +63,7 @@
             renderizarWidgetClientes();
             actualizarHeader();
             inicializarTablaSedes();
+            cargarAprobaciones();
             _inicializado = true;
         } catch (error) {
             console.error(`${MOD} Error:`, error);
@@ -70,173 +73,257 @@
 
     // ── Helpers de renderizado ──────────────────────────────────────────────
 
-    function metricBox(label, value, colorClass) {
-        return `<div class="dashboard-metric-box">
-                    <div class="metric-val ${colorClass || ''}">${value}</div>
-                    <div class="metric-lbl">${label}</div>
-                </div>`;
+    const esc = (txt) => {
+        const div = d.createElement('div');
+        div.textContent = txt == null ? '' : String(txt);
+        return div.innerHTML;
+    };
+    // Solo la etiqueta: el numero ya va grande en la tarjeta.
+    const plural = (n, uno, varios) => (parseInt(n) === 1 ? uno : varios);
+
+    /** Lleva al modulo pedido (mismo efecto que pulsarlo en el menu lateral). */
+    function irAModulo(tab) {
+        const enlace = d.querySelector(`#nav a[data-tab="${tab}"]`);
+        if (enlace) enlace.click();
     }
 
-    function widgetCard(iconClass, bgClass, textClass, title, subtitle, metricsHtml) {
-        return `<div class="card dashboard-widget-card h-100">
-                    <div class="card-body p-3">
-                        <div class="d-flex align-items-center mb-3">
-                            <div class="dashboard-kpi-icon ${bgClass} ${textClass} me-3">
-                                <i class="bi ${iconClass}"></i>
-                            </div>
-                            <div class="flex-grow-1 min-w-0">
-                                <h6 class="card-title mb-0 fw-semibold">${title}</h6>
-                                <small class="text-muted">${subtitle}</small>
-                            </div>
-                        </div>
-                        <div class="row g-2">${metricsHtml}</div>
+    // Una tarjeta de area: cifra principal y tres de apoyo, con enlace al modulo.
+    // filas: [[etiqueta, valor, nivel('alert'|'warn'|'')], ...]
+    function areaCard(modulo, icono, variante, titulo, etiquetaPrincipal, valorPrincipal, filas) {
+        const rows = filas.map(([et, val, nivel]) =>
+            `<div><dt>${esc(et)}</dt><dd class="${nivel ? 'is-' + nivel : ''}">${val}</dd></div>`
+        ).join('');
+        return `<div class="erp-area ${variante}">
+                    <div class="erp-area__head">
+                        <span class="erp-area__icon"><i class="bi ${icono}"></i></span>
+                        <h6 class="erp-area__title">${esc(titulo)}</h6>
+                        <a href="#${modulo}" class="erp-area__link" data-ir="${modulo}">Ver <i class="bi bi-arrow-right-short"></i></a>
                     </div>
+                    <div class="erp-area__main erp-num">${valorPrincipal}</div>
+                    <div class="erp-area__main-label">${esc(etiquetaPrincipal)}</div>
+                    <dl class="erp-area__rows">${rows}</dl>
                 </div>`;
     }
 
-    function metricCol(label, value, colorClass, cols) {
-        const w = cols || '6';
-        return `<div class="col-${w}">${metricBox(label, value, colorClass)}</div>`;
+    function sinDatos(modulo, icono, variante, titulo) {
+        return `<div class="erp-area ${variante}">
+                    <div class="erp-area__head">
+                        <span class="erp-area__icon"><i class="bi ${icono}"></i></span>
+                        <h6 class="erp-area__title">${esc(titulo)}</h6>
+                    </div>
+                    <p class="erp-area__empty">Aún no hay datos de esta área.</p>
+                </div>`;
     }
 
-    // ── Widgets ─────────────────────────────────────────────────────────────
+    const nivelSi = (n, nivel) => (parseInt(n) > 0 ? nivel : '');
+
+    // ── 1. Lo que necesita atencion ─────────────────────────────────────────
+    // Se arma con las mismas metricas: lo vencido primero, luego lo pendiente.
+
+    function renderizarAtencion(aprobaciones) {
+        const el = d.getElementById('dashboard-atencion');
+        if (!el || !_metricas) return;
+        const items = [];
+        const f = _metricas.facturas, inv = _metricas.inventario, emp = _metricas.empleados;
+        const g = _metricas.gastos, p = _metricas.proyectos, prov = _metricas.proveedores;
+
+        if (f && f.facturas_vencidas > 0) items.push({ nivel: 3, clase: 'erp-kpi--danger', icono: 'bi-exclamation-octagon', valor: num(f.facturas_vencidas), texto: plural(f.facturas_vencidas, 'factura vencida', 'facturas vencidas'), sub: 'Pasó su fecha de pago', ir: 'facturas' });
+        if (p && p.tareas_vencidas > 0) items.push({ nivel: 3, clase: 'erp-kpi--danger', icono: 'bi-alarm', valor: num(p.tareas_vencidas), texto: plural(p.tareas_vencidas, 'tarea vencida', 'tareas vencidas'), sub: 'En tus proyectos', ir: 'proyectos' });
+        if (aprobaciones && aprobaciones.pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-check2-square', valor: num(aprobaciones.pendientes), texto: plural(aprobaciones.pendientes, 'solicitud por aprobar', 'solicitudes por aprobar'), sub: 'Esperan tu visto bueno', ancla: 'centro-aprobaciones-section' });
+        if (inv && inv.productos_bajo_stock > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-box-seam', valor: num(inv.productos_bajo_stock), texto: plural(inv.productos_bajo_stock, 'producto con stock bajo', 'productos con stock bajo'), sub: 'Conviene reponerlos', ir: 'inventario' });
+        if (emp && emp.nominas_pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-people', valor: num(emp.nominas_pendientes), texto: plural(emp.nominas_pendientes, 'nómina pendiente', 'nóminas pendientes'), sub: 'Falta procesarlas', ir: 'empleados' });
+        if (g && g.gastos_pendientes > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-receipt', valor: num(g.gastos_pendientes), texto: plural(g.gastos_pendientes, 'gasto pendiente', 'gastos pendientes'), sub: 'Sin cerrar', ir: 'gastos' });
+        if (f && f.facturas_pendientes > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-file-earmark-text', valor: num(f.facturas_pendientes), texto: plural(f.facturas_pendientes, 'factura pendiente', 'facturas pendientes'), sub: 'Aún sin cobrar', ir: 'facturas' });
+        if (prov && parseFloat(prov.cartera_pendiente) > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-truck', valor: COP(prov.cartera_pendiente), texto: 'por pagar a proveedores', sub: 'Cartera pendiente', ir: 'proveedores' });
+
+        if (!items.length) {
+            el.innerHTML = '<div class="erp-callout"><i class="bi bi-check-circle-fill"></i><div>Todo en orden<small>No hay nada vencido ni pendiente que requiera tu atención.</small></div></div>';
+            return;
+        }
+        items.sort((a, b) => b.nivel - a.nivel);
+        el.innerHTML = '<div class="erp-kpi-grid">' + items.map((it) => {
+            const destino = it.ir ? `data-ir="${it.ir}"` : `data-ancla="${it.ancla}"`;
+            return `<button type="button" class="erp-kpi ${it.clase}" ${destino} title="Ir a verlo">
+                        <span class="erp-kpi__icon"><i class="bi ${it.icono}"></i></span>
+                        <span class="erp-kpi__body">
+                            <span class="erp-kpi__value d-block erp-num">${it.valor}</span>
+                            <span class="erp-kpi__label d-block">${esc(it.texto)}</span>
+                            <span class="erp-kpi__sub d-block">${esc(it.sub)}</span>
+                        </span>
+                    </button>`;
+        }).join('') + '</div>';
+    }
+
+    // ── 2. Como va el mes ───────────────────────────────────────────────────
+
+    function renderizarMes() {
+        const el = d.getElementById('dashboard-mes');
+        if (!el || !_metricas) return;
+        const emp = _metricas.empleados || {};
+        const ingresos = parseFloat(_metricas.facturas?.ingresos_mes) || 0;
+        const gastos = parseFloat(_metricas.gastos?.total_gastos_mes) || 0;
+        const nomina = parseFloat(emp.total_nomina_mes ?? emp['total_nómina_mes']) || 0;
+        const egresos = gastos + nomina;
+        const resultado = ingresos - egresos;
+        const total = ingresos + egresos;
+        const pIn = total ? Math.round((ingresos / total) * 100) : 0;
+        const claseResultado = resultado < 0 ? 'erp-kpi--danger' : 'erp-kpi--ok';
+        const iconoResultado = resultado < 0 ? 'bi-arrow-down-right-circle' : 'bi-arrow-up-right-circle';
+
+        const tile = (clase, icono, etiqueta, valor, sub) =>
+            `<div class="erp-kpi ${clase}">
+                <span class="erp-kpi__icon"><i class="bi ${icono}"></i></span>
+                <div class="erp-kpi__body">
+                    <div class="erp-kpi__label">${esc(etiqueta)}</div>
+                    <div class="erp-kpi__value erp-num">${valor}</div>
+                    <div class="erp-kpi__sub">${esc(sub)}</div>
+                </div>
+            </div>`;
+
+        el.innerHTML = '<div class="erp-kpi-grid">' +
+            tile('erp-kpi--ok', 'bi-cash-stack', 'Ingresos', COP(ingresos), 'Facturado este mes') +
+            tile('erp-kpi--pending', 'bi-receipt', 'Gastos', COP(gastos), 'Documentos soporte vigentes') +
+            tile('erp-kpi--info', 'bi-people', 'Nómina', COP(nomina), 'Pagos al equipo') +
+            tile(claseResultado, iconoResultado, 'Resultado estimado', COP(resultado), resultado < 0 ? 'Gastas más de lo que facturas' : 'Lo que queda del mes') +
+            '</div>' +
+            (total
+                ? `<div class="erp-bar" role="img" aria-label="Ingresos ${pIn}% frente a egresos ${100 - pIn}%">
+                       <div class="erp-bar__seg erp-bar__seg--in" style="width:${pIn}%"></div>
+                       <div class="erp-bar__seg erp-bar__seg--out" style="width:${100 - pIn}%"></div>
+                   </div>
+                   <div class="erp-bar-legend">
+                       <span><i class="bi bi-circle-fill text-success"></i>Ingresos ${pIn}%</span>
+                       <span><i class="bi bi-circle-fill" style="color:var(--erp-pending)"></i>Gastos y nómina ${100 - pIn}%</span>
+                       <span class="ms-auto">Estimado: ingresos facturados menos gastos y nómina del mes.</span>
+                   </div>`
+                : '<p class="small text-muted mb-0">Aún no hay movimientos este mes.</p>');
+    }
+
+    // ── 3. Areas ────────────────────────────────────────────────────────────
 
     function renderizarWidgetFacturas() {
         const el = d.getElementById('widget-facturas');
-        if (!el || !_metricas?.facturas) return;
-        const f = _metricas.facturas;
-        el.innerHTML = widgetCard(
-            'bi-file-invoice-dollar',
-            'bg-primary bg-opacity-10',
-            'text-primary',
-            'Facturación',
-            'Mes actual',
-            metricCol('Total', num(f.total_facturas), '') +
-            metricCol('Ingresos Mes', COP(f.ingresos_mes), 'text-success') +
-            metricCol('Pendientes', num(f.facturas_pendientes), 'text-warning') +
-            metricCol('Vencidas', num(f.facturas_vencidas), 'text-danger')
-        );
-    }
-
-    function renderizarWidgetInventario() {
-        const el = d.getElementById('widget-inventario');
-        if (!el || !_metricas?.inventario) return;
-        const inv = _metricas.inventario;
-        el.innerHTML = widgetCard(
-            'bi-box-seam',
-            'bg-success bg-opacity-10',
-            'text-success',
-            'Inventario',
-            'Kardex activo',
-            metricCol('Ítems', num(inv.total_productos), '') +
-            metricCol('Valor', COP(inv.valor_inventario), 'text-success') +
-            metricCol('Bajo Stock', num(inv.productos_bajo_stock), 'text-danger') +
-            metricCol('Movs. Mes', num(inv.movimientos_mes), 'text-info')
-        );
-    }
-
-    function renderizarWidgetEmpleados() {
-        const el = d.getElementById('widget-empleados');
-        if (!el || !_metricas?.empleados) return;
-        const emp = _metricas.empleados;
-        const nominaMes = emp.total_nomina_mes ?? emp['total_nómina_mes'] ?? 0;
-        el.innerHTML = widgetCard(
-            'bi-people-fill',
-            'bg-info bg-opacity-10',
-            'text-info',
-            'Empleados',
-            'Planta activa',
-            metricCol('Total', num(emp.total_empleados), '') +
-            metricCol('Activos', num(emp.empleados_activos), 'text-success') +
-            metricCol('Nómina Mes', COP(nominaMes), 'text-primary') +
-            metricCol('Pend. Nómina', num(emp.nominas_pendientes), 'text-warning')
-        );
-    }
-
-    function renderizarWidgetGastos() {
-        const el = d.getElementById('widget-gastos');
         if (!el) return;
-        const g = _metricas?.gastos;
-        if (!g) { el.innerHTML = widgetCard('bi-cash-stack','bg-warning bg-opacity-10','text-warning','Gastos','Mes actual','<div class="col-12"><p class="text-muted small mb-0">Sin datos de gastos</p></div>'); return; }
-        el.innerHTML = widgetCard(
-            'bi-cash-stack',
-            'bg-warning bg-opacity-10',
-            'text-warning',
-            'Gastos',
-            'Mes actual',
-            metricCol('Total Mes', COP(g.total_gastos_mes), 'text-warning') +
-            metricCol('Promedio', COP(g.gasto_promedio), '') +
-            metricCol('Pendientes', num(g.gastos_pendientes), 'text-warning') +
-            metricCol('Anulados', num(g.gastos_anulados), 'text-danger')
-        );
-    }
-
-    function renderizarWidgetProyectos() {
-        const el = d.getElementById('widget-proyectos');
-        if (!el) return;
-        const p = _metricas?.proyectos;
-        if (!p) { el.innerHTML = widgetCard('bi-kanban','bg-secondary bg-opacity-10','text-secondary','Proyectos','Activos','<div class="col-12"><p class="text-muted small mb-0">Sin datos de proyectos</p></div>'); return; }
-        el.innerHTML = widgetCard(
-            'bi-kanban',
-            'bg-purple bg-opacity-10',
-            'text-purple',
-            'Proyectos',
-            'En curso',
-            metricCol('Total', num(p.total_proyectos), '') +
-            metricCol('Activos', num(p.proyectos_activos), 'text-success') +
-            metricCol('Tareas Pend.', num(p.tareas_pendientes), 'text-warning') +
-            metricCol('Vencidas', num(p.tareas_vencidas), 'text-danger')
-        );
+        const f = _metricas?.facturas;
+        if (!f) { el.outerHTML = sinDatos('facturas', 'bi-receipt', 'erp-area--ok', 'Facturación'); return; }
+        el.outerHTML = areaCard('facturas', 'bi-receipt', 'erp-area--ok', 'Facturación', 'Ingresos del mes', COP(f.ingresos_mes), [
+            ['Facturas en total', num(f.total_facturas), ''],
+            ['Pendientes', num(f.facturas_pendientes), nivelSi(f.facturas_pendientes, 'warn')],
+            ['Vencidas', num(f.facturas_vencidas), nivelSi(f.facturas_vencidas, 'alert')],
+        ]);
     }
 
     function renderizarWidgetClientes() {
         const el = d.getElementById('widget-clientes');
         if (!el) return;
         const c = _metricas?.clientes;
-        if (!c) {
-            el.innerHTML = widgetCard('bi-person-badge','bg-teal bg-opacity-10','text-teal','Clientes','Cartera activa','<div class="col-12"><p class="text-muted small mb-0">Sin datos de clientes</p></div>');
-            return;
-        }
-        el.innerHTML = widgetCard(
-            'bi-person-badge',
-            'bg-teal bg-opacity-10',
-            'text-teal',
-            'Clientes',
-            'Cartera activa',
-            metricCol('Total', num(c.total_clientes), '') +
-            metricCol('Activos', num(c.clientes_activos), 'text-success') +
-            metricCol('Nuevos Mes', num(c.nuevos_mes), 'text-primary') +
-            metricCol('Retenedores', num(c.retenedores), 'text-warning')
-        );
+        if (!c) { el.outerHTML = sinDatos('clientes', 'bi-person-badge', '', 'Clientes'); return; }
+        el.outerHTML = areaCard('clientes', 'bi-person-badge', '', 'Clientes', 'Clientes registrados', num(c.total_clientes), [
+            ['Activos', num(c.clientes_activos), ''],
+            ['Nuevos este mes', num(c.nuevos_mes), ''],
+            ['Agentes retenedores', num(c.retenedores), ''],
+        ]);
     }
 
     function renderizarWidgetProveedores() {
         const el = d.getElementById('widget-proveedores');
         if (!el) return;
         const prov = _metricas?.proveedores;
-        if (!prov) {
-            el.innerHTML = widgetCard('bi-truck','bg-danger bg-opacity-10','text-danger','Proveedores','Cartera pendiente','<div class="col-12"><p class="text-muted small mb-0">Sin datos de proveedores</p></div>');
-            return;
+        if (!prov) { el.outerHTML = sinDatos('proveedores', 'bi-truck', 'erp-area--pending', 'Proveedores'); return; }
+        el.outerHTML = areaCard('proveedores', 'bi-truck', 'erp-area--pending', 'Proveedores', 'Por pagar', COP(prov.cartera_pendiente), [
+            ['Proveedores', num(prov.total_provedores), ''],
+            ['Gastos con ellos', COP(prov.total_gastos), ''],
+        ]);
+    }
+
+    function renderizarWidgetGastos() {
+        const el = d.getElementById('widget-gastos');
+        if (!el) return;
+        const g = _metricas?.gastos;
+        if (!g) { el.outerHTML = sinDatos('gastos', 'bi-cash-stack', 'erp-area--pending', 'Gastos'); return; }
+        el.outerHTML = areaCard('gastos', 'bi-cash-stack', 'erp-area--pending', 'Gastos', 'Gastado este mes', COP(g.total_gastos_mes), [
+            ['Promedio por gasto', COP(g.gasto_promedio), ''],
+            ['Pendientes', num(g.gastos_pendientes), nivelSi(g.gastos_pendientes, 'warn')],
+            ['Anulados', num(g.gastos_anulados), ''],
+        ]);
+    }
+
+    function renderizarWidgetInventario() {
+        const el = d.getElementById('widget-inventario');
+        if (!el) return;
+        const inv = _metricas?.inventario;
+        if (!inv) { el.outerHTML = sinDatos('inventario', 'bi-box-seam', 'erp-area--ok', 'Inventario'); return; }
+        el.outerHTML = areaCard('inventario', 'bi-box-seam', 'erp-area--ok', 'Inventario', 'Valor del inventario', COP(inv.valor_inventario), [
+            ['Productos', num(inv.total_productos), ''],
+            ['Con stock bajo', num(inv.productos_bajo_stock), nivelSi(inv.productos_bajo_stock, 'warn')],
+            ['Movimientos del mes', num(inv.movimientos_mes), ''],
+        ]);
+    }
+
+    function renderizarWidgetEmpleados() {
+        const el = d.getElementById('widget-empleados');
+        if (!el) return;
+        const emp = _metricas?.empleados;
+        if (!emp) { el.outerHTML = sinDatos('empleados', 'bi-people-fill', '', 'Equipo'); return; }
+        const nominaMes = emp.total_nomina_mes ?? emp['total_nómina_mes'] ?? 0;
+        el.outerHTML = areaCard('empleados', 'bi-people-fill', '', 'Equipo', 'Colaboradores activos', num(emp.empleados_activos), [
+            ['En total', num(emp.total_empleados), ''],
+            ['Nómina del mes', COP(nominaMes), ''],
+            ['Nóminas pendientes', num(emp.nominas_pendientes), nivelSi(emp.nominas_pendientes, 'warn')],
+        ]);
+    }
+
+    function renderizarWidgetProyectos() {
+        const el = d.getElementById('widget-proyectos');
+        if (!el) return;
+        const p = _metricas?.proyectos;
+        if (!p) { el.outerHTML = sinDatos('proyectos', 'bi-kanban', '', 'Proyectos'); return; }
+        el.outerHTML = areaCard('proyectos', 'bi-kanban', '', 'Proyectos', 'Proyectos activos', num(p.proyectos_activos), [
+            ['En total', num(p.total_proyectos), ''],
+            ['Tareas pendientes', num(p.tareas_pendientes), ''],
+            ['Tareas vencidas', num(p.tareas_vencidas), nivelSi(p.tareas_vencidas, 'alert')],
+        ]);
+    }
+
+    // Acceso directo: las tarjetas y avisos llevan al modulo (o a una seccion de esta misma pagina).
+    d.addEventListener('click', (ev) => {
+        const destino = ev.target.closest('#tab-dashboard [data-ir], #tab-dashboard [data-ancla]');
+        if (!destino) return;
+        ev.preventDefault();
+        if (destino.dataset.ir) {
+            irAModulo(destino.dataset.ir);
+        } else {
+            const seccion = d.getElementById(destino.dataset.ancla);
+            if (seccion) seccion.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }
-        el.innerHTML = widgetCard(
-            'bi-truck',
-            'bg-danger bg-opacity-10',
-            'text-danger',
-            'Proveedores',
-            'Cartera pendiente',
-            metricCol('Proveedores', num(prov.total_provedores), '') +
-            metricCol('Por Pagar', COP(prov.cartera_pendiente), 'text-danger') +
-            metricCol('Total Gastos', COP(prov.total_gastos), 'text-warning', '12')
-        );
+    });
+
+    // Las solicitudes por aprobar viven en otro endpoint (solo ADMIN): si responde, se suman a la lista de atencion.
+    async function cargarAprobaciones() {
+        try {
+            const api = w.Sintel?.Approvals?.API;
+            if (!api || typeof api.resumen !== 'function') return;
+            const r = await api.resumen();
+            if (r && typeof r.pendientes !== 'undefined') renderizarAtencion(r);
+        } catch (_e) {
+            // 403 para quien no es ADMIN: simplemente no hay aviso de aprobaciones.
+        }
     }
 
     // ── Header / timestamp ──────────────────────────────────────────────────
 
     function actualizarHeader() {
+        const saludoEl = d.getElementById('dashboard-saludo');
+        if (saludoEl) {
+            const hora = new Date().getHours();
+            const momento = hora < 12 ? 'Buenos días' : hora < 19 ? 'Buenas tardes' : 'Buenas noches';
+            const nombre = (saludoEl.dataset.nombre || '').trim();
+            saludoEl.textContent = nombre ? `${momento}, ${nombre}` : momento;
+        }
         const empresaEl = d.getElementById('dashboard-empresa-info');
         if (empresaEl && _metricas?.empresa_nombre) {
             const nit = _metricas.empresa_nit ? ` — NIT: ${_metricas.empresa_nit}` : '';
-            empresaEl.innerHTML = `<i class="bi bi-building me-1"></i>${_metricas.empresa_nombre}${nit}`;
+            empresaEl.innerHTML = `<i class="bi bi-building me-1"></i>${esc(_metricas.empresa_nombre)}${esc(nit)}`;
         }
         const tsEl = d.getElementById('dashboard-timestamp');
         if (tsEl && _metricas?.fecha_actualizacion) {
@@ -253,6 +340,7 @@
                 <i class="bi bi-arrow-clockwise me-1"></i>Reintentar
             </button></div>`;
         // Mostrar placeholders de error en widgets vacíos
+        ['dashboard-atencion','dashboard-mes'].forEach(id => { const c = d.getElementById(id); if (c) c.innerHTML = ''; });
         ['widget-facturas','widget-inventario','widget-empleados','widget-gastos','widget-proyectos','widget-clientes','widget-proveedores'].forEach(id => {
             const el = d.getElementById(id);
             if (el && el.classList.contains('dashboard-widget-placeholder')) {
