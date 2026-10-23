@@ -6,11 +6,11 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-asiento-crear" 
      aria-labelledby="offcanvas-asiento-crear-label" 
      style="width: 90%; max-width: 800px;">
-  <div class="offcanvas-header border-bottom bg-primary text-white">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-asiento-crear-label">
-      <i class="bi bi-journal-plus me-2"></i>Crear Asiento Contable
+      Nuevo asiento contable
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
   
   <div class="offcanvas-body">
@@ -26,7 +26,7 @@
         <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DEL ASIENTO</h6></div>
         
         <div class="col-md-4">
-          <label class="form-label small fw-bold">Número</label>
+          <label class="form-label fw-bold">Número</label>
           <input type="text" class="form-control" id="input-numero" 
                  placeholder="Opcional (se genera automáticamente)"
                  value="">
@@ -34,13 +34,13 @@
         </div>
         
         <div class="col-md-4">
-          <label class="form-label small fw-bold">Fecha *</label>
+          <label class="form-label fw-bold">Fecha <span class="text-danger">*</span></label>
           <input type="date" class="form-control" id="input-fecha" required
                  value="">
         </div>
         
         <div class="col-md-4">
-          <label class="form-label small fw-bold">Estado</label>
+          <label class="form-label fw-bold">Estado</label>
           <select class="form-select" id="select-estado">
             <option value="BORRADOR" selected>Borrador</option>
             <option value="APROBADO">Aprobado</option>
@@ -49,7 +49,7 @@
         </div>
         
         <div class="col-12">
-          <label class="form-label small fw-bold">Descripción *</label>
+          <label class="form-label fw-bold">¿Qué se registra? <span class="text-danger">*</span></label>
           <textarea class="form-control" id="input-descripcion" rows="2" required 
                     placeholder="Descripción del asiento contable"></textarea>
         </div>
@@ -58,16 +58,16 @@
         <div class="col-12 mt-3"><h6 class="text-primary border-bottom pb-2 small fw-bold">COMPROBANTE (TRAZABILIDAD)</h6></div>
         
         <div class="col-md-6">
-          <label class="form-label small fw-bold">Tipo de Comprobante</label>
+          <label class="form-label fw-bold">Tipo de comprobante</label>
           <select class="form-select" id="select-tipo-comprobante">
-            <option value="">Cargando tipos...</option>
+            <option value="">Cargando tipos…</option>
             {# Se carga dinámicamente vía JavaScript desde TipoComprobante #}
           </select>
           <small class="text-muted">Opcional: Tipo de documento relacionado</small>
         </div>
         
         <div class="col-md-6">
-          <label class="form-label small fw-bold">Número de Comprobante</label>
+          <label class="form-label fw-bold">Número de comprobante</label>
           <input type="text" class="form-control" id="input-numero-comprobante" 
                  placeholder="Ej: FVE-001-00012345"
                  value="">
@@ -159,9 +159,9 @@
   
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btn-guardar-asiento-crear" disabled>
-        <i class="bi bi-save me-2"></i>Guardar Asiento
+        <i class="bi bi-check-circle me-1"></i>Guardar asiento
       </button>
     </div>
   </div>

@@ -9,16 +9,14 @@
      aria-labelledby="offcanvas-plantilla-{{ modo }}-label"
      style="width: 95%; max-width: 860px;">
 
-  <div class="offcanvas-header border-bottom"
-       style="background: linear-gradient(135deg, #1a237e 0%, #283593 100%);">
-    <h5 class="offcanvas-title text-white" id="offcanvas-plantilla-{{ modo }}-label">
-      <i class="bi bi-{% if plantilla %}pencil-square{% else %}cpu-fill{% endif %} me-2"></i>
-      {% if plantilla %}Editar{% else %}Nueva{% endif %} Plantilla Contable
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title" id="offcanvas-plantilla-{{ modo }}-label">
+      {% if plantilla %}Editar plantilla contable{% else %}Nueva plantilla contable{% endif %}
       {% if plantilla %}
         <span class="badge bg-light text-dark ms-2 small fw-normal">{{ plantilla.tipo_transaccion|default:"Clásica" }}</span>
       {% endif %}
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
   <div class="offcanvas-body p-0">
@@ -42,7 +40,7 @@
           </div>
 
           <div class="col-md-7">
-            <label class="form-label small fw-bold">Nombre descriptivo</label>
+            <label class="form-label fw-bold">Nombre</label>
             <input type="text" class="form-control" name="nombre"
                    placeholder="Ej: Ventas con IVA y Retefuente"
                    maxlength="100"
@@ -51,9 +49,9 @@
           </div>
 
           <div class="col-md-3">
-            <label class="form-label small fw-bold">Tipo de Transaccion *</label>
+            <label class="form-label fw-bold">¿Para qué documento? <span class="text-danger">*</span></label>
             <select class="form-select" name="tipo_transaccion">
-              <option value="">-- Modo Clásico (2 cuentas) --</option>
+              <option value="">Manual: se elige la cuenta al contabilizar</option>
               <option value="VENTA"  {% if plantilla.tipo_transaccion == 'VENTA'  %}selected{% endif %}>Venta</option>
               <option value="COMPRA" {% if plantilla.tipo_transaccion == 'COMPRA' %}selected{% endif %}>Compra</option>
               <option value="GASTO"  {% if plantilla.tipo_transaccion == 'GASTO'  %}selected{% endif %}>Gasto</option>
@@ -159,7 +157,7 @@
                   </div>
 
                   <div class="col-md-3">
-                    <label class="form-label form-label-sm">Origen del Valor</label>
+                    <label class="form-label form-label-sm">De dónde sale el valor</label>
                     <select class="form-select form-select-sm" name="linea_origen_valor">
                       <option value="SALDO_BASE">Base / Subtotal</option>
                       <option value="IVA_GENERADO">IVA Generado</option>
@@ -172,7 +170,7 @@
                   </div>
 
                   <div class="col-md-4 position-relative cuenta-autocomplete-wrapper">
-                    <label class="form-label form-label-sm">Cuenta PUC (auxiliar nivel 6)</label>
+                    <label class="form-label form-label-sm">Cuenta contable</label>
                     <input type="text" class="form-control form-control-sm" id="linea-cuenta-busqueda"
                            placeholder="Buscar por codigo o nombre..." autocomplete="off">
                     <input type="hidden" name="linea_cuenta_id">
@@ -218,10 +216,10 @@
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex align-items-center gap-2">
       <span class="me-auto"></span>
-      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="button" class="btn btn-primary btn-sm"
               id="btn-guardar-plantilla-{{ modo }}">
-        <i class="bi bi-save me-1"></i>{% if plantilla %}Actualizar{% else %}Crear Plantilla{% endif %}
+        <i class="bi bi-check-circle me-1"></i>{% if plantilla %}Guardar cambios{% else %}Guardar plantilla{% endif %}
       </button>
     </div>
   </div>

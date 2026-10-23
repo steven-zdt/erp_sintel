@@ -31,7 +31,7 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-editar" aria-labelledby="offcanvas-cuenta-editar-label">
   <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title fw-semibold" id="offcanvas-cuenta-editar-label">
-      <i class="bi bi-pencil-square text-primary me-2"></i>Editar Cuenta Bancaria
+      <i class="bi bi-pencil-square text-primary me-2"></i>Editar cuenta bancaria
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
@@ -41,27 +41,32 @@
 
     <form id="cuenta-form" data-mode="edit" data-uuid="{{ instance.uuid }}">
       {% csrf_token %}
+            <div class="erp-step__head mb-3">
+        <span class="erp-step__num" aria-hidden="true">1</span>
+        <div><h6 class="erp-step__title">¿Qué cuenta es?</h6><p class="erp-step__hint">Los datos tal como aparecen en tu banco.</p></div>
+      </div>
       <div class="section-divider">
         <div class="row g-3">
           <div class="col-12">
-            <label for="nombre" class="form-label">Nombre de la Cuenta *</label>
+            <label for="nombre" class="form-label">Nombre de la cuenta <span class="text-danger">*</span></label>
+            <div class="form-text mt-0 mb-1">Un nombre que reconozcas, por ejemplo «Cuenta principal».</div>
             <input type="text" class="form-control" id="nombre" name="nombre" value="{{ instance.nombre }}" required>
           </div>
           <div class="col-12">
-            <label for="numero" class="form-label">Número de Cuenta *</label>
+            <label for="numero" class="form-label">Número de cuenta <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="numero" name="numero" value="{{ instance.numero }}" required>
           </div>
           <div class="col-md-6">
-            <label for="banco" class="form-label">Banco *</label>
+            <label for="banco" class="form-label">Banco <span class="text-danger">*</span></label>
             <select class="form-select" id="banco" name="banco" required>
-              <option value="">Seleccione...</option>
+              <option value="">Elige…</option>
               {% for val, label in bancos %}
                 <option value="{{ val }}" {% if instance.banco == val %}selected{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-6">
-            <label for="tipo" class="form-label">Tipo de Cuenta *</label>
+            <label for="tipo" class="form-label">Tipo de cuenta <span class="text-danger">*</span></label>
             <select class="form-select" id="tipo" name="tipo" required>
               <option value="">Seleccione...</option>
               {% for val, label in tipos_cuenta %}
@@ -76,7 +81,7 @@
 
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="submit" class="btn btn-primary btn-sm px-4" id="btn-guardar-cuenta" form="cuenta-form">
         <i class="bi bi-save me-1"></i>Guardar Cambios
       </button>

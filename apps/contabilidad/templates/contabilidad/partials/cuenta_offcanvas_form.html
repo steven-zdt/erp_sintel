@@ -5,12 +5,11 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}" 
      aria-labelledby="offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}-label" 
      style="width: 90%; max-width: 600px;">
-  <div class="offcanvas-header border-bottom bg-primary text-white">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}-label">
-      <i class="bi bi-{% if cuenta %}pencil-square{% else %}plus-circle{% endif %} me-2"></i>
-      {% if cuenta %}Editar{% else %}Crear{% endif %} Cuenta Contable
+      {% if cuenta %}Editar cuenta contable{% else %}Nueva cuenta contable{% endif %}
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
   
   <div class="offcanvas-body">
@@ -24,27 +23,27 @@
       {% if cuenta %}<input type="hidden" id="input-id" name="uuid" value="{{ cuenta.uuid }}">{% endif %}
       
       <div class="row g-3">
-        <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DE LA CUENTA</h6></div>
+        <div class="col-12"><p class="small text-muted mb-0">Una cuenta es la “caja” donde se anota un tipo de movimiento. Busca primero en el catálogo para no escribir el código a mano.</p></div>
         
         <div class="col-md-6">
-          <label class="form-label small fw-bold">Código *</label>
+          <label class="form-label fw-bold">Código <span class="text-danger">*</span></label>
           <input type="text" class="form-control" id="input-codigo" required 
                  placeholder="Ej: 1105" maxlength="20" 
                  value="{% if cuenta %}{{ cuenta.codigo|default:'' }}{% endif %}">
-          <small class="text-muted">Código único de la cuenta (máx. 20 caracteres)</small>
+          <small class="text-muted">Único por cuenta, hasta 20 caracteres.</small>
         </div>
         
         <div class="col-md-6">
-          <label class="form-label small fw-bold">Tipo *</label>
+          <label class="form-label fw-bold">Clase de cuenta <span class="text-danger">*</span></label>
           <select class="form-select" id="select-tipo" required>
-            <option value="">Seleccione tipo...</option>
-            <option value="ACTIVO" {% if cuenta and cuenta.tipo == 'ACTIVO' %}selected{% endif %}>Activo</option>
-            <option value="PASIVO" {% if cuenta and cuenta.tipo == 'PASIVO' %}selected{% endif %}>Pasivo</option>
-            <option value="PATRIMONIO" {% if cuenta and cuenta.tipo == 'PATRIMONIO' %}selected{% endif %}>Patrimonio</option>
-            <option value="INGRESO" {% if cuenta and cuenta.tipo == 'INGRESO' %}selected{% endif %}>Ingreso</option>
-            <option value="GASTO" {% if cuenta and cuenta.tipo == 'GASTO' %}selected{% endif %}>Gasto</option>
+            <option value="">Elige la clase…</option>
+            <option value="ACTIVO" {% if cuenta and cuenta.tipo == 'ACTIVO' %}selected{% endif %}>Activo (lo que tienes)</option>
+            <option value="PASIVO" {% if cuenta and cuenta.tipo == 'PASIVO' %}selected{% endif %}>Pasivo (lo que debes)</option>
+            <option value="PATRIMONIO" {% if cuenta and cuenta.tipo == 'PATRIMONIO' %}selected{% endif %}>Patrimonio (lo de los dueños)</option>
+            <option value="INGRESO" {% if cuenta and cuenta.tipo == 'INGRESO' %}selected{% endif %}>Ingreso (lo que entra)</option>
+            <option value="GASTO" {% if cuenta and cuenta.tipo == 'GASTO' %}selected{% endif %}>Gasto (lo que sale)</option>
           </select>
-          <small class="text-muted">Seleccione un tipo para buscar en el catálogo NIIF</small>
+          <small class="text-muted">Elige la clase para buscar en el catálogo de cuentas.</small>
         </div>
         
         {# ⚠️ v2.61: Buscador dinámico del Catálogo NIIF #}
@@ -59,33 +58,33 @@
               <i class="bi bi-info-circle me-2"></i>Seleccione un tipo de cuenta para buscar
             </div>
           </div>
-          <small class="text-muted">Haga clic en una cuenta para autocompletar los campos Código y Nombre</small>
+          <small class="text-muted">Toca una cuenta de la lista y se llenan el código y el nombre.</small>
         </div>
         
         <div class="col-12">
-          <label class="form-label small fw-bold">Nombre *</label>
+          <label class="form-label fw-bold">Nombre <span class="text-danger">*</span></label>
           <input type="text" class="form-control" id="input-nombre" required 
                  placeholder="Nombre de la cuenta" maxlength="200" 
                  value="{% if cuenta %}{{ cuenta.nombre|default:'' }}{% endif %}">
         </div>
         
         <div class="col-12">
-          <label class="form-label small fw-bold">Descripción</label>
+          <label class="form-label fw-bold">Descripción <span class="badge text-bg-light fw-normal ms-1">Opcional</span></label>
           <textarea class="form-control" id="input-descripcion" rows="2" 
                     placeholder="Descripción opcional de la cuenta">{% if cuenta %}{{ cuenta.descripcion|default:'' }}{% endif %}</textarea>
         </div>
         
         <div class="col-md-6">
-          <label class="form-label small fw-bold">Cuenta Padre</label>
+          <label class="form-label fw-bold">Cuenta superior <span class="badge text-bg-light fw-normal ms-1">Opcional</span></label>
           <select class="form-select" id="select-cuenta-padre">
             <option value="">Ninguna (cuenta raíz)</option>
             {# Las opciones se cargan dinámicamente vía JavaScript #}
           </select>
-          <small class="text-muted">Opcional: Seleccione una cuenta padre si esta es una subcuenta</small>
+          <small class="text-muted">Elige una si esta es una subcuenta de otra (por ejemplo, Caja menor dentro de Caja).</small>
         </div>
         
         <div class="col-md-6">
-          <label class="form-label small fw-bold">Estado</label>
+          <label class="form-label fw-bold">Estado</label>
           <select class="form-select" id="select-activa">
             <option value="true" {% if not cuenta or cuenta.activa %}selected{% endif %}>Activa</option>
             <option value="false" {% if cuenta and not cuenta.activa %}selected{% endif %}>Inactiva</option>
@@ -97,9 +96,9 @@
   
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btn-guardar-cuenta-contable-{% if cuenta %}editar{% else %}crear{% endif %}">
-        <i class="bi bi-save me-2"></i>Guardar Cuenta
+        <i class="bi bi-check-circle me-1"></i>Guardar cuenta
       </button>
     </div>
   </div>

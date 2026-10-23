@@ -31,7 +31,7 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-extracto-crear" aria-labelledby="offcanvas-extracto-crear-label">
   <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title fw-semibold" id="offcanvas-extracto-crear-label">
-      <i class="bi bi-upload text-primary me-2"></i>Importar Extracto Bancario
+      Importar extracto bancario
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
@@ -41,21 +41,25 @@
 
     <form id="extracto-form" data-mode="create" enctype="multipart/form-data">
       {% csrf_token %}
+            <div class="erp-step__head mb-3">
+        <span class="erp-step__num" aria-hidden="true">1</span>
+        <div><h6 class="erp-step__title">¿De qué cuenta y de qué mes?</h6><p class="erp-step__hint">El extracto debe corresponder a un mes completo.</p></div>
+      </div>
       <div class="section-divider">
         <div class="row g-3">
           <div class="col-12">
-            <label for="cuenta_uuid" class="form-label">Cuenta Bancaria *</label>
+            <label for="cuenta_uuid" class="form-label">Cuenta bancaria <span class="text-danger">*</span></label>
             <select class="form-select" id="cuenta_uuid" name="cuenta_uuid" required>
-              <option value="">Seleccione cuenta...</option>
+              <option value="">Elige la cuenta…</option>
               {% for cuenta in cuentas %}
                 <option value="{{ cuenta.uuid }}">{{ cuenta.nombre }} ({{ cuenta.numero }})</option>
               {% endfor %}
             </select>
           </div>
           <div class="col-md-6">
-            <label for="mes" class="form-label">Mes *</label>
+            <label for="mes" class="form-label">Mes <span class="text-danger">*</span></label>
             <select class="form-select" id="mes" name="mes" required>
-              <option value="">Seleccione...</option>
+              <option value="">Elige el mes…</option>
               <option value="1">Enero</option>
               <option value="2">Febrero</option>
               <option value="3">Marzo</option>
@@ -71,15 +75,14 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="anio" class="form-label">Año *</label>
-            <input type="number" class="form-control" id="anio" name="anio" min="2020" max="2035" value="2026" required>
+            <label for="anio" class="form-label">Año <span class="text-danger">*</span></label>
+            <input type="number" class="form-control" id="anio" name="anio" min="2020" max="2035" value="{% now 'Y' %}" required>
           </div>
           <div class="col-12">
-            <label for="archivo" class="form-label">Archivo de Extracto (.xls, .xlsx, .csv, .pdf) *</label>
+            <label for="archivo" class="form-label">Archivo del extracto <span class="text-danger">*</span></label>
             <input type="file" class="form-control" id="archivo" name="archivo" accept=".xls,.xlsx,.csv,.pdf" required>
             <div class="form-text text-muted small">
-              Formatos soportados: Excel (.xlsx), CSV y PDF (con texto extraible -- no escaneado).
-              Tamaño máximo: 20 MB.
+              Sirve Excel (.xls, .xlsx), CSV o PDF con texto (no escaneado). Máximo 20 MB. Después de importarlo, usa «Procesar» para leer sus movimientos.
             </div>
           </div>
         </div>
@@ -89,9 +92,9 @@
 
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="submit" class="btn btn-primary btn-sm px-4" id="btn-guardar-extracto" form="extracto-form">
-        <i class="bi bi-cloud-upload me-1"></i>Importar
+        <i class="bi bi-cloud-upload me-1"></i>Importar extracto
       </button>
     </div>
   </div>

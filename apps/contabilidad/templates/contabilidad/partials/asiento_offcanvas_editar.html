@@ -6,11 +6,11 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-asiento-editar" 
      aria-labelledby="offcanvas-asiento-editar-label" 
      style="width: 90%; max-width: 800px;">
-  <div class="offcanvas-header border-bottom bg-primary text-white">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-asiento-editar-label">
-      <i class="bi bi-pencil-square me-2"></i>Editar Asiento Contable
+      Editar asiento contable
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
   
   <div class="offcanvas-body">
@@ -35,7 +35,7 @@
         </div>
         
         <div class="col-md-4">
-          <label class="form-label small fw-bold">Fecha *</label>
+          <label class="form-label fw-bold">Fecha <span class="text-danger">*</span></label>
           <input type="date" class="form-control" id="input-fecha" required
                  value="{% if asiento.fecha %}{{ asiento.fecha|date:'Y-m-d' }}{% endif %}">
         </div>
@@ -50,7 +50,7 @@
         </div>
         
         <div class="col-12">
-          <label class="form-label small fw-bold">Descripción *</label>
+          <label class="form-label fw-bold">¿Qué se registra? <span class="text-danger">*</span></label>
           <textarea class="form-control" id="input-descripcion" rows="2" required 
                     placeholder="Descripción del asiento contable">{{ asiento.descripcion|default:'' }}</textarea>
         </div>
@@ -160,9 +160,9 @@
   
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btn-guardar-asiento-editar" disabled>
-        <i class="bi bi-save me-2"></i>Guardar Cambios
+        <i class="bi bi-check-circle me-1"></i>Guardar cambios
       </button>
     </div>
   </div>

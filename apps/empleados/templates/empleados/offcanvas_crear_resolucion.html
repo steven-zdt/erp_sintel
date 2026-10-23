@@ -1,9 +1,8 @@
 {# offcanvas_crear_resolucion.html - Formulario para CREAR Resolucion DIAN #}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-resolucion-crear" aria-labelledby="offcanvas-resolucion-crear-label" style="width: 90%; max-width: 600px;">
-  <div class="offcanvas-header border-bottom bg-light">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-resolucion-crear-label">
-      <i class="bi bi-file-earmark-lock-fill text-primary me-2"></i>
-      <span>Nueva Resolucion DIAN</span>
+      <span>Nueva resolución DIAN</span>
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
@@ -16,15 +15,15 @@
       {# Identificacion #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-card-text me-2"></i>Identificacion de Resolucion
+          <i class="bi bi-card-text me-2"></i>¿Qué resolución es? <span class="small fw-normal text-muted">(cópiala de la que te dio la DIAN)</span>
         </h6>
         <div class="row g-3">
           <div class="col-md-8">
-            <label for="resolucion-crear-numero" class="form-label text-danger fw-bold">Numero de Resolucion *</label>
+            <label for="resolucion-crear-numero" class="form-label fw-bold">Número de resolución <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="resolucion-crear-numero" name="numero_resolucion" placeholder="Ej: 187640000001" required>
           </div>
           <div class="col-md-4">
-            <label for="resolucion-crear-prefijo" class="form-label text-danger fw-bold">Prefijo *</label>
+            <label for="resolucion-crear-prefijo" class="form-label fw-bold">Prefijo <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="resolucion-crear-prefijo" name="prefijo" placeholder="Ej: SETT" required>
           </div>
         </div>
@@ -33,15 +32,15 @@
       {# Rangos #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-hash me-2"></i>Rangos Autorizados
+          <i class="bi bi-hash me-2"></i>¿Qué numeración autorizó?
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="resolucion-crear-rango-desde" class="form-label text-danger fw-bold">Rango Desde *</label>
+            <label for="resolucion-crear-rango-desde" class="form-label fw-bold">Desde el número <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="resolucion-crear-rango-desde" name="rango_desde" value="1" min="1" required>
           </div>
           <div class="col-md-6">
-            <label for="resolucion-crear-rango-hasta" class="form-label text-danger fw-bold">Rango Hasta *</label>
+            <label for="resolucion-crear-rango-hasta" class="form-label fw-bold">Hasta el número <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="resolucion-crear-rango-hasta" name="rango_hasta" placeholder="Ej: 10000" min="1" required>
           </div>
         </div>
@@ -50,19 +49,19 @@
       {# Fechas #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-calendar-event me-2"></i>Vigencias y Fechas
+          <i class="bi bi-calendar-event me-2"></i>¿Cuándo vale?
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="resolucion-crear-fecha-resolucion" class="form-label text-danger fw-bold">Fecha de Resolucion *</label>
+            <label for="resolucion-crear-fecha-resolucion" class="form-label fw-bold">Fecha de la resolución <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="resolucion-crear-fecha-resolucion" name="fecha_resolucion" required>
           </div>
           <div class="col-md-6">
-            <label for="resolucion-crear-fecha-inicio" class="form-label text-danger fw-bold">Inicio Aplicacion *</label>
+            <label for="resolucion-crear-fecha-inicio" class="form-label fw-bold">Empieza a usarse <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="resolucion-crear-fecha-inicio" name="fecha_inicio" required>
           </div>
           <div class="col-md-6">
-            <label for="resolucion-crear-fecha-fin" class="form-label text-danger fw-bold">Vencimiento *</label>
+            <label for="resolucion-crear-fecha-fin" class="form-label fw-bold">Vence <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="resolucion-crear-fecha-fin" name="fecha_fin" required>
           </div>
         </div>
@@ -71,19 +70,19 @@
       {# Clave y Estado #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-shield-lock me-2"></i>Seguridad y Estado
+          <i class="bi bi-shield-lock me-2"></i>Clave y estado
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="resolucion-crear-clave" class="form-label">Clave Tecnica</label>
-            <input type="text" class="form-control" id="resolucion-crear-clave" name="clave_tecnica" placeholder="Clave tecnica DIAN (Opcional)">
+            <label for="resolucion-crear-clave" class="form-label fw-bold">Clave técnica <span class="badge text-bg-light fw-normal ms-1">Opcional</span></label>
+            <input type="text" class="form-control" id="resolucion-crear-clave" name="clave_tecnica" placeholder="Clave técnica que entrega la DIAN">
           </div>
           <div class="col-md-12">
             <div class="form-check form-switch mt-2">
               <input class="form-check-input" type="checkbox" id="resolucion-crear-vigente" name="vigente" value="true" checked>
-              <label class="form-check-label fw-semibold" for="resolucion-crear-vigente">Establecer como Resolucion Vigente por defecto</label>
+              <label class="form-check-label fw-semibold" for="resolucion-crear-vigente">Usar como resolución vigente</label>
             </div>
-            <small class="text-muted d-block mt-1">Solo una resolucion puede estar activa y vigente a la vez.</small>
+            <small class="text-muted d-block mt-1">Solo una resolución puede estar vigente a la vez: es la que numera los documentos nuevos.</small>
           </div>
         </div>
       </div>
@@ -91,9 +90,7 @@
   </div>
   <div class="offcanvas-footer border-top bg-light p-3">
     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
-        <i class="bi bi-x-lg me-1"></i>Cancelar
-      </button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
       {# v2026-10-06: sin atributos hx-* -- resolucion_editor.js._guardar() maneja el guardado
          via Sintel.Core.Http (fetch) y hacia intentaba "neutralizar" este hx-post con
          removeAttribute() en _setupOffcanvas(), pero htmx ya habia enganchado su propio
@@ -102,8 +99,8 @@
          resultado real (verificado con Playwright): cada click disparaba 2 POST, uno de htmx
          con body vacio (400 "campo requerido" en los 6 campos) seguido del de JS con el body
          correcto (201) -- el usuario veia un error y un exito contradictorios en cada guardado. #}
-      <button type="button" class="btn btn-success" id="btn-guardar-resolucion-crear">
-        <i class="bi bi-check-lg me-1"></i>Guardar Resolución
+      <button type="button" class="btn btn-primary" id="btn-guardar-resolucion-crear">
+        <i class="bi bi-check-circle me-1"></i>Guardar resolución
       </button>
     </div>
   </div>

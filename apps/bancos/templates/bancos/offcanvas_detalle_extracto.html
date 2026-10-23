@@ -96,7 +96,7 @@
     <span><i class="bi bi-arrow-up-circle text-success me-1"></i>Ingresos: <strong>{{ kpis.ingresos|currency_cop }}</strong></span>
     <span><i class="bi bi-arrow-down-circle text-danger me-1"></i>Egresos: <strong>{{ kpis.egresos|currency_cop }}</strong></span>
     <span><i class="bi bi-dash-circle me-1"></i>Neto: <strong>{{ kpis.neto|currency_cop }}</strong></span>
-    <span><i class="bi bi-hourglass-split text-warning me-1"></i>Pendientes: <strong id="kpi-pendientes">{{ kpis.pendientes }}</strong></span>
+    <span><i class="bi bi-hourglass-split text-warning me-1"></i>Pendientes por emparejar: <strong id="kpi-pendientes">{{ kpis.pendientes }}</strong></span>
     <span><i class="bi bi-check2-all text-success me-1"></i>Conciliados: <strong id="kpi-conciliados">{{ kpis.conciliadas }}</strong>/<span id="kpi-total">{{ kpis.total }}</span></span>
   </div>
 
@@ -112,7 +112,7 @@
           <button class="btn btn-xs btn-outline-dark active" data-filtro-tx="TODOS" style="font-size:.7rem;padding:2px 8px;">Todos</button>
           <button class="btn btn-xs btn-outline-success" data-filtro-tx="INGRESO" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-arrow-up me-1"></i>Ingresos</button>
           <button class="btn btn-xs btn-outline-danger" data-filtro-tx="EGRESO" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-arrow-down me-1"></i>Egresos</button>
-          <button class="btn btn-xs btn-outline-info ms-auto" data-filtro-conc="PENDIENTE" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-dash-circle me-1"></i>Sin conciliar</button>
+          <button class="btn btn-xs btn-outline-info ms-auto" data-filtro-conc="PENDIENTE" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-dash-circle me-1"></i>Sin emparejar</button>
           <button class="btn btn-xs btn-outline-secondary" data-filtro-conc="TODOS_CONC" style="font-size:.7rem;padding:2px 8px;">Todos</button>
         </div>
 
@@ -188,7 +188,7 @@
             <i class="bi bi-link-45deg text-white" style="font-size:.95rem;"></i>
           </div>
           <div>
-            <div style="font-size:.75rem;font-weight:700;color:#1e3a5f;text-transform:uppercase;letter-spacing:.05em;">Conciliar Transacción</div>
+            <div style="font-size:.75rem;font-weight:700;color:#1e3a5f;text-transform:uppercase;letter-spacing:.05em;">Emparejar este movimiento</div>
             <div style="font-size:.66rem;color:#6c757d;">{{ extracto.cuenta.nombre }} — {{ extracto.get_mes_display }} {{ extracto.anio }}</div>
           </div>
         </div>
@@ -196,8 +196,8 @@
         {# Placeholder #}
         <div class="conc-placeholder" id="conc-placeholder">
           <i class="bi bi-arrow-left-circle-fill" style="font-size:2.5rem;margin-bottom:.75rem;opacity:.3;color:#1e3a5f;"></i>
-          <div class="fw-semibold" style="font-size:.82rem;color:#495057;">Selecciona una transacción</div>
-          <div style="font-size:.73rem;color:#adb5bd;margin-top:4px;">Haz clic en cualquier fila<br>del panel izquierdo</div>
+          <div class="fw-semibold" style="font-size:.82rem;color:#495057;">Elige un movimiento</div>
+          <div style="font-size:.73rem;color:#adb5bd;margin-top:4px;">Toca una fila de la lista<br>para emparejarla con su documento</div>
         </div>
 
         {# Formulario de conciliación — flujo cíclico 3 pasos #}
@@ -213,7 +213,7 @@
           <div class="conc-step">
             <div class="conc-step-header">
               <span class="conc-step-num">1</span>
-              <span class="conc-step-label">Movimiento seleccionado</span>
+              <span class="conc-step-label">Movimiento elegido</span>
               <span id="conc-tipo-badge" class="ms-auto badge" style="font-size:.62rem;"></span>
             </div>
             <div class="conc-step-body" id="conc-tx-info">
@@ -346,7 +346,7 @@
           <div class="conc-step mt-3 pt-3 border-top">
             <div class="conc-step-header">
               <span class="conc-step-num">5</span>
-              <span class="conc-step-label">Aplicaciones (split / múltiples conceptos)</span>
+              <span class="conc-step-label">Repartir el movimiento (varios conceptos)</span>
               <button type="button" class="btn btn-xs btn-outline-secondary ms-auto" id="btn-sugerencias"
                       style="font-size:.65rem;padding:2px 8px;">
                 <i class="bi bi-magic me-1"></i>Sugerir
@@ -372,14 +372,14 @@
                   <option value="CARTERA">Cartera (Cliente)</option>
                   <option value="CUENTA_POR_PAGAR">Cuenta por Pagar (Proveedor)</option>
                   <option value="GASTO">Gasto</option>
-                  <option value="NOMINA">Nomina</option>
+                  <option value="NOMINA">Nómina</option>
                   <option value="IMPUESTO">Impuesto</option>
-                  <option value="TRANSFERENCIA_INTERNA">Transferencia Interna</option>
+                  <option value="TRANSFERENCIA_INTERNA">Transferencia interna</option>
                   <option value="ANTICIPO">Anticipo</option>
-                  <option value="OTRO_INGRESO">Otro Ingreso</option>
-                  <option value="OTRO_EGRESO">Otro Egreso</option>
+                  <option value="OTRO_INGRESO">Otro ingreso</option>
+                  <option value="OTRO_EGRESO">Otro egreso</option>
                   <option value="AJUSTE">Ajuste</option>
-                  <option value="OTRO" selected>Otro / Sin clasificar</option>
+                  <option value="OTRO" selected>Otro / sin clasificar</option>
                 </select>
                 <input type="number" id="apl-monto" class="form-control form-control-sm" step="0.01" min="0.01"
                        placeholder="Monto" style="max-width:110px;font-size:.75rem;">
@@ -414,6 +414,6 @@
   </div>{# /offcanvas-body #}
 
   <div class="border-top px-4 py-2 bg-white d-flex justify-content-end">
-    <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cerrar</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cerrar</button>
   </div>
 </div>
