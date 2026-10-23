@@ -23,10 +23,10 @@
   let inicializada = false;
 
   const TIPO_BADGE = {
-    FACTURA:    { cls: 'info',    label: 'Factura' },
-    GASTO:      { cls: 'warning', label: 'Gasto' },
-    NOMINA:     { cls: 'primary', label: 'Nomina' },
-    INVENTARIO: { cls: 'secondary', label: 'Inventario' },
+    FACTURA:    { icono: 'bi-receipt', label: 'Factura' },
+    GASTO:      { icono: 'bi-wallet2', label: 'Gasto' },
+    NOMINA:     { icono: 'bi-people', label: 'Nómina' },
+    INVENTARIO: { icono: 'bi-box-seam', label: 'Inventario' },
   };
 
   function escapeHtml(str) {
@@ -38,47 +38,50 @@
   function fmtMoneda(val) {
     const n = parseFloat(val);
     if (isNaN(n)) return '—';
-    // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
-    if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
-      return '$ ' + w.DOMUtils.formatCurrency(n, { minimumFractionDigits: 2, maximumFractionDigits: 2, showSymbol: false });
-    }
-    return '$ ' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return '$ ' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
   }
 
   function renderTipo(value) {
-    var t = TIPO_BADGE[value] || { cls: 'secondary', label: value };
-    return '<span class="badge bg-' + t.cls + ' text-dark">' + escapeHtml(t.label) + '</span>';
+    var t = TIPO_BADGE[value] || { icono: 'bi-file-earmark', label: value };
+    return '<span class="erp-badge"><i class="bi ' + t.icono + '"></i>' + escapeHtml(t.label) + '</span>';
   }
 
   function renderNumero(value) {
-    return '<strong>' + escapeHtml(value || '—') + '</strong>';
+    return '<span class="fw-semibold">' + escapeHtml(value || '—') + '</span>';
+  }
+
+  function renderFecha(value) {
+    if (!value) return '<span class="text-muted">—</span>';
+    var f = new Date(String(value).slice(0, 10) + 'T00:00:00');
+    return isNaN(f.getTime()) ? escapeHtml(value) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
   }
 
   function renderTercero(data, type, row) {
-    return '<span title="' + escapeHtml(row.tercero_nit || '') + '">' + escapeHtml(row.tercero_nombre || '—') + '</span>';
+    var nit = row.tercero_nit ? '<div class="erp-party__meta">NIT ' + escapeHtml(row.tercero_nit) + '</div>' : '';
+    return '<div class="lh-sm"><div class="erp-party__name text-truncate" style="max-width:220px" title="' + escapeHtml(row.tercero_nombre || '') + '">' + escapeHtml(row.tercero_nombre || '—') + '</div>' + nit + '</div>';
   }
 
   function renderEstado(value) {
-    var cls = value === 'ACEPTADA' ? 'success' : value === 'ACTIVO' ? 'primary' : 'secondary';
-    return '<span class="badge bg-' + cls + '">' + escapeHtml(value || '') + '</span>';
+    var cls = value === 'ACEPTADA' ? 'erp-badge--ok' : value === 'ACTIVO' ? 'erp-badge--info' : '';
+    return '<span class="erp-badge ' + cls + '">' + escapeHtml(value || '') + '</span>';
   }
 
   function renderAcciones(data, type, row) {
-    return '<button class="btn btn-sm btn-success btn-contabilizar" ' +
+    return '<button class="btn btn-sm btn-primary btn-contabilizar text-nowrap" ' +
       'data-app="' + escapeHtml(row.app_label) + '" data-modelo="' + escapeHtml(row.modelo) + '" data-id="' + escapeHtml(row.documento_id) + '" ' +
-      'title="Asignar cuentas y contabilizar"><i class="bi bi-journal-plus"></i> Contabilizar</button>';
+      'title="Elegir las cuentas y llevarlo a la contabilidad"><i class="bi bi-journal-plus me-1"></i>Contabilizar</button>';
   }
 
   var COLUMNS = [
     { data: 'tipo_doc', title: 'Tipo', render: function (v) { return renderTipo(v); } },
     { data: 'numero', title: 'Número', render: function (v) { return renderNumero(v); } },
-    { data: 'fecha', title: 'Fecha' },
+    { data: 'fecha', title: 'Fecha', render: function (v) { return renderFecha(v); } },
     { data: null, title: 'Tercero', orderable: false, render: renderTercero },
     { data: 'subtotal', title: 'Subtotal', className: 'text-end', render: function (v) { return fmtMoneda(v); } },
     { data: 'impuestos', title: 'Impuestos', className: 'text-end', render: function (v) { return fmtMoneda(v); } },
-    { data: 'total', title: 'Total', className: 'text-end', render: function (v) { return '<strong class="text-success">' + fmtMoneda(v) + '</strong>'; } },
+    { data: 'total', title: 'Total', className: 'text-end', render: function (v) { return '<span class="erp-money erp-num">' + fmtMoneda(v) + '</span>'; } },
     { data: 'estado', title: 'Estado', orderable: false, render: function (v) { return renderEstado(v); } },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-end', render: renderAcciones },
   ];
 
   function actualizarBadgeTotal(dt) {
@@ -86,7 +89,8 @@
     if (!badge) return;
     const info = dt.page.info();
     const n = info.recordsDisplay || 0;
-    badge.textContent = n > 0 ? `${n} pendiente(s)` : '';
+    badge.textContent = n > 0 ? `${n} por contabilizar` : '';
+    badge.classList.toggle('d-none', n === 0);
   }
 
   function initTabla() {
@@ -96,6 +100,12 @@
       pageLength: 15,
       order: [],
       onDraw: actualizarBadgeTotal,
+      emptyTable: '<div class="erp-empty"><i class="bi bi-check2-circle"></i>' +
+        '<strong>Todo está al día</strong>' +
+        'No hay documentos esperando ser contabilizados.</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos documentos con ese filtro</strong>' +
+        'Prueba otro tipo o búsqueda.</div>',
     });
     inicializada = true;
   }

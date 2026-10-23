@@ -3,10 +3,16 @@
 {# Fase 5-BIS: tabla server-rendered (django-tables2 + HTMX), reemplaza Tabulator #}
 {# ⚠️ Feature-Sliced Architecture: Template dedicado para listado #}
 <div id="ui-contabilidad-cuentas-list" class="ui-module ui-contabilidad">
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">Las “cajas” donde se anota cada movimiento: caja, bancos, ventas, gastos… Cada cuenta tiene un código del plan de cuentas.</p>
+    </div>
+  </div>
+
   <!-- Toolbar -- sin buscador propio: DataTables trae el suyo -->
   <div class="d-flex align-items-center gap-2 mb-3" id="toolbar-contabilidad-cuentas">
     <button id="btn-refrescar-cuentas" class="btn btn-sm btn-outline-secondary">
-      <i class="bi bi-arrow-clockwise"></i> Refrescar
+      <i class="bi bi-arrow-clockwise"></i> Actualizar
     </button>
 
     <div id="actions-contabilidad-cuentas" class="ms-auto d-flex gap-2">
@@ -15,7 +21,7 @@
               hx-target="#offcanvas-container-cuentas"
               hx-swap="innerHTML"
               hx-indicator="#spinner">
-        <i class="bi bi-plus-circle"></i> Crear Cuenta
+        <i class="bi bi-plus-lg me-1"></i>Nueva cuenta
       </button>
     </div>
   </div>

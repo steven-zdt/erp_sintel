@@ -3,17 +3,23 @@
 {# Fase 5-BIS: tabla server-rendered (django-tables2 + HTMX), reemplaza Tabulator #}
 {# ⚠️ Feature-Sliced Architecture: Template dedicado para listado #}
 <div id="ui-contabilidad-asiento" class="ui-module ui-contabilidad">
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">Cada operación registrada con su débito y su crédito. Un asiento solo se aprueba cuando cuadra (lo que entra = lo que sale).</p>
+    </div>
+  </div>
+
   <!-- Toolbar -- sin buscador propio: DataTables trae su buscador nativo -->
   <div class="d-flex align-items-center gap-2 mb-3" id="toolbar-contabilidad-asiento">
     <select id="filter-estado-asiento" class="form-select form-select-sm" style="width: auto;">
-      <option value="">Todos los Estados</option>
+      <option value="">Todos los estados</option>
       <option value="BORRADOR">Borrador</option>
       <option value="APROBADO">Aprobado</option>
       <option value="CERRADO">Cerrado</option>
     </select>
 
     <button id="btn-refrescar-asiento" class="btn btn-sm btn-outline-secondary">
-      <i class="bi bi-arrow-clockwise"></i> Refrescar
+      <i class="bi bi-arrow-clockwise"></i> Actualizar
     </button>
 
     <div id="actions-contabilidad-asiento" class="ms-auto d-flex gap-2">
@@ -22,7 +28,7 @@
               hx-target="#offcanvas-container-asiento"
               hx-swap="innerHTML"
               hx-indicator="#spinner">
-        <i class="bi bi-plus-circle"></i> Crear Asiento
+        <i class="bi bi-plus-lg me-1"></i>Nuevo asiento
       </button>
     </div>
   </div>

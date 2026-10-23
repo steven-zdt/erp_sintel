@@ -22,7 +22,11 @@
   var API_URL = '/api/v1/contabilidad/asientos-contables/';
   var inicializada = false;
 
-  var BADGE_ESTADO = { BORRADOR: 'secondary', APROBADO: 'success', CERRADO: 'info' };
+  var BADGE_ESTADO = {
+    BORRADOR: ['', 'bi-pencil-square', 'Borrador'],
+    APROBADO: ['erp-badge--ok', 'bi-check-circle-fill', 'Aprobado'],
+    CERRADO: ['erp-badge--info', 'bi-lock-fill', 'Cerrado'],
+  };
 
   function escapeHtml(str) {
     var div = d.createElement('div');
@@ -30,26 +34,36 @@
     return div.innerHTML;
   }
 
-  function renderDescripcion(value) {
+  function renderNumero(value) {
+    return '<span class="fw-semibold">' + escapeHtml(value || '—') + '</span>';
+  }
+
+  function renderFecha(value) {
     if (!value) return '<span class="text-muted">—</span>';
-    var texto = value.length > 50 ? value.substring(0, 50) + '...' : value;
-    return escapeHtml(texto);
+    var f = new Date(String(value).slice(0, 10) + 'T00:00:00');
+    return isNaN(f.getTime()) ? escapeHtml(value) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function renderDescripcion(value) {
+    if (!value) return '<span class="text-muted">Sin descripción</span>';
+    var texto = value.length > 60 ? value.substring(0, 60) + '…' : value;
+    return '<span title="' + escapeHtml(value) + '">' + escapeHtml(texto) + '</span>';
   }
 
   function renderEstado(data, type, row) {
-    var cls = BADGE_ESTADO[row.estado] || 'light text-dark';
-    return '<span class="badge bg-' + cls + '">' + escapeHtml(row.estado || '—') + '</span>';
+    var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle', row.estado || '—'];
+    return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
   }
 
   function renderMovimientos(value) {
     var n = parseInt(value) || 0;
-    if (!n) return '<span class="text-muted">0</span>';
-    return '<span class="badge bg-primary">' + n + '</span>';
+    if (!n) return '<span class="text-muted">Sin líneas</span>';
+    return '<span class="small">' + n + (n === 1 ? ' línea' : ' líneas') + '</span>';
   }
 
   function renderMoneda(value) {
     var n = parseFloat(value) || 0;
-    return '<span>$' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
+    return '<span class="erp-num">$' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
   }
 
   function renderCuadratura(data, type, row) {
@@ -57,9 +71,9 @@
     var haber = parseFloat(row.total_haber) || 0;
     var diferencia = Math.abs(debe - haber);
     if (diferencia < 0.01) {
-      return '<span class="badge bg-success"><i class="bi bi-check-circle"></i> Cuadrado</span>';
+      return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Cuadra</span>';
     }
-    return '<span class="badge bg-danger"><i class="bi bi-x-circle"></i> $' +
+    return '<span class="erp-badge erp-badge--danger" title="Débito y crédito no son iguales"><i class="bi bi-x-octagon-fill"></i>Descuadre $' +
       diferencia.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
   }
 
@@ -69,29 +83,29 @@
     var cuadrado = Math.abs(debe - haber) < 0.01;
     var aprobarBtn = (row.estado === 'BORRADOR' && cuadrado)
       ? '<button type="button" class="btn btn-outline-success btn-aprobar-asiento" data-uuid="' + escapeHtml(row.uuid) +
-        '" title="Aprobar"><i class="bi bi-check-circle"></i></button>'
+        '" title="Aprobar: ya cuenta en los reportes" aria-label="Aprobar asiento"><i class="bi bi-check-circle"></i></button>'
       : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-asiento" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-primary btn-editar-asiento" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Editar"><i class="bi bi-pencil"></i></button>' +
+      '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-asiento" data-uuid="' + escapeHtml(row.uuid) +
+      '" title="Editar" aria-label="Editar asiento"><i class="bi bi-pencil"></i></button>' +
       aprobarBtn +
       '<button type="button" class="btn btn-outline-danger btn-eliminar-asiento" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+      '" title="Eliminar" aria-label="Eliminar asiento"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 
   var COLUMNS = [
-    { data: 'numero', title: 'Número' },
-    { data: 'fecha', title: 'Fecha' },
+    { data: 'numero', title: 'Número', render: function (v) { return renderNumero(v); } },
+    { data: 'fecha', title: 'Fecha', render: function (v) { return renderFecha(v); } },
     { data: 'descripcion', title: 'Descripción', render: function (v) { return renderDescripcion(v); } },
     { data: null, title: 'Estado', render: renderEstado },
-    { data: 'movimientos_count', title: 'Movimientos', orderable: false, render: function (v) { return renderMovimientos(v); } },
-    { data: 'total_debe', title: 'Débito', render: function (v) { return renderMoneda(v); } },
-    { data: 'total_haber', title: 'Crédito', render: function (v) { return renderMoneda(v); } },
+    { data: 'movimientos_count', title: 'Líneas', orderable: false, render: function (v) { return renderMovimientos(v); } },
+    { data: 'total_debe', title: 'Débito', className: 'text-end', render: function (v) { return renderMoneda(v); } },
+    { data: 'total_haber', title: 'Crédito', className: 'text-end', render: function (v) { return renderMoneda(v); } },
     { data: null, title: 'Cuadratura', orderable: false, render: renderCuadratura },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   function initTabla() {
@@ -100,6 +114,12 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[1, 'desc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-journal-text"></i>' +
+        '<strong>Aún no hay asientos</strong>' +
+        'Se crean al contabilizar documentos o con «Nuevo asiento».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos asientos con ese filtro</strong>' +
+        'Prueba otro estado o búsqueda.</div>',
     });
     inicializada = true;
   }
