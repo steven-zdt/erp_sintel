@@ -9,6 +9,7 @@ Referencia: https://www.django-rest-framework.org/api-guide/viewsets/
 """
 
 import logging
+import uuid as uuid_module
 from decimal import Decimal
 
 from django.conf import settings
@@ -1218,7 +1219,16 @@ class ItemFacturaViewSet(BaseModelViewSet):
             "factura_id"
         )
         if factura_id:
-            qs = qs.filter(factura_id=factura_id)
+            # El front manda el UUID publico de la factura (la regla del proyecto: lookup por uuid);
+            # tambien se acepta el id numerico. Antes un UUID reventaba con ValueError (500).
+            factura_id = str(factura_id).strip()
+            if factura_id.isdigit():
+                qs = qs.filter(factura_id=int(factura_id))
+            else:
+                try:
+                    qs = qs.filter(factura__uuid=uuid_module.UUID(factura_id))
+                except ValueError:
+                    qs = qs.none()
 
         return qs.order_by("orden")
 

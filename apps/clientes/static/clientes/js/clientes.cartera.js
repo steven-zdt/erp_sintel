@@ -367,8 +367,10 @@
         form.dataset.bound = 'true';
 
         // Si no hay cliente preseleccionado, cargar select
-        const selectCliente = form.querySelector('#cartera-cliente-id[multiple!=""]');
-        if (selectCliente && selectCliente.tagName === 'SELECT') {
+        // El selector anterior (`[multiple!=""]`) no es CSS valido: lanzaba SyntaxError y el select de
+        // clientes nunca se llenaba (no se podia crear una obligacion sin cliente preseleccionado).
+        const selectCliente = form.querySelector('select#cartera-cliente-id');
+        if (selectCliente) {
             try {
                 // T-9: delega a la SSoT de endpoints (clientes.api.js).
                 const res = await w.clientesAPI.list({ page_size: 200 });
@@ -379,6 +381,8 @@
                         opt.textContent = `${c.razon_social} — ${c.nit || c.numero_documento || ''}`;
                         selectCliente.appendChild(opt);
                     });
+                    const ayuda = selectCliente.parentElement && selectCliente.parentElement.querySelector('.form-text');
+                    if (ayuda) ayuda.textContent = 'Elige el cliente al que le cobras.';
                 }
             } catch (_) {}
         }
