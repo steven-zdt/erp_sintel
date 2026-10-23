@@ -209,7 +209,9 @@ REST_FRAMEWORK = {
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
     ],
-    "DEFAULT_THROTTLE_RATES": {"anon": "500/day", "user": "5000/day"},
+    # La UI (workspace con ~35 tablas/paneles) hace decenas de peticiones por pantalla: un tope diario
+    # de 5000 se agotaba en pocas horas de uso normal (429 en todas las tablas). Se limita por minuto.
+    "DEFAULT_THROTTLE_RATES": {"anon": "500/day", "user": "1500/min"},
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PARSER_CLASSES": [
         "rest_framework.parsers.JSONParser",

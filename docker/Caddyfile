@@ -19,6 +19,10 @@
 https://{$ERP_HOST} {
 	tls internal
 	encode zstd gzip
+	# Los estaticos no llevan hash en el nombre: sin esto el navegador reutilizaba JS/CSS viejos tras
+	# actualizar. `no-cache` obliga a revalidar (ETag/Last-Modified): si no cambio responde 304.
+	@estaticos path /static/*
+	header @estaticos Cache-Control "no-cache"
 	request_body {
 		max_size 50MB
 	}

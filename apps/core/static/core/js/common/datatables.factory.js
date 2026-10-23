@@ -58,9 +58,17 @@
       instances[selector].destroy();
     }
 
+    // El workspace monta TODOS los modulos en una sola pagina: sin esto, cada tabla oculta (pestana
+    // inactiva) pedia sus datos al cargar y se disparaban ~35 peticiones a la vez (429 por el throttle
+    // y carga inutil). Una tabla oculta nace sin pedir datos (`deferLoading: 0`) y los pide la primera
+    // vez que se ve (ver observarVisibilidad).
+    var tablaEl = d.querySelector(selector);
+    var oculta = !!tablaEl && tablaEl.getClientRects().length === 0;
+
     var dt = new DataTable(selector, {
       serverSide: true,
       processing: true,
+      deferLoading: oculta ? 0 : undefined,
       pageLength: options.pageLength || 20,
       order: options.order || [],
       columns: columns,
@@ -107,12 +115,37 @@
         },
       },
       drawCallback: function () {
-        if (typeof options.onDraw === 'function') options.onDraw(dt);
+        // Con deferLoading el primer draw ocurre DENTRO del constructor, antes de asignar `dt`: se usa
+        // la API del propio callback (misma instancia).
+        if (typeof options.onDraw === 'function') options.onDraw(typeof this.api === 'function' ? this.api() : dt);
       },
     });
 
     instances[selector] = dt;
+    if (oculta) observarVisibilidad(selector, tablaEl, dt);
     return dt;
+  }
+
+  // Carga la tabla la primera vez que su pestana se hace visible. Si algo ya la cargo antes (reload,
+  // busqueda o filtro), no se repite.
+  function observarVisibilidad(selector, tablaEl, dt) {
+    var cargada = false;
+    dt.one('xhr', function () { cargada = true; });
+    function cargarSiVisible() {
+      if (cargada || instances[selector] !== dt) return true;
+      if (tablaEl.getClientRects().length === 0) return false;
+      cargada = true;
+      dt.ajax.reload(null, false);
+      return true;
+    }
+    if (typeof w.IntersectionObserver === 'function') {
+      var io = new w.IntersectionObserver(function () {
+        if (cargarSiVisible()) io.disconnect();
+      });
+      io.observe(tablaEl);
+    } else {
+      var timer = w.setInterval(function () { if (cargarSiVisible()) w.clearInterval(timer); }, 500);
+    }
   }
 
   function get(selector) {
