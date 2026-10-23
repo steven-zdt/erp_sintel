@@ -84,8 +84,8 @@
       language: {
         search: '',
         searchPlaceholder: 'Buscar...',
-        emptyTable: 'No se encontraron registros',
-        zeroRecords: 'No encontramos resultados con los filtros actuales',
+        emptyTable: options.emptyTable || 'No se encontraron registros',
+        zeroRecords: options.zeroRecords || 'No encontramos resultados con los filtros actuales',
         info: 'Mostrando _START_-_END_ de _TOTAL_',
         infoEmpty: 'Sin registros',
         infoFiltered: '(filtrado de _MAX_ totales)',

@@ -1,67 +1,53 @@
 {% load currency_filters %}
-{# Fragmento HTMX: solo KPIs de Ventas (piloto DataTables -- la tabla ya no #}
-{# vive aqui, ver partials/tabla_ventas.html + datatables.factory.js).      #}
+{# Fragmento HTMX: indicadores de Ventas. Las tarjetas con data-estado filtran la tabla (venta_list.js). #}
 
-<div class="row mb-3 g-2" id="panel-kpis-ventas">
+<div class="erp-kpi-grid" id="panel-kpis-ventas">
 
-  <div class="col-6 col-xl-3">
-    <div class="card border-0 shadow-sm h-100" style="border-left: 3px solid #198754 !important;">
-      <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-success bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
-             style="width:38px;height:38px;">
-          <i class="bi bi-bag-check-fill text-success" style="font-size:1.1rem;"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="text-muted" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.04em;font-weight:600;">Total Ventas</div>
-          <div class="fw-bold lh-1 mt-1" style="font-size:1.15rem;">{{ kpi_total_ventas }}</div>
-        </div>
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Ventas de {{ mes_nombre }}">
+    <span class="erp-kpi__icon"><i class="bi bi-graph-up-arrow"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Vendido en {{ mes_nombre }}</div>
+      <div class="erp-kpi__value erp-num">$ {{ mes_monto|format_cop }}</div>
+      <div class="erp-kpi__sub">
+        {% if mes_variacion is None %}
+          Sin ventas en {{ mes_anterior_nombre }} para comparar
+        {% elif mes_variacion >= 0 %}
+          <span class="erp-trend erp-trend--up"><i class="bi bi-arrow-up-short"></i>{{ mes_variacion }}%</span> más que en {{ mes_anterior_nombre }}
+        {% else %}
+          <span class="erp-trend erp-trend--down"><i class="bi bi-arrow-down-short"></i>{{ mes_variacion }}%</span> frente a {{ mes_anterior_nombre }}
+        {% endif %}
       </div>
     </div>
   </div>
 
-  <div class="col-6 col-xl-3">
-    <div class="card border-0 shadow-sm h-100" style="border-left: 3px solid #0d6efd !important;">
-      <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
-             style="width:38px;height:38px;">
-          <i class="bi bi-cash-stack text-primary" style="font-size:1.1rem;"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="text-muted" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.04em;font-weight:600;">Monto Total</div>
-          <div class="fw-bold lh-1 mt-1" style="font-size:1.15rem;">{{ kpi_monto_total|currency_cop }}</div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <button type="button" class="erp-kpi erp-kpi--ok" data-estado="FACTURADA_DIAN"
+          title="Ver solo las ventas facturadas" aria-pressed="false">
+    <span class="erp-kpi__icon"><i class="bi bi-receipt-cutoff"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Facturadas</span>
+      <span class="erp-kpi__value d-block erp-num">{{ facturadas.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ facturadas.monto|format_cop }} · ya cobrables</span>
+    </span>
+  </button>
 
-  <div class="col-6 col-xl-3">
-    <div class="card border-0 shadow-sm h-100" style="border-left: 3px solid #6c757d !important;">
-      <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-secondary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
-             style="width:38px;height:38px;">
-          <i class="bi bi-pencil-square text-secondary" style="font-size:1.1rem;"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="text-muted" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.04em;font-weight:600;">Borradores</div>
-          <div class="fw-bold lh-1 mt-1" style="font-size:1.15rem;">{{ kpi_borradores }}</div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <button type="button" class="erp-kpi erp-kpi--pending" data-estado="BORRADOR"
+          title="Ver solo los borradores pendientes de facturar" aria-pressed="false">
+    <span class="erp-kpi__icon"><i class="bi bi-hourglass-split"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Por facturar</span>
+      <span class="erp-kpi__value d-block erp-num">{{ borradores.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ borradores.monto|format_cop }} · borradores</span>
+    </span>
+  </button>
 
-  <div class="col-6 col-xl-3">
-    <div class="card border-0 shadow-sm h-100" style="border-left: 3px solid #20c997 !important;">
-      <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-success bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
-             style="width:38px;height:38px;">
-          <i class="bi bi-receipt-cutoff text-success" style="font-size:1.1rem;"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="text-muted" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.04em;font-weight:600;">Facturadas DIAN</div>
-          <div class="fw-bold lh-1 mt-1" style="font-size:1.15rem;">{{ kpi_facturadas }}</div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <button type="button" class="erp-kpi erp-kpi--danger" data-estado="ANULADA"
+          title="Ver solo las ventas anuladas" aria-pressed="false">
+    <span class="erp-kpi__icon"><i class="bi bi-x-octagon"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Anuladas</span>
+      <span class="erp-kpi__value d-block erp-num">{{ anuladas.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ anuladas.monto|format_cop }} · no suman</span>
+    </span>
+  </button>
 
 </div>

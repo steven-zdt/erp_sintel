@@ -22,16 +22,13 @@
     var TABLA_SELECTOR = '#tabla-ventas';
     var DT_URL = '/api/v1/ventas/dt/';
 
-    var BADGE_ESTADO = {
-        BORRADOR: 'bg-secondary',
-        FACTURADA_DIAN: 'bg-success',
-        ANULADA: 'bg-danger',
+    // Un lenguaje por estado: color + icono + frase corta (igual en todos los modulos, ver erp-ui.css).
+    var ESTADO = {
+        BORRADOR: { clase: 'erp-badge--pending', icono: 'bi-hourglass-split', label: 'Por facturar', ayuda: 'Borrador: aun no se vincula a una factura' },
+        FACTURADA_DIAN: { clase: 'erp-badge--ok', icono: 'bi-check-circle-fill', label: 'Facturada', ayuda: 'Vinculada a su factura de venta' },
+        ANULADA: { clase: 'erp-badge--danger', icono: 'bi-x-circle-fill', label: 'Anulada', ayuda: 'Anulada: no suma en los totales' },
     };
-    var LABEL_ESTADO = {
-        BORRADOR: 'Borrador',
-        FACTURADA_DIAN: 'Facturada DIAN',
-        ANULADA: 'Anulada',
-    };
+    var AVATAR_COLORES = ['#0891b2', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#2563eb', '#ca8a04', '#475569'];
 
     function escapeHtml(str) {
         var div = d.createElement('div');
@@ -39,61 +36,98 @@
         return div.innerHTML;
     }
 
-    function formatFecha(iso) {
-        if (!iso) return '—';
+    function formatMoneda(value) {
+        return (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
+            ? w.DOMUtils.formatCurrency(value)
+            : value;
+    }
+
+    function iniciales(nombre) {
+        var partes = String(nombre || '?').split(/\s+/).filter(function (p) {
+            return /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p.charAt(0));
+        });
+        var texto = (partes[0] || '?').charAt(0) + (partes[1] ? partes[1].charAt(0) : '');
+        return texto.toUpperCase();
+    }
+
+    function colorAvatar(nombre) {
+        var h = 0;
+        String(nombre || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+        return AVATAR_COLORES[h % AVATAR_COLORES.length];
+    }
+
+    function diasDesde(iso) {
+        var f = new Date(iso + 'T00:00:00');
+        if (isNaN(f.getTime())) return null;
+        var hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+        return Math.round((hoy - f) / 86400000);
+    }
+
+    function textoRelativo(dias) {
+        if (dias === null) return '';
+        if (dias === 0) return 'hoy';
+        if (dias === 1) return 'ayer';
+        if (dias > 1 && dias < 30) return 'hace ' + dias + ' días';
+        if (dias >= 30 && dias < 365) {
+            var m = Math.floor(dias / 30);
+            return 'hace ' + m + (m === 1 ? ' mes' : ' meses');
+        }
+        if (dias < 0) return 'en ' + Math.abs(dias) + (dias === -1 ? ' día' : ' días');
+        return '';
+    }
+
+    function renderFecha(iso) {
+        if (!iso) return '<span class="text-muted">—</span>';
         var parsed = new Date(iso + 'T00:00:00');
         if (isNaN(parsed.getTime())) return escapeHtml(iso);
-        return parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+        var fecha = parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+        var rel = textoRelativo(diasDesde(iso));
+        return '<div class="erp-date"><div class="erp-date__main">' + escapeHtml(fecha) + '</div>' +
+            (rel ? '<div class="erp-date__rel">' + escapeHtml(rel) + '</div>' : '') + '</div>';
     }
 
     function renderCliente(data, type, row) {
-        var nombre = escapeHtml(row.cliente_nombre || '—');
+        var nombre = row.cliente_nombre || '—';
         var nit = row.cliente_documento
-            ? '<div class="text-muted" style="font-size:0.72rem;">NIT: ' + escapeHtml(row.cliente_documento) + '</div>'
+            ? '<div class="erp-party__meta">NIT ' + escapeHtml(row.cliente_documento) + '</div>'
             : '';
-        return '<div class="fw-semibold text-dark text-truncate small">' + nombre + '</div>' + nit;
+        return '<div class="erp-party">' +
+            '<span class="erp-avatar" style="--avatar-bg:' + colorAvatar(nombre) + '" aria-hidden="true">' + escapeHtml(iniciales(nombre)) + '</span>' +
+            '<div class="min-w-0"><div class="erp-party__name text-truncate">' + escapeHtml(nombre) + '</div>' + nit + '</div></div>';
     }
 
     function renderEstado(value) {
-        var badge = BADGE_ESTADO[value] || 'bg-dark';
-        var label = LABEL_ESTADO[value] || value;
-        return '<span class="badge ' + badge + ' badge-sm">' + escapeHtml(label) + '</span>';
+        var e = ESTADO[value] || { clase: '', icono: 'bi-dot', label: value, ayuda: '' };
+        return '<span class="erp-badge ' + e.clase + '" title="' + escapeHtml(e.ayuda) + '">' +
+            '<i class="bi ' + e.icono + '"></i>' + escapeHtml(e.label) + '</span>';
     }
 
     function renderNumeroFactura(value) {
         // numero_factura es un campo propio de Venta (referencia de texto,
         // no FK -- clave de matching de la sincronizacion Facturas/Ventas).
-        // La columna "Factura DIAN" (factura_numero, via factura_asociada)
-        // se retiro por redundante -- el badge/boton de eliminar sync sigue
-        // usando row.factura_asociada_id internamente (ver renderAcciones).
-        if (!value) return '<span class="text-muted" style="font-size:0.78rem;">—</span>';
-        return '<span class="small">' + escapeHtml(value) + '</span>';
+        // El boton de eliminar sync sigue usando row.factura_asociada_id (ver renderAcciones).
+        if (!value) return '<span class="text-muted small" title="Aun no tiene factura">Sin factura</span>';
+        return '<span class="small fw-semibold">' + escapeHtml(value) + '</span>';
     }
 
     function renderTotal(value) {
-        var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-            ? w.DOMUtils.formatCurrency(value)
-            : value;
-        return '<div class="fw-semibold text-end">' + formatted + '</div>';
+        return '<div class="erp-money erp-num">' + formatMoneda(value) + '</div>';
     }
 
     function renderACobrar(value, type, row) {
         // Total menos las retenciones del cliente: si no retiene nada coincide con el total,
         // asi que se atenua para que resalten solo las ventas con retenciones.
-        var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-            ? w.DOMUtils.formatCurrency(value)
-            : value;
         var conRetencion = Number(row.total_retenciones) > 0;
-        var clase = conRetencion ? 'fw-semibold' : 'text-muted';
         var titulo = conRetencion
-            ? 'Retenciones: ' + (w.DOMUtils && w.DOMUtils.formatCurrency ? w.DOMUtils.formatCurrency(row.total_retenciones) : row.total_retenciones)
-            : 'Sin retenciones';
-        return '<div class="text-end ' + clase + '" title="' + escapeHtml(titulo) + '">' + formatted + '</div>';
+            ? 'Descuenta retenciones por ' + formatMoneda(row.total_retenciones)
+            : 'Sin retenciones: se cobra el total';
+        return '<div class="erp-money erp-num ' + (conRetencion ? '' : 'erp-money--soft') + '" title="' + escapeHtml(titulo) + '">' + formatMoneda(value) + '</div>';
     }
 
     function renderAcciones(data, type, row) {
         var verBtn = '<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-venta" ' +
-            'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle"><i class="bi bi-eye"></i></button>';
+            'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
         if (!row.factura_asociada_id) return verBtn;
         var eliminarBtn = '<button type="button" class="btn btn-sm btn-outline-danger ms-1 btn-eliminar-venta-sync" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" data-numero="' + escapeHtml(row.numero_factura || '') + '" ' +
@@ -103,9 +137,9 @@
 
     var COLUMNS = [
         { data: 'cliente_nombre', title: 'Cliente', render: renderCliente },
-        { data: 'fecha_emision', title: 'Fecha', render: function (v) { return formatFecha(v); } },
+        { data: 'fecha_emision', title: 'Fecha', render: function (v) { return renderFecha(v); } },
         { data: 'estado', title: 'Estado', render: function (v) { return renderEstado(v); } },
-        { data: 'numero_factura', title: 'Núm. Factura', orderable: false, render: renderNumeroFactura },
+        { data: 'numero_factura', title: 'Factura', orderable: false, render: renderNumeroFactura },
         { data: 'total_neto', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
         { data: 'total_a_cobrar', title: 'A cobrar', className: 'text-end', orderable: false, searchable: false, render: renderACobrar },
         { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
@@ -177,7 +211,12 @@
             if (btnEliminar) {
                 ev.preventDefault();
                 List.eliminarSincronizada(btnEliminar);
+                return;
             }
+
+            // Toda la fila abre el detalle (el boton del ojo sigue ahi para teclado y lectores).
+            var fila = ev.target.closest('tbody tr');
+            if (fila && fila.dataset.uuid) List.abrirDetalle(fila.dataset.uuid);
         });
     }
 
@@ -269,16 +308,88 @@
         if (totalMax) totalMax.addEventListener('keyup', debounce(aplicarRangoTotal, 400));
     }
 
+    // ── Filtro por estado desde las tarjetas ────────────────────────────
+    // Las tarjetas (#ventas-panel) se re-renderizan por HTMX en cada cambio: el estado activo
+    // vive aqui y se vuelve a pintar tras cada swap.
+
+    var estadoActivo = '';
+
+    function pintarTarjetas() {
+        d.querySelectorAll('#ventas-panel [data-estado]').forEach(function (card) {
+            var activa = card.dataset.estado === estadoActivo;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        var chip = d.getElementById('ventas-filtro-chip');
+        var hint = d.getElementById('ventas-filtro-hint');
+        var texto = d.getElementById('ventas-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !estadoActivo);
+            hint.classList.toggle('d-none', !!estadoActivo);
+            if (estadoActivo) texto.textContent = 'Mostrando: ' + (ESTADO[estadoActivo] || {}).label;
+        }
+    }
+
+    function filtrarPorEstado(estado) {
+        estadoActivo = estado || '';
+        var select = d.getElementById('filtro-venta-estado');
+        if (select) select.value = estadoActivo;
+        w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_SELECTOR, 2, estadoActivo);
+        pintarTarjetas();
+    }
+
+    function bindFiltroEstado() {
+        var panel = d.getElementById('ventas-panel');
+        if (panel) {
+            panel.addEventListener('click', function (ev) {
+                var card = ev.target.closest('[data-estado]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                filtrarPorEstado(card.dataset.estado === estadoActivo ? '' : card.dataset.estado);
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', function (ev) {
+            if (ev.target && ev.target.id === 'ventas-panel') pintarTarjetas();
+        });
+        var quitar = d.getElementById('ventas-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', function () { filtrarPorEstado(''); });
+
+        var select = d.getElementById('filtro-venta-estado');
+        if (select) {
+            select.addEventListener('change', function () {
+                estadoActivo = select.value;
+                pintarTarjetas();
+            });
+        }
+
+        var toggle = d.getElementById('btn-filtros-avanzados');
+        var modulo = d.getElementById('tab-ventas-content');
+        if (toggle && modulo) {
+            toggle.addEventListener('click', function () {
+                var abierto = modulo.classList.toggle('filtros-abiertos');
+                toggle.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+            });
+        }
+    }
+
     // ── Init tabla + eventos globales ────────────────────────────────────
 
     function initTabla() {
         w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
             pageLength: 20,
             order: [[1, 'desc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-bag-plus"></i>' +
+                '<strong>Aún no hay ventas registradas</strong>' +
+                'Crea la primera con el botón «Nueva venta».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos ventas con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
         insertarFilaFiltros();
         attachTableListeners();
         bindFiltrosColumna();
+        bindFiltroEstado();
     }
 
     function bindRefresh() {

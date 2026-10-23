@@ -1,0 +1,291 @@
+/* Sistema de presentacion del ERP: tokens y componentes compartidos por los modulos.
+   Se apoya en las variables --bs-* de Bootstrap; cada modulo solo agrega su contenedor. */
+
+:root {
+  --erp-radius: 12px;
+  --erp-radius-sm: 8px;
+  --erp-border: #e5e7eb;
+  --erp-surface: #ffffff;
+  --erp-ink: #111827;
+  --erp-ink-soft: #6b7280;
+  --erp-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
+  --erp-shadow-hover: 0 4px 12px rgba(16, 24, 40, 0.1);
+
+  /* Un color por significado, igual en todos los modulos */
+  --erp-ok: #16a34a;
+  --erp-ok-soft: #dcfce7;
+  --erp-info: #0891b2;
+  --erp-info-soft: #cffafe;
+  --erp-pending: #d97706;
+  --erp-pending-soft: #fef3c7;
+  --erp-danger: #dc2626;
+  --erp-danger-soft: #fee2e2;
+  --erp-neutral: #4b5563;
+  --erp-neutral-soft: #f3f4f6;
+}
+
+.erp-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+}
+
+/* ── Cabecera de modulo: que es esto + accion principal ─────────────────── */
+.erp-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.erp-page-header__text { min-width: 0; }
+.erp-page-header__title {
+  font-size: 1.05rem;
+  font-weight: 650;
+  color: var(--erp-ink);
+  margin: 0;
+}
+.erp-page-header__hint {
+  font-size: 0.85rem;
+  color: var(--erp-ink-soft);
+  margin: 0.15rem 0 0;
+  max-width: 60ch;
+}
+.erp-page-header__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* ── Tarjetas de indicador (opcionalmente filtran la tabla) ─────────────── */
+.erp-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+.erp-kpi {
+  --kpi-color: var(--erp-neutral);
+  --kpi-soft: var(--erp-neutral-soft);
+  position: relative;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 0.85rem 1rem;
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius);
+  box-shadow: var(--erp-shadow);
+  color: var(--erp-ink);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.erp-kpi--ok { --kpi-color: var(--erp-ok); --kpi-soft: var(--erp-ok-soft); }
+.erp-kpi--info { --kpi-color: var(--erp-info); --kpi-soft: var(--erp-info-soft); }
+.erp-kpi--pending { --kpi-color: var(--erp-pending); --kpi-soft: var(--erp-pending-soft); }
+.erp-kpi--danger { --kpi-color: var(--erp-danger); --kpi-soft: var(--erp-danger-soft); }
+
+.erp-kpi__icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--kpi-soft);
+  color: var(--kpi-color);
+  font-size: 1.15rem;
+}
+.erp-kpi__body { min-width: 0; }
+.erp-kpi__label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--erp-ink-soft);
+}
+.erp-kpi__value {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.2;
+  margin-top: 0.1rem;
+}
+.erp-kpi__sub {
+  font-size: 0.78rem;
+  color: var(--erp-ink-soft);
+  margin-top: 0.1rem;
+}
+.erp-trend { font-weight: 600; }
+.erp-trend--up { color: var(--erp-ok); }
+.erp-trend--down { color: var(--erp-danger); }
+
+button.erp-kpi { cursor: pointer; }
+button.erp-kpi:hover {
+  border-color: var(--kpi-color);
+  box-shadow: var(--erp-shadow-hover);
+  transform: translateY(-1px);
+}
+button.erp-kpi:focus-visible {
+  outline: 3px solid var(--kpi-soft);
+  outline-offset: 1px;
+  border-color: var(--kpi-color);
+}
+button.erp-kpi.is-active {
+  border-color: var(--kpi-color);
+  box-shadow: 0 0 0 2px var(--kpi-soft), var(--erp-shadow);
+  background: linear-gradient(180deg, #fff, var(--kpi-soft));
+}
+button.erp-kpi.is-active::after {
+  content: "\F26A"; /* bi-check-circle-fill */
+  font-family: "bootstrap-icons";
+  position: absolute;
+  top: 0.55rem;
+  right: 0.7rem;
+  color: var(--kpi-color);
+  font-size: 0.9rem;
+}
+
+/* ── Insignias de estado (mismo lenguaje en todos los modulos) ─────────── */
+.erp-badge {
+  --b-color: var(--erp-neutral);
+  --b-soft: var(--erp-neutral-soft);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--b-color);
+  background: var(--b-soft);
+}
+.erp-badge--ok { --b-color: #166534; --b-soft: var(--erp-ok-soft); }
+.erp-badge--info { --b-color: #155e75; --b-soft: var(--erp-info-soft); }
+.erp-badge--pending { --b-color: #92400e; --b-soft: var(--erp-pending-soft); }
+.erp-badge--danger { --b-color: #991b1b; --b-soft: var(--erp-danger-soft); }
+
+/* ── Barra de herramientas de tabla ────────────────────────────────────── */
+.erp-table-card {
+  background: var(--erp-surface);
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius);
+  box-shadow: var(--erp-shadow);
+  overflow: hidden;
+}
+.erp-filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.2rem 0.4rem 0.2rem 0.7rem;
+  border-radius: 999px;
+  background: var(--erp-info-soft);
+  color: #155e75;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.erp-filter-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  line-height: 1;
+  padding: 0.15rem 0.3rem;
+  border-radius: 50%;
+}
+.erp-filter-chip button:hover { background: rgba(0, 0, 0, 0.08); }
+
+/* Cliente / tercero con iniciales */
+.erp-party { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.erp-avatar {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #fff;
+  background: var(--avatar-bg, #64748b);
+}
+.erp-party__name {
+  font-weight: 600;
+  color: var(--erp-ink);
+  font-size: 0.86rem;
+  line-height: 1.2;
+}
+.erp-party__meta { font-size: 0.75rem; color: var(--erp-ink-soft); }
+
+.erp-date { line-height: 1.2; }
+.erp-date__main { font-size: 0.85rem; color: var(--erp-ink); }
+.erp-date__rel { font-size: 0.75rem; color: var(--erp-ink-soft); }
+
+.erp-money { text-align: right; font-weight: 650; }
+.erp-money--soft { font-weight: 400; color: var(--erp-ink-soft); }
+
+/* Estado vacio que invita a actuar */
+.erp-empty {
+  text-align: center;
+  padding: 2.5rem 1rem;
+  color: var(--erp-ink-soft);
+}
+.erp-empty i { font-size: 2.2rem; color: #cbd5e1; display: block; margin-bottom: 0.5rem; }
+.erp-empty strong { display: block; color: var(--erp-ink); margin-bottom: 0.25rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .erp-kpi { transition: none; }
+  button.erp-kpi:hover { transform: none; }
+}
+
+/* ── Paneles de detalle (offcanvas) ───────────────────────────────────── */
+.erp-section {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--erp-ink-soft);
+  margin: 0 0 0.6rem;
+}
+.erp-section i { color: var(--erp-info); font-size: 0.95rem; }
+
+.erp-stat-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.6rem; }
+.erp-stat {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--erp-border);
+  border-radius: var(--erp-radius-sm);
+  background: var(--erp-surface);
+}
+.erp-stat--accent { background: var(--erp-ok-soft); border-color: transparent; }
+.erp-stat__label { font-size: 0.75rem; font-weight: 600; color: var(--erp-ink-soft); }
+.erp-stat__value { font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
+.erp-stat__hint { font-size: 0.72rem; color: var(--erp-ink-soft); }
+
+.erp-card-soft {
+  background: var(--erp-neutral-soft);
+  border-radius: var(--erp-radius-sm);
+  padding: 0.75rem 0.9rem;
+}
+.erp-dl > div { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; font-size: 0.85rem; }
+.erp-dl dt { font-weight: 500; color: var(--erp-ink-soft); flex: 0 0 auto; }
+.erp-dl dd { margin: 0; font-weight: 600; text-align: right; }
+
+.erp-items { font-size: 0.85rem; }
+.erp-items thead th {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--erp-ink-soft);
+  border-bottom: 1px solid var(--erp-border);
+}
+
+.erp-sum { margin: 0; }
+.erp-sum > div { display: flex; justify-content: space-between; padding: 0.3rem 0; font-size: 0.88rem; }
+.erp-sum dt { font-weight: 400; color: var(--erp-ink-soft); }
+.erp-sum dd { margin: 0; }
+.erp-sum__total { border-top: 1px solid var(--erp-border); margin-top: 0.3rem; padding-top: 0.5rem !important; font-weight: 700; }
+.erp-sum__total dt { color: var(--erp-ink); font-weight: 700; }
+.erp-sum__total--ok { background: var(--erp-ok-soft); border-radius: var(--erp-radius-sm); padding: 0.5rem 0.6rem !important; border-top: 0; }
+

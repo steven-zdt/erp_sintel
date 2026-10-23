@@ -1,61 +1,89 @@
 {% load static %}
-{# list_ventas.html — Compact UI alineado con list_factura.html #}
-{# Piloto DataTables 3.x + ColumnControl (docs/ux/TABLES_FORMS_RELEASE_GATE.md): #}
-{# la tabla es ahora un esqueleto estatico (partials/tabla_ventas.html) poblado #}
-{# via ajax por datatables.factory.js contra POST /api/v1/ventas/dt/. Los KPIs #}
-{# siguen server-rendered via HTMX (#ventas-panel -> kpis_ventas.html).        #}
+{# list_ventas.html — la tabla es un esqueleto estatico (partials/tabla_ventas.html) poblado #}
+{# via ajax por datatables.factory.js contra POST /api/v1/ventas/dt/. Los KPIs son un    #}
+{# fragmento HTMX (#ventas-panel -> kpis_ventas.html) y sus tarjetas filtran la tabla.   #}
 
 <style>
-  /* ── Tabla compacta (scoped a ui-ventas) ─────────────────────────── */
-  .ui-ventas .table { font-size: 0.82rem; }
-  .ui-ventas .btn-group-sm .btn { padding: 2px 6px; font-size: 0.72rem; }
-  .ui-ventas .badge-sm { font-size: 0.7rem !important; padding: 0.22em 0.5em; }
-  .ui-ventas #fila-filtros-ventas th { padding: 4px 6px; }
+  .ui-ventas .table { font-size: 0.85rem; }
+  .ui-ventas #tabla-ventas tbody tr { cursor: pointer; }
+  .ui-ventas #tabla-ventas tbody td { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+  .ui-ventas #tabla-ventas thead th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .03em; color: var(--erp-ink-soft); }
+  .ui-ventas #fila-filtros-ventas th { padding: 6px; text-transform: none; letter-spacing: 0; }
+  /* Los filtros por columna se muestran solo al pedirlos: la mayoria de las veces basta con buscar. */
+  .ui-ventas:not(.filtros-abiertos) #fila-filtros-ventas { display: none; }
 </style>
 
 <div id="tab-ventas-content" class="ui-module ui-ventas">
 
-  {# ── Toolbar ─────────────────────────────────────────────────────────── #}
-  <div id="toolbar-ventas" class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
-    <div class="d-flex align-items-center gap-2 flex-wrap">
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Aquí registras lo que vendes. Un borrador se convierte en venta facturada cuando lo vinculas a su factura.
+      </p>
+    </div>
+    <div class="erp-page-header__actions" id="toolbar-ventas">
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              id="btn-refresh-ventas" title="Actualizar" aria-label="Actualizar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <div class="dropdown">
+        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle"
+                data-bs-toggle="dropdown" aria-expanded="false">
+          Más acciones
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+          <li>
+            <button type="button" class="dropdown-item" id="btn-sincronizar-facturas"
+                    hx-get="/api/v1/ventas/render-offcanvas/sincronizar/"
+                    hx-target="#offcanvas-container-ventas" hx-swap="innerHTML">
+              <i class="bi bi-arrow-repeat me-2"></i>Sincronizar y validar facturas
+              <small class="d-block text-muted ms-4">Crea ventas desde facturas de venta sin vincular</small>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btn-resoluciones-dian"
+                    hx-get="/api/v1/ventas/resoluciones/panel/"
+                    hx-target="#offcanvas-container-ventas" hx-swap="innerHTML">
+              <i class="bi bi-card-checklist me-2"></i>Resoluciones DIAN
+              <small class="d-block text-muted ms-4">Rangos de numeración autorizados</small>
+            </button>
+          </li>
+        </ul>
+      </div>
       <button type="button" class="btn btn-primary btn-sm"
               id="btn-nueva-venta"
               hx-get="/api/v1/ventas/render-offcanvas/crear/"
               hx-target="#offcanvas-container-ventas"
               hx-swap="innerHTML">
-        <i class="bi bi-plus-lg me-1"></i>Nueva Venta
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-              id="btn-resoluciones-dian"
-              hx-get="/api/v1/ventas/resoluciones/panel/"
-              hx-target="#offcanvas-container-ventas"
-              hx-swap="innerHTML"
-              title="Gestionar Resoluciones DIAN">
-        <i class="bi bi-card-checklist me-1"></i>Resoluciones DIAN
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-              id="btn-sincronizar-facturas"
-              hx-get="/api/v1/ventas/render-offcanvas/sincronizar/"
-              hx-target="#offcanvas-container-ventas"
-              hx-swap="innerHTML"
-              title="Sincronizar Facturas de Venta sin Venta comercial vinculada">
-        <i class="bi bi-arrow-repeat me-1"></i>Sincronizar y validar facturas
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-              id="btn-refresh-ventas" title="Refrescar">
-        <i class="bi bi-arrow-clockwise"></i>
+        <i class="bi bi-plus-lg me-1"></i>Nueva venta
       </button>
     </div>
   </div>
 
   <div id="feedback-ventas-list" class="alert d-none mb-2" role="alert" aria-live="polite"></div>
 
-  {# KPIs -- siguen server-rendered via HTMX (kpis_ventas.html) #}
+  {# Indicadores (HTMX). Se refrescan al crear/editar una venta (evento venta-updated). #}
   <div id="ventas-panel"
        hx-get="{% url 'ventas:tabla' %}"
        hx-trigger="load, venta-updated from:body"
        hx-target="this"
        hx-swap="innerHTML">
+  </div>
+
+  <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
+    <div id="ventas-filtro-activo" class="d-flex align-items-center gap-2 small text-muted">
+      <span id="ventas-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+      <span id="ventas-filtro-chip" class="erp-filter-chip d-none">
+        <span id="ventas-filtro-chip-texto"></span>
+        <button type="button" id="ventas-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro">
+          <i class="bi bi-x-lg"></i>
+        </button>
+      </span>
+    </div>
+    <button type="button" class="btn btn-link btn-sm text-decoration-none p-0"
+            id="btn-filtros-avanzados" aria-expanded="false">
+      <i class="bi bi-sliders me-1"></i>Filtros avanzados
+    </button>
   </div>
 
   {# Tabla -- esqueleto estatico, poblado via ajax por datatables.factory.js #}

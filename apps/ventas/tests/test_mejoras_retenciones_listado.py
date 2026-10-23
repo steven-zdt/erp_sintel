@@ -161,5 +161,5 @@ def test_detalle_de_venta_muestra_las_retenciones_y_el_total_a_cobrar(api_admin)
     uuid = resp.json()["uuid"]
     html = api_admin.get(f"{VENTAS}render-offcanvas/detalle/?uuid={uuid}").content.decode()
     assert "ReteFuente" in html
-    assert "Total a cobrar" in html
+    assert "A cobrar" in html
     assert "1.155.000" in html

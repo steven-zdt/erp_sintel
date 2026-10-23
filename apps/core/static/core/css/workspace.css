@@ -154,7 +154,8 @@
   gap: 8px;
 }
 
-.btn { 
+/* Solo el .btn sin variante Bootstrap (btn-primary, btn-outline-*, ...): si no, anula sus colores en todo el ERP. */
+.btn:not([class*="btn-"]) { 
   border: 1px solid var(--accent); 
   color: var(--text); 
   background: transparent; 
@@ -163,7 +164,7 @@
   cursor: pointer;
 }
 
-.btn:hover { 
+.btn:not([class*="btn-"]):hover { 
   border-color: var(--brand-2); 
   color: var(--brand-2); 
   background: var(--bg-soft); 
