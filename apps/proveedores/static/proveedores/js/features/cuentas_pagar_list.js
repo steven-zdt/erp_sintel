@@ -51,65 +51,137 @@
 
   // ── DataTables (tabla "Cuentas por Pagar") ──────────────────────────────
 
+  var AVATAR_COLORES = ['#0891b2', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#2563eb', '#ca8a04', '#475569'];
+
+  function iniciales(nombre) {
+    var partes = String(nombre || '?').split(/\s+/).filter(function (p) {
+      return /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p.charAt(0));
+    });
+    return ((partes[0] || '?').charAt(0) + (partes[1] ? partes[1].charAt(0) : '')).toUpperCase();
+  }
+
+  function colorAvatar(nombre) {
+    var h = 0;
+    String(nombre || '').split('').forEach(function (ch) { h = (h * 31 + ch.charCodeAt(0)) >>> 0; });
+    return AVATAR_COLORES[h % AVATAR_COLORES.length];
+  }
+
   function renderNumeroFactura(value) {
-    return '<span class="fw-bold text-primary">' + escapeHtml(value || 'S/N') + '</span>';
+    return '<span class="fw-semibold erp-num">' + escapeHtml(value || 'S/N') + '</span>';
   }
 
   function renderProveedorNombre(data, type, row) {
     if (!row.proveedor_nombre) return '<span class="text-muted small">—</span>';
-    var nit = row.proveedor_nit
-      ? '<div><small class="text-muted">NIT ' + escapeHtml(row.proveedor_nit) + '</small></div>' : '';
-    return '<div class="lh-sm">' + escapeHtml(row.proveedor_nombre) + nit + '</div>';
+    var nit = row.proveedor_nit ? '<div class="erp-party__meta">NIT ' + escapeHtml(row.proveedor_nit) + '</div>' : '';
+    return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:' + colorAvatar(row.proveedor_nombre) + '" aria-hidden="true">' +
+      escapeHtml(iniciales(row.proveedor_nombre)) + '</span><div class="min-w-0" style="max-width:230px">' +
+      '<div class="erp-party__name text-truncate" title="' + escapeHtml(row.proveedor_nombre) + '">' + escapeHtml(row.proveedor_nombre) + '</div>' + nit + '</div></div>';
   }
 
+  // "Vence" dice lo importante: cuanto falta o cuanto lleva vencida.
   function renderFechaVencimiento(data, type, row) {
     if (!row.fecha_vencimiento) return '<span class="text-muted small">—</span>';
-    var fecha = escapeHtml(row.fecha_vencimiento);
-    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
-    var esVencida = row.estado_pago !== 'PAGADA' && new Date(row.fecha_vencimiento) < hoy;
-    if (esVencida) {
-      return '<span class="text-danger small fw-semibold"><i class="bi bi-alarm me-1"></i>' + fecha + '</span>';
+    var fecha = new Date(row.fecha_vencimiento + 'T00:00:00');
+    var texto = isNaN(fecha.getTime()) ? escapeHtml(row.fecha_vencimiento)
+      : fecha.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
+    var nota = '';
+    if (row.estado_pago !== 'PAGADA' && !isNaN(fecha.getTime())) {
+      var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      var dias = Math.round((hoy - fecha) / 86400000);
+      if (dias > 0) nota = '<div class="erp-date__rel" style="color:var(--erp-danger);font-weight:600">vencida hace ' + dias + (dias === 1 ? ' día' : ' días') + '</div>';
+      else if (dias === 0) nota = '<div class="erp-date__rel" style="color:var(--erp-pending);font-weight:600">vence hoy</div>';
+      else nota = '<div class="erp-date__rel">en ' + Math.abs(dias) + (dias === -1 ? ' día' : ' días') + '</div>';
     }
-    return '<span class="small">' + fecha + '</span>';
+    return '<div class="erp-date"><div class="erp-date__main">' + texto + '</div>' + nota + '</div>';
+  }
+
+  function renderTotal(v) {
+    return '<span class="erp-num">' + _fmtCop(v) + '</span>';
   }
 
   function renderSaldo(data, type, row) {
     var monto = _fmtCop(data);
     if (row.estado_pago === 'PAGADA' || parseFloat(data) <= 0) {
-      return '<span class="text-muted small">' + monto + '</span>';
+      return '<span class="erp-num text-muted">' + monto + '</span>';
     }
-    return '<span class="text-danger fw-semibold">' + monto + '</span>';
+    return '<span class="erp-num fw-bold" style="color:var(--erp-pending)">' + monto + '</span>';
   }
 
   function renderEstadoPago(data, type, row) {
-    if (row.estado_pago === 'PAGADA') return '<span class="badge bg-success">Pagada</span>';
-    if (row.estado_pago === 'PARCIAL') return '<span class="badge bg-warning text-dark">Pago Parcial</span>';
-    return '<span class="badge bg-danger">Sin Pago</span>';
+    if (row.estado_pago === 'PAGADA') return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Pagada</span>';
+    if (row.estado_pago === 'PARCIAL') return '<span class="erp-badge erp-badge--info"><i class="bi bi-pie-chart"></i>Pago parcial</span>';
+    return '<span class="erp-badge erp-badge--pending"><i class="bi bi-hourglass-split"></i>Sin pago</span>';
   }
 
   function renderAcciones(data, type, row) {
     var botones = '<button type="button" class="btn btn-outline-secondary btn-ver-cuentas-pagar" ' +
-      'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver"><i class="bi bi-eye"></i></button>';
+      'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
     if (row.estado_pago !== 'PAGADA') {
-      botones += '<button type="button" class="btn btn-outline-success btn-abono-cuentas-pagar" ' +
-        'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar Abono"><i class="bi bi-cash-coin"></i> Abono</button>';
+      botones += '<button type="button" class="btn btn-outline-primary btn-abono-cuentas-pagar" ' +
+        'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar un pago a este proveedor"><i class="bi bi-cash-coin"></i> Abonar</button>';
     }
     if (row.puede_eliminar) {
       botones += '<button type="button" class="btn btn-outline-danger btn-eliminar-cuentas-pagar" ' +
-        'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>';
+        'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>';
     }
     return '<div class="btn-group btn-group-sm">' + botones + '</div>';
   }
 
   var COLUMNS = [
-    { data: 'numero_factura', title: 'Factura', render: function (v) { return renderNumeroFactura(v); } },
+    { data: 'numero_factura', title: 'Factura', className: 'text-start', render: function (v) { return renderNumeroFactura(v); } },
     { data: 'proveedor_nombre', title: 'Proveedor', render: renderProveedorNombre },
-    { data: 'valor_total', title: 'Monto Total', render: function (v) { return _fmtCop(v); } },
-    { data: 'saldo', title: 'Saldo Pendiente', orderable: false, render: renderSaldo },
-    { data: 'fecha_vencimiento', title: 'Vencimiento', render: renderFechaVencimiento },
+    { data: 'valor_total', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
+    { data: 'saldo', title: 'Le debes', orderable: false, className: 'text-end', render: renderSaldo },
+    { data: 'fecha_vencimiento', title: 'Vence', className: 'text-nowrap', render: renderFechaVencimiento },
     { data: null, title: 'Estado', render: renderEstadoPago },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
+
+  // Filtros desde las tarjetas. "vencidas" es un pseudo-filtro (?vencidas=true), el resto es estado_pago.
+  var ETIQUETA_FILTRO = { SIN_PAGO: 'Sin pago', PARCIAL: 'Pago parcial', PAGADA: 'Pagadas', vencidas: 'Vencidas' };
+  var filtroTarjeta = '';
+
+  function pintarFiltro() {
+    d.querySelectorAll('#cxp-kpis-panel [data-filtro-cxp]').forEach(function (card) {
+      var activa = card.dataset.filtroCxp === filtroTarjeta;
+      card.classList.toggle('is-active', activa);
+      card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+    });
+    var chip = d.getElementById('cxp-filtro-chip');
+    var hint = d.getElementById('cxp-filtro-hint');
+    var texto = d.getElementById('cxp-filtro-chip-texto');
+    if (chip && hint && texto) {
+      chip.classList.toggle('d-none', !filtroTarjeta);
+      hint.classList.toggle('d-none', !!filtroTarjeta);
+      if (filtroTarjeta) texto.textContent = 'Mostrando: ' + (ETIQUETA_FILTRO[filtroTarjeta] || filtroTarjeta);
+    }
+  }
+
+  function pintarTarjetas(k) {
+    var panel = d.getElementById('cxp-kpis-panel');
+    if (!panel) return;
+    var n = function (v) { return parseInt(v) || 0; };
+    var vencida = parseFloat(k.deuda_vencida) || 0;
+    function tarjeta(filtro, clase, icono, titulo, valor, sub, ayuda) {
+      return '<button type="button" class="erp-kpi ' + clase + '" data-filtro-cxp="' + filtro + '" aria-pressed="false" title="' + escapeHtml(ayuda) + '">' +
+        '<span class="erp-kpi__icon"><i class="bi ' + icono + '"></i></span><span class="erp-kpi__body">' +
+        '<span class="erp-kpi__label d-block">' + escapeHtml(titulo) + '</span>' +
+        '<span class="erp-kpi__value d-block erp-num">' + valor + '</span>' +
+        '<span class="erp-kpi__sub d-block">' + sub + '</span></span></button>';
+    }
+    panel.innerHTML = '<div class="erp-kpi-grid erp-kpi-grid--compact" style="--erp-kpi-min:170px;">' +
+      '<div class="erp-kpi ' + (vencida > 0 ? 'erp-kpi--danger' : 'erp-kpi--info') + '" role="group" aria-label="Por pagar">' +
+        '<span class="erp-kpi__icon"><i class="bi bi-wallet2"></i></span><div class="erp-kpi__body">' +
+        '<div class="erp-kpi__label">Por pagar</div><div class="erp-kpi__value erp-num">' + _fmtCop(k.deuda_total_pendiente) + '</div>' +
+        '<div class="erp-kpi__sub">' + (n(k.facturas_pendientes_count) ? n(k.facturas_pendientes_count) + (n(k.facturas_pendientes_count) === 1 ? ' factura' : ' facturas') : 'No debes nada') + '</div></div></div>' +
+      tarjeta('SIN_PAGO', 'erp-kpi--pending', 'bi-hourglass-split', 'Sin pago', n(k.sin_pago_count), 'Aún no abonas nada', 'Ver las facturas sin ningún abono') +
+      tarjeta('PARCIAL', 'erp-kpi--info', 'bi-pie-chart', 'Pago parcial', n(k.parcial_count), 'Ya abonaste una parte', 'Ver las facturas con un abono parcial') +
+      tarjeta('vencidas', 'erp-kpi--danger', 'bi-alarm', 'Vencidas', n(k.facturas_vencidas_count),
+        vencida > 0 ? '<span class="erp-trend erp-trend--down">' + _fmtCop(vencida) + '</span> ya vencido' : 'Nada vencido', 'Ver las facturas que ya pasaron su fecha de pago') +
+      tarjeta('PAGADA', 'erp-kpi--ok', 'bi-check2-all', 'Pagadas', n(k.facturas_pagadas_count), _fmtCop(k.total_pagado_historico) + ' pagado', 'Ver las facturas ya saldadas') +
+      '</div>';
+    pintarFiltro();
+  }
 
   function _ajaxUrl() {
     var params = new URLSearchParams();
@@ -125,11 +197,18 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, _ajaxUrl(), COLUMNS, {
       pageLength: 20,
       order: [[4, 'asc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-wallet2"></i>' +
+        '<strong>No le debes nada a nadie</strong>' +
+        'Las deudas aparecen aquí cuando cargas una factura de compra.</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos facturas con ese filtro</strong>' +
+        'Prueba otra búsqueda o quita el filtro activo.</div>',
     });
     _tablaInicializada = true;
   }
 
   function aplicarFiltroChip(filtro) {
+    filtroTarjeta = filtro || '';
     if (filtro === 'vencidas') {
       _filtroActivo = { estado: '', vencidas: true };
     } else {
@@ -137,16 +216,22 @@
     }
     var dt = w.Sintel.Core.DataTablesFactory.get(TABLA_SELECTOR);
     if (dt) dt.ajax.url(_ajaxUrl()).load();
+    pintarFiltro();
   }
 
   function attachChipListeners() {
-    var grupo = d.getElementById('filtros-estado-cuentas-pagar');
-    if (!grupo) return;
-    grupo.addEventListener('click', function (e) {
-      var chip = e.target.closest('[data-filtro-cxp]');
-      if (!chip) return;
-      aplicarFiltroChip(chip.getAttribute('data-filtro-cxp'));
-    });
+    var panel = d.getElementById('cxp-kpis-panel');
+    if (panel) {
+      panel.addEventListener('click', function (e) {
+        var card = e.target.closest('[data-filtro-cxp]');
+        if (!card) return;
+        // Un segundo clic en la tarjeta activa quita el filtro.
+        var filtro = card.getAttribute('data-filtro-cxp');
+        aplicarFiltroChip(filtro === filtroTarjeta ? '' : filtro);
+      });
+    }
+    var quitar = d.getElementById('cxp-filtro-quitar');
+    if (quitar) quitar.addEventListener('click', function () { aplicarFiltroChip(''); });
   }
 
   function attachRefreshListener() {
@@ -169,11 +254,7 @@
     try {
       const resp = await fetch(KPI_URL, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       if (!resp.ok) return;
-      const data = await resp.json();
-      const el = (id) => d.getElementById(id);
-      if (el('cxp-pendiente-monto')) el('cxp-pendiente-monto').textContent = _fmtCop(data.deuda_total_pendiente);
-      if (el('cxp-vencida-monto')) el('cxp-vencida-monto').textContent = _fmtCop(data.deuda_vencida);
-      if (el('cxp-pagado-monto')) el('cxp-pagado-monto').textContent = _fmtCop(data.total_pagado_historico);
+      pintarTarjetas(await resp.json());
     } catch (err) {
       console.error(`${MOD} Error cargando KPIs:`, err);
     }

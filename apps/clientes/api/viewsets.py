@@ -769,7 +769,7 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
             return Response(
                 {
                     "detail": f"Ya existe una obligacion de cartera para el cliente y numero de "
-                    f'factura "{numero_factura}". Para registrar un pago, use "Registrar Abono" '
+                    f'factura "{numero_factura}". Para registrar un pago, use "Abonar" '
                     f"sobre la obligacion existente."
                 },
                 status=status.HTTP_409_CONFLICT,

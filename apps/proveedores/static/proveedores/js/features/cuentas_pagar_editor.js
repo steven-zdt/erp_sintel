@@ -168,6 +168,17 @@
         if (uuid) eliminarCuentaPagar(uuid);
       }
 
+      // "Pagar todo": rellena el monto con el saldo pendiente
+      const btnPagarTodo = e.target.closest('#btn-pagar-todo-cxp');
+      if (btnPagarTodo) {
+        const input = d.querySelector('#monto_abono_cuentas_pagar');
+        if (input) {
+          input.value = btnPagarTodo.dataset.saldo || '';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+        }
+      }
+
       // Evento click para guardar Abono
       const btnGuardarAbono = e.target.closest('#btn-guardar-abono-cuentas-pagar');
       if (btnGuardarAbono) {
@@ -184,6 +195,20 @@
           if (!form.reportValidity()) return;
           registrarAbono(uuid, inputMonto.value, inputObservaciones ? inputObservaciones.value : '', btnGuardarAbono);
         }
+      }
+    });
+
+    // El panel llega por HTMX (openOffcanvas) y nada lo mostraba: el boton "Abonar" cargaba el HTML
+    // pero no abria nada. Al terminar el swap se muestra, igual que hace el Directorio con su contenedor.
+    d.body.addEventListener('htmx:afterSettle', function (ev) {
+      const target = ev.detail && ev.detail.target;
+      if (!target || ('#' + target.id) !== CONTAINER_ID) return;
+      const offcanvasEl = target.querySelector('.offcanvas');
+      if (!offcanvasEl) return;
+      if (w.UIManager?.handleOffcanvas) {
+        w.UIManager.handleOffcanvas(offcanvasEl, 'show');
+      } else {
+        w.Sintel?.Core?.mostrarOffcanvasSeguro(offcanvasEl);
       }
     });
 

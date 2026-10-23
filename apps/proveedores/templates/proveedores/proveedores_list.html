@@ -117,53 +117,33 @@
 
     {# ── TAB 2: Cuentas por Pagar ──────────────────────────────── #}
     <div class="tab-pane fade" id="subtab-cuentas-pagar" role="tabpanel" aria-labelledby="subtab-cuentas-pagar-btn">
-      <div class="card shadow-sm">
-        <div class="card-header bg-white py-3 px-3">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div class="d-flex align-items-center gap-3 flex-wrap">
-              <h6 class="mb-0 text-secondary fw-semibold">
-                <i class="bi bi-journal-check me-2"></i>Cuentas por Pagar
-              </h6>
-              {# KPIs resumen (mismo patron que clientes/cartera) #}
-              <div class="d-flex gap-3 align-items-center fs-7 text-muted border-start ps-3" id="cxp-kpi-summary">
-                <div>Pendiente: <span class="fw-bold text-danger" id="cxp-pendiente-monto">$0</span></div>
-                <div>Vencida: <span class="fw-bold text-danger" id="cxp-vencida-monto">$0</span></div>
-                <div>Pagado (histórico): <span class="fw-bold text-success" id="cxp-pagado-monto">$0</span></div>
-              </div>
-            </div>
 
-            <div class="d-flex align-items-center gap-2">
-              <button class="btn btn-outline-secondary btn-sm" title="Refrescar" id="btn-refresh-cuentas-pagar">
-                <i class="bi bi-arrow-clockwise"></i>
-              </button>
-            </div>
-          </div>
-
-          {# Filtros por estado (RELEASE-CLOSE/PROVEEDORES-02 -- chips en vez de <select>, coherencia con Clientes/Cartera) #}
-          <div class="d-flex gap-2 flex-wrap mt-3" id="filtros-estado-cuentas-pagar">
-            <button class="btn btn-sm btn-outline-dark active" data-filtro-cxp="">
-              <i class="bi bi-grid-3x3-gap me-1"></i>Todas
-            </button>
-            <button class="btn btn-sm btn-outline-danger" data-filtro-cxp="SIN_PAGO">
-              <i class="bi bi-x-circle me-1"></i>Sin Pago
-            </button>
-            <button class="btn btn-sm btn-outline-warning" data-filtro-cxp="PARCIAL">
-              <i class="bi bi-hourglass-split me-1"></i>Pago Parcial
-            </button>
-            <button class="btn btn-sm btn-outline-success" data-filtro-cxp="PAGADA">
-              <i class="bi bi-check-circle me-1"></i>Pagadas
-            </button>
-            <button class="btn btn-sm btn-outline-dark" data-filtro-cxp="vencidas">
-              <i class="bi bi-alarm me-1"></i>Vencidas
-            </button>
-          </div>
+      <div class="erp-page-header">
+        <div class="erp-page-header__text">
+          <p class="erp-page-header__hint">
+            Lo que le debes a tus proveedores. Registra cada abono cuando pagues y la deuda baja sola hasta quedar saldada.
+          </p>
         </div>
-
-        <div class="card-body p-0">
-          {# Tabla -- esqueleto estatico, poblado via ajax por cuentas_pagar_list.js #}
-          {% include 'proveedores/partials/tabla_cuentas_pagar.html' %}
+        <div class="erp-page-header__actions">
+          <button class="btn btn-outline-secondary btn-sm" title="Actualizar" aria-label="Actualizar" id="btn-refresh-cuentas-pagar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
         </div>
       </div>
+
+      {# Indicadores: se pintan desde cuentas_pagar_list.js; las tarjetas con data-filtro-cxp filtran la lista #}
+      <div id="cxp-kpis-panel"></div>
+
+      <div class="d-flex align-items-center gap-2 small text-muted mb-2">
+        <span id="cxp-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+        <span id="cxp-filtro-chip" class="erp-filter-chip d-none">
+          <span id="cxp-filtro-chip-texto"></span>
+          <button type="button" id="cxp-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+        </span>
+      </div>
+
+      {# Tabla -- esqueleto estatico, poblado via ajax por cuentas_pagar_list.js #}
+      {% include 'proveedores/partials/tabla_cuentas_pagar.html' %}
     </div>
 
     {# ── TAB 3: Representantes ──────────────────────────────────────── #}

@@ -261,17 +261,6 @@
         const identifier = row.getAttribute('data-uuid');
         if (identifier) w.Sintel.Proveedores.Form?.openDetalle(identifier);
       }
-
-      // Chips de filtro (Directorio / Cuentas por Pagar): marcar visualmente
-      // el chip clickeado como activo dentro de su propio grupo -- hx-get/
-      // hx-include ya disparan la recarga de la tabla via HTMX, esto solo
-      // sincroniza el estado visual del boton.
-      const chip = e.target.closest('[data-filtro-cxp]');
-      if (chip) {
-        const grupo = chip.closest('#filtros-estado-cuentas-pagar');
-        grupo?.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
-        chip.classList.add('active');
-      }
     });
 
     listEventsBound = true;

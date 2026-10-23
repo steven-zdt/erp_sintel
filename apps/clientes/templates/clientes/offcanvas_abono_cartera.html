@@ -1,71 +1,58 @@
+{% load l10n %}
 {# offcanvas_abono_cartera.html - Cartera payment registration #}
 {# ZERO JS IN HTML: JS handlers in clientes.list.js / cartera_list.js #}
 
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-abono-cartera" aria-labelledby="offcanvas-abono-cartera-label">
-  <div class="offcanvas-header border-bottom">
-    <h5 class="offcanvas-title" id="offcanvas-abono-cartera-label">
-      <i class="bi bi-cash-coin me-2"></i>Registrar Abono
-    </h5>
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <div>
+      <h5 class="offcanvas-title fw-semibold" id="offcanvas-abono-cartera-label">
+        <i class="bi bi-cash-coin text-primary me-2"></i>Registrar un pago
+      </h5>
+      <p class="small text-muted mb-0 mt-1">{{ cliente.razon_social }}</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
-  <div class="offcanvas-body">
+  <div class="offcanvas-body px-4 py-3">
     <div id="abono-cartera-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
 
-    <div class="card mb-3 border-0 bg-light">
-      <div class="card-body">
-        <h6 class="card-subtitle mb-2 text-muted">Informacion de la Obligacion</h6>
-        <div class="row g-2 small">
-          <div class="col-6">
-            <span class="text-muted">Factura:</span>
-            <div class="fw-bold text-dark">{{ cartera.numero_factura }}</div>
-          </div>
-          <div class="col-6">
-            <span class="text-muted">Fecha Vto:</span>
-            <div class="text-dark">
-              {{ cartera.fecha_vencimiento|date:"Y-m-d" }}
-              {% if dias_vencida %}<span class="badge bg-danger ms-1">{{ dias_vencida }} días vencida</span>{% endif %}
-            </div>
-          </div>
-          <div class="col-12">
-            <span class="text-muted">Cliente:</span>
-            <div class="text-dark text-truncate">{{ cliente.razon_social }}</div>
-          </div>
-        </div>
+    <div class="erp-stat-row mb-3">
+      <div class="erp-stat" style="background:var(--erp-danger-soft);border-color:transparent">
+        <div class="erp-stat__label">Te deben</div>
+        <div class="erp-stat__value erp-num" id="abono-saldo-actual">${{ cartera.saldo|floatformat:"0g" }}</div>
+        <div class="erp-stat__hint">{% if dias_vencida %}<span class="erp-trend erp-trend--down">vencida hace {{ dias_vencida }} día{{ dias_vencida|pluralize }}</span>{% else %}Lo que falta por cobrar{% endif %}</div>
+      </div>
+      <div class="erp-stat">
+        <div class="erp-stat__label">Total de la factura</div>
+        <div class="erp-stat__value erp-num">${{ cartera.valor_total|floatformat:"0g" }}</div>
+        <div class="erp-stat__hint">Ya abonado: ${{ cartera.valor_pagado|floatformat:"0g" }}</div>
       </div>
     </div>
-
-    <div class="row g-3 mb-4">
-      <div class="col-4 text-center">
-        <div class="text-muted small">Total</div>
-        <div class="fs-6 fw-semibold text-dark">${{ cartera.valor_total }}</div>
-      </div>
-      <div class="col-4 text-center border-start border-end">
-        <div class="text-muted small">Pagado</div>
-        <div class="fs-6 fw-semibold text-success">${{ cartera.valor_pagado }}</div>
-      </div>
-      <div class="col-4 text-center">
-        <div class="text-muted small">Saldo</div>
-        <div class="fs-6 fw-semibold text-danger" id="abono-saldo-actual">${{ cartera.saldo }}</div>
-      </div>
+    <div class="erp-card-soft mb-4">
+      <dl class="erp-dl mb-0">
+        <div><dt>Factura</dt><dd>{{ cartera.numero_factura }}</dd></div>
+        <div><dt>Vence</dt><dd>{{ cartera.fecha_vencimiento|date:"d/m/Y" }}</dd></div>
+      </dl>
     </div>
 
+    <p class="erp-section" style="font-size:0.98rem;text-transform:none;letter-spacing:0;color:var(--erp-ink)">¿Cuánto te pagó el cliente?</p>
     <form id="form-abono-cartera" data-cartera-uuid="{{ cartera.uuid }}">
       <div class="mb-3">
-        <label for="abono-monto" class="form-label">Monto del Abono *</label>
+        <label for="abono-monto" class="form-label visually-hidden">Monto del pago</label>
         <div class="input-group">
           <span class="input-group-text">$</span>
           <input type="number" class="form-control form-control-lg fw-bold text-primary" id="abono-monto" name="monto"
-                 min="0.01" max="{{ cartera.saldo }}" step="0.01" required placeholder="0.00">
+                 min="0.01" max="{{ cartera.saldo|unlocalize }}" step="0.01" required placeholder="Ej: 500000">
         </div>
-        <div class="form-text text-muted">Ingrese un monto menor o igual al saldo actual.</div>
+        <div class="form-text d-flex justify-content-between align-items-center">
+          <span>Puede ser una parte o todo: máximo ${{ cartera.saldo|floatformat:"0g" }}.</span>
+          <button type="button" class="erp-quick__btn text-nowrap flex-shrink-0" id="btn-cobrar-todo" data-saldo="{{ cartera.saldo|unlocalize }}">Cobrar todo</button>
+        </div>
       </div>
 
       <div class="d-flex justify-content-end gap-2 mt-4">
-        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">
-          <i class="bi bi-x-lg me-1"></i>Cancelar
-        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
         <button type="submit" class="btn btn-primary btn-sm" id="btn-guardar-abono">
-          <i class="bi bi-check-circle me-1"></i>Aplicar Pago
+          <i class="bi bi-check-circle me-1"></i>Registrar pago
         </button>
       </div>
     </form>
@@ -75,7 +62,7 @@
     historial append-only, independiente del abono de arriba.
     {% endcomment %}
     <hr class="my-4">
-    <h6 class="mb-2"><i class="bi bi-chat-left-text me-1"></i>Notas de Seguimiento</h6>
+    <p class="erp-section"><i class="bi bi-chat-left-text"></i>Seguimiento del cobro</p>
     <form id="form-nota-cartera" data-cartera-uuid="{{ cartera.uuid }}" class="mb-3">
       <div class="input-group input-group-sm">
         <select class="form-select" id="nota-tipo" name="tipo" style="max-width:150px;">
@@ -101,7 +88,7 @@
           <div>{{ nota.texto }}</div>
         </div>
       {% empty %}
-        <p class="text-muted">Sin notas registradas.</p>
+        <p class="text-muted mb-0">Aún no hay notas: anota aquí promesas de pago o acuerdos con el cliente.</p>
       {% endfor %}
     </div>
   </div>

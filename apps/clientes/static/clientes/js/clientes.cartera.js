@@ -49,67 +49,124 @@
         }).format(parseFloat(v) || 0);
 
     // ── KPIs ─────────────────────────────────────────────────────────────────
+    // Las tarjetas se pintan aqui (el endpoint ya entrega los numeros); las que llevan
+    // data-filtro-cartera filtran la lista, igual que en el resto de modulos.
+
+    const ETIQUETA_FILTRO = {
+        SIN_PAGO: 'Sin pago', PARCIAL: 'Pago parcial', VENCIDAS: 'Vencidas', PAGADA: 'Cobradas',
+    };
+
+    const esc = (txt) => {
+        const div = d.createElement('div');
+        div.textContent = txt == null ? '' : String(txt);
+        return div.innerHTML;
+    };
+
+    function pintarTarjetas(k) {
+        const panel = d.querySelector('#cartera-kpis-panel');
+        if (!panel) return;
+        const n = (v) => parseInt(v) || 0;
+        const tarjeta = (filtro, clase, icono, titulo, valor, sub, ayuda) =>
+            `<button type="button" class="erp-kpi ${clase}" data-filtro-cartera="${filtro}" aria-pressed="false" title="${esc(ayuda)}">
+                <span class="erp-kpi__icon"><i class="bi ${icono}"></i></span>
+                <span class="erp-kpi__body">
+                    <span class="erp-kpi__label d-block">${esc(titulo)}</span>
+                    <span class="erp-kpi__value d-block erp-num">${valor}</span>
+                    <span class="erp-kpi__sub d-block">${sub}</span>
+                </span>
+            </button>`;
+        const vencido = parseFloat(k.vencido_monto) || 0;
+        panel.innerHTML = '<div class="erp-kpi-grid erp-kpi-grid--compact" style="--erp-kpi-min:170px;">' +
+            `<div class="erp-kpi ${vencido > 0 ? 'erp-kpi--danger' : 'erp-kpi--info'}" role="group" aria-label="Por cobrar">
+                <span class="erp-kpi__icon"><i class="bi bi-cash-coin"></i></span>
+                <div class="erp-kpi__body">
+                    <div class="erp-kpi__label">Por cobrar</div>
+                    <div class="erp-kpi__value erp-num">${COP(k.pendiente_monto)}</div>
+                    <div class="erp-kpi__sub">${n(k.pendiente_count) ? n(k.pendiente_count) + (n(k.pendiente_count) === 1 ? ' factura' : ' facturas') : 'Nadie te debe'}</div>
+                </div>
+            </div>` +
+            tarjeta('SIN_PAGO', 'erp-kpi--pending', 'bi-hourglass-split', 'Sin pago', n(k.sin_pago_count), 'Aún no abonan nada', 'Ver las facturas que no han recibido ningún abono') +
+            tarjeta('PARCIAL', 'erp-kpi--info', 'bi-pie-chart', 'Pago parcial', n(k.parcial_count), 'Abonaron una parte', 'Ver las facturas con un abono parcial') +
+            tarjeta('VENCIDAS', 'erp-kpi--danger', 'bi-alarm', 'Vencidas', n(k.vencidas_count),
+                vencido > 0 ? `<span class="erp-trend erp-trend--down">${COP(vencido)}</span> ya vencido` : 'Nada vencido', 'Ver las facturas que ya pasaron su fecha de pago') +
+            tarjeta('PAGADA', 'erp-kpi--ok', 'bi-check2-all', 'Cobradas', COP(k.pagado_monto), 'Facturas saldadas', 'Ver las facturas ya cobradas') +
+            '</div>';
+        pintarFiltro();
+    }
+
+    function pintarFiltro() {
+        d.querySelectorAll('#cartera-kpis-panel [data-filtro-cartera]').forEach((card) => {
+            const activa = card.dataset.filtroCartera === state.filtroEstado;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        const chip = d.getElementById('cartera-filtro-chip');
+        const hint = d.getElementById('cartera-filtro-hint');
+        const texto = d.getElementById('cartera-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !state.filtroEstado);
+            hint.classList.toggle('d-none', !!state.filtroEstado);
+            if (state.filtroEstado) texto.textContent = 'Mostrando: ' + (ETIQUETA_FILTRO[state.filtroEstado] || state.filtroEstado);
+        }
+    }
+
     async function cargarCarteraKPIs() {
         try {
             const res = await w.AppCliente.carteraApi.kpis();
             if (!res.ok) return;
-            const k = res.data;
-            const setVal = (id, val) => {
-                const el = d.querySelector(id);
-                if (el) el.textContent = val;
-            };
-            setVal(DOM.kpiPendienteMonto, COP(k.pendiente_monto));
-            setVal(DOM.kpiPendienteCount, k.pendiente_count);
-            setVal(DOM.kpiPagadoMonto, COP(k.pagado_monto));
-            setVal(DOM.kpiSinPagoCount, k.sin_pago_count ?? 0);
-            setVal(DOM.kpiParcialCount, k.parcial_count ?? 0);
-            setVal(DOM.kpiVencidasCount, k.vencidas_count ?? 0);
+            pintarTarjetas(res.data);
         } catch (err) {
             log.error('Error cargando KPIs de cartera', err);
         }
     }
 
     // ── Column Formatters ────────────────────────────────────────────────────
-    function fmtFactura(cell) {
+    const AVATAR_COLORES = ['#0891b2', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#2563eb', '#ca8a04', '#475569'];
+    const iniciales = (nombre) => {
+        const partes = String(nombre || '?').split(/\s+/).filter((p) => /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p.charAt(0)));
+        return ((partes[0] || '?').charAt(0) + (partes[1] ? partes[1].charAt(0) : '')).toUpperCase();
+    };
+    const colorAvatar = (nombre) => {
+        let h = 0;
+        String(nombre || '').split('').forEach((ch) => { h = (h * 31 + ch.charCodeAt(0)) >>> 0; });
+        return AVATAR_COLORES[h % AVATAR_COLORES.length];
+    };
+
+    // El numero de factura va bajo el nombre del cliente: una columna menos y todo cabe sin desplazarse.
+    function fmtCliente(cell) {
+        const nombre = cell.getValue() || '—';
         const row = cell.getRow().getData();
-        return `<div class="fw-semibold text-dark">${row.numero_factura || '—'}</div>`;
+        const meta = `Factura ${esc(row.numero_factura || '—')} · emitida ${esc(String(row.fecha_emision || '').slice(0, 10))}`;
+        return `<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:${colorAvatar(nombre)}" aria-hidden="true">${esc(iniciales(nombre))}</span>` +
+            `<div class="min-w-0"><div class="erp-party__name text-truncate" title="${esc(nombre)}">${esc(nombre)}</div>` +
+            `<div class="erp-party__meta text-truncate">${meta}</div></div></div>`;
     }
 
     function fmtEstado(cell) {
         const v = cell.getValue();
         // Acepta tanto nombres Cartera (SIN_PAGO/PARCIAL) como Factura (NO_PAGADA/PAGO_PARCIAL)
-        const badges = {
-            'SIN_PAGO':   'bg-danger text-white',
-            'NO_PAGADA':  'bg-danger text-white',
-            'PARCIAL':    'bg-warning text-dark',
-            'PAGO_PARCIAL': 'bg-warning text-dark',
-            'PAGADA':     'bg-success text-white',
-        };
-        const labels = {
-            'SIN_PAGO':   'Sin Pago',
-            'NO_PAGADA':  'Sin Pago',
-            'PARCIAL':    'Pago Parcial',
-            'PAGO_PARCIAL': 'Pago Parcial',
-            'PAGADA':     'Pagada',
-        };
-        const cls = badges[v] || 'bg-light text-muted';
-        const lbl = labels[v] || v || '—';
-        return `<span class="badge ${cls}">${lbl}</span>`;
+        const cfg = {
+            SIN_PAGO: ['erp-badge--pending', 'bi-hourglass-split', 'Sin pago'],
+            NO_PAGADA: ['erp-badge--pending', 'bi-hourglass-split', 'Sin pago'],
+            PARCIAL: ['erp-badge--info', 'bi-pie-chart', 'Pago parcial'],
+            PAGO_PARCIAL: ['erp-badge--info', 'bi-pie-chart', 'Pago parcial'],
+            PAGADA: ['erp-badge--ok', 'bi-check-circle-fill', 'Cobrada'],
+        }[v];
+        if (!cfg) return `<span class="text-muted">${esc(v || '—')}</span>`;
+        return `<span class="erp-badge ${cfg[0]}"><i class="bi ${cfg[1]}"></i>${cfg[2]}</span>`;
     }
 
     function fmtAcciones(cell) {
         const row = cell.getRow().getData();
-        const pagada = row.estado_pago === 'PAGADA';
-        if (pagada) {
-            return `<span class="text-muted small"><i class="bi bi-check2-all text-success me-1"></i>Liquidada</span>`;
+        if (row.estado_pago === 'PAGADA') {
+            return `<span class="text-muted small"><i class="bi bi-check2-all text-success me-1"></i>Saldada</span>`;
         }
-        return `<button class="btn btn-xs btn-outline-success" data-action="abonar" title="Registrar Abono">
+        return `<button class="btn btn-sm btn-outline-primary" data-action="abonar" title="Registrar un pago de este cliente">
             <i class="bi bi-cash-coin me-1"></i>Abonar
         </button>`;
     }
 
-    // mision "Clientes + Cartera" seccion 39 (2026-09-11): dias vencida --
-    // solo tiene sentido con saldo pendiente (una factura PAGADA no "esta
+    // Dias vencida: solo tiene sentido con saldo pendiente (una factura PAGADA no "esta
     // vencida" aunque su fecha de vencimiento ya haya pasado).
     function _diasVencida(row) {
         if (row.estado_pago === 'PAGADA' || !row.fecha_vencimiento) return 0;
@@ -119,40 +176,48 @@
         return dias > 0 ? dias : 0;
     }
 
+    // "Vence" dice lo importante: cuanto falta o cuanto lleva vencida.
+    function fmtVence(cell) {
+        const row = cell.getRow().getData();
+        const v = cell.getValue();
+        if (!v) return '<span class="text-muted">—</span>';
+        const fecha = new Date(v + 'T00:00:00');
+        const texto = isNaN(fecha.getTime()) ? esc(v)
+            : fecha.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
+        const vencida = _diasVencida(row);
+        let nota = '';
+        if (vencida > 0) {
+            nota = `<div class="erp-date__rel" style="color:var(--erp-danger);font-weight:600">vencida hace ${vencida} ${vencida === 1 ? 'día' : 'días'}</div>`;
+        } else if (row.estado_pago !== 'PAGADA') {
+            const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+            const faltan = Math.round((fecha - hoy) / 86400000);
+            nota = faltan === 0 ? '<div class="erp-date__rel" style="color:var(--erp-pending);font-weight:600">vence hoy</div>'
+                : `<div class="erp-date__rel">en ${faltan} ${faltan === 1 ? 'día' : 'días'}</div>`;
+        }
+        return `<div class="erp-date"><div class="erp-date__main">${texto}</div>${nota}</div>`;
+    }
+
     const COLUMNS = [
-        { title: 'Factura', field: 'numero_factura', widthGrow: 1.5, formatter: fmtFactura },
-        { title: 'Cliente', field: 'cliente_nombre', widthGrow: 2.5 },
+        { title: 'Cliente y factura', field: 'cliente_nombre', widthGrow: 3, minWidth: 220, formatter: fmtCliente },
+        { title: 'Vence', field: 'fecha_vencimiento', width: 135, formatter: fmtVence },
         {
-            title: 'Emisión', field: 'fecha_emision', width: 110,
-            formatter: (cell) => {
-                const v = cell.getValue();
-                return v ? `<span class="small">${String(v).slice(0, 10)}</span>` : '—';
-            }
+            title: 'Total', field: 'valor_total', width: 105, hozAlign: 'right',
+            formatter: (cell) => `<span class="erp-num">${COP(cell.getValue())}</span>`
         },
         {
-            title: 'Fecha Vence', field: 'fecha_vencimiento', width: 130,
+            title: 'Abonado', field: 'valor_pagado', width: 100, hozAlign: 'right',
+            formatter: (cell) => `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
+        },
+        {
+            title: 'Te deben', field: 'saldo', width: 115, hozAlign: 'right',
             formatter: (cell) => {
                 const row = cell.getRow().getData();
-                const v = cell.getValue();
-                if (!v) return '—';
-                const dias = _diasVencida(row);
-                const badge = dias > 0 ? ` <span class="badge bg-danger">${dias}d vencida</span>` : '';
-                return `<span class="small">${v}</span>${badge}`;
+                const saldada = row.estado_pago === 'PAGADA' || !(parseFloat(cell.getValue()) > 0);
+                return saldada ? `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
+                    : `<span class="erp-num fw-bold" style="color:var(--erp-danger)">${COP(cell.getValue())}</span>`;
             }
         },
-        {
-            title: 'Total', field: 'valor_total', width: 120, hozAlign: 'right',
-            formatter: (cell) => `<span class="fw-semibold">${COP(cell.getValue())}</span>`
-        },
-        {
-            title: 'Pagado', field: 'valor_pagado', width: 120, hozAlign: 'right',
-            formatter: (cell) => `<span class="text-success small">${COP(cell.getValue())}</span>`
-        },
-        {
-            title: 'Saldo', field: 'saldo', width: 120, hozAlign: 'right',
-            formatter: (cell) => `<span class="text-danger fw-semibold">${COP(cell.getValue())}</span>`
-        },
-        { title: 'Estado', field: 'estado_pago', width: 100, hozAlign: 'center', formatter: fmtEstado }, // BUG FIX: estado_pago
+        { title: 'Estado', field: 'estado_pago', width: 125, hozAlign: 'center', formatter: fmtEstado },
         {
             title: '', width: 100, hozAlign: 'center', headerSort: false,
             formatter: fmtAcciones,
@@ -188,7 +253,16 @@
                 DOM.grid,
                 '/api/v1/clientes/cartera/',
                 COLUMNS,
-                { searchInputSelector: DOM.search }
+                {
+                    searchInputSelector: DOM.search,
+                    // La fabrica arma la URL desde estos parametros: los que se ponen en la URL
+                    // de replaceData() se descartan, asi que el filtro activo va por aqui.
+                    ajaxParams: () => {
+                        if (state.filtroEstado === 'VENCIDAS') return { vencidas: 1 };
+                        if (state.filtroEstado) return { estado_pago: state.filtroEstado };
+                        return {};
+                    },
+                }
             );
 
             if (!state.table) throw new Error('TabulatorFactory.create returned null');
@@ -235,39 +309,27 @@
         });
     }
 
-    // "VENCIDAS" (mision "Clientes + Cartera" seccion 40) es un pseudo-filtro:
-    // no es un estado_pago real, se traduce a ?vencidas=1 en la API.
-    function _buildCarteraUrl() {
-        const base = '/api/v1/clientes/cartera/';
-        const url = new URL(base, location.origin);
-        if (state.filtroEstado === 'VENCIDAS') {
-            url.searchParams.set('vencidas', '1');
-        } else if (state.filtroEstado) {
-            url.searchParams.set('estado_pago', state.filtroEstado); // BUG FIX: param correcto
-        }
-        const q = d.querySelector(DOM.search)?.value?.trim();
-        if (q) {
-            url.searchParams.set('search', q);
-        }
-        return url;
+    function aplicarFiltro(filtro) {
+        if (!state.table) return;
+        state.filtroEstado = filtro || '';
+        // Pagina 1 con el filtro nuevo (recarga remota con los parametros de ajaxParams).
+        state.table.setPage(1);
+        pintarFiltro();
     }
 
     function initFiltros() {
-        const container = d.querySelector(DOM.filtrosEstado);
-        if (!container || container.dataset.bound) return;
-        container.dataset.bound = 'true';
+        const panel = d.querySelector('#cartera-kpis-panel');
+        if (!panel || panel.dataset.bound) return;
+        panel.dataset.bound = 'true';
 
-        container.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-filtro-cartera]');
-            if (!btn || !state.table) return;
-
-            container.querySelectorAll('[data-filtro-cartera]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-
-            state.filtroEstado = btn.dataset.filtroCartera;
-            const url = _buildCarteraUrl();
-            state.table.replaceData(url.pathname + url.search);
+        panel.addEventListener('click', (e) => {
+            const card = e.target.closest('[data-filtro-cartera]');
+            if (!card) return;
+            // Un segundo clic en la tarjeta activa quita el filtro.
+            aplicarFiltro(card.dataset.filtroCartera === state.filtroEstado ? '' : card.dataset.filtroCartera);
         });
+        const quitar = d.getElementById('cartera-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', () => aplicarFiltro(''));
     }
 
     async function waitForTabulatorFactory() {
@@ -508,14 +570,25 @@
         abrirCrearOffcanvas(btn.dataset.clienteUuid || '');
     });
 
+    // "Cobrar todo": rellena el monto con el saldo pendiente
+    d.addEventListener('click', (e) => {
+        const btn = e.target.closest('#btn-cobrar-todo');
+        if (!btn) return;
+        const input = d.querySelector('#abono-monto');
+        if (!input) return;
+        input.value = btn.dataset.saldo || '';
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+        input.focus();
+    });
+
     // Search input
     d.addEventListener('keyup', (e) => {
         if (e.target.matches(DOM.search)) {
             clearTimeout(e.target._t);
             e.target._t = setTimeout(() => {
                 if (!state.table) return;
-                const url = _buildCarteraUrl();
-                state.table.replaceData(url.pathname + url.search);
+                // La fabrica lee el texto del buscador y el filtro activo (ajaxParams) al armar la URL.
+                state.table.setPage(1);
             }, 300);
         }
     });

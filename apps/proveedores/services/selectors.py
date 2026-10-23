@@ -764,6 +764,7 @@ class CuentasPagarSelector:
           total_pagado_historico — suma valor_pagado acumulado (todas las facturas)
           facturas_pendientes_count — count SIN_PAGO | PARCIAL
           facturas_pagadas_count    — count PAGADAS
+          sin_pago_count / parcial_count — pendientes sin abonos / con un abono parcial
           deuda_vencida          — suma saldo pendiente con vencimiento < hoy
           facturas_vencidas_count — count facturas vencidas no pagadas
         """
@@ -790,6 +791,12 @@ class CuentasPagarSelector:
             facturas_pagadas_count=Count(
                 Case(When(estado_pago="PAGADA", then=1), output_field=IntegerField())
             ),
+            sin_pago_count=Count(
+                Case(When(estado_pago="SIN_PAGO", then=1), output_field=IntegerField())
+            ),
+            parcial_count=Count(
+                Case(When(estado_pago="PARCIAL", then=1), output_field=IntegerField())
+            ),
         )
 
         # Deuda vencida — segunda query (filtro de fecha diferente al principal)
@@ -806,6 +813,8 @@ class CuentasPagarSelector:
             "total_pagado_historico": kpis["total_pagado_historico"],
             "facturas_pendientes_count": kpis["facturas_pendientes_count"],
             "facturas_pagadas_count": kpis["facturas_pagadas_count"],
+            "sin_pago_count": kpis["sin_pago_count"],
+            "parcial_count": kpis["parcial_count"],
             "deuda_vencida": vencidas["deuda_vencida"],
             "facturas_vencidas_count": vencidas["facturas_vencidas_count"],
         }

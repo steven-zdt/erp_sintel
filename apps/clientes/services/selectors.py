@@ -538,6 +538,29 @@ class CarteraSelector:
                     output_field=IntegerField(),
                 )
             ),
+            # Cuanto dinero hay en esas facturas vencidas (el mismo criterio que vencidas_count,
+            # con el saldo real de Cartera cuando existe y el total de la factura si no).
+            vencido_monto=Coalesce(
+                Sum(
+                    Case(
+                        When(
+                            cartera_estado__in=("SIN_PAGO", "PARCIAL"),
+                            payment_due_date__isnull=False,
+                            payment_due_date__lt=hoy,
+                            then="cartera_saldo",
+                        ),
+                        When(
+                            cartera_estado__isnull=True,
+                            estado_pago__in=PENDIENTE,
+                            payment_due_date__isnull=False,
+                            payment_due_date__lt=hoy,
+                            then="total",
+                        ),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+                Decimal("0"),
+            ),
             vencidas_count=Count(
                 Case(
                     When(
@@ -565,6 +588,7 @@ class CarteraSelector:
             "sin_pago_count": agg["sin_pago_count"],
             "parcial_count": agg["parcial_count"],
             "vencidas_count": agg["vencidas_count"],
+            "vencido_monto": str(agg["vencido_monto"]),
         }
 
     # REM P3-05 (docs/remediation/REM-P3-05.md): get_cartera_kpis() (KPIs
