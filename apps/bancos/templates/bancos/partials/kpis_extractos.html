@@ -1,11 +1,41 @@
-{% load sintel_ui %}
 {% load currency_filters %}
-{# kpis_extractos.html — KPIs de conciliacion de Extractos Bancarios (BAN-09) #}
-{# extraidos de la tabla al migrar a DataTables. #}
-<div class="row g-3 mb-3" id="extractos-kpis">
-  {% sintel_kpi_card icon="bar-chart-line" color="primary" value=kpis.total label="Transacciones" %}
-  {% sintel_kpi_card icon="check2-all" color="success" value=kpis.conciliadas label="Conciliadas" %}
-  {% sintel_kpi_card icon="hourglass-split" color="warning" value=kpis.pendientes label="Pendientes" %}
-  {% sintel_kpi_card icon="percent" color="info" value=kpis.pct_conciliado|stringformat:"d" label="% Conciliado" col_class="col-6 col-md-4 col-xl-3" %}
-  {% sintel_kpi_card icon="cash-coin" color="danger" value=kpis.monto_sin_conciliar|currency_cop label="Monto sin conciliar" col_class="col-6 col-md-4 col-xl-3" %}
+{# kpis_extractos.html — Resumen de conciliacion (BAN-09), fragmento HTMX #}
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="extractos-kpis" style="--erp-kpi-min: 180px;">
+
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Avance de la conciliación">
+    <span class="erp-kpi__icon"><i class="bi bi-percent"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Conciliado</div>
+      <div class="erp-kpi__value erp-num">{{ kpis.pct_conciliado }}%</div>
+      <div class="erp-kpi__sub">{{ kpis.conciliadas }} de {{ kpis.total }} movimientos</div>
+    </div>
+  </div>
+
+  <div class="erp-kpi erp-kpi--ok" role="group" aria-label="Movimientos conciliados">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-all"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Ya emparejados</div>
+      <div class="erp-kpi__value erp-num">{{ kpis.conciliadas }}</div>
+      <div class="erp-kpi__sub">Con su factura o gasto</div>
+    </div>
+  </div>
+
+  <div class="erp-kpi erp-kpi--pending" role="group" aria-label="Movimientos pendientes">
+    <span class="erp-kpi__icon"><i class="bi bi-hourglass-split"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Por emparejar</div>
+      <div class="erp-kpi__value erp-num">{{ kpis.pendientes }}</div>
+      <div class="erp-kpi__sub">Movimientos sin documento</div>
+    </div>
+  </div>
+
+  <div class="erp-kpi erp-kpi--danger" role="group" aria-label="Monto sin conciliar">
+    <span class="erp-kpi__icon"><i class="bi bi-cash-coin"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Monto sin conciliar</div>
+      <div class="erp-kpi__value erp-num">{{ kpis.monto_sin_conciliar|currency_cop }}</div>
+      <div class="erp-kpi__sub">Plata que aún no cuadra</div>
+    </div>
+  </div>
+
 </div>

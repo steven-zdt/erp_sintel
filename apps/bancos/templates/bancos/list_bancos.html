@@ -1,13 +1,13 @@
 {# list_bancos.html - Bancos Module UI #}
 {# Zero inline JS - logic delegated to modular JavaScript feature controllers #}
 
-<div class="card shadow-sm overflow-hidden" data-module="bancos">
-  <div class="card-header bg-white">
-    <ul class="nav nav-tabs card-header-tabs" id="bancos-tabs" role="tablist">
+<div class="ui-module" data-module="bancos">
+  <div class="mb-3">
+    <ul class="nav nav-tabs" id="bancos-tabs" role="tablist">
       <li class="nav-item" role="presentation">
         <button class="nav-link active" id="tab-cuentas" data-bs-toggle="tab" data-bs-target="#tab-pane-cuentas" 
                 type="button" role="tab" aria-controls="tab-pane-cuentas" aria-selected="true">
-          <i class="bi bi-wallet2 me-2"></i>Cuentas Bancarias
+          <i class="bi bi-wallet2 me-2"></i>Mis cuentas
           <span data-module="cuentas" data-loading-icon class="ms-2 d-none">
             <i class="bi bi-hourglass-split"></i>
           </span>
@@ -16,7 +16,7 @@
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="tab-extractos" data-bs-toggle="tab" data-bs-target="#tab-pane-extractos" 
                 type="button" role="tab" aria-controls="tab-pane-extractos" aria-selected="false">
-          <i class="bi bi-file-earmark-bar-graph me-2"></i>Extractos Bancarios
+          <i class="bi bi-file-earmark-bar-graph me-2"></i>Extractos y conciliación
           <span data-module="extractos" data-loading-icon class="ms-2 d-none">
             <i class="bi bi-hourglass-split"></i>
           </span>
@@ -25,23 +25,29 @@
     </ul>
   </div>
 
-  <div class="card-body">
+  <div>
     <div class="tab-content" id="bancos-tab-content">
       
       {# TAB 1: CUENTAS BANCARIAS #}
       <div class="tab-pane fade show active" id="tab-pane-cuentas" role="tabpanel" 
            aria-labelledby="tab-cuentas" tabindex="0">
         
-        {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
-        <div class="d-flex justify-content-end align-items-center mb-3" data-module="cuentas">
-          <button class="btn btn-primary btn-sm"
-                  hx-get="/api/v1/bancos/cuentas/render-offcanvas/crear/"
-                  hx-target="#offcanvas-container-bancos"
-                  hx-swap="innerHTML"
-                  data-module="cuentas"
-                  data-create-button>
-            <i class="bi bi-plus-lg me-2"></i>Nueva Cuenta
-          </button>
+        <div class="erp-page-header" data-module="cuentas">
+          <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+              Las cuentas donde entra y sale tu plata. Regístralas aquí para importar sus extractos y conciliarlos.
+            </p>
+          </div>
+          <div class="erp-page-header__actions">
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/bancos/cuentas/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-bancos"
+                    hx-swap="innerHTML"
+                    data-module="cuentas"
+                    data-create-button>
+              <i class="bi bi-plus-lg me-1"></i>Nueva cuenta
+            </button>
+          </div>
         </div>
 
         {# Tabla -- esqueleto estatico, poblado via ajax por datatables.factory.js #}
@@ -52,16 +58,22 @@
       <div class="tab-pane fade" id="tab-pane-extractos" role="tabpanel" 
            aria-labelledby="tab-extractos" tabindex="0">
         
-        {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
-        <div class="d-flex justify-content-end align-items-center mb-3" data-module="extractos">
-          <button class="btn btn-primary btn-sm"
-                  hx-get="/api/v1/bancos/extractos/render-offcanvas/crear/"
-                  hx-target="#offcanvas-container-bancos"
-                  hx-swap="innerHTML"
-                  data-module="extractos"
-                  data-create-button>
-            <i class="bi bi-upload me-2"></i>Importar Extracto
-          </button>
+        <div class="erp-page-header" data-module="extractos">
+          <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+              Sube el extracto de tu banco, procésalo y empareja cada movimiento con tus facturas y gastos: eso es conciliar.
+            </p>
+          </div>
+          <div class="erp-page-header__actions">
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/bancos/extractos/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-bancos"
+                    hx-swap="innerHTML"
+                    data-module="extractos"
+                    data-create-button>
+              <i class="bi bi-upload me-1"></i>Importar extracto
+            </button>
+          </div>
         </div>
 
         {# KPIs de conciliacion (BAN-09) -- siguen server-rendered via HTMX #}

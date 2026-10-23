@@ -45,25 +45,26 @@
 
   function renderCuenta(data, type, row) {
     var numero = row.cuenta_numero
-      ? '<span class="text-muted small d-block">' + escapeHtml(row.cuenta_numero) + '</span>' : '';
-    return '<div class="py-1"><span class="fw-semibold">' + escapeHtml(row.cuenta_nombre || '—') + '</span>' + numero + '</div>';
+      ? '<div class="erp-party__meta">' + escapeHtml(row.cuenta_numero) + '</div>' : '';
+    return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#0e7490;border-radius:10px" aria-hidden="true"><i class="bi bi-bank"></i></span>' +
+      '<div class="lh-sm"><div class="erp-party__name">' + escapeHtml(row.cuenta_nombre || '—') + '</div>' + numero + '</div></div>';
   }
 
   function renderPeriodo(data, type, row) {
     var mes = MESES_MAP[row.mes] || '—';
-    return mes + ' / ' + (row.anio || '—');
+    return '<span class="fw-semibold">' + mes + '</span> <span class="text-muted">' + (row.anio || '') + '</span>';
   }
 
   function renderArchivo(value) {
-    if (!value) return '—';
+    if (!value) return '<span class="text-muted">—</span>';
     var nombre = String(value).split('/').pop().split('?')[0];
-    return '<a href="' + escapeHtml(value) + '" target="_blank" class="text-decoration-none small text-truncate d-inline-block" ' +
-      'style="max-width:150px;" title="' + escapeHtml(nombre) + '"><i class="bi bi-file-earmark-excel text-success me-1"></i>' + escapeHtml(nombre) + '</a>';
+    return '<a href="' + escapeHtml(value) + '" target="_blank" rel="noopener" class="text-decoration-none small text-truncate d-inline-block" ' +
+      'style="max-width:170px;" title="' + escapeHtml(nombre) + '"><i class="bi bi-file-earmark-excel text-success me-1"></i>' + escapeHtml(nombre) + '</a>';
   }
 
   function renderProcesado(value) {
-    if (value) return '<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Procesado</span>';
-    return '<span class="badge bg-warning text-dark"><i class="bi bi-exclamation-triangle me-1"></i>Pendiente</span>';
+    if (value) return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Procesado</span>';
+    return '<span class="erp-badge erp-badge--pending" title="Falta leer sus movimientos: usa el botón Procesar"><i class="bi bi-exclamation-triangle-fill"></i>Por procesar</span>';
   }
 
   function renderConciliacion(data, type, row) {
@@ -72,19 +73,18 @@
     var pend = row.tx_pendientes != null ? row.tx_pendientes : (total - conc);
 
     if (!row.procesado || total === 0) {
-      return '<span class="text-muted small">Sin transacciones</span>';
+      return '<span class="text-muted small">Aún sin movimientos</span>';
     }
 
     var pct = total > 0 ? Math.round((conc / total) * 100) : 0;
-    var color = pct === 100 ? 'bg-success' : pct > 0 ? 'bg-warning' : 'bg-danger';
-    var txtColor = pct >= 50 ? 'text-success' : 'text-danger';
-    var pendBadge = pend > 0
-      ? '<span class="badge bg-danger" style="font-size:.6rem;">' + pend + ' pendiente' + (pend > 1 ? 's' : '') + '</span>'
-      : '<span class="badge bg-success" style="font-size:.6rem;"><i class="bi bi-check2-all"></i></span>';
-    return '<div style="font-size:.72rem;line-height:1.2;">' +
-      '<div class="d-flex justify-content-between mb-1"><span class="fw-semibold ' + txtColor + '">' + conc + '/' + total + '</span>' + pendBadge + '</div>' +
-      '<div class="progress" style="height:4px;border-radius:2px;"><div class="progress-bar ' + color + '" style="width:' + pct + '%;transition:width .3s;"></div></div>' +
-      '</div>';
+    var color = pct === 100 ? 'var(--erp-ok)' : pct > 0 ? '#d97706' : 'var(--erp-danger)';
+    var pendTxt = pend > 0
+      ? '<span class="small" style="color:var(--erp-danger)">' + pend + ' por emparejar</span>'
+      : '<span class="small" style="color:var(--erp-ok)"><i class="bi bi-check2-all me-1"></i>Todo cuadra</span>';
+    return '<div style="min-width:150px;line-height:1.2;">' +
+      '<div class="d-flex justify-content-between mb-1"><span class="fw-semibold erp-num small">' + conc + ' de ' + total + '</span>' + pendTxt + '</div>' +
+      '<div class="progress" style="height:6px;border-radius:3px;" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Avance de la conciliación">' +
+      '<div class="progress-bar" style="width:' + pct + '%;background:' + color + ';"></div></div></div>';
   }
 
   function renderAcciones(data, type, row) {
@@ -92,33 +92,33 @@
     var conc = row.tx_conciliadas || 0;
     var pend = row.tx_pendientes != null ? row.tx_pendientes : (total - conc);
 
-    var btns = '<button type="button" class="btn btn-outline-info btn-view-extracto" data-id="' + escapeHtml(row.uuid) +
-      '" title="Ver Detalle / Conciliar"><i class="bi bi-eye"></i></button>';
+    var btns = '<button type="button" class="btn btn-outline-secondary btn-view-extracto" data-id="' + escapeHtml(row.uuid) +
+      '" title="Ver detalle y conciliar" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
     if (row.procesado && pend > 0) {
       btns += '<button type="button" class="btn btn-outline-primary btn-conciliar-extracto" data-id="' + escapeHtml(row.uuid) +
-        '" title="Conciliar Transacciones (' + pend + ' pendientes)"><i class="bi bi-link-45deg"></i></button>';
+        '" title="Conciliar (' + pend + ' por emparejar)" aria-label="Conciliar"><i class="bi bi-link-45deg"></i></button>';
     }
     if (!row.procesado) {
-      btns += '<button type="button" class="btn btn-outline-warning btn-procesar-extracto" data-id="' + escapeHtml(row.uuid) +
-        '" title="Procesar Transacciones"><i class="bi bi-cpu"></i></button>';
+      btns += '<button type="button" class="btn btn-outline-primary btn-procesar-extracto" data-id="' + escapeHtml(row.uuid) +
+        '" title="Procesar: lee los movimientos del archivo" aria-label="Procesar extracto"><i class="bi bi-cpu"></i></button>';
     }
     if (row.procesado && total > 0) {
       // BAN-12: descarga directa (GET simple), no requiere JS.
-      btns += '<a class="btn btn-outline-success" href="/api/v1/bancos/extractos/' + escapeHtml(row.uuid) +
-        '/exportar/" title="Exportar reporte de conciliacion (CSV)"><i class="bi bi-file-earmark-spreadsheet"></i></a>';
+      btns += '<a class="btn btn-outline-secondary" href="/api/v1/bancos/extractos/' + escapeHtml(row.uuid) +
+        '/exportar/" title="Descargar reporte de conciliación (CSV)" aria-label="Descargar reporte"><i class="bi bi-file-earmark-spreadsheet"></i></a>';
     }
     btns += '<button type="button" class="btn btn-outline-danger btn-delete-extracto" data-id="' + escapeHtml(row.uuid) +
-      '" title="Eliminar"><i class="bi bi-trash"></i></button>';
+      '" title="Eliminar" aria-label="Eliminar extracto"><i class="bi bi-trash"></i></button>';
     return '<div class="btn-group btn-group-sm">' + btns + '</div>';
   }
 
   var COLUMNS = [
-    { data: null, title: 'Cuenta Bancaria', render: renderCuenta },
+    { data: null, title: 'Cuenta', render: renderCuenta },
     { data: null, title: 'Periodo', orderable: false, render: renderPeriodo },
     { data: 'archivo_s3', title: 'Archivo', orderable: false, render: function (v) { return renderArchivo(v); } },
     { data: 'procesado', title: 'Estado', render: function (v) { return renderProcesado(v); } },
-    { data: null, title: 'Conciliación', orderable: false, render: renderConciliacion },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: 'Avance de la conciliación', orderable: false, render: renderConciliacion },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   function init() {
@@ -127,6 +127,13 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [],
+      createdRow: function (row, data) { row.dataset.uuid = data.uuid || ''; },
+      emptyTable: '<div class="erp-empty"><i class="bi bi-file-earmark-bar-graph"></i>' +
+        '<strong>Aún no has importado extractos</strong>' +
+        'Sube el primero con el botón «Importar extracto».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos extractos con esa búsqueda</strong>' +
+        'Prueba con otro nombre de cuenta.</div>',
     });
     inicializada = true;
   }
@@ -161,7 +168,7 @@
     // confirmar y reintentar en vez de dejar al usuario sin salida.
     if (!res.ok && res.status === 422 && /forzar=true/i.test(_detalle(res))) {
       if (w.UIManager?.hideLoading) w.UIManager.hideLoading();
-      if (w.confirm(_detalle(res))) {
+      if (await w.UIManager?.confirm(_detalle(res))) {
         if (w.UIManager?.showLoading) w.UIManager.showLoading('Reprocesando extracto bancario...');
         res = await api.extractos.procesar(uuid, true);
       }

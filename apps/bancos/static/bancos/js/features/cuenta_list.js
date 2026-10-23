@@ -49,42 +49,52 @@
     return div.innerHTML;
   }
 
+  function renderNombre(value, type, row) {
+    if (type !== 'display') return value;
+    return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#0e7490;border-radius:10px" aria-hidden="true"><i class="bi bi-bank"></i></span>' +
+      '<div class="erp-party__name">' + escapeHtml(value || '—') + '</div></div>';
+  }
+
   function renderBanco(value) {
     return escapeHtml(BANCOS_MAP[value] || value || '—');
   }
 
   function renderTipo(value) {
-    return escapeHtml(TIPOS_CUENTA_MAP[value] || value || '—');
+    return '<span class="erp-badge"><i class="bi bi-wallet2"></i>' + escapeHtml(TIPOS_CUENTA_MAP[value] || value || '—') + '</span>';
+  }
+
+  function renderNumero(value) {
+    return value ? '<span class="font-monospace small">' + escapeHtml(value) + '</span>' : '<span class="text-muted">—</span>';
   }
 
   function renderEstado(value) {
     return value
-      ? '<span class="badge bg-success">Activa</span>'
-      : '<span class="badge bg-secondary">Inactiva</span>';
+      ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activa</span>'
+      : '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactiva</span>';
   }
 
   function renderAcciones(data, type, row) {
-    var editBtn = '<button type="button" class="btn btn-outline-primary btn-edit-cuenta" ' +
-        'data-id="' + escapeHtml(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>';
+    var editBtn = '<button type="button" class="btn btn-outline-secondary btn-edit-cuenta" ' +
+        'data-id="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar cuenta"><i class="bi bi-pencil"></i></button>';
     var toggleBtn = row.activo
         ? '<button type="button" class="btn btn-outline-secondary btn-desactivar-cuenta" ' +
-          'data-id="' + escapeHtml(row.uuid) + '" title="Desactivar"><i class="bi bi-eye-slash"></i></button>'
+          'data-id="' + escapeHtml(row.uuid) + '" title="Desactivar (deja de ofrecerse, conserva su historial)" aria-label="Desactivar cuenta"><i class="bi bi-eye-slash"></i></button>'
         : '<button type="button" class="btn btn-outline-success btn-activar-cuenta" ' +
-          'data-id="' + escapeHtml(row.uuid) + '" title="Activar"><i class="bi bi-eye"></i></button>';
+          'data-id="' + escapeHtml(row.uuid) + '" title="Activar" aria-label="Activar cuenta"><i class="bi bi-eye"></i></button>';
     // B-4: eliminar fisico solo tiene sentido si ya esta inactiva
     // (crud_service.eliminar_cuenta lo rechaza si activo=True).
     var deleteBtn = row.activo ? '' : '<button type="button" class="btn btn-outline-danger btn-delete-cuenta" ' +
-        'data-id="' + escapeHtml(row.uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>';
+        'data-id="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar cuenta"><i class="bi bi-trash"></i></button>';
     return '<div class="btn-group btn-group-sm" role="group">' + editBtn + toggleBtn + deleteBtn + '</div>';
   }
 
   var COLUMNS = [
-    { data: 'nombre', title: 'Nombre de la Cuenta' },
+    { data: 'nombre', title: 'Cuenta', render: renderNombre },
     { data: 'banco', title: 'Banco', render: renderBanco },
     { data: 'tipo', title: 'Tipo', orderable: false, render: renderTipo },
-    { data: 'numero', title: 'Número', orderable: false },
+    { data: 'numero', title: 'Número', orderable: false, render: renderNumero },
     { data: 'activo', title: 'Estado', orderable: false, render: renderEstado },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   // ── Filtros por columna (misma limitacion que Ventas: no pueden vivir en
@@ -173,6 +183,13 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[0, 'asc']],
+      createdRow: function (row, data) { row.dataset.uuid = data.uuid || ''; },
+      emptyTable: '<div class="erp-empty"><i class="bi bi-bank"></i>' +
+        '<strong>Aún no tienes cuentas bancarias</strong>' +
+        'Registra la primera con el botón «Nueva cuenta».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos cuentas con ese filtro</strong>' +
+        'Prueba otra búsqueda.</div>',
     });
     insertarFilaFiltros();
     bindFiltrosColumna();
