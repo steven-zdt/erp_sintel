@@ -148,6 +148,18 @@
                         </div>
                     </div>
 
+                    {# --- IVA del documento (base de la ReteIVA) --- #}
+                    <div class="col-12">
+                        <label for="iva" class="form-label">IVA del documento</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" class="form-control" id="iva" name="iva"
+                                   step="0.01" min="0" placeholder="Ej: 95000"
+                                   aria-describedby="iva_ayuda">
+                        </div>
+                        <div class="form-text" id="iva_ayuda">Si el proveedor factura IVA, indíquelo: la ReteIVA se calcula sobre este valor y el total suma el IVA.</div>
+                    </div>
+
                     {# --- Retenciones aplicadas (Selects) --- #}
                     <div class="col-12">
                         <label class="form-label">Retenciones aplicadas</label>
@@ -187,6 +199,17 @@
                                 </div>
                                 <input type="hidden" id="reteica_porcentaje" value="0">
                             </div>
+                        </div>
+                    </div>
+
+                    {# --- ReteIVA estimada (sobre el IVA) --- #}
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded">
+                            <small class="text-muted">ReteIVA sobre el IVA
+                                <span class="badge bg-secondary ms-1" id="reteiva_pct_badge">0%</span>
+                            </small>
+                            <strong id="reteiva_display">$0,00</strong>
+                            <input type="hidden" id="reteiva_porcentaje" value="0">
                         </div>
                     </div>
 

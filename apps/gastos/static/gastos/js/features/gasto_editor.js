@@ -52,6 +52,12 @@
                 calcularTotales(form);
             });
         }
+        const ivaInput = form.querySelector('#iva');
+        if (ivaInput) {
+            ivaInput.addEventListener('input', function () {
+                calcularTotales(form);
+            });
+        }
 
         // ── Eventos para Retenciones (Selects) ──────────────────────────────
         const retefuenteSelect = form.querySelector('#retefuente_select');
@@ -266,6 +272,7 @@
 
     function calcularTotales(form) {
         const subtotal = parseFloat(form.querySelector('#subtotal')?.value) || 0;
+        const iva = Math.max(parseFloat(form.querySelector('#iva')?.value) || 0, 0);
 
         // v3.7.2: Calcular retenciones basadas en porcentajes configurados
         const retefuentePct = parseFloat(form.querySelector('#retefuente_porcentaje')?.value) || 0;
@@ -274,10 +281,11 @@
 
         const monto_retefuente = (subtotal * retefuentePct / 100);
         const monto_reteica = (subtotal * reteicaPct / 100);
-        const monto_reteiva = (subtotal * reteivaAct / 100);
+        // La ReteIVA se calcula sobre el IVA del documento (sin IVA no hay ReteIVA)
+        const monto_reteiva = (iva * reteivaAct / 100);
 
         const total_retenciones = monto_retefuente + monto_reteica + monto_reteiva;
-        const total = subtotal - total_retenciones;
+        const total = subtotal + iva - total_retenciones;
 
         // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
         const fmt = (n) => (window.DOMUtils && typeof window.DOMUtils.formatCurrency === 'function')
@@ -318,6 +326,7 @@
             descripcion: form.querySelector('#descripcion')?.value,
             observaciones: form.querySelector('#observaciones')?.value,
             subtotal: parseFloat(form.querySelector('#subtotal')?.value) || 0,
+            iva: parseFloat(form.querySelector('#iva')?.value) || 0,
             total: parseFloat(form.querySelector('#total')?.value) || 0,
             movimiento_inventario_uuid: form.querySelector('#movimiento_inventario_uuid')?.value || null,
             proyecto_uuid: form.querySelector('#proyecto_uuid')?.value || null,

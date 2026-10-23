@@ -200,6 +200,30 @@
               <td colspan="4" class="text-end fw-bold">Total Neto:</td>
               <td class="text-end fw-bold">${{ venta.total_neto|format_cop }}</td>
             </tr>
+            {% if retenciones and retenciones.total_retenciones %}
+            {% if retenciones.retefuente %}
+            <tr>
+              <td colspan="4" class="text-end text-muted">ReteFuente:</td>
+              <td class="text-end text-danger">- ${{ retenciones.retefuente|format_cop }}</td>
+            </tr>
+            {% endif %}
+            {% if retenciones.reteica %}
+            <tr>
+              <td colspan="4" class="text-end text-muted">ReteICA:</td>
+              <td class="text-end text-danger">- ${{ retenciones.reteica|format_cop }}</td>
+            </tr>
+            {% endif %}
+            {% if retenciones.reteiva %}
+            <tr>
+              <td colspan="4" class="text-end text-muted">ReteIVA:</td>
+              <td class="text-end text-danger">- ${{ retenciones.reteiva|format_cop }}</td>
+            </tr>
+            {% endif %}
+            <tr class="table-success">
+              <td colspan="4" class="text-end fw-bold">Total a cobrar:</td>
+              <td class="text-end fw-bold">${{ retenciones.total_a_cobrar|format_cop }}</td>
+            </tr>
+            {% endif %}
           </tfoot>
         </table>
       </div>

@@ -77,6 +77,20 @@
         return '<div class="fw-semibold text-end">' + formatted + '</div>';
     }
 
+    function renderACobrar(value, type, row) {
+        // Total menos las retenciones del cliente: si no retiene nada coincide con el total,
+        // asi que se atenua para que resalten solo las ventas con retenciones.
+        var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
+            ? w.DOMUtils.formatCurrency(value)
+            : value;
+        var conRetencion = Number(row.total_retenciones) > 0;
+        var clase = conRetencion ? 'fw-semibold' : 'text-muted';
+        var titulo = conRetencion
+            ? 'Retenciones: ' + (w.DOMUtils && w.DOMUtils.formatCurrency ? w.DOMUtils.formatCurrency(row.total_retenciones) : row.total_retenciones)
+            : 'Sin retenciones';
+        return '<div class="text-end ' + clase + '" title="' + escapeHtml(titulo) + '">' + formatted + '</div>';
+    }
+
     function renderAcciones(data, type, row) {
         var verBtn = '<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-venta" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle"><i class="bi bi-eye"></i></button>';
@@ -93,6 +107,7 @@
         { data: 'estado', title: 'Estado', render: function (v) { return renderEstado(v); } },
         { data: 'numero_factura', title: 'Núm. Factura', orderable: false, render: renderNumeroFactura },
         { data: 'total_neto', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
+        { data: 'total_a_cobrar', title: 'A cobrar', className: 'text-end', orderable: false, searchable: false, render: renderACobrar },
         { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
     ];
 
@@ -193,6 +208,7 @@
             '<input type="number" class="form-control form-control-sm" id="filtro-venta-total-min" placeholder="Min">' +
             '<input type="number" class="form-control form-control-sm" id="filtro-venta-total-max" placeholder="Max">' +
             '</div></th>' +
+            '<th></th>' +
             '<th></th>' +
             '</tr>';
     }

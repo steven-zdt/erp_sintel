@@ -1,3 +1,4 @@
+{% load l10n %}
 {# offcanvas_editar_gasto.html - Offcanvas para EDITAR gasto v2.62 #}
 {# Feature-Sliced: Template modular solo para edición #}
 {# HTMX: Auto-inicialización del offcanvas #}
@@ -144,8 +145,21 @@
                             <span class="input-group-text">$</span>
                             <input type="number" class="form-control" id="subtotal" name="subtotal"
                                    step="0.01" min="0.01" required placeholder="Ej: 500000"
-                                   value="{{ instance.subtotal|default:0 }}">
+                                   value="{{ instance.subtotal|default:0|unlocalize }}">
                         </div>
+                    </div>
+
+                    {# --- IVA del documento (base de la ReteIVA) --- #}
+                    <div class="col-12">
+                        <label for="iva" class="form-label">IVA del documento</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" class="form-control" id="iva" name="iva"
+                                   step="0.01" min="0" placeholder="Ej: 95000"
+                                   value="{{ instance.iva|default:0|unlocalize }}"
+                                   aria-describedby="iva_ayuda">
+                        </div>
+                        <div class="form-text" id="iva_ayuda">Si el proveedor factura IVA, indíquelo: la ReteIVA se calcula sobre este valor y el total suma el IVA.</div>
                     </div>
 
                     {# --- Retenciones aplicadas (Selects) --- #}
@@ -187,6 +201,17 @@
                                 </div>
                                 <input type="hidden" id="reteica_porcentaje" value="{{ retenciones_fracciones.RETEICA|default:'0.00' }}">
                             </div>
+                        </div>
+                    </div>
+
+                    {# --- ReteIVA estimada (sobre el IVA) --- #}
+                    <div class="col-12">
+                        <div class="d-flex justify-content-between align-items-center p-2 bg-light rounded">
+                            <small class="text-muted">ReteIVA sobre el IVA
+                                <span class="badge bg-secondary ms-1" id="reteiva_pct_badge">0%</span>
+                            </small>
+                            <strong id="reteiva_display">$0,00</strong>
+                            <input type="hidden" id="reteiva_porcentaje" value="{% if instance.iva %}{% widthratio instance.total_reteiva instance.iva 100 %}{% else %}0{% endif %}">
                         </div>
                     </div>
 

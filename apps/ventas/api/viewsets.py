@@ -331,8 +331,11 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
             .prefetch_related("items", "items__producto", "items__servicio")
             .first()
         )
+        from apps.ventas.services.retenciones import VentaRetencionesService
+
+        retenciones = VentaRetencionesService.totales(venta) if venta else None
         return Response(
-            {"venta": venta},
+            {"venta": venta, "retenciones": retenciones},
             template_name="ventas/offcanvas_detalle_venta.html",
         )
 
