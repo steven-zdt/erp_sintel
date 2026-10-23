@@ -41,11 +41,11 @@
     const MOD = '[facturas.list]';
 
     var BADGE_DIAN = {
-        ACEPTADA: ['bg-success', 'bi-check-circle-fill', 'Aceptada'],
-        ENVIADA: ['bg-info', 'bi-send-fill', 'Enviada'],
-        BORRADOR: ['bg-secondary', 'bi-pencil', 'Borrador'],
-        RECHAZADA: ['bg-danger', 'bi-x-circle-fill', 'Rechazada'],
-        ANULADA: ['bg-dark', 'bi-slash-circle', 'Anulada'],
+        ACEPTADA: ['erp-badge--ok', 'bi-check-circle-fill', 'Aceptada por la DIAN'],
+        ENVIADA: ['erp-badge--info', 'bi-send-fill', 'Enviada a la DIAN'],
+        BORRADOR: ['', 'bi-pencil', 'Borrador'],
+        RECHAZADA: ['erp-badge--danger', 'bi-x-octagon-fill', 'Rechazada'],
+        ANULADA: ['erp-badge--danger', 'bi-slash-circle', 'Anulada'],
     };
 
     function escapeHtml(str) {
@@ -56,18 +56,32 @@
 
     function formatFecha(iso) {
         if (!iso) return null;
+        iso = String(iso).slice(0, 10);
         var parsed = new Date(iso + 'T00:00:00');
         if (isNaN(parsed.getTime())) return escapeHtml(iso);
-        return parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: '2-digit' });
+        return parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    function relativo(iso) {
+        var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+        var dias = Math.round((new Date(iso + 'T00:00:00') - hoy) / 86400000);
+        if (dias === 0) return 'hoy';
+        if (dias === 1) return 'mañana';
+        if (dias === -1) return 'ayer';
+        return dias > 0 ? 'en ' + dias + ' días' : 'hace ' + (-dias) + ' días';
+    }
+
+    function iniciales(nombre) {
+        var partes = String(nombre || '?').trim().split(/\s+/);
+        return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
     }
 
     function renderNumero(data, type, row) {
         var ncBadge = row.has_nc
-            ? '<span class="badge bg-warning text-dark ms-1" style="font-size:0.65rem;">NC</span>' : '';
+            ? ' <span class="erp-badge erp-badge--pending" title="Tiene nota crédito"><i class="bi bi-arrow-return-left"></i>Nota crédito</span>' : '';
         var fecha = formatFecha(row.fecha_emision);
-        var fechaHtml = fecha
-            ? '<div class="text-muted small"><i class="bi bi-calendar2 me-1"></i>' + fecha + '</div>' : '';
-        return '<div class="fw-semibold">' + escapeHtml(row.numero || '---') + ncBadge + '</div>' + fechaHtml;
+        var fechaHtml = fecha ? '<div class="erp-party__meta mt-1">Emitida ' + fecha + '</div>' : '';
+        return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(row.numero || '---') + ncBadge + '</div>' + fechaHtml + '</div>';
     }
 
     function renderContraparte(data, type, row) {
@@ -75,50 +89,56 @@
         var nombre = isVenta ? row.receptor_razon_social : row.emisor_razon_social;
         var nit = isVenta ? row.receptor_nit : row.emisor_nit;
         var vinculado = isVenta ? !!row.cliente_uuid : !!row.proveedor_uuid;
-        var pin = vinculado ? '<i class="bi bi-link-45deg text-success me-1"></i>' : '';
-        return '<div class="text-truncate">' + pin + escapeHtml(nombre || '---') + '</div>' +
-            '<div class="text-muted small">NIT: ' + escapeHtml(nit || '—') + '</div>';
+        var pin = vinculado
+            ? ' <i class="bi bi-link-45deg text-success" title="Ya está vinculado en ' + (isVenta ? 'Clientes' : 'Proveedores') + '"></i>' : '';
+        var color = isVenta ? '#16a34a' : '#2563eb';
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:' + color + '" aria-hidden="true">' + escapeHtml(iniciales(nombre)) + '</span>' +
+            '<div class="min-w-0" style="max-width:260px"><div class="erp-party__name text-truncate" title="' + escapeHtml(nombre || '') + '">' + escapeHtml(nombre || '---') + pin + '</div>' +
+            '<div class="erp-party__meta">NIT ' + escapeHtml(nit || '—') + '</div></div></div>';
     }
 
     function renderVencimiento(data, type, row) {
         var val = row.payment_due_date;
-        if (!val) return '<span class="text-muted">—</span>';
+        if (!val) return '<span class="text-muted">Sin fecha</span>';
         var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
         var vencimiento = new Date(val + 'T00:00:00');
-        var vencida = row.estado_pago !== 'PAGADA' && vencimiento < hoy;
-        var cls = vencida ? 'text-danger fw-semibold' : '';
-        var icono = vencida ? '<i class="bi bi-exclamation-triangle-fill me-1"></i>' : '';
-        return '<span class="' + cls + '">' + icono + escapeHtml(formatFecha(val) || '—') + '</span>';
+        var pendiente = row.estado_pago !== 'PAGADA';
+        if (pendiente && vencimiento < hoy) {
+            return '<div class="erp-date lh-sm"><div class="erp-date__main text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + escapeHtml(formatFecha(val)) + '</div>' +
+                '<div class="erp-date__rel text-danger">Vencida ' + relativo(val) + '</div></div>';
+        }
+        return '<div class="erp-date lh-sm"><div class="erp-date__main">' + escapeHtml(formatFecha(val)) + '</div>' +
+            (pendiente ? '<div class="erp-date__rel">' + relativo(val) + '</div>' : '') + '</div>';
     }
 
     function renderTotal(value) {
         var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
             ? w.DOMUtils.formatCurrency(value) : value;
-        return '<span class="fw-semibold">' + formatted + '</span>';
+        return '<span class="erp-money erp-num">' + formatted + '</span>';
     }
 
     function renderEstado(value) {
-        var cfg = BADGE_DIAN[value] || ['bg-secondary', 'bi-question-circle', value || '---'];
-        return '<span class="badge ' + cfg[0] + ' badge-sm"><i class="bi ' + cfg[1] + ' me-1"></i>' + escapeHtml(cfg[2]) + '</span>';
+        var cfg = BADGE_DIAN[value] || ['', 'bi-question-circle', value || '---'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
     }
 
     function renderEstadoPago(value) {
-        if (value === 'PAGADA') return '<span class="badge bg-success badge-sm"><i class="bi bi-check2-all me-1"></i>Pagada</span>';
-        if (value === 'PAGO_PARCIAL') return '<span class="badge bg-warning text-dark badge-sm"><i class="bi bi-clock-history me-1"></i>Parcial</span>';
-        return '<span class="badge bg-danger badge-sm"><i class="bi bi-exclamation-circle me-1"></i>Pendiente</span>';
+        if (value === 'PAGADA') return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check2-all"></i>Pagada</span>';
+        if (value === 'PAGO_PARCIAL') return '<span class="erp-badge erp-badge--pending"><i class="bi bi-clock-history"></i>Pago parcial</span>';
+        return '<span class="erp-badge erp-badge--danger"><i class="bi bi-exclamation-circle"></i>Pendiente</span>';
     }
 
     function renderCotizacion(value) {
         if (!value) return '<span class="text-muted">—</span>';
-        return '<span class="badge text-bg-light border text-truncate" title="' + escapeHtml(value) +
-            '" style="font-size:0.7rem;max-width:80px;"><i class="bi bi-receipt me-1"></i>' + escapeHtml(value) + '</span>';
+        return '<span class="erp-badge text-truncate" title="' + escapeHtml(value) +
+            '" style="max-width:110px;"><i class="bi bi-file-earmark-text"></i>' + escapeHtml(value) + '</span>';
     }
 
     function renderAccionesCompleto(data, type, row) {
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-secondary btn-edit-factura" data-id="' + escapeHtml(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-primary btn-view-factura" data-id="' + escapeHtml(row.uuid) + '" title="Ver"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-factura" data-id="' + escapeHtml(row.uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-factura" data-id="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar factura"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-view-factura" data-id="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-factura" data-id="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar factura"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -127,7 +147,7 @@
     // de datos fiscales, nunca se reutilizan las acciones de edicion de Ventas.
     function renderAccionesSoloVer(data, type, row) {
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-primary btn-view-factura" data-id="' + escapeHtml(row.uuid) + '" title="Ver"><i class="bi bi-eye"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-view-factura" data-id="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
             '</div>';
     }
 
@@ -135,12 +155,12 @@
         return [
             { data: 'numero', title: 'Factura', render: renderNumero },
             { data: null, title: 'Cliente / Proveedor', orderable: false, render: renderContraparte },
-            { data: 'payment_due_date', title: 'Vencimiento', render: renderVencimiento },
+            { data: 'payment_due_date', title: 'Vence', render: renderVencimiento },
             { data: 'total', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
-            { data: 'estado', title: 'DIAN', render: renderEstado },
+            { data: 'estado', title: 'Estado DIAN', render: renderEstado },
             { data: 'estado_pago', title: 'Pago', render: renderEstadoPago },
-            { data: 'cotizacion_numero', title: 'Cot.', orderable: false, render: renderCotizacion },
-            { data: null, title: '', orderable: false, searchable: false, render: readonly ? renderAccionesSoloVer : renderAccionesCompleto },
+            { data: 'cotizacion_numero', title: 'Cotización', orderable: false, render: renderCotizacion },
+            { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: readonly ? renderAccionesSoloVer : renderAccionesCompleto },
         ];
     }
 
@@ -170,7 +190,16 @@
                 selector,
                 '/api/v1/facturas/dt/?naturaleza=' + naturaleza,
                 buildColumns(readonly),
-                { pageLength: 20, order: [] }
+                {
+                    pageLength: 20,
+                    order: [],
+                    emptyTable: '<div class="erp-empty"><i class="bi bi-receipt"></i>' +
+                        '<strong>Aún no hay facturas</strong>' +
+                        'Impórtalas con el botón «Importar XML / PDF».</div>',
+                    zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                        '<strong>No encontramos facturas con ese filtro</strong>' +
+                        'Prueba otra búsqueda o vuelve a «Todas».</div>',
+                }
             );
             bindFiltroPago({ selector: selector });
         });
@@ -208,6 +237,13 @@
 
     function bindListEvents(gridElement) {
         gridElement.addEventListener('click', async (e) => {
+            // Toda la fila abre el detalle (los botones siguen ahi para teclado y lectores).
+            const fila = e.target.closest('table[data-naturaleza] tbody tr');
+            if (fila && !e.target.closest('button, a')) {
+                fila.querySelector('.btn-view-factura')?.click();
+                return;
+            }
+
             // Botón Editar — delega al offcanvas completo (offcanvas_editar_factura.html, simple=false)
             const btnEdit = e.target.closest('.btn-edit-factura');
             if (btnEdit) {

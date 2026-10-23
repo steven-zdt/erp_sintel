@@ -12,35 +12,26 @@
 {# readonly=True oculta Editar/Eliminar (politica de inmutabilidad fiscal   #}
 {# de documentos importados) -- ver facturas_list.js::renderAccionesSoloVer.#}
 
-<div class="d-flex gap-1 px-1 pt-2 pb-1 flex-wrap align-items-center border-bottom" style="background:#fafafa;"
-     data-filtros-pago="{{ table_id }}">
-  <span class="text-muted me-1" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.04em;">Pago:</span>
-  <button type="button" class="btn btn-xs btn-outline-dark active" style="font-size:0.73rem;padding:2px 8px;" data-estado-pago="">
-    <i class="bi bi-list me-1"></i>Todas
-  </button>
-  <button type="button" class="btn btn-xs btn-outline-danger" style="font-size:0.73rem;padding:2px 8px;" data-estado-pago="NO_PAGADA">
-    <i class="bi bi-exclamation-circle me-1"></i>Pendientes
-  </button>
-  <button type="button" class="btn btn-xs btn-outline-warning" style="font-size:0.73rem;padding:2px 8px;" data-estado-pago="PAGO_PARCIAL">
-    <i class="bi bi-clock-history me-1"></i>Parcial
-  </button>
-  <button type="button" class="btn btn-xs btn-outline-success" style="font-size:0.73rem;padding:2px 8px;" data-estado-pago="PAGADA">
-    <i class="bi bi-check2-all me-1"></i>Pagadas
-  </button>
+<div class="d-flex gap-2 px-3 pt-3 pb-2 flex-wrap align-items-center" data-filtros-pago="{{ table_id }}">
+  <span class="small text-muted me-1">Ver por pago:</span>
+  <button type="button" class="btn btn-sm btn-dark active" data-estado-pago="">Todas</button>
+  <button type="button" class="btn btn-sm btn-outline-danger" data-estado-pago="NO_PAGADA"><i class="bi bi-exclamation-circle me-1"></i>Pendientes</button>
+  <button type="button" class="btn btn-sm btn-outline-warning" data-estado-pago="PAGO_PARCIAL"><i class="bi bi-clock-history me-1"></i>Parciales</button>
+  <button type="button" class="btn btn-sm btn-outline-success" data-estado-pago="PAGADA"><i class="bi bi-check2-all me-1"></i>Pagadas</button>
 </div>
 
-<div class="border rounded-bottom bg-white">
+<div class="erp-table-card" style="border-radius:0 0 12px 12px;border-width:1px 0 0 0;box-shadow:none;">
   <div class="w-100" style="max-width:100%; overflow-x:auto;">
     <table id="{{ table_id }}" class="table table-hover align-middle mb-0 w-100" data-naturaleza="{{ tipo }}" data-readonly="{% if readonly %}true{% else %}false{% endif %}">
       <thead>
         <tr>
           <th>Factura</th>
           <th>Cliente / Proveedor</th>
-          <th>Vencimiento</th>
+          <th>Vence</th>
           <th class="text-end">Total</th>
-          <th>DIAN</th>
+          <th>Estado DIAN</th>
           <th>Pago</th>
-          <th>Cot.</th>
+          <th>Cotización</th>
           <th></th>
         </tr>
       </thead>

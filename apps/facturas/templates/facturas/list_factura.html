@@ -9,93 +9,84 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
 {% endcomment %}
 
 <style>
-  .ui-facturas .table { font-size: 0.82rem; }
-  .ui-facturas thead th { background: #f8f9fa; font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: #6c757d; }
-  /* Acciones siempre visibles pero más pequeñas */
-  .ui-facturas .btn-group-sm .btn { padding: 2px 6px; font-size: 0.72rem; }
-  /* Badge compacto */
-  .ui-facturas .badge-sm { font-size: 0.7rem !important; padding: 0.22em 0.5em; }
-  /* Tab sin borde inferior en activo para fusionar con contenido */
   .ui-facturas .nav-tabs .nav-link.active { background: #fff; border-bottom-color: #fff; }
   .ui-facturas .tab-content.border { border-color: #dee2e6 !important; }
 </style>
 
 <div id="tab-facturas-content" class="ui-module ui-facturas" data-facturas-list-root="facturas">
 
-  {# ── KPIs compactos ─────────────────────────────────────────────────── #}
-  <div class="row mb-3 g-2" id="panel-totales-netos">
-    <div class="col-6">
-      <div class="card border-0 shadow-sm h-100" style="border-left: 3px solid #198754 !important;">
-        <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-          <div class="rounded-circle bg-success bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
-               style="width:38px;height:38px;">
-            <i class="bi bi-arrow-up-circle-fill text-success" style="font-size:1.1rem;"></i>
-          </div>
-          <div class="min-w-0">
-            <div class="text-muted" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.04em;font-weight:600;">Ventas Netas</div>
-            <div class="fw-bold lh-1 mt-1" style="font-size:1.15rem;" id="ventas-total-neto">$0</div>
-            <div class="text-muted mt-1" style="font-size:0.7rem;">
-              Sub: <span id="ventas-subtotal-neto">$0</span>&ensp;·&ensp;IVA: <span id="ventas-impuestos-neto">$0</span>
-            </div>
-          </div>
-        </div>
-      </div>
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Las facturas electrónicas que emites y las que te emiten. Impórtalas desde su XML y el sistema las lee solo.
+      </p>
     </div>
-    <div class="col-6">
-      <div class="card border-0 shadow-sm h-100" style="border-left: 3px solid #0d6efd !important;">
-        <div class="card-body py-2 px-3 d-flex align-items-center gap-3">
-          <div class="rounded-circle bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0"
-               style="width:38px;height:38px;">
-            <i class="bi bi-arrow-down-circle-fill text-primary" style="font-size:1.1rem;"></i>
-          </div>
-          <div class="min-w-0">
-            <div class="text-muted" style="font-size:0.7rem;text-transform:uppercase;letter-spacing:.04em;font-weight:600;">Compras Netas</div>
-            <div class="fw-bold lh-1 mt-1" style="font-size:1.15rem;" id="compras-total-neto">$0</div>
-            <div class="text-muted mt-1" style="font-size:0.7rem;">
-              Sub: <span id="compras-subtotal-neto">$0</span>&ensp;·&ensp;IVA: <span id="compras-impuestos-neto">$0</span>
-            </div>
-          </div>
-        </div>
+    <div class="erp-page-header__actions" id="toolbar-facturas">
+      <button type="button" class="btn btn-outline-secondary btn-sm"
+              id="btn-refresh-facturas" data-action="refresh-facturas" title="Actualizar" aria-label="Actualizar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <div class="dropdown">
+        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          Más acciones
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li>
+            <button type="button" class="dropdown-item" id="btn-importar-listado-dian" data-action="importar-listado-dian"
+                    title="Importar un listado/manifiesto DIAN (CSV, XLS o XLSX) para conciliar -- no reemplaza el XML UBL">
+              <i class="bi bi-filetype-csv me-2"></i>Importar listado DIAN
+            </button>
+          </li>
+          {# Ingesta por correo: "maildigester" llega a `modulos` con settings.MAILDIGESTER_ENABLED. #}
+          {% if "maildigester" in modulos %}
+          <li><hr class="dropdown-divider"></li>
+          <li>
+            <button type="button" class="dropdown-item" id="btn-sync-mail" data-action="sync-mail"
+                    title="Vista previa del buzón: revise y seleccione qué facturas procesar antes de persistirlas">
+              <i class="bi bi-envelope-arrow-down me-2"></i>Buscar facturas en el correo
+              <span class="spinner-border spinner-border-sm d-none" id="sync-spinner" role="status"></span>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btn-sync-mail-full" data-action="sync-mail-full"
+                    title="Procesa TODA la bandeja en segundo plano (Celery), sin límite de mensajes ni revisión manual previa">
+              <i class="bi bi-cloud-arrow-down me-2"></i>Procesar toda la bandeja
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btn-historial-ingestas" data-action="historial-ingestas"
+                    title="Historial de procesamiento de correo (MAIL-18)">
+              <i class="bi bi-clock-history me-2"></i>Historial de ingestas
+            </button>
+          </li>
+          {% endif %}
+        </ul>
       </div>
-    </div>
-  </div>
-
-  {# ── Toolbar ─────────────────────────────────────────────────────────── #}
-  <div id="toolbar-facturas" class="d-flex justify-content-between align-items-center mb-2 gap-2 flex-wrap">
-    <div class="d-flex align-items-center gap-2 flex-wrap">
       <button type="button" class="btn btn-primary btn-sm"
               id="btn-subir-factura" data-action="subir-factura">
         <i class="bi bi-cloud-upload me-1"></i>Importar XML / PDF
       </button>
-      <button type="button" class="btn btn-outline-primary btn-sm"
-              id="btn-importar-listado-dian" data-action="importar-listado-dian"
-              title="Importar un listado/manifiesto DIAN (CSV, XLS o XLSX) para conciliar -- no reemplaza el XML UBL">
-        <i class="bi bi-filetype-csv me-1"></i>Importar Listado DIAN
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-              id="btn-refresh-facturas" data-action="refresh-facturas" title="Refrescar">
-        <i class="bi bi-arrow-clockwise"></i>
-      </button>
-      {# Ingesta por correo: "maildigester" llega a `modulos` con settings.MAILDIGESTER_ENABLED. #}
-      {% if "maildigester" in modulos %}
-      <button type="button" class="btn btn-outline-success btn-sm"
-              id="btn-sync-mail" data-action="sync-mail"
-              title="Vista previa del buzón: revise y seleccione qué facturas procesar antes de persistirlas">
-        <i class="bi bi-envelope-arrow-down me-1"></i>Sincronizar Buzón
-        <span class="spinner-border spinner-border-sm d-none" id="sync-spinner" role="status"></span>
-      </button>
-      <button type="button" class="btn btn-outline-success btn-sm"
-              id="btn-sync-mail-full" data-action="sync-mail-full"
-              title="Procesa TODA la bandeja en segundo plano (Celery), sin límite de mensajes ni revisión manual previa">
-        <i class="bi bi-cloud-arrow-down me-1"></i>Procesar Bandeja Completa
-      </button>
-      <span class="small text-muted d-none" id="sync-full-status"></span>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-              id="btn-historial-ingestas" data-action="historial-ingestas"
-              title="Historial de procesamiento de correo (MAIL-18)">
-        <i class="bi bi-clock-history me-1"></i>Historial de Ingestas
-      </button>
-      {% endif %}
+    </div>
+  </div>
+  {% if "maildigester" in modulos %}<span class="small text-muted d-none" id="sync-full-status"></span>{% endif %}
+
+  {# Resumen neto del periodo: lo llena facturas_list.js::loadSummary() por id #}
+  <div class="erp-kpi-grid erp-kpi-grid--compact" id="panel-totales-netos" style="--erp-kpi-min: 260px;">
+    <div class="erp-kpi erp-kpi--ok" role="group" aria-label="Ventas netas">
+      <span class="erp-kpi__icon"><i class="bi bi-arrow-up-circle"></i></span>
+      <div class="erp-kpi__body">
+        <div class="erp-kpi__label">Lo que has facturado (ventas netas)</div>
+        <div class="erp-kpi__value erp-num" id="ventas-total-neto">$0</div>
+        <div class="erp-kpi__sub">Subtotal <span id="ventas-subtotal-neto">$0</span> · IVA <span id="ventas-impuestos-neto">$0</span></div>
+      </div>
+    </div>
+    <div class="erp-kpi erp-kpi--info" role="group" aria-label="Compras netas">
+      <span class="erp-kpi__icon"><i class="bi bi-arrow-down-circle"></i></span>
+      <div class="erp-kpi__body">
+        <div class="erp-kpi__label">Lo que te han facturado (compras netas)</div>
+        <div class="erp-kpi__value erp-num" id="compras-total-neto">$0</div>
+        <div class="erp-kpi__sub">Subtotal <span id="compras-subtotal-neto">$0</span> · IVA <span id="compras-impuestos-neto">$0</span></div>
+      </div>
     </div>
   </div>
 
@@ -107,7 +98,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
       <button class="nav-link active fw-semibold px-3 py-2" id="tab-ventas-btn"
               data-bs-toggle="tab" data-bs-target="#tab-pane-ventas"
               type="button" role="tab" aria-selected="true" style="font-size:0.875rem;">
-        <i class="bi bi-arrow-up-circle-fill text-success me-1"></i>Ventas
+        <i class="bi bi-arrow-up-circle-fill text-success me-1"></i>Emitidas (ventas)
         <span class="badge bg-success ms-1 fw-normal" id="badge-count-ventas" style="display:none;font-size:0.65rem;"></span>
       </button>
     </li>
@@ -115,7 +106,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
       <button class="nav-link fw-semibold px-3 py-2" id="tab-compras-btn"
               data-bs-toggle="tab" data-bs-target="#tab-pane-compras"
               type="button" role="tab" aria-selected="false" style="font-size:0.875rem;">
-        <i class="bi bi-arrow-down-circle-fill text-primary me-1"></i>Compras
+        <i class="bi bi-arrow-down-circle-fill text-primary me-1"></i>Recibidas (compras)
         <span class="badge bg-primary ms-1 fw-normal" id="badge-count-compras" style="display:none;font-size:0.65rem;"></span>
       </button>
     </li>
