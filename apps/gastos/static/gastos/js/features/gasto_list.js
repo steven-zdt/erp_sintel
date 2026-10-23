@@ -178,49 +178,158 @@
         return div.innerHTML;
     }
 
+    var AVATAR_COLORES = ['#0891b2', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#2563eb', '#ca8a04', '#475569'];
+
+    function inicialesGasto(nombre) {
+        var partes = String(nombre || '?').split(/\s+/).filter(function (p) {
+            return /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p.charAt(0));
+        });
+        return ((partes[0] || '?').charAt(0) + (partes[1] ? partes[1].charAt(0) : '')).toUpperCase();
+    }
+
+    function colorAvatarGasto(nombre) {
+        var h = 0;
+        String(nombre || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+        return AVATAR_COLORES[h % AVATAR_COLORES.length];
+    }
+
+    function textoRelativoGasto(iso) {
+        var f = new Date(iso + 'T00:00:00');
+        if (isNaN(f.getTime())) return '';
+        var hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+        var dias = Math.round((hoy - f) / 86400000);
+        if (dias === 0) return 'hoy';
+        if (dias === 1) return 'ayer';
+        if (dias > 1 && dias < 30) return 'hace ' + dias + ' días';
+        if (dias >= 30 && dias < 365) {
+            var m = Math.floor(dias / 30);
+            return 'hace ' + m + (m === 1 ? ' mes' : ' meses');
+        }
+        return '';
+    }
+
+    // Factura del proveedor arriba; nuestro documento soporte (el que genera el ERP) como detalle.
     function renderDocumentoGasto(data, type, row) {
-        var numero = row.ds_numero_documento_proveedor || row.ds_numero_documento;
-        return '<span class="fw-semibold text-primary" style="font-size:0.85rem;">' + escapeHtmlGasto(numero) + '</span>';
+        var propio = row.ds_numero_documento;
+        var proveedor = row.ds_numero_documento_proveedor;
+        var principal = proveedor || propio;
+        var meta = proveedor && propio ? '<div class="erp-party__meta" title="Documento soporte que genera el ERP">Soporte ' + escapeHtmlGasto(propio) + '</div>' : '';
+        return '<div class="erp-date"><div class="fw-semibold erp-num">' + escapeHtmlGasto(principal || '—') + '</div>' + meta + '</div>';
     }
 
     function renderFechaGasto(data, type, row) {
-        return escapeHtmlGasto(row.ds_fecha);
+        var iso = row.ds_fecha;
+        if (!iso) return '<span class="text-muted">—</span>';
+        var parsed = new Date(iso + 'T00:00:00');
+        var texto = isNaN(parsed.getTime()) ? escapeHtmlGasto(iso)
+            : parsed.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
+        var rel = textoRelativoGasto(iso);
+        return '<div class="erp-date"><div class="erp-date__main">' + texto + '</div>' +
+            (rel ? '<div class="erp-date__rel">' + escapeHtmlGasto(rel) + '</div>' : '') + '</div>';
+    }
+
+    // Proveedor con iniciales; sede y proyecto (si los hay) como detalle.
+    function renderProveedorGasto(value, type, row) {
+        var nombre = value || '—';
+        var extra = [];
+        if (row.proyecto_codigo) extra.push('<i class="bi bi-folder"></i> ' + escapeHtmlGasto(row.proyecto_codigo));
+        if (row.sede_nombre) extra.push(escapeHtmlGasto(row.sede_nombre));
+        var meta = extra.length ? '<div class="erp-party__meta text-truncate">' + extra.join(' · ') + '</div>' : '';
+        return '<div class="erp-party">' +
+            '<span class="erp-avatar" style="--avatar-bg:' + colorAvatarGasto(nombre) + '" aria-hidden="true">' + escapeHtmlGasto(inicialesGasto(nombre)) + '</span>' +
+            '<div class="min-w-0" style="max-width:230px"><div class="erp-party__name text-truncate" title="' + escapeHtmlGasto(nombre) + '">' + escapeHtmlGasto(nombre) + '</div>' + meta + '</div></div>';
+    }
+
+    function renderCategoriaGasto(value) {
+        if (!value) return '<span class="text-muted small" title="Sin clasificar">—</span>';
+        return '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtmlGasto(value) + '</span>';
     }
 
     function renderTotalGasto(data, type, row) {
         var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
             ? w.DOMUtils.formatCurrency(row.ds_total) : row.ds_total;
-        return '<span class="fw-bold">' + formatted + '</span>';
+        return '<div class="erp-money erp-num' + (row.ds_anulado ? ' text-decoration-line-through erp-money--soft' : '') + '">' + formatted + '</div>';
     }
 
     function renderEstadoGasto(data, type, row) {
         if (row.ds_anulado) {
-            return '<span class="badge bg-danger bg-opacity-10 text-danger border border-danger border-opacity-20 px-2 py-1">Anulado</span>';
+            return '<span class="erp-badge erp-badge--danger" title="Anulado: ya no suma en los totales"><i class="bi bi-x-circle-fill"></i>Anulado</span>';
         }
-        return '<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-20 px-2 py-1">Activo</span>';
+        return '<span class="erp-badge erp-badge--ok" title="Suma en tus totales"><i class="bi bi-check-circle-fill"></i>Vigente</span>';
     }
 
     function renderAccionesGasto(data, type, row) {
         var anulado = row.ds_anulado;
-        var editCls = anulado ? 'btn-light disabled' : 'btn-outline-primary';
-        var cancelCls = anulado ? 'btn-light disabled' : 'btn-outline-warning';
+        var editCls = anulado ? 'btn-light disabled' : 'btn-outline-secondary';
+        var cancelCls = anulado ? 'btn-light disabled' : 'btn-outline-secondary';
+        var editTitle = anulado ? 'Un gasto anulado no se edita' : 'Editar';
+        var cancelTitle = anulado ? 'Ya está anulado' : 'Anular (no se puede deshacer)';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-info btn-view-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Ver Detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn ' + editCls + ' btn-edit-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + cancelCls + ' btn-cancel-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Anular"><i class="bi bi-x-circle"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" data-anulado="' + (anulado ? 'true' : 'false') + '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-view-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+            '<button type="button" class="btn ' + editCls + ' btn-edit-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn ' + cancelCls + ' btn-cancel-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + cancelTitle + '" aria-label="Anular"><i class="bi bi-x-circle"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" data-anulado="' + (anulado ? 'true' : 'false') + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
     var GASTOS_COLUMNS = [
-        { data: null, title: 'Documento', render: renderDocumentoGasto },
-        { data: null, title: 'Fecha', render: renderFechaGasto },
-        { data: 'ds_vendedor', title: 'Vendedor / Proveedor' },
-        { data: 'categoria_contable_display', title: 'Clasificación' },
+        { data: null, title: 'Documento', className: 'text-start', render: renderDocumentoGasto },
+        { data: null, title: 'Fecha', className: 'text-nowrap', render: renderFechaGasto },
+        { data: 'ds_vendedor', title: 'Proveedor', render: renderProveedorGasto },
+        { data: 'categoria_contable_display', title: 'En qué se gastó', render: renderCategoriaGasto },
         { data: null, title: 'Total', className: 'text-end', render: renderTotalGasto },
         { data: null, title: 'Estado', orderable: false, render: renderEstadoGasto },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesGasto },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesGasto },
     ];
+
+    // Filtro por estado desde las tarjetas (columna 5 = anulado, ver GastoViewSet.dt()).
+    // Las tarjetas se re-renderizan por HTMX: el filtro activo vive aqui y se repinta tras cada swap.
+    var ETIQUETA_FILTRO_GASTO = { VIGENTE: 'Vigentes', ANULADO: 'Anulados' };
+    var filtroActivoGasto = '';
+
+    function pintarFiltroGasto() {
+        d.querySelectorAll('#gastos-kpis-panel [data-filtro-gasto]').forEach(function (card) {
+            var activa = card.dataset.filtroGasto === filtroActivoGasto;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        var chip = d.getElementById('gastos-filtro-chip');
+        var hint = d.getElementById('gastos-filtro-hint');
+        var texto = d.getElementById('gastos-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !filtroActivoGasto);
+            hint.classList.toggle('d-none', !!filtroActivoGasto);
+            if (filtroActivoGasto) texto.textContent = 'Mostrando: ' + ETIQUETA_FILTRO_GASTO[filtroActivoGasto];
+        }
+    }
+
+    function filtrarGastos(filtro) {
+        filtroActivoGasto = filtro || '';
+        var valor = filtroActivoGasto === 'VIGENTE' ? 'false' : filtroActivoGasto === 'ANULADO' ? 'true' : '';
+        w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_GASTOS_SELECTOR, 5, valor);
+        pintarFiltroGasto();
+    }
+
+    var _filtroGastoEnlazado = false;
+    function bindFiltroGastos() {
+        if (_filtroGastoEnlazado) return;
+        _filtroGastoEnlazado = true;
+        var panel = d.getElementById('gastos-kpis-panel');
+        if (panel) {
+            panel.addEventListener('click', function (ev) {
+                var card = ev.target.closest('[data-filtro-gasto]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                filtrarGastos(card.dataset.filtroGasto === filtroActivoGasto ? '' : card.dataset.filtroGasto);
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', function (ev) {
+            if (ev.target && ev.target.id === 'gastos-kpis-panel') pintarFiltroGasto();
+        });
+        var quitar = d.getElementById('gastos-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', function () { filtrarGastos(''); });
+    }
 
     function initGastosTabla() {
         if (_gastosTablaInicializada) return;
@@ -228,7 +337,15 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_GASTOS_SELECTOR, TABLA_GASTOS_URL, GASTOS_COLUMNS, {
             pageLength: 20,
             order: [[1, 'desc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-receipt"></i>' +
+                '<strong>Aún no hay gastos registrados</strong>' +
+                'Crea el primero con el botón «Nuevo gasto».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos gastos con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
+        bindFiltroGastos();
         _gastosTablaInicializada = true;
     }
 
@@ -400,6 +517,12 @@
                     const anulado = btnDel.getAttribute('data-anulado') === 'true';
                     if (uuid) GastoList.eliminarGasto(uuid, anulado);
                     return;
+                }
+
+                // Toda la fila abre el detalle (los botones siguen ahi para teclado y lectores).
+                const fila = e.target.closest('#tabla-gastos tbody tr');
+                if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                    GastoList.verDetalle(fila.dataset.uuid);
                 }
             });
         }

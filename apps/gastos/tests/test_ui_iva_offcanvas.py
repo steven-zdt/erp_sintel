@@ -58,6 +58,6 @@ class TestOffcanvasIva:
 
     def test_detalle_muestra_iva_y_montos_con_miles(self, api_admin, gasto):
         html = api_admin.get(f"{OFF}detalle/?uuid={gasto.uuid}").content.decode()
-        assert "IVA:" in html
+        assert "<dt>IVA</dt>" in html
         assert "1.000.000" in html
         assert "190.000" in html

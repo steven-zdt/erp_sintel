@@ -6,6 +6,7 @@
 <style>
   #offcanvas-gasto-crear {
     width: 680px !important;
+    max-width: 100vw;
   }
   #offcanvas-gasto-crear .offcanvas-body {
     padding: 1.5rem;
@@ -32,29 +33,35 @@
     border-color: #0d6efd;
     box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
   }
+  /* Cada seccion es un paso numerado (el numero lo pone un contador CSS). */
+  #offcanvas-gasto-crear form { counter-reset: erp-step; }
   #offcanvas-gasto-crear .section-title {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #0d6efd;
-    border-bottom: 2px solid #e9ecef;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
+    display: flex; align-items: center; gap: 0.6rem; font-size: 0.98rem; font-weight: 650;
+    text-transform: none; letter-spacing: 0; color: var(--erp-ink); border: 0; padding-bottom: 0; margin-bottom: 0.9rem;
   }
+  #offcanvas-gasto-crear .section-title::before {
+    counter-increment: erp-step; content: counter(erp-step); flex: 0 0 auto; width: 26px; height: 26px;
+    border-radius: 50%; display: grid; place-items: center; background: var(--erp-info-soft); color: #155e75;
+    font-size: 0.8rem; font-weight: 700;
+  }
+  #offcanvas-gasto-crear .section-title > i { display: none; }
+  #offcanvas-gasto-crear .section-divider { padding-bottom: 1.1rem; border-bottom: 1px solid var(--erp-border); }
   #offcanvas-gasto-crear .offcanvas-footer {
-    border-top: 1px solid #dee2e6;
-    padding: 1rem 1.5rem;
-    background: #f8f9fa;
+    border-top: 1px solid var(--erp-border);
+    padding: 0.85rem 1.5rem;
+    background: #f9fafb;
   }
 </style>
 
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-gasto-crear"
      aria-labelledby="offcanvas-gasto-crear-label">
     <div class="offcanvas-header border-bottom py-3 px-4">
-        <h5 class="offcanvas-title fw-semibold" id="offcanvas-gasto-crear-label">
-            <i class="bi bi-plus-circle text-primary me-2"></i>Nuevo Gasto
-        </h5>
+        <div>
+            <h5 class="offcanvas-title fw-semibold" id="offcanvas-gasto-crear-label">
+                <i class="bi bi-plus-circle text-primary me-2"></i>Nuevo gasto
+            </h5>
+            <p class="small text-muted mb-0 mt-1">Con el proveedor, la fecha y el valor ya queda registrado; las retenciones se calculan solas.</p>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
 
@@ -63,13 +70,13 @@
         <div id="form-gasto-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
         <div id="gasto-feedback" class="alert d-none" role="alert" aria-live="polite"></div>
 
-        <form id="gasto-form" data-mode="create">
+        <form id="gasto-form" data-mode="create" novalidate>
             {% csrf_token %}
 
             {# ── Sección: Origen y Resolución ───────────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-file-earmark-text me-1"></i>Origen y Resolución
+                    <i class="bi bi-file-earmark-text me-1"></i>¿Con qué resolución se emite?
                 </p>
                 <div class="row g-3">
                     <div class="col-12">
@@ -104,7 +111,7 @@
             {# ── Sección: Proveedor ────────────────────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-person-badge me-1"></i>Información del Proveedor
+                    <i class="bi bi-person-badge me-1"></i>¿A quién le pagas?
                 </p>
                 <div class="row g-3">
                     <div class="col-12">
@@ -134,7 +141,7 @@
             {# ── Sección: Valores Financieros ──────────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-currency-dollar me-1"></i>Valores Financieros
+                    <i class="bi bi-currency-dollar me-1"></i>¿Cuánto?
                 </p>
                 <div class="row g-3">
 
@@ -238,7 +245,7 @@
             {# ── Sección: Clasificación ───────────────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-tag me-1"></i>Clasificación
+                    <i class="bi bi-tag me-1"></i>¿En qué se gastó?
                 </p>
                 <div class="row g-3">
                     <div class="col-12">
@@ -284,7 +291,7 @@
             {# ── Sección: Asignación a Kardex/Inventario (Opcional) — Pull Model v3.8+ ── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-box-seam me-1"></i>Movimiento de Inventario (Opcional)
+                    <i class="bi bi-box-seam me-1"></i>Movimiento de inventario <span class="badge text-bg-light fw-normal ms-1">Opcional</span>
                 </p>
                 <div class="row g-3">
                     <div class="col-12">
@@ -303,7 +310,7 @@
             {# ── Sección: Proyecto (Opcional) — GASTOS_PROYECTOS_01 ───── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-kanban me-1"></i>Proyecto (Opcional)
+                    <i class="bi bi-kanban me-1"></i>Proyecto <span class="badge text-bg-light fw-normal ms-1">Opcional</span>
                 </p>
                 <div class="row g-3">
                     {% if "proyectos" in modulos %}
@@ -331,7 +338,7 @@
             {# ── Sección: Detalles y Observaciones ────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-chat-left-text me-1"></i>Detalles y Observaciones
+                    <i class="bi bi-chat-left-text me-1"></i>Notas
                 </p>
                 <div class="row g-3">
                     <div class="col-12">
@@ -351,11 +358,17 @@
     </div>
 
     <div class="offcanvas-footer">
-        <div class="d-flex justify-content-end gap-2">
-            <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
-            <button type="submit" class="btn btn-primary btn-sm px-4" id="btn-guardar-gasto" form="gasto-form">
-                <i class="bi bi-plus-circle me-1"></i>Crear Gasto
-            </button>
+        <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+            <div class="erp-total-bar" aria-live="polite">
+                <span class="erp-total-bar__label">Total a pagar</span>
+                <span class="erp-total-bar__value erp-num" id="gasto-footer-total">$0</span>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="btn-guardar-gasto" form="gasto-form">
+                    <i class="bi bi-save me-1"></i>Guardar gasto
+                </button>
+            </div>
         </div>
     </div>
 </div>

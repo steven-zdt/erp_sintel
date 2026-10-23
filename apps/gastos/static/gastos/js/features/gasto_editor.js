@@ -311,6 +311,9 @@
         setDisplay('#reteiva_display', monto_reteiva);
         setDisplay('#total_retenciones_display', total_retenciones);
         setDisplay('#total_display', total);
+        // El pie del formulario repite el total para que siempre este a la vista.
+        const totalPie = document.getElementById('gasto-footer-total');
+        if (totalPie) totalPie.textContent = `$${fmt(total)}`;
 
         const totalInput = form.querySelector('#total');
         if (totalInput) totalInput.value = total.toFixed(2);
@@ -337,6 +340,60 @@
     /**
      * Manejo del submit.
      */
+    // ── Errores junto al campo (en lugar del globo del navegador) ───────────
+
+    function marcarError(field, mensaje) {
+        field.classList.add('is-invalid');
+        let fb = field.parentNode.querySelector(':scope > .invalid-feedback');
+        if (!fb) {
+            fb = document.createElement('div');
+            fb.className = 'invalid-feedback';
+            field.insertAdjacentElement('afterend', fb);
+        }
+        fb.textContent = mensaje;
+    }
+
+    function mensajeDeCampo(field) {
+        if (field.validity.valueMissing) return 'Este dato es obligatorio.';
+        if (field.validity.rangeUnderflow) return 'El valor es menor que el mínimo permitido.';
+        if (field.validity.rangeOverflow) return 'El valor supera el máximo permitido.';
+        if (field.validity.typeMismatch) return 'El formato no es válido.';
+        return field.validationMessage || 'Revisa este dato.';
+    }
+
+    /** Marca los campos invalidos y lleva el foco al primero. Devuelve true si todo esta bien. */
+    function validarCampos(form) {
+        form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+        const invalidos = [...form.querySelectorAll('input, select, textarea')].filter(
+            (f) => !f.disabled && f.type !== 'hidden' && f.offsetParent !== null && !f.checkValidity()
+        );
+        invalidos.forEach((f) => marcarError(f, mensajeDeCampo(f)));
+        const aviso = document.querySelector('#form-gasto-feedback');
+        if (!invalidos.length) {
+            if (aviso) aviso.classList.add('d-none');
+            return true;
+        }
+        if (aviso) {
+            aviso.textContent = 'Revisa los campos marcados en rojo antes de guardar.';
+            aviso.classList.remove('d-none');
+        }
+        invalidos[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        invalidos[0].focus({ preventScroll: true });
+        return false;
+    }
+
+    // Un campo marcado en rojo vuelve a la normalidad en cuanto se corrige.
+    const quitarError = (ev) => {
+        const el = ev.target;
+        if (!el.classList || !el.classList.contains('is-invalid') || !el.closest('#gasto-form')) return;
+        el.classList.remove('is-invalid');
+        if (!el.closest('#gasto-form').querySelector('.is-invalid')) {
+            document.querySelector('#form-gasto-feedback')?.classList.add('d-none');
+        }
+    };
+    document.addEventListener('input', quitarError);
+    document.addEventListener('change', quitarError);
+
     async function handleSubmit(e) {
         e.preventDefault();
         const form = e.target;
@@ -344,10 +401,7 @@
         const uuid = form.dataset.uuid;
         const isEdit = !!uuid;
 
-        if (!form.checkValidity()) {
-            form.reportValidity();
-            return;
-        }
+        if (!validarCampos(form)) return;
 
         const data = collectData(form);
         console.log('[GastoEditor] Datos a enviar:', data);

@@ -1,57 +1,59 @@
-{# kpis_gastos.html — Fragmento HTMX: solo KPIs (la tabla ya no vive aqui, #}
-{# ver partials/tabla_gastos.html -- DataTables). #}
+{% load currency_filters %}
+{# kpis_gastos.html — Fragmento HTMX. Las dos primeras tarjetas informan; las otras filtran la tabla (gasto_list.js). #}
 
-<div class="row g-3 mb-3">
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-primary bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:42px;height:42px;">
-          <i class="bi bi-receipt text-primary fs-5"></i>
-        </div>
-        <div>
-          <div class="fs-4 fw-bold lh-1 mb-1">{{ total_documentos }}</div>
-          <div class="small text-muted">Total Documentos</div>
-        </div>
+<div class="erp-kpi-grid" id="gastos-kpis">
+
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Gastado en {{ mes_nombre }}">
+    <span class="erp-kpi__icon"><i class="bi bi-cash-coin"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Gastado en {{ mes_nombre }}</div>
+      <div class="erp-kpi__value erp-num">$ {{ mes_monto|format_cop }}</div>
+      <div class="erp-kpi__sub">
+        {% if mes_variacion is None %}
+          Sin gastos en {{ mes_anterior_nombre }} para comparar
+        {% elif mes_variacion > 0 %}
+          <span class="erp-trend erp-trend--down"><i class="bi bi-arrow-up-short"></i>{{ mes_variacion }}%</span> más que en {{ mes_anterior_nombre }}
+        {% elif mes_variacion < 0 %}
+          <span class="erp-trend erp-trend--up"><i class="bi bi-arrow-down-short"></i>{{ mes_variacion }}%</span> frente a {{ mes_anterior_nombre }}
+        {% else %}
+          Igual que en {{ mes_anterior_nombre }}
+        {% endif %}
       </div>
     </div>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-success bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:42px;height:42px;">
-          <i class="bi bi-cash-coin text-success fs-5"></i>
-        </div>
-        <div>
-          <div class="fs-6 fw-bold lh-1 mb-1">${{ resumen.total_gastos_mes|default:"0" }}</div>
-          <div class="small text-muted">Gastado este mes</div>
-        </div>
-      </div>
+
+  <div class="erp-kpi erp-kpi--pending" role="group" aria-label="Categoría que más pesa">
+    <span class="erp-kpi__icon"><i class="bi bi-pie-chart"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Lo que más pesa este mes</div>
+      {% if categoria_principal %}
+        <div class="erp-kpi__value" style="font-size:1.05rem">{{ categoria_principal.nombre }}</div>
+        <div class="erp-kpi__sub erp-num">$ {{ categoria_principal.monto|format_cop }} · {{ categoria_principal.porcentaje }}% del gasto</div>
+      {% else %}
+        <div class="erp-kpi__value" style="font-size:1.05rem">—</div>
+        <div class="erp-kpi__sub">Aún no hay gastos este mes</div>
+      {% endif %}
     </div>
   </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-info bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:42px;height:42px;">
-          <i class="bi bi-check-circle text-info fs-5"></i>
-        </div>
-        <div>
-          <div class="fs-4 fw-bold lh-1 mb-1">{{ total_activos }}</div>
-          <div class="small text-muted">Gastos Activos</div>
-        </div>
-      </div>
-    </div>
-  </div>
-  <div class="col-6 col-md-3">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-3">
-        <div class="rounded-circle bg-danger bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:42px;height:42px;">
-          <i class="bi bi-x-circle text-danger fs-5"></i>
-        </div>
-        <div>
-          <div class="fs-4 fw-bold lh-1 mb-1">{{ total_anulados }}</div>
-          <div class="small text-muted">Anulados</div>
-        </div>
-      </div>
-    </div>
-  </div>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-filtro-gasto="VIGENTE" aria-pressed="false"
+          title="Ver solo los gastos vigentes">
+    <span class="erp-kpi__icon"><i class="bi bi-receipt"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Vigentes</span>
+      <span class="erp-kpi__value d-block erp-num">{{ vigentes.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ vigentes.monto|format_cop }} · suman en tus totales</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--danger" data-filtro-gasto="ANULADO" aria-pressed="false"
+          title="Ver solo los gastos anulados">
+    <span class="erp-kpi__icon"><i class="bi bi-x-octagon"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Anulados</span>
+      <span class="erp-kpi__value d-block erp-num">{{ anulados }}</span>
+      <span class="erp-kpi__sub d-block">No suman en los totales</span>
+    </span>
+  </button>
+
 </div>

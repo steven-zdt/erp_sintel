@@ -3,8 +3,8 @@
 {# F33.14-C: loading states migrados a loading_state.html (F33.6) -- markup identico. #}
 {# F33.14-D: search bars migradas a filter_bar.html (F33.8) -- markup identico. #}
 
-<div class="card shadow-sm" data-module="gastos">
-  <div class="card-header bg-white">
+<div class="card border-0 shadow-none bg-transparent" data-module="gastos">
+  <div class="card-header bg-transparent border-0 px-0">
     <ul class="nav nav-tabs card-header-tabs" id="gastos-tabs" role="tablist">
       <li class="nav-item" role="presentation">
         <button class="nav-link active" id="tab-gastos-btn" data-bs-toggle="tab" data-bs-target="#tab-pane-gastos" 
@@ -27,40 +27,68 @@
     </ul>
   </div>
 
-  <div class="card-body">
+  <div class="card-body px-0">
     <div class="tab-content" id="gastos-tab-content">
       
       {# TAB 1: GASTOS #}
       <div class="tab-pane fade show active" id="tab-pane-gastos" role="tabpanel" 
            aria-labelledby="tab-gastos-btn" tabindex="0">
         
-        {# Toolbar -- sin buscador propio: DataTables trae su buscador nativo #}
-        <div class="d-flex justify-content-end align-items-center gap-2 mb-3" data-module="gastos">
-          <a class="btn btn-outline-secondary btn-sm" href="/api/v1/gastos/exportar/">
-            <i class="bi bi-download me-1"></i>Exportar
-          </a>
-          <button class="btn btn-outline-secondary btn-sm"
-                  hx-get="/api/v1/gastos/render-offcanvas/importar/"
-                  hx-target="#offcanvas-container-gastos"
-                  hx-swap="innerHTML">
-            <i class="bi bi-upload me-1"></i>Importar
-          </button>
-          <button class="btn btn-primary btn-sm"
-                  hx-get="/api/v1/gastos/render-offcanvas/crear/"
-                  hx-target="#offcanvas-container-gastos"
-                  hx-swap="innerHTML"
-                  data-module="gastos"
-                  data-create-button>
-            <i class="bi bi-plus-lg me-2"></i>Nuevo Gasto
-          </button>
+        <div class="erp-page-header" data-module="gastos">
+          <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+              Lo que pagas para operar: servicios, arriendos, honorarios, transporte. Cada gasto genera su documento soporte y se contabiliza solo.
+            </p>
+          </div>
+          <div class="erp-page-header__actions">
+            <span data-module="gastos" data-loading-icon class="d-none"><i class="bi bi-hourglass-split text-primary"></i></span>
+            <div class="dropdown">
+              <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+                Más acciones
+              </button>
+              <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+                <li>
+                  <button type="button" class="dropdown-item"
+                          hx-get="/api/v1/gastos/render-offcanvas/importar/"
+                          hx-target="#offcanvas-container-gastos"
+                          hx-swap="innerHTML">
+                    <i class="bi bi-upload me-2"></i>Importar desde Excel o CSV
+                    <small class="d-block text-muted ms-4">Carga muchos gastos de una vez</small>
+                  </button>
+                </li>
+                <li>
+                  <a class="dropdown-item" href="/api/v1/gastos/exportar/">
+                    <i class="bi bi-download me-2"></i>Exportar los gastos
+                    <small class="d-block text-muted ms-4">Descarga la lista en un archivo</small>
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <button class="btn btn-primary btn-sm"
+                    hx-get="/api/v1/gastos/render-offcanvas/crear/"
+                    hx-target="#offcanvas-container-gastos"
+                    hx-swap="innerHTML"
+                    data-module="gastos"
+                    data-create-button>
+              <i class="bi bi-plus-lg me-1"></i>Nuevo gasto
+            </button>
+          </div>
         </div>
 
-        {# KPIs -- siguen server-rendered via HTMX (kpis_gastos.html) #}
+        {# Indicadores (HTMX); las tarjetas con data-filtro-gasto filtran la tabla -- ver gasto_list.js #}
         <div id="gastos-kpis-panel"
              hx-get="{% url 'gastos:documentos-tabla' %}"
              hx-trigger="load, gasto-created from:body, gasto-updated from:body"
              hx-target="this"
              hx-swap="innerHTML"></div>
+
+        <div class="d-flex align-items-center gap-2 small text-muted mb-2">
+          <span id="gastos-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+          <span id="gastos-filtro-chip" class="erp-filter-chip d-none">
+            <span id="gastos-filtro-chip-texto"></span>
+            <button type="button" id="gastos-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+          </span>
+        </div>
 
         {# Tabla -- esqueleto estatico, poblado via ajax por gasto_list.js #}
         {% include 'gastos/partials/tabla_gastos.html' %}
