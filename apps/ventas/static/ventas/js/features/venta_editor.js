@@ -30,12 +30,12 @@
         // currency_cop). Se alinea con la SSoT (dom-utils.js formatCurrency,
         // maximumFractionDigits=2 por defecto) y con currency_cop.
         if (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
-            return w.DOMUtils.formatCurrency(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            return w.DOMUtils.formatCurrency(n, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
         }
         // Fallback -- misma convencion de dom-utils.js::formatCurrency (es-CO agrupa con punto de miles y coma decimal (123.568,05); currency: 'COP' pone el simbolo "$").
         return new Intl.NumberFormat('es-CO', {
             style: 'currency', currency: 'COP',
-            minimumFractionDigits: 2, maximumFractionDigits: 2
+            minimumFractionDigits: 0, maximumFractionDigits: 2
         }).format(n);
     }
 
@@ -90,13 +90,13 @@
         tr.setAttribute('data-item-idx', idx);
         tr.innerHTML = [
             '<td><input type="text" class="form-control form-control-sm item-descripcion"',
-            '     placeholder="Descripcion" required value="' + _escapeHtml(descripcion) + '"></td>',
+            '     placeholder="Ej: Servicio de instalación" aria-label="Descripción" required value="' + _escapeHtml(descripcion) + '"></td>',
             '<td><input type="number" class="form-control form-control-sm item-cantidad"',
-            '     value="' + _escapeHtml(cantidad) + '" min="0.0001" step="0.0001" required></td>',
+            '     aria-label="Cantidad" value="' + _escapeHtml(cantidad) + '" min="0.0001" step="0.0001" required></td>',
             '<td><input type="number" class="form-control form-control-sm item-precio"',
-            '     placeholder="0" min="0" step="any" required value="' + _escapeHtml(precio) + '"></td>',
+            '     placeholder="0" aria-label="Precio unitario" min="0" step="any" required value="' + _escapeHtml(precio) + '"></td>',
             '<td>',
-            '  <select class="form-select form-select-sm item-iva">',
+            '  <select class="form-select form-select-sm item-iva" aria-label="IVA">',
             '    <option value="0"' + (ivaNum === 0 ? ' selected' : '') + '>0%</option>',
             '    <option value="5"' + (ivaNum === 5 ? ' selected' : '') + '>5%</option>',
             '    <option value="19"' + (ivaNum === 19 ? ' selected' : '') + '>19%</option>',
@@ -108,7 +108,7 @@
             '<td class="text-end item-subtotal fw-semibold">$0</td>',
             '<td class="text-center">',
             '  <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-item"',
-            '          title="Eliminar item">',
+            '          title="Quitar este ítem" aria-label="Quitar este ítem">',
             '    <i class="bi bi-trash3"></i>',
             '  </button>',
             '</td>',
@@ -139,6 +139,8 @@
         if (elSub) elSub.textContent = fmtMoneda(subtotal);
         if (elIva) elIva.textContent = fmtMoneda(impuestos);
         if (elTot) elTot.textContent = fmtMoneda(subtotal + impuestos);
+        var elPie = d.getElementById('venta-footer-total');
+        if (elPie) elPie.textContent = fmtMoneda(subtotal + impuestos);
     }
 
     function agregarFilaItem(itemData) {
@@ -209,6 +211,72 @@
         infoEl.textContent = 'Numero a asignar: ' + (prefijo ? prefijo + consecutivo : consecutivo);
     }
 
+    // ── Errores junto al campo ─────────────────────────────────────────────
+
+    function limpiarErrores() {
+        var form = d.getElementById('venta-crear-form');
+        if (!form) return;
+        form.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+        form.querySelectorAll('tr.erp-row-invalid').forEach(function (tr) { tr.classList.remove('erp-row-invalid'); });
+        var itemsErr = d.getElementById('venta-items-error');
+        if (itemsErr) { itemsErr.classList.add('d-none'); itemsErr.textContent = ''; }
+    }
+
+    function marcarError(el, mensaje) {
+        if (!el) return;
+        el.classList.add('is-invalid');
+        var fb = el.parentNode && el.parentNode.querySelector('.invalid-feedback');
+        if (fb) fb.textContent = mensaje;
+        var tr = el.closest && el.closest('tr[data-item-idx]');
+        if (tr) tr.classList.add('erp-row-invalid');
+    }
+
+    function errorDeItems(mensaje) {
+        var el = d.getElementById('venta-items-error');
+        if (!el) return;
+        el.textContent = mensaje;
+        el.classList.remove('d-none');
+    }
+
+    // Plazo de pago: Contado / 15 / 30 / 60 dias a partir de la fecha de la venta.
+    function bindPlazoRapido() {
+        var emision = d.getElementById('venta-fecha-emision');
+        var venc = d.getElementById('venta-fecha-vencimiento');
+        var botones = d.querySelectorAll('#venta-crear-form .erp-quick__btn');
+        if (!emision || !venc || !botones.length) return;
+        var plazoActivo = null;
+
+        function sumarDias(iso, dias) {
+            var f = new Date(iso + 'T00:00:00');
+            if (isNaN(f.getTime())) return '';
+            f.setDate(f.getDate() + dias);
+            var mm = String(f.getMonth() + 1).padStart(2, '0');
+            var dd = String(f.getDate()).padStart(2, '0');
+            return f.getFullYear() + '-' + mm + '-' + dd;
+        }
+        function pintar() {
+            botones.forEach(function (b) {
+                b.classList.toggle('is-active', plazoActivo !== null && Number(b.dataset.plazo) === plazoActivo);
+            });
+        }
+        function aplicar(dias) {
+            if (!emision.value) { marcarError(emision, 'Primero indica la fecha de la venta.'); return; }
+            plazoActivo = dias;
+            venc.value = sumarDias(emision.value, dias);
+            venc.classList.remove('is-invalid');
+            pintar();
+        }
+        botones.forEach(function (b) {
+            b.addEventListener('click', function () { aplicar(Number(b.dataset.plazo)); });
+        });
+        // Si cambia la fecha de la venta con un plazo elegido, el vencimiento lo sigue.
+        emision.addEventListener('change', function () {
+            if (plazoActivo !== null && emision.value) venc.value = sumarDias(emision.value, plazoActivo);
+        });
+        // Editar la fecha a mano suelta el atajo.
+        venc.addEventListener('input', function () { plazoActivo = null; pintar(); });
+    }
+
     // ── Bindings del formulario Crear ──────────────────────────────────────
 
     function bindFormCrear(offcanvasEl) {
@@ -222,6 +290,26 @@
             btnAgregar.parentNode.replaceChild(nuevoAgregar, btnAgregar);
             nuevoAgregar.addEventListener('click', function () { agregarFilaItem(); });
         }
+
+        if (form) {
+            var quitarError = function (ev) {
+                var el = ev.target;
+                if (el.classList && el.classList.contains('is-invalid')) {
+                    el.classList.remove('is-invalid');
+                    var tr = el.closest('tr.erp-row-invalid');
+                    if (tr && !tr.querySelector('.is-invalid')) tr.classList.remove('erp-row-invalid');
+                    // Sin errores pendientes, se retiran tambien los avisos generales.
+                    if (!form.querySelector('.is-invalid')) {
+                        var itemsErr = d.getElementById('venta-items-error');
+                        if (itemsErr) { itemsErr.classList.add('d-none'); itemsErr.textContent = ''; }
+                        ocultarFeedback('form-venta-crear-feedback');
+                    }
+                }
+            };
+            form.addEventListener('input', quitarError);
+            form.addEventListener('change', quitarError);
+        }
+        bindPlazoRapido();
 
         var clienteSel    = d.getElementById('venta-cliente');
         var clienteHidden = d.getElementById('venta-cliente-uuid');
@@ -241,7 +329,7 @@
             var nuevoB = btnBorrador.cloneNode(true);
             btnBorrador.parentNode.replaceChild(nuevoB, btnBorrador);
             if (modo === 'edit') {
-                nuevoB.innerHTML = '<i class="bi bi-floppy me-1"></i>Guardar Cambios';
+                nuevoB.innerHTML = '<i class="bi bi-floppy me-1"></i>Guardar cambios';
             }
             nuevoB.addEventListener('click', function () { guardarVenta(false, modo, ventaUuid); });
         }
@@ -276,34 +364,46 @@
 
     function _validarYConstruirPayload() {
         ocultarFeedback('form-venta-crear-feedback');
+        limpiarErrores();
+        var primerError = null;
 
-        var clienteUUID = capturarClienteUUID();
-        if (!clienteUUID) {
-            mostrarFeedback('form-venta-crear-feedback', 'Debe seleccionar un cliente.', 'danger');
-            return null;
+        function fallo(el, msg) {
+            marcarError(el, msg);
+            if (!primerError) primerError = el;
         }
 
+        var clienteUUID = capturarClienteUUID();
+        if (!clienteUUID) fallo(d.getElementById('venta-cliente'), 'Elige el cliente al que le vendes.');
+
         var fechaEl = d.getElementById('venta-fecha-emision');
-        if (!fechaEl || !fechaEl.value) {
-            mostrarFeedback('form-venta-crear-feedback', 'La fecha de emision es requerida.', 'danger');
-            return null;
+        if (!fechaEl || !fechaEl.value) fallo(fechaEl, 'Indica la fecha de la venta.');
+
+        var vencEl = d.getElementById('venta-fecha-vencimiento');
+        if (fechaEl && fechaEl.value && vencEl && vencEl.value && vencEl.value < fechaEl.value) {
+            fallo(vencEl, 'El vencimiento no puede ser anterior a la fecha de la venta.');
         }
 
         var items = recolectarItems();
         if (items.length === 0) {
-            mostrarFeedback('form-venta-crear-feedback', 'Debe agregar al menos un item.', 'danger');
-            return null;
+            errorDeItems('Agrega al menos un producto o servicio.');
+            if (!primerError) primerError = d.getElementById('btn-agregar-item-venta');
         }
 
-        for (var i = 0; i < items.length; i++) {
-            if (!items[i].descripcion) {
-                mostrarFeedback('form-venta-crear-feedback', 'Todos los items deben tener descripcion.', 'danger');
-                return null;
-            }
-            if (!items[i].precio_unitario || items[i].precio_unitario <= 0) {
-                mostrarFeedback('form-venta-crear-feedback', 'Todos los items deben tener precio mayor a 0.', 'danger');
-                return null;
-            }
+        var filas = d.querySelectorAll('#venta-items-body tr[data-item-idx]');
+        items.forEach(function (it, i) {
+            var tr = filas[i];
+            if (!it.descripcion) fallo(tr.querySelector('.item-descripcion'), 'Describe qué vendes.');
+            if (!it.precio_unitario || it.precio_unitario <= 0) fallo(tr.querySelector('.item-precio'), 'El precio debe ser mayor a 0.');
+        });
+        if (items.length && d.querySelector('#venta-items-body .is-invalid')) {
+            errorDeItems('Revisa los ítems marcados en rojo.');
+        }
+
+        if (primerError) {
+            mostrarFeedback('form-venta-crear-feedback', 'Revisa los campos marcados en rojo antes de guardar.', 'danger');
+            if (primerError.scrollIntoView) primerError.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            if (primerError.focus) primerError.focus({ preventScroll: true });
+            return null;
         }
 
         var resolucionUUID = capturarResolucionUUID();
@@ -311,7 +411,7 @@
         return {
             cliente:          clienteUUID,
             fecha_emision:    fechaEl.value,
-            fecha_vencimiento: (d.getElementById('venta-fecha-vencimiento') || {}).value || null,
+            fecha_vencimiento: (vencEl || {}).value || null,
             observaciones:    (d.getElementById('venta-observaciones') || {}).value || '',
             resolucion:       resolucionUUID || null,
             items:            items,
@@ -367,9 +467,12 @@
                 var msg = esEdicion ? 'Error al guardar los cambios.' : 'Error al guardar la venta.';
                 if (err.data) {
                     var msgs = [];
+                    var CAMPOS = { cliente: 'venta-cliente', fecha_emision: 'venta-fecha-emision', fecha_vencimiento: 'venta-fecha-vencimiento', observaciones: 'venta-observaciones', resolucion: 'venta-resolucion' };
                     Object.keys(err.data).forEach(function (k) {
                         var v = err.data[k];
-                        msgs.push(k + ': ' + (Array.isArray(v) ? v.join(', ') : String(v)));
+                        var texto = Array.isArray(v) ? v.join(', ') : String(v);
+                        msgs.push(k + ': ' + texto);
+                        if (CAMPOS[k]) marcarError(d.getElementById(CAMPOS[k]), texto);
                     });
                     if (msgs.length) msg = msgs.join(' | ');
                 }

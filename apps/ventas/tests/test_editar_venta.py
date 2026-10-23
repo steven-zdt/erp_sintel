@@ -105,7 +105,7 @@ class EditarVentaTests(SintelTestCase):
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertNotIn(b"{#", resp.content)
         self.assertNotIn(b"{%", resp.content)
-        self.assertIn(b"Editar Venta", resp.content)
+        self.assertIn(b"Editar venta", resp.content)
         self.assertIn(b"Item original", resp.content)
         # Cliente bloqueado (no editable), mostrado como texto, no <select>.
         self.assertIn(self.cliente.razon_social.encode(), resp.content)

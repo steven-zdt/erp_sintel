@@ -289,3 +289,56 @@ button.erp-kpi.is-active::after {
 .erp-sum__total dt { color: var(--erp-ink); font-weight: 700; }
 .erp-sum__total--ok { background: var(--erp-ok-soft); border-radius: var(--erp-radius-sm); padding: 0.5rem 0.6rem !important; border-top: 0; }
 
+
+/* ── Formularios en pasos ─────────────────────────────────────────────── */
+.erp-step { padding: 1rem 0; border-bottom: 1px solid var(--erp-border); }
+.erp-step:last-of-type { border-bottom: 0; }
+.erp-step__head { display: flex; align-items: flex-start; gap: 0.75rem; margin-bottom: 0.85rem; }
+.erp-step__num {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--erp-info-soft);
+  color: #155e75;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.erp-step__title { font-size: 0.98rem; font-weight: 650; margin: 0; color: var(--erp-ink); }
+.erp-step__hint { font-size: 0.82rem; color: var(--erp-ink-soft); margin: 0.1rem 0 0; }
+button.erp-step__toggle {
+  width: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin-bottom: 0.25rem;
+  cursor: pointer;
+  color: inherit;
+}
+button.erp-step__toggle:focus-visible { outline: 3px solid var(--erp-info-soft); outline-offset: 3px; border-radius: 6px; }
+.erp-step__chev { transition: transform 0.15s ease; color: var(--erp-ink-soft); margin-top: 0.3rem; }
+.erp-step__toggle[aria-expanded="true"] .erp-step__chev { transform: rotate(180deg); }
+
+/* Atajos junto a un campo (p. ej. plazo de pago) */
+.erp-quick { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.4rem; }
+.erp-quick__btn {
+  border: 1px solid var(--erp-border);
+  background: var(--erp-surface);
+  color: var(--erp-ink-soft);
+  border-radius: 999px;
+  padding: 0.15rem 0.7rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.erp-quick__btn:hover { border-color: var(--erp-info); color: #155e75; background: var(--erp-info-soft); }
+.erp-quick__btn.is-active { border-color: var(--erp-info); background: var(--erp-info-soft); color: #155e75; }
+
+/* Total siempre visible en el pie del formulario */
+.erp-total-bar { display: flex; flex-direction: column; line-height: 1.15; }
+.erp-total-bar__label { font-size: 0.72rem; font-weight: 600; color: var(--erp-ink-soft); }
+.erp-total-bar__value { font-size: 1.3rem; font-weight: 700; color: var(--erp-ink); }
+
+/* Fila de ítem con error */
+tr.erp-row-invalid td { background: var(--erp-danger-soft); }
