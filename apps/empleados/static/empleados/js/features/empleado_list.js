@@ -25,7 +25,10 @@
 
     let empleadoIdEliminar = null;
 
-    var BADGE_ESTADO_EMPLEADO = { ACTIVO: ['bg-success', 'bi-check-circle'], RETIRADO: ['bg-danger', 'bi-x-circle'] };
+    var BADGE_ESTADO_EMPLEADO = {
+        ACTIVO: ['erp-badge--ok', 'bi-check-circle-fill', 'Activo'],
+        RETIRADO: ['', 'bi-box-arrow-right', 'Retirado'],
+    };
 
     function escapeHtmlEmpleado(str) {
         var div = d.createElement('div');
@@ -33,66 +36,79 @@
         return div.innerHTML;
     }
 
-    function renderFotoEmpleado(data, type, row) {
-        if (row.foto_url) {
-            return '<img src="' + escapeHtmlEmpleado(row.foto_url) + '" alt="" style="width:36px;height:36px;border-radius:50%;object-fit:cover;border:2px solid #dee2e6;">';
-        }
-        var iniciales = ((row.primer_nombre || '?').slice(0, 1) + (row.primer_apellido || '').slice(0, 1)).toUpperCase() || '?';
-        var color = row.estado === 'RETIRADO' ? '#adb5bd' : '#0d6efd';
-        return '<div style="width:36px;height:36px;border-radius:50%;background:' + color + '20;' +
-            'border:2px solid ' + color + '40;display:flex;align-items:center;justify-content:center;' +
-            'font-size:.75rem;font-weight:700;color:' + color + ';">' + escapeHtmlEmpleado(iniciales) + '</div>';
+    function relativoIngreso(iso) {
+        var f = new Date(iso + 'T00:00:00');
+        if (isNaN(f.getTime())) return '';
+        var hoy = new Date();
+        var meses = (hoy.getFullYear() - f.getFullYear()) * 12 + (hoy.getMonth() - f.getMonth());
+        if (meses < 1) return 'ingresó este mes';
+        if (meses < 12) return meses + (meses === 1 ? ' mes' : ' meses') + ' en la empresa';
+        var anios = Math.floor(meses / 12);
+        return anios + (anios === 1 ? ' año' : ' años') + ' en la empresa';
     }
 
+    // Foto (si hay) o iniciales en el avatar comun; el nombre y el documento van juntos.
     function renderNombreEmpleado(data, type, row) {
-        var nombre = (row.primer_nombre + ' ' + row.primer_apellido).trim();
-        var doc = row.numero_documento ? '<div class="small text-muted">' + escapeHtmlEmpleado(row.numero_documento) + '</div>' : '';
-        return '<div class="fw-semibold lh-sm">' + escapeHtmlEmpleado(nombre) + '</div>' + doc;
+        var nombre = ((row.primer_nombre || '') + ' ' + (row.primer_apellido || '')).trim();
+        var ini = ((row.primer_nombre || '?').slice(0, 1) + (row.primer_apellido || '').slice(0, 1)).toUpperCase() || '?';
+        var color = row.estado === 'RETIRADO' ? '#94a3b8' : '#2563eb';
+        var avatar = row.foto_url
+            ? '<img src="' + escapeHtmlEmpleado(row.foto_url) + '" alt="" class="erp-avatar" style="object-fit:cover">'
+            : '<span class="erp-avatar" style="--avatar-bg:' + color + '" aria-hidden="true">' + escapeHtmlEmpleado(ini) + '</span>';
+        var doc = row.numero_documento ? '<div class="erp-party__meta">Doc. ' + escapeHtmlEmpleado(row.numero_documento) + '</div>' : '';
+        return '<div class="erp-party">' + avatar + '<div class="lh-sm"><div class="erp-party__name">' + escapeHtmlEmpleado(nombre || '—') + '</div>' + doc + '</div></div>';
     }
 
     function renderEstadoEmpleado(value) {
-        var cfg = BADGE_ESTADO_EMPLEADO[value] || ['bg-secondary', ''];
-        var icon = cfg[1] ? '<i class="bi ' + cfg[1] + ' me-1"></i>' : '';
-        return '<span class="badge ' + cfg[0] + '">' + icon + escapeHtmlEmpleado(value || 'N/A') + '</span>';
+        var cfg = BADGE_ESTADO_EMPLEADO[value] || ['', 'bi-question-circle', value || 'N/A'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtmlEmpleado(cfg[2]) + '</span>';
+    }
+
+    function renderIngresoEmpleado(value) {
+        if (!value) return '<span class="text-muted">—</span>';
+        var f = new Date(value + 'T00:00:00');
+        var txt = isNaN(f.getTime()) ? escapeHtmlEmpleado(value) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+        return '<div class="erp-date lh-sm"><div class="erp-date__main">' + txt + '</div><div class="erp-date__rel">' + relativoIngreso(value) + '</div></div>';
     }
 
     function renderCargoEmpleado(value) {
-        if (!value) return '<span class="text-muted">—</span>';
-        return '<i class="bi bi-briefcase text-info me-1"></i><span>' + escapeHtmlEmpleado(value) + '</span>';
+        if (!value) return '<span class="text-muted">Sin cargo</span>';
+        return '<span class="erp-badge"><i class="bi bi-briefcase"></i>' + escapeHtmlEmpleado(value) + '</span>';
     }
 
     function renderContactoEmpleado(data, type, row) {
         var filas = [];
-        if (row.email) filas.push('<i class="bi bi-envelope text-info me-1"></i><span class="small">' + escapeHtmlEmpleado(row.email) + '</span>');
-        if (row.telefono) filas.push('<i class="bi bi-telephone text-success me-1"></i><span class="small">' + escapeHtmlEmpleado(row.telefono) + '</span>');
-        return filas.length ? filas.join('<br>') : '<span class="text-muted">—</span>';
+        if (row.email) filas.push('<div class="small text-truncate" style="max-width:220px" title="' + escapeHtmlEmpleado(row.email) + '"><i class="bi bi-envelope text-muted me-1"></i>' + escapeHtmlEmpleado(row.email) + '</div>');
+        if (row.telefono) filas.push('<div class="small"><i class="bi bi-telephone text-muted me-1"></i>' + escapeHtmlEmpleado(row.telefono) + '</div>');
+        return filas.length ? filas.join('') : '<span class="text-muted">—</span>';
     }
 
     function renderAccionesEmpleado(data, type, row) {
-        var nombre = (row.primer_nombre + ' ' + row.primer_apellido).trim();
+        var nombre = ((row.primer_nombre || '') + ' ' + (row.primer_apellido || '')).trim();
         // PLAN_REDISENO_UX_NOMINA (F3): "Finalizar relacion laboral" como
         // entrada propia (solo visible si ACTIVO) -- antes el retiro solo se
         // podia iniciar encontrando el select Estado dentro de "Editar", sin
         // ninguna senal de que esa es una accion distinta e irreversible.
         var btnRetiro = row.estado === 'ACTIVO'
-            ? '<button type="button" class="btn btn-outline-warning btn-retirar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Finalizar relación laboral"><i class="bi bi-box-arrow-right"></i></button>'
+            ? '<button type="button" class="btn btn-outline-warning btn-retirar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Finalizar relación laboral" aria-label="Finalizar relación laboral"><i class="bi bi-box-arrow-right"></i></button>'
             : '';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-info btn-ver-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Ver detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn btn-outline-primary btn-editar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar empleado"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-ver-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Ver ficha" aria-label="Ver ficha"><i class="bi bi-eye"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-editar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar" aria-label="Editar colaborador"><i class="bi bi-pencil"></i></button>' +
             btnRetiro +
-            '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Eliminar permanentemente"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Eliminar permanentemente" aria-label="Eliminar colaborador"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
+    // La columna 0 (foto) se conserva vacia y oculta para no mover los indices de filtro del servidor.
     var EMPLEADOS_COLUMNS = [
-        { data: null, title: '', orderable: false, searchable: false, render: renderFotoEmpleado },
-        { data: null, title: 'Empleado', render: renderNombreEmpleado },
+        { data: null, title: '', orderable: false, searchable: false, visible: false, render: function () { return ''; } },
+        { data: null, title: 'Colaborador', render: renderNombreEmpleado },
         { data: 'estado', title: 'Estado', render: renderEstadoEmpleado },
-        { data: 'fecha_ingreso', title: 'Ingreso' },
+        { data: 'fecha_ingreso', title: 'Ingreso', render: renderIngresoEmpleado },
         { data: 'cargo', title: 'Cargo', orderable: false, render: renderCargoEmpleado },
         { data: null, title: 'Contacto', orderable: false, searchable: false, render: renderContactoEmpleado },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesEmpleado },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesEmpleado },
     ];
 
     function initEmpleadosTabla() {
@@ -101,6 +117,13 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_EMPLEADOS_SELECTOR, TABLA_EMPLEADOS_URL, EMPLEADOS_COLUMNS, {
             pageLength: 20,
             order: [[1, 'asc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid || ''; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-people"></i>' +
+                '<strong>Aún no tienes colaboradores</strong>' +
+                'Registra el primero con «Nuevo colaborador» o impórtalos desde un archivo.</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos colaboradores con esa búsqueda</strong>' +
+                'Prueba con otro nombre o documento.</div>',
         });
         _empleadosTablaInicializada = true;
     }
@@ -195,8 +218,8 @@
             modalBody.innerHTML = `
                 <p class="mb-2">Esta a punto de eliminar permanentemente al empleado:</p>
                 <div class="alert alert-warning py-2 mb-3">
-                    <strong>${nombre || 'Empleado'}</strong>
-                    ${doc ? `<span class="text-muted ms-2">Doc: ${doc}</span>` : ''}
+                    <strong>${escapeHtmlEmpleado(nombre || 'Colaborador')}</strong>
+                    ${doc ? `<span class="text-muted ms-2">Doc: ${escapeHtmlEmpleado(doc)}</span>` : ''}
                 </div>
                 <p class="text-danger mb-1"><strong>Esta accion eliminara en cascada:</strong></p>
                 <ul class="text-danger small mb-3">

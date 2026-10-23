@@ -20,16 +20,16 @@
     let _tablaInicializada = false;
 
     var BADGE_TIPO = {
-        INDEFINIDO: ['bg-success', 'bi-infinite'],
-        FIJO: ['bg-primary', 'bi-hourglass'],
-        OBRA: ['bg-warning text-dark', 'bi-briefcase'],
-        PRESTACION: ['bg-secondary', 'bi-person-check'],
+        INDEFINIDO: ['erp-badge--ok', 'bi-infinity'],
+        FIJO: ['erp-badge--info', 'bi-hourglass-split'],
+        OBRA: ['erp-badge--pending', 'bi-briefcase'],
+        PRESTACION: ['', 'bi-person-check'],
     };
     var BADGE_ESTADO = {
-        ACTIVO: ['bg-success', 'bi-check-circle'],
-        INACTIVO: ['bg-danger', 'bi-pause-circle'],
-        HISTORICO: ['bg-secondary', ''],
-        CANCELADO: ['bg-dark', 'bi-x-circle'],
+        ACTIVO: ['erp-badge--ok', 'bi-check-circle-fill'],
+        INACTIVO: ['erp-badge--pending', 'bi-pause-circle'],
+        HISTORICO: ['', 'bi-clock-history'],
+        CANCELADO: ['erp-badge--danger', 'bi-x-octagon-fill'],
     };
 
     function escapeHtml(str) {
@@ -38,58 +38,75 @@
         return div.innerHTML;
     }
 
+    function iniciales(nombre) {
+        var partes = String(nombre || '?').trim().split(/\s+/);
+        return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
+    }
+
+    function fmtFecha(iso) {
+        var f = new Date(iso + 'T00:00:00');
+        return isNaN(f.getTime()) ? escapeHtml(iso) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
     function renderEmpleado(data, type, row) {
         if (!row.empleado) return '<span class="text-muted">—</span>';
-        return '<i class="bi bi-person text-primary me-2"></i><span class="fw-semibold">' +
-            escapeHtml(row.empleado_nombre || '') + '</span>';
+        var nombre = row.empleado_nombre || '';
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#2563eb" aria-hidden="true">' + escapeHtml(iniciales(nombre)) + '</span>' +
+            '<div class="erp-party__name">' + escapeHtml(nombre) + '</div></div>';
     }
 
     function renderTipo(data, type, row) {
-        var cfg = BADGE_TIPO[row.tipo] || ['bg-secondary', ''];
-        var icon = cfg[1] ? '<i class="bi ' + cfg[1] + '"></i> ' : '';
-        return '<span class="badge ' + cfg[0] + ' px-2">' + icon + escapeHtml(row.tipo_display || row.tipo) + '</span>';
+        var cfg = BADGE_TIPO[row.tipo] || ['', 'bi-file-text'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(row.tipo_display || row.tipo) + '</span>';
+    }
+
+    function renderInicio(value) {
+        return value ? '<span class="erp-date__main">' + fmtFecha(value) + '</span>' : '<span class="text-muted">—</span>';
     }
 
     function renderFechaFin(data, type, row) {
         if (row.tipo === 'INDEFINIDO' || !row.fecha_fin) {
-            return '<span class="badge bg-light text-dark"><i class="bi bi-infinite me-1"></i>Indefinido</span>';
+            return '<span class="text-muted small">Sin fecha de fin</span>';
         }
-        return '<i class="bi bi-calendar-x text-danger me-1"></i><span class="small">' + escapeHtml(row.fecha_fin) + '</span>';
+        var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+        var vencido = new Date(row.fecha_fin + 'T00:00:00') < hoy && row.estado === 'ACTIVO';
+        return vencido
+            ? '<span class="text-danger fw-semibold" title="La fecha de fin ya pasó"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + fmtFecha(row.fecha_fin) + '</span>'
+            : '<span>' + fmtFecha(row.fecha_fin) + '</span>';
     }
 
     function renderSalario(value) {
         if (!value) return '<span class="text-muted">—</span>';
         var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
             ? w.DOMUtils.formatCurrency(value) : ('$' + Number(value).toLocaleString('es-CO'));
-        return '<span class="text-success fw-semibold"><i class="bi bi-cash-coin me-1"></i>' + formatted + '</span>';
+        return '<span class="erp-money erp-num">' + formatted + '</span>';
     }
 
     function renderEstado(data, type, row) {
-        var cfg = BADGE_ESTADO[row.estado] || ['bg-secondary', ''];
-        var icon = cfg[1] ? '<i class="bi ' + cfg[1] + ' me-1"></i>' : '';
-        return '<span class="badge ' + cfg[0] + ' px-2">' + icon + escapeHtml(row.estado_display || row.estado) + '</span>';
+        var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(row.estado_display || row.estado) + '</span>';
     }
 
     function renderAcciones(data, type, row) {
         var botones = '<button type="button" class="btn btn-outline-secondary btn-ver-contrato" data-uuid="' +
-            escapeHtml(row.uuid) + '" title="Ver Detalle"><i class="bi bi-eye"></i></button>';
+            escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
         if (row.estado === 'ACTIVO') {
-            botones += '<button type="button" class="btn btn-outline-primary btn-editar-contrato" data-uuid="' +
-                escapeHtml(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>' +
+            botones += '<button type="button" class="btn btn-outline-secondary btn-editar-contrato" data-uuid="' +
+                escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar contrato"><i class="bi bi-pencil"></i></button>' +
                 '<button type="button" class="btn btn-outline-danger btn-cancelar-contrato" data-uuid="' +
-                escapeHtml(row.uuid) + '" title="Cancelar Contrato"><i class="bi bi-x-circle"></i></button>';
+                escapeHtml(row.uuid) + '" title="Cancelar contrato" aria-label="Cancelar contrato"><i class="bi bi-x-circle"></i></button>';
         }
         return '<div class="btn-group btn-group-sm">' + botones + '</div>';
     }
 
     var COLUMNS = [
-        { data: null, title: 'Empleado', render: renderEmpleado },
-        { data: null, title: 'Tipo Contrato', render: renderTipo },
-        { data: 'fecha_inicio', title: 'Inicio' },
+        { data: null, title: 'Colaborador', render: renderEmpleado },
+        { data: null, title: 'Tipo', render: renderTipo },
+        { data: 'fecha_inicio', title: 'Inicio', render: function (v) { return renderInicio(v); } },
         { data: null, title: 'Fin', orderable: false, render: renderFechaFin },
-        { data: 'salario_mensual', title: 'Salario', render: function (v) { return renderSalario(v); } },
+        { data: 'salario_mensual', title: 'Salario mensual', className: 'text-end', render: function (v) { return renderSalario(v); } },
         { data: null, title: 'Estado', render: renderEstado },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
     ];
 
     function initTabla() {
@@ -98,6 +115,12 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, TABLA_URL, COLUMNS, {
             pageLength: 20,
             order: [[2, 'desc']],
+            emptyTable: '<div class="erp-empty"><i class="bi bi-file-text"></i>' +
+                '<strong>Aún no hay contratos</strong>' +
+                'Crea el primero con «Nuevo contrato».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos contratos con esa búsqueda</strong>' +
+                'Prueba con otro nombre.</div>',
         });
         _tablaInicializada = true;
     }
