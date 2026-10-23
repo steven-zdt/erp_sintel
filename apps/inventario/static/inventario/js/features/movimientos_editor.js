@@ -426,7 +426,7 @@
                     const itSel = d.querySelector(SELECTORS.ITEM);
                     if (itSel) {
                         itSel.disabled = true;
-                        itSel.innerHTML = '<option value="">— Seleccione una categoria primero —</option>';
+                        itSel.innerHTML = '<option value="">— Elige primero el tipo de elemento —</option>';
                     }
                 }
                 ocultarError();
@@ -559,7 +559,7 @@
         const itSel = d.querySelector(SELECTORS.ITEM);
         if (itSel) {
             itSel.disabled = true;
-            itSel.innerHTML = '<option value="">— Seleccione una categoria primero —</option>';
+            itSel.innerHTML = '<option value="">— Elige primero el tipo de elemento —</option>';
         }
 
         validarYHabilitarGuardar();

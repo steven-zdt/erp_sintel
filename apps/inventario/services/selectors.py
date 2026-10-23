@@ -596,7 +596,7 @@ def _normalizar_fecha(val):
     return _dt.datetime.min
 
 
-def get_movimientos_timeline(search: str = None, desde=None) -> list:
+def get_movimientos_timeline(search: str = None, desde=None, modulo: str = None) -> list:
     """
     Combina MovimientoInventario (PRODUCTO/ACTIVO_FIJO) y HistorialServicio (SERVICIO)
     en una lista unificada ordenada cronologicamente descendente.
@@ -604,6 +604,7 @@ def get_movimientos_timeline(search: str = None, desde=None) -> list:
     Patron: Ledger Universal — trazabilidad completa del modulo Inventario.
 
     Args:
+        modulo: opcional, PRODUCTO / ACTIVO_FIJO / SERVICIO; None trae todo.
         desde: [PERF-M2] fecha/datetime opcional -- si se provee, acota ambos
             querysets a created_at >= desde. None (default) preserva el
             comportamiento historico sin filtro para los llamadores existentes
@@ -653,6 +654,16 @@ def get_movimientos_timeline(search: str = None, desde=None) -> list:
             | Q(cliente_referencia__icontains=search)
             | Q(observaciones__icontains=search)
         )
+
+    # Filtro por tipo de elemento: PRODUCTO / ACTIVO_FIJO (ambos viven en MovimientoInventario) / SERVICIO.
+    if modulo == "PRODUCTO":
+        qs_mov = qs_mov.filter(producto__isnull=False)
+    elif modulo == "ACTIVO_FIJO":
+        qs_mov = qs_mov.filter(producto__isnull=True)
+    if modulo in ("PRODUCTO", "ACTIVO_FIJO"):
+        qs_hist = qs_hist.none()
+    elif modulo == "SERVICIO":
+        qs_mov = qs_mov.none()
 
     resultado = []
 

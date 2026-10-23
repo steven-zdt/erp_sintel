@@ -1,36 +1,44 @@
-{# list_movimientos.html - Ledger Universal (Timeline Unificado) v3.9.0 #}
-{# Consolida Productos (Kardex), Activos Fijos (Eventos), Servicios (Historial) #}
+{# list_movimientos.html - Movimientos: historial unificado de productos, activos fijos y servicios #}
 <div class="ui-module h-100 d-flex flex-column">
     <div id="feedback-movimientos-list" class="alert d-none mb-2" role="alert"></div>
 
-    <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
-        <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold text-success"><i class="bi bi-journal-text me-2"></i>Movimientos Recientes</h5>
-            <span class="badge bg-success">Producto</span>
-            <span class="badge bg-warning text-dark">Activo</span>
-            <span class="badge bg-info text-dark">Servicio</span>
+    <div class="erp-page-header">
+        <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+                Todo lo que entra, sale o cambia en tu inventario, en orden de fecha. Los movimientos de productos mueven el stock solos.
+            </p>
         </div>
-        <div class="btn-group shadow-sm">
-            <button type="button" class="btn btn-success" id="btn-nuevo-movimiento"
+        <div class="erp-page-header__actions">
+            <button type="button" class="btn btn-outline-secondary btn-sm"
+                    title="Actualizar" aria-label="Actualizar"
+                    onclick="if(window.MovimientosList?.recargar){ window.MovimientosList.recargar(); }">
+                <i class="bi bi-arrow-clockwise"></i>
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-movimiento"
                     hx-get="/api/v1/inventario/movimientos/gestor-offcanvas/"
                     hx-target="#offcanvas-container-movimientos"
                     hx-swap="innerHTML"
                     hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-movimientos'); }">
-                <i class="bi bi-plus-lg me-1"></i> Registrar Movimiento
-            </button>
-            <button type="button" class="btn btn-outline-secondary"
-                    onclick="if(window.MovimientosList?.recargar){ window.MovimientosList.recargar(); } else if(window.SintelInventarioTables?.movimientos){ window.SintelInventarioTables.movimientos.replaceData(); }">
-                <i class="bi bi-arrow-clockwise"></i>
+                <i class="bi bi-plus-lg me-1"></i>Registrar movimiento
             </button>
         </div>
     </div>
 
-    <div class="mb-3">
-        <input type="text" id="search-movimiento" class="form-control"
-               placeholder="Buscar por item, referencia u observaciones...">
+    {# Filtro por tipo de elemento: viaja al servidor (?modulo=) -- ver movimientos_list.js #}
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="movimientos-filtro-modulo" role="group" aria-label="Filtrar por tipo de elemento">
+        <button type="button" class="btn btn-sm btn-primary" data-modulo-mov="">Todos</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-modulo-mov="PRODUCTO"><i class="bi bi-box-seam me-1"></i>Productos</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-modulo-mov="ACTIVO_FIJO"><i class="bi bi-pc-display me-1"></i>Activos fijos</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-modulo-mov="SERVICIO"><i class="bi bi-tools me-1"></i>Servicios</button>
+        <div class="ms-auto" style="min-width:240px;max-width:360px;flex:1 1 240px">
+            <input type="text" id="search-movimiento" class="form-control form-control-sm"
+                   placeholder="Buscar por producto, referencia u observaciones…" aria-label="Buscar movimientos">
+        </div>
     </div>
 
-    <div id="grid-movimientos" class="flex-grow-1 w-100" style="max-width: 100%; overflow-x: auto;"></div>
+    <div class="erp-table-card flex-grow-1">
+        <div id="grid-movimientos" class="w-100" style="max-width: 100%; overflow-x: auto;"></div>
+    </div>
 </div>
 
 {% comment %}

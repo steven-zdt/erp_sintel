@@ -683,7 +683,8 @@ class MovimientoInventarioViewSet(BaseViewSet, inv_services.MovimientoServiceMix
         Soporta paginacion remota Tabulator (?page, ?page_size) y busqueda (?search=).
         """
         search = request.query_params.get("search") or None
-        data = inv_services.get_movimientos_timeline(search=search)
+        modulo = request.query_params.get("modulo") or None
+        data = inv_services.get_movimientos_timeline(search=search, modulo=modulo)
 
         page = self.paginate_queryset(data)
         if page is not None:
