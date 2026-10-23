@@ -64,11 +64,11 @@
     // vez que se ve (ver observarVisibilidad).
     var tablaEl = d.querySelector(selector);
     var oculta = !!tablaEl && tablaEl.getClientRects().length === 0;
+    var estado = { solicitada: false };  // true en cuanto sale la primera peticion real
 
-    var dt = new DataTable(selector, {
+    var opcionesDt = {
       serverSide: true,
       processing: true,
-      deferLoading: oculta ? 0 : undefined,
       pageLength: options.pageLength || 20,
       order: options.order || [],
       columns: columns,
@@ -105,7 +105,7 @@
         type: 'POST',
         contentType: 'application/json',
         headers: { 'X-CSRFToken': csrfToken() },
-        data: function (d) { return JSON.stringify(d); },
+        data: function (d) { estado.solicitada = true; return JSON.stringify(d); },
         dataSrc: 'data',
         error: function (xhr) {
           console.error('[DataTablesFactory] Error cargando ' + apiUrl, xhr && xhr.status);
@@ -119,33 +119,32 @@
         // la API del propio callback (misma instancia).
         if (typeof options.onDraw === 'function') options.onDraw(typeof this.api === 'function' ? this.api() : dt);
       },
-    });
+    };
+    // La clave `deferLoading` NO debe existir si no se usa: aunque valga `undefined`, DataTables la toma
+    // como definida y no pide los datos iniciales (tablas que nunca cargaban hasta un reload manual).
+    if (oculta) opcionesDt.deferLoading = 0;
+    var dt = new DataTable(selector, opcionesDt);
+
 
     instances[selector] = dt;
-    if (oculta) observarVisibilidad(selector, tablaEl, dt);
+    dt._sintelEstado = estado;  // diagnostico: { solicitada }
+    if (oculta) observarVisibilidad(selector, tablaEl, dt, estado);
     return dt;
   }
 
-  // Carga la tabla la primera vez que su pestana se hace visible. Si algo ya la cargo antes (reload,
-  // busqueda o filtro), no se repite.
-  function observarVisibilidad(selector, tablaEl, dt) {
-    var cargada = false;
-    dt.one('xhr', function () { cargada = true; });
-    function cargarSiVisible() {
-      if (cargada || instances[selector] !== dt) return true;
-      if (tablaEl.getClientRects().length === 0) return false;
-      cargada = true;
+  // Carga la tabla la primera vez que su pestana se hace visible. Se sondea (500 ms) en vez de usar un
+  // IntersectionObserver: DataTables envuelve/reubica el <table>, y un observador sobre el nodo original
+  // no se enteraba (verificado: la tabla quedaba en "Loading..." aunque ya estuviera visible). Si algo ya
+  // la cargo antes (reload, busqueda o filtro: `estado.solicitada`), no se repite.
+  function observarVisibilidad(selector, tablaEl, dt, estado) {
+    var timer = w.setInterval(function () {
+      if (estado.solicitada || instances[selector] !== dt) { w.clearInterval(timer); return; }
+      var el = d.querySelector(selector);
+      if (!el || el.getClientRects().length === 0) return;
+      w.clearInterval(timer);
+      estado.solicitada = true;
       dt.ajax.reload(null, false);
-      return true;
-    }
-    if (typeof w.IntersectionObserver === 'function') {
-      var io = new w.IntersectionObserver(function () {
-        if (cargarSiVisible()) io.disconnect();
-      });
-      io.observe(tablaEl);
-    } else {
-      var timer = w.setInterval(function () { if (cargarSiVisible()) w.clearInterval(timer); }, 500);
-    }
+    }, 500);
   }
 
   function get(selector) {
