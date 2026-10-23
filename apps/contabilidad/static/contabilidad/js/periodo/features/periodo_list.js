@@ -20,7 +20,10 @@
   var API_URL = '/api/v1/contabilidad/periodos-contables/';
   var inicializada = false;
 
-  var BADGE_ESTADO = { ABIERTO: 'success', CERRADO: 'danger' };
+  var BADGE_ESTADO = {
+    ABIERTO: ['erp-badge--ok', 'bi-unlock', 'Abierto'],
+    CERRADO: ['', 'bi-lock-fill', 'Cerrado'],
+  };
 
   function escapeHtml(str) {
     var div = d.createElement('div');
@@ -28,39 +31,50 @@
     return div.innerHTML;
   }
 
+  function fmtFecha(iso) {
+    if (!iso) return '<span class="text-muted">—</span>';
+    var f = new Date(String(iso).slice(0, 10) + 'T00:00:00');
+    return isNaN(f.getTime()) ? escapeHtml(iso) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  function renderPeriodo(value) {
+    return '<span class="fw-semibold">' + escapeHtml(value || '—') + '</span>';
+  }
+
   function renderEstado(data, type, row) {
-    var cls = BADGE_ESTADO[row.estado] || 'light text-dark';
-    return '<span class="badge bg-' + cls + '">' + escapeHtml(row.estado_display || row.estado) + '</span>';
+    var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle', row.estado_display || row.estado];
+    var ayuda = row.estado === 'ABIERTO' ? 'Aún se pueden registrar asientos' : 'Ya no admite cambios';
+    return '<span class="erp-badge ' + cfg[0] + '" title="' + ayuda + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
   }
 
   function renderFechaCierre(value) {
-    if (!value) return '<span class="text-muted">—</span>';
-    return escapeHtml(value);
+    if (!value) return '<span class="text-muted small">Sin cerrar</span>';
+    return '<span class="small">' + fmtFecha(value) + '</span>';
   }
 
   function renderAcciones(data, type, row) {
     var cerrarBtn = row.estado === 'ABIERTO'
       ? '<button type="button" class="btn btn-outline-warning btn-cerrar-periodo" data-uuid="' + escapeHtml(row.uuid) +
-        '" title="Cerrar periodo"><i class="bi bi-lock"></i></button>'
+        '" title="Cerrar período: ya no se podrá modificar" aria-label="Cerrar período"><i class="bi bi-lock"></i></button>'
       : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-periodo" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-primary btn-editar-periodo" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Editar"><i class="bi bi-pencil"></i></button>' +
+      '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-periodo" data-uuid="' + escapeHtml(row.uuid) +
+      '" title="Editar" aria-label="Editar período"><i class="bi bi-pencil"></i></button>' +
       cerrarBtn +
       '<button type="button" class="btn btn-outline-danger btn-eliminar-periodo" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+      '" title="Eliminar" aria-label="Eliminar período"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 
   var COLUMNS = [
-    { data: 'periodo', title: 'Periodo' },
-    { data: 'fecha_inicio', title: 'Fecha Inicio' },
-    { data: 'fecha_fin', title: 'Fecha Fin' },
+    { data: 'periodo', title: 'Periodo', render: function (v) { return renderPeriodo(v); } },
+    { data: 'fecha_inicio', title: 'Desde', render: function (v) { return fmtFecha(v); } },
+    { data: 'fecha_fin', title: 'Hasta', render: function (v) { return fmtFecha(v); } },
     { data: null, title: 'Estado', render: renderEstado },
-    { data: 'fecha_cierre', title: 'Fecha Cierre', render: function (v) { return renderFechaCierre(v); } },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: 'fecha_cierre', title: 'Cerrado el', render: function (v) { return renderFechaCierre(v); } },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   function initTabla() {
@@ -69,6 +83,12 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[0, 'desc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-calendar-range"></i>' +
+        '<strong>Aún no hay períodos contables</strong>' +
+        'Crea uno con «Nuevo período» (o siembra el año con seed_periodos_contables).</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos períodos con ese filtro</strong>' +
+        'Prueba otro estado.</div>',
     });
     inicializada = true;
   }

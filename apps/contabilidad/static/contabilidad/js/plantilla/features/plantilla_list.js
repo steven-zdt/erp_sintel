@@ -21,10 +21,10 @@
   var inicializada = false;
 
   var BADGE_TIPO = {
-    VENTA: ['bg-success', 'Venta'],
-    COMPRA: ['bg-primary', 'Compra'],
-    GASTO: ['bg-warning', 'Gasto'],
-    NOMINA: ['bg-info', 'Nomina'],
+    VENTA: ['erp-badge--ok', 'Venta'],
+    COMPRA: ['erp-badge--info', 'Compra'],
+    GASTO: ['erp-badge--pending', 'Gasto'],
+    NOMINA: ['', 'Nómina'],
   };
 
   function escapeHtml(str) {
@@ -35,47 +35,54 @@
 
   function renderNombre(value) {
     if (!value) return '<span class="text-muted fst-italic">Sin nombre</span>';
-    return escapeHtml(value);
+    return '<span class="fw-semibold">' + escapeHtml(value) + '</span>';
   }
 
   function renderTipo(data, type, row) {
-    var cfg = BADGE_TIPO[row.tipo_transaccion] || ['bg-secondary', row.tipo_transaccion || 'Resolver'];
-    return '<span class="badge ' + cfg[0] + '">' + escapeHtml(cfg[1]) + '</span>';
+    var cfg = BADGE_TIPO[row.tipo_transaccion] || ['', row.tipo_transaccion || 'Resolver'];
+    return '<span class="erp-badge ' + cfg[0] + '">' + escapeHtml(cfg[1]) + '</span>';
   }
 
   function renderModo(data, type, row) {
-    if (row.modo === 'MOTOR' || row.tipo_transaccion) return '<span class="badge bg-dark">Motor</span>';
-    return '<span class="badge bg-light text-dark border">Resolver</span>';
+    if (row.modo === 'MOTOR' || row.tipo_transaccion) return '<span class="erp-badge erp-badge--info" title="Contabiliza solo, según estas reglas"><i class="bi bi-cpu"></i>Automática</span>';
+    return '<span class="erp-badge" title="Se elige la cuenta al contabilizar"><i class="bi bi-hand-index"></i>Manual</span>';
   }
 
   function renderLineasCount(value) {
-    return '<span class="badge bg-secondary">' + (value || 0) + '</span>';
+    var n = value || 0;
+    return '<span class="small">' + n + (n === 1 ? ' línea' : ' líneas') + '</span>';
   }
 
   function renderActivo(value) {
-    if (value) return '<span class="badge bg-success">Activa</span>';
-    return '<span class="badge bg-danger">Inactiva</span>';
+    if (value) return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activa</span>';
+    return '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactiva</span>';
+  }
+
+  function renderCreada(value) {
+    if (!value) return '<span class="text-muted">—</span>';
+    var f = new Date(value);
+    return isNaN(f.getTime()) ? escapeHtml(value) : '<span class="small">' + f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) + '</span>';
   }
 
   function renderAcciones(data, type, row) {
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-plantilla" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-primary btn-editar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Editar"><i class="bi bi-pencil"></i></button>' +
+      '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
+      '" title="Editar" aria-label="Editar plantilla"><i class="bi bi-pencil"></i></button>' +
       '<button type="button" class="btn btn-outline-danger btn-eliminar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+      '" title="Eliminar" aria-label="Eliminar plantilla"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 
   var COLUMNS = [
     { data: 'nombre', title: 'Nombre', render: function (v) { return renderNombre(v); } },
-    { data: null, title: 'Tipo', render: renderTipo },
-    { data: null, title: 'Modo', orderable: false, render: renderModo },
+    { data: null, title: 'Para', render: renderTipo },
+    { data: null, title: 'Cómo contabiliza', orderable: false, render: renderModo },
     { data: 'lineas_count', title: 'Líneas', orderable: false, render: function (v) { return renderLineasCount(v); } },
     { data: 'activo', title: 'Estado', render: function (v) { return renderActivo(v); } },
-    { data: 'created_at', title: 'Creada' },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: 'created_at', title: 'Creada', render: function (v) { return renderCreada(v); } },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   function initTabla() {
@@ -84,6 +91,12 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[4, 'desc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-cpu"></i>' +
+        '<strong>Aún no hay plantillas</strong>' +
+        'Crea una con «Nueva plantilla» para que un tipo de documento se contabilice solo.</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos plantillas con ese filtro</strong>' +
+        'Prueba otro tipo o estado.</div>',
     });
     inicializada = true;
   }

@@ -18,9 +18,9 @@
   var inicializada = false;
 
   var BADGE_TIPO = {
-    RETEFUENTE: ['bg-danger', 'Retefuente'],
-    RETEICA: ['bg-warning text-dark', 'ReteICA'],
-    RETEIVA: ['bg-info text-dark', 'ReteIVA'],
+    RETEFUENTE: ['erp-badge--danger', 'Retefuente'],
+    RETEICA: ['erp-badge--pending', 'ReteICA'],
+    RETEIVA: ['erp-badge--info', 'ReteIVA'],
   };
 
   function escapeHtml(str) {
@@ -30,23 +30,24 @@
   }
 
   function renderTipo(data, type, row) {
-    var cfg = BADGE_TIPO[row.tipo] || ['bg-secondary', row.tipo || '—'];
-    return '<span class="badge ' + cfg[0] + '">' + escapeHtml(cfg[1]) + '</span>';
+    var cfg = BADGE_TIPO[row.tipo] || ['', row.tipo || '—'];
+    return '<span class="erp-badge ' + cfg[0] + '">' + escapeHtml(cfg[1]) + '</span>';
   }
 
+  // VENTA = el cliente te retuvo; COMPRA = tu le retuviste al proveedor.
   function renderNaturaleza(value) {
-    if (value === 'VENTA') return '<span class="badge bg-success">Venta</span>';
-    return '<span class="badge bg-primary">Compra</span>';
+    if (value === 'VENTA') return '<span class="erp-badge erp-badge--ok" title="Te la retuvo un cliente"><i class="bi bi-arrow-up-circle"></i>Te retuvieron</span>';
+    return '<span class="erp-badge erp-badge--info" title="La retuviste a un proveedor"><i class="bi bi-arrow-down-circle"></i>Retuviste</span>';
   }
 
   function renderPorcentaje(value) {
     var n = parseFloat(value) || 0;
-    return n.toFixed(2) + '%';
+    return '<span class="erp-num">' + n.toFixed(2) + '%</span>';
   }
 
   function renderMonto(value) {
     var n = parseFloat(value) || 0;
-    return '<span>$' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
+    return '<span class="erp-money erp-num">$' + n.toLocaleString('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '</span>';
   }
 
   function renderDocumentoOrigen(data, type, row) {
@@ -56,18 +57,24 @@
   }
 
   function renderReversada(value) {
-    if (value) return '<span class="badge bg-secondary">Reversada</span>';
-    return '<span class="badge bg-success">Activa</span>';
+    if (value) return '<span class="erp-badge" title="Se canceló al anular su documento"><i class="bi bi-arrow-counterclockwise"></i>Reversada</span>';
+    return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activa</span>';
+  }
+
+  function renderFecha(value) {
+    if (!value) return '<span class="text-muted">—</span>';
+    var f = new Date(value);
+    return isNaN(f.getTime()) ? escapeHtml(value) : '<span class="small">' + f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) + '</span>';
   }
 
   var COLUMNS = [
     { data: null, title: 'Tipo', render: renderTipo },
-    { data: null, title: 'Naturaleza', render: renderNaturaleza },
+    { data: null, title: 'Quién retuvo', render: renderNaturaleza },
     { data: 'porcentaje', title: '%', render: function (v) { return renderPorcentaje(v); } },
-    { data: 'monto', title: 'Monto', render: function (v) { return renderMonto(v); } },
-    { data: null, title: 'Documento Origen', orderable: false, render: renderDocumentoOrigen },
+    { data: 'monto', title: 'Monto', className: 'text-end', render: function (v) { return renderMonto(v); } },
+    { data: null, title: 'Documento de origen', orderable: false, render: renderDocumentoOrigen },
     { data: 'reversada', title: 'Estado', render: function (v) { return renderReversada(v); } },
-    { data: 'created_at', title: 'Fecha' },
+    { data: 'created_at', title: 'Fecha', render: function (v) { return renderFecha(v); } },
   ];
 
   function initTabla() {
@@ -76,6 +83,12 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[6, 'desc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-percent"></i>' +
+        '<strong>Aún no hay retenciones</strong>' +
+        'Aparecen solas al registrar facturas y gastos con retención.</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos retenciones con ese filtro</strong>' +
+        'Prueba otro tipo o estado.</div>',
     });
     inicializada = true;
   }

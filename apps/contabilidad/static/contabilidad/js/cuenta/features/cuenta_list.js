@@ -20,7 +20,14 @@
   const API_URL = '/api/v1/contabilidad/cuentas-contables/';
   let _tablaInicializada = false;
 
-  const BADGE_TIPO = { ACTIVO: 'primary', PASIVO: 'danger', PATRIMONIO: 'success', INGRESO: 'info', GASTO: 'warning' };
+  // Clase de cuenta (naturaleza contable) en palabras: ayuda a saber de que lado "pesa" cada una.
+  const BADGE_TIPO = {
+    ACTIVO: ['erp-badge--info', 'Activo', 'Lo que tienes'],
+    PASIVO: ['erp-badge--danger', 'Pasivo', 'Lo que debes'],
+    PATRIMONIO: ['erp-badge--ok', 'Patrimonio', 'Lo que es de los dueños'],
+    INGRESO: ['erp-badge--ok', 'Ingreso', 'Lo que entra'],
+    GASTO: ['erp-badge--pending', 'Gasto', 'Lo que sale'],
+  };
 
   function escapeHtml(str) {
     const div = d.createElement('div');
@@ -28,38 +35,47 @@
     return div.innerHTML;
   }
 
+  function renderCodigo(value) {
+    return '<span class="font-monospace fw-semibold">' + escapeHtml(value || '—') + '</span>';
+  }
+
+  function renderNombre(value) {
+    return '<span class="fw-semibold">' + escapeHtml(value || '—') + '</span>';
+  }
+
   function renderTipo(value) {
-    const badge = BADGE_TIPO[value] || 'secondary';
-    return '<span class="badge bg-' + badge + '">' + escapeHtml(value || '—') + '</span>';
+    const cfg = BADGE_TIPO[value] || ['', escapeHtml(value || '—'), ''];
+    return '<span class="erp-badge ' + cfg[0] + '" title="' + escapeHtml(cfg[2]) + '">' + cfg[1] + '</span>';
   }
 
   function renderEstado(value) {
-    return value ? '<span class="badge bg-success">Activa</span>' : '<span class="badge bg-secondary">Inactiva</span>';
+    return value
+      ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activa</span>'
+      : '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactiva</span>';
   }
 
   function renderCreado(value) {
-    if (!value) return '—';
+    if (!value) return '<span class="text-muted">—</span>';
     const parsed = new Date(value);
     if (isNaN(parsed.getTime())) return escapeHtml(value);
-    return parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) +
-      ' ' + parsed.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' });
+    return '<span class="small">' + parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) + '</span>';
   }
 
   function renderAcciones(data, type, row) {
     return '<div class="btn-group btn-group-sm">' +
-      '<button type="button" class="btn btn-outline-secondary btn-ver-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-primary btn-editar-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>' +
-      '<button type="button" class="btn btn-outline-danger btn-eliminar-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-ver-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar cuenta"><i class="bi bi-pencil"></i></button>' +
+      '<button type="button" class="btn btn-outline-danger btn-eliminar-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar cuenta"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 
   const COLUMNS = [
-    { data: 'codigo', title: 'Código' },
-    { data: 'nombre', title: 'Nombre' },
-    { data: 'tipo', title: 'Tipo', render: renderTipo },
+    { data: 'codigo', title: 'Código', render: renderCodigo },
+    { data: 'nombre', title: 'Nombre', render: renderNombre },
+    { data: 'tipo', title: 'Clase', render: renderTipo },
     { data: 'activa', title: 'Estado', render: renderEstado },
-    { data: 'created_at', title: 'Creado', render: renderCreado },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: 'created_at', title: 'Creada', render: renderCreado },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   function initTabla() {
@@ -68,6 +84,12 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[0, 'asc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-list-ul"></i>' +
+        '<strong>Aún no hay cuentas</strong>' +
+        'Siembra el plan de cuentas (seed_cuentas_puc_pymes) o crea la primera con «Nueva cuenta».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos cuentas con esa búsqueda</strong>' +
+        'Prueba con el código o parte del nombre.</div>',
     });
     _tablaInicializada = true;
   }
