@@ -237,35 +237,59 @@
         _clientesTablaInicializada = true;
     }
 
+    function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (ch) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+        });
+    }
+
+    function iniciales(nombre) {
+        var partes = String(nombre || '?').trim().split(/\s+/);
+        return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
+    }
+
     function fmtEstado(cell) {
         const v = cell.getValue();
         return v
-            ? '<span class="badge bg-success">Activo</span>'
-            : '<span class="badge bg-danger">Inactivo</span>';
+            ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activo</span>'
+            : '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactivo</span>';
     }
 
     // ── Table Columns (solo contactos -- clientes es server-rendered) ────────
 
     const TABLE_COLUMNS = {
         contactos: [
-            { title: 'Nombre', field: 'nombre_completo', widthGrow: 2 },
-            { title: 'Cliente', field: 'cliente_nombre', widthGrow: 1.5 },
-            { title: 'Email', field: 'email', widthGrow: 1.5 },
-            { title: 'Teléfono', field: 'telefono', minWidth: 120 },
             {
-                title: 'Cargo', field: 'cargo',
-                formatter: (cell) => cell.getValue() || '<span class="text-muted">—</span>',
+                title: 'Contacto', field: 'nombre_completo', widthGrow: 2,
+                formatter: (cell) => {
+                    const r = cell.getRow().getData();
+                    const principal = r.is_principal
+                        ? ' <span class="erp-badge erp-badge--info" title="Contacto principal del cliente"><i class="bi bi-star-fill"></i>Principal</span>' : '';
+                    const cargo = r.cargo ? '<div class="erp-party__meta">' + esc(r.cargo) + '</div>' : '';
+                    return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#6366f1" aria-hidden="true">' + esc(iniciales(r.nombre_completo)) + '</span>' +
+                        '<div class="lh-sm"><div class="erp-party__name">' + esc(r.nombre_completo || '—') + principal + '</div>' + cargo + '</div></div>';
+                },
+            },
+            { title: 'Cliente', field: 'cliente_nombre', widthGrow: 1.5, formatter: (cell) => esc(cell.getValue() || '—') },
+            {
+                title: 'Cómo contactarlo', field: 'email', widthGrow: 1.5,
+                formatter: (cell) => {
+                    const r = cell.getRow().getData();
+                    const mail = r.email ? '<div class="small"><i class="bi bi-envelope text-muted me-1"></i>' + esc(r.email) + '</div>' : '';
+                    const tel = r.telefono ? '<div class="small"><i class="bi bi-telephone text-muted me-1"></i>' + esc(r.telefono) + '</div>' : '';
+                    return (mail + tel) || '<span class="text-muted">—</span>';
+                },
             },
             {
-                title: 'Estado', field: 'activo', width: 90, hozAlign: 'center',
+                title: 'Estado', field: 'activo', width: 110, hozAlign: 'center',
                 formatter: fmtEstado,
             },
             {
                 title: '', width: 120, hozAlign: 'center', headerSort: false,
                 formatter: () => `<div class="btn-group btn-group-sm" role="group">
-                    <button class="btn btn-outline-info" data-action="view" title="Ver"><i class="bi bi-eye"></i></button>
-                    <button class="btn btn-outline-primary" data-action="edit" title="Editar"><i class="bi bi-pencil"></i></button>
-                    <button class="btn btn-outline-danger" data-action="delete" title="Eliminar"><i class="bi bi-trash"></i></button>
+                    <button class="btn btn-outline-secondary" data-action="view" title="Ver" aria-label="Ver contacto"><i class="bi bi-eye"></i></button>
+                    <button class="btn btn-outline-secondary" data-action="edit" title="Editar" aria-label="Editar contacto"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-outline-danger" data-action="delete" title="Eliminar" aria-label="Eliminar contacto"><i class="bi bi-trash"></i></button>
                 </div>`,
                 cellClick: (e, cell) => handleCellAction(e, cell, 'contactos'),
             },

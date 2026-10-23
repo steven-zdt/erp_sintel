@@ -2,13 +2,13 @@
 {# Feature-Sliced: Template modular solo para edición #}
 
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-contacto-cliente" aria-labelledby="offcanvas-contacto-cliente-label">
-  <div class="offcanvas-header border-bottom">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-contacto-cliente-label">
-      <i class="bi bi-pencil me-2"></i>Editar Contacto
+      Editar contacto
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
-  <div class="offcanvas-body">
+  <div class="offcanvas-body px-4">
     {# Contenedor de errores para Error Boundary Pattern #}
     <div id="form-contacto-cliente-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
     
@@ -20,7 +20,7 @@
       {# Sección: Cliente (read-only en edición) #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-building me-2"></i>Cliente
+          <i class="bi bi-building me-2"></i>¿De qué cliente es?
         </h6>
         <div class="form-control-plaintext">
           <strong>{{ contacto.cliente.razon_social }}</strong>
@@ -31,18 +31,18 @@
       {# Sección: Información Personal #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-person me-2"></i>Información Personal
+          <i class="bi bi-person me-2"></i>¿Quién es?
         </h6>
         <div class="row g-3">
           <div class="col-12">
-            <label for="contacto-nombre_completo" class="form-label">Nombre Completo *</label>
+            <label for="contacto-nombre_completo" class="form-label">Nombre completo <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="contacto-nombre_completo" name="nombre_completo" 
                    required value="{{ contacto.nombre_completo|default:'' }}" placeholder="Nombre completo del contacto" />
           </div>
           <div class="col-md-6">
             <label for="contacto-cargo" class="form-label">Cargo</label>
             <input type="text" class="form-control" id="contacto-cargo" name="cargo" 
-                   value="{{ contacto.cargo|default:'' }}" placeholder="Cargo o posición" />
+                   value="{{ contacto.cargo|default:'' }}" placeholder="Ej.: Compras, Contabilidad" />
           </div>
           <div class="col-md-6">
             <label for="contacto-telefono" class="form-label">Teléfono</label>
@@ -50,9 +50,9 @@
                    value="{{ contacto.telefono|default:'' }}" placeholder="Teléfono de contacto" />
           </div>
           <div class="col-12">
-            <label for="contacto-email" class="form-label">Email *</label>
+            <label for="contacto-email" class="form-label">Correo <span class="text-danger">*</span></label>
             <input type="email" class="form-control" id="contacto-email" name="email" 
-                   required value="{{ contacto.email|default:'' }}" placeholder="Email de contacto" />
+                   required value="{{ contacto.email|default:'' }}" placeholder="nombre@empresa.com" />
           </div>
         </div>
       </div>
@@ -60,7 +60,7 @@
       {# Sección: Estado #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-info-circle me-2"></i>Estado
+          <i class="bi bi-star me-2"></i>Importancia
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
@@ -72,7 +72,7 @@
           <div class="col-md-6">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" id="contacto-principal" name="is_principal" {% if contacto.is_principal %}checked{% endif %} />
-              <label class="form-check-label" for="contacto-principal">Contacto Principal</label>
+              <label class="form-check-label" for="contacto-principal">Contacto principal <span class="form-text">(a quien se le escribe primero)</span></label>
             </div>
           </div>
         </div>
@@ -81,9 +81,9 @@
   </div>
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="button" class="btn btn-primary" id="btn-guardar-contacto">
-        <i class="bi bi-save me-1"></i>Actualizar Contacto
+        <i class="bi bi-check-circle me-1"></i>Guardar cambios
       </button>
     </div>
   </div>

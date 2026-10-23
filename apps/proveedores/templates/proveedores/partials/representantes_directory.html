@@ -8,41 +8,38 @@
 {# con fields_map/column_filters de esa accion.                           #}
 
 <div class="representantes-directory">
-  <div class="card shadow-sm">
-    <div class="card-header bg-white py-3 px-3">
-      <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <h6 class="mb-0 text-secondary fw-semibold">
-          <i class="bi bi-person-check me-2"></i>Directorio de Representantes
-        </h6>
-
-        <div class="d-flex align-items-center gap-2">
-          <button type="button" class="btn btn-primary btn-sm text-nowrap"
-                  onclick="window.Sintel.Proveedores.abrirFormRepresentante(null, null)">
-            <i class="bi bi-plus-circle me-1"></i>Nuevo Representante
-          </button>
-          <button class="btn btn-outline-secondary btn-sm" title="Refrescar" id="btn-refresh-representantes">
-            <i class="bi bi-arrow-clockwise"></i>
-          </button>
-        </div>
-      </div>
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Las personas que atienden por cada proveedor: a quién pedirle cotizaciones y quién firma o autoriza.
+      </p>
     </div>
+    <div class="erp-page-header__actions">
+      <button class="btn btn-outline-secondary btn-sm" title="Actualizar" aria-label="Actualizar" id="btn-refresh-representantes">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <button type="button" class="btn btn-primary btn-sm text-nowrap"
+              onclick="window.Sintel.Proveedores.abrirFormRepresentante(null, null)">
+        <i class="bi bi-plus-lg me-1"></i>Nuevo representante
+      </button>
+    </div>
+  </div>
 
-    {# Tabla -- esqueleto estatico, poblado via ajax (ver script mas abajo) #}
-    <div class="card-body p-0">
-      <div class="w-100" style="max-width:100%; overflow-x:auto;">
-        <table id="tabla-representantes" class="table table-hover align-middle mb-0 w-100">
-          <thead>
-            <tr>
-              <th>Documento</th>
-              <th>Nombre Completo</th>
-              <th>Cargo</th>
-              <th>Contacto</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
+  {# Tabla -- esqueleto estatico, poblado via ajax (ver script mas abajo) #}
+  <div class="erp-table-card">
+    <div class="w-100" style="max-width:100%; overflow-x:auto;">
+      <table id="tabla-representantes" class="table table-hover align-middle mb-0 w-100">
+        <thead>
+          <tr>
+            <th>Documento</th>
+            <th>Representante</th>
+            <th>Cargo</th>
+            <th>Contacto</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
     </div>
   </div>
 </div>
@@ -67,42 +64,49 @@
     return div.innerHTML;
   }
 
+  function iniciales(nombre) {
+    var partes = String(nombre || '?').trim().split(/\s+/);
+    return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
+  }
+
   function renderDocumento(data, type, row) {
-    return '<strong>' + escapeHtml(row.numero_documento) + '</strong>' +
-      '<small class="d-block text-muted">' + escapeHtml(row.tipo_documento_display || '') + '</small>';
+    return '<span class="fw-semibold">' + escapeHtml(row.numero_documento) + '</span>' +
+      '<div class="erp-party__meta">' + escapeHtml(row.tipo_documento_display || '') + '</div>';
   }
 
   function renderNombre(data, type, row) {
-    var badge = row.es_principal ? '<span class="badge bg-success ms-2">Principal</span>' : '';
-    return escapeHtml(row.nombre_completo) + badge;
+    var badge = row.es_principal
+      ? ' <span class="erp-badge erp-badge--info" title="Representante principal del proveedor"><i class="bi bi-star-fill"></i>Principal</span>' : '';
+    return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#0e7490" aria-hidden="true">' + escapeHtml(iniciales(row.nombre_completo)) + '</span>' +
+      '<div class="erp-party__name">' + escapeHtml(row.nombre_completo) + badge + '</div></div>';
   }
 
   function renderCargo(value) {
-    return value ? escapeHtml(value) : '<span class="text-muted">—</span>';
+    return value ? '<span class="erp-badge"><i class="bi bi-briefcase"></i>' + escapeHtml(value) + '</span>' : '<span class="text-muted">Sin cargo</span>';
   }
 
   function renderContacto(data, type, row) {
     var parts = [];
-    if (row.email_contacto) parts.push('<div class="text-truncate small"><i class="bi bi-envelope me-1 text-muted"></i>' + escapeHtml(row.email_contacto) + '</div>');
+    if (row.email_contacto) parts.push('<div class="text-truncate small" style="max-width:220px"><i class="bi bi-envelope me-1 text-muted"></i>' + escapeHtml(row.email_contacto) + '</div>');
     if (row.telefono_contacto) parts.push('<div class="small"><i class="bi bi-telephone me-1 text-muted"></i>' + escapeHtml(row.telefono_contacto) + '</div>');
     return parts.length ? '<div class="lh-sm">' + parts.join('') + '</div>' : '<span class="text-muted small">—</span>';
   }
 
   function renderAcciones(data, type, row) {
     return '<div class="btn-group btn-group-sm">' +
-      '<button class="btn btn-outline-primary btn-edit-representante" data-uuid="' + escapeHtml(row.uuid) + '" title="Editar">' +
+      '<button class="btn btn-outline-secondary btn-edit-representante" data-uuid="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar representante">' +
       '<i class="bi bi-pencil"></i></button>' +
-      '<button class="btn btn-outline-danger btn-delete-representante" data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar">' +
+      '<button class="btn btn-outline-danger btn-delete-representante" data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar representante">' +
       '<i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 
   var COLUMNS = [
     { data: null, title: 'Documento', render: renderDocumento },
-    { data: null, title: 'Nombre Completo', render: renderNombre },
+    { data: null, title: 'Representante', render: renderNombre },
     { data: 'cargo', title: 'Cargo', render: function (v) { return renderCargo(v); } },
     { data: null, title: 'Contacto', orderable: false, render: renderContacto },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   function initTabla() {
@@ -111,6 +115,12 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[1, 'asc']],
+      emptyTable: '<div class="erp-empty"><i class="bi bi-person-check"></i>' +
+        '<strong>Aún no hay representantes</strong>' +
+        'Agrega el primero con «Nuevo representante».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos representantes con esa búsqueda</strong>' +
+        'Prueba con otro nombre o documento.</div>',
     });
     _tablaInicializada = true;
   }
@@ -135,7 +145,7 @@
 
   // ── Acciones de fila (delegado sobre document.body -- la tabla se recrea
   // via ajax.reload(), nunca via innerHTML swap de un contenedor) ─────────
-  d.body.addEventListener('click', (e) => {
+  d.body.addEventListener('click', async (e) => {
     if (!e.target.closest(TABLA_SELECTOR)) return;
     const btnEdit = e.target.closest('.btn-edit-representante');
     const btnDelete = e.target.closest('.btn-delete-representante');
@@ -145,7 +155,7 @@
       w.Sintel?.Proveedores?.abrirFormRepresentante?.(uuid, null);
     } else if (btnDelete) {
       const uuid = btnDelete.dataset.uuid;
-      if (confirm('¿Está seguro de eliminar este representante?')) {
+      if (await w.UIManager?.confirm('¿Está seguro de eliminar este representante?')) {
         w.Sintel?.Representante?.eliminar?.(uuid).then(() => {
           showNotification('Representante eliminado correctamente', 'success');
           reloadDirectorio();

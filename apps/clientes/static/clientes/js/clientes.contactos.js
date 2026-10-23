@@ -39,6 +39,12 @@
         btnAgregarContacto:  '#btn-agregar-contacto'
     };
 
+    function escaparHtml(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (ch) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+        });
+    }
+
     /**
      * Eliminar contacto del contenedor dinámico
      */
@@ -144,7 +150,7 @@
                             const msg = Array.isArray(response.data[field])
                                 ? response.data[field].join(', ')
                                 : response.data[field];
-                            return `<li><strong>${field}:</strong> ${msg}</li>`;
+                            return `<li><strong>${escaparHtml(field)}:</strong> ${escaparHtml(msg)}</li>`;
                         }).join('');
                         errorContainer.innerHTML = `<ul class="mb-0">${errorList}</ul>`;
                     }
@@ -204,7 +210,7 @@
                     if (response.ok) {
                         const clientes = response.data.results || response.data;
                         clienteSelect.innerHTML = '<option value="">Seleccione un cliente...</option>' + 
-                            clientes.map(c => `<option value="${c.id}">${c.razon_social}</option>`).join('');
+                            clientes.map(c => `<option value="${escaparHtml(c.id)}">${escaparHtml(c.razon_social)}</option>`).join('');
 
                         if (clienteInput?.value) {
                             clienteSelect.value = clienteInput.value;

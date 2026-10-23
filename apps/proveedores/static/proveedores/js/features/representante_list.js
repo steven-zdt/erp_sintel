@@ -54,21 +54,23 @@ window.Sintel.Proveedores.Representante = window.Sintel.Proveedores.Representant
     emptyState?.classList.add('d-none');
 
     const escNombre = (s) => (s || '').replace(/'/g, "\\'");
+    // Los datos del servidor se escapan antes de entrar al innerHTML.
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
     tbody.innerHTML = representantes.map(rep => `
-      <tr data-uuid="${rep.uuid}">
+      <tr data-uuid="${esc(rep.uuid)}">
         <td>
-          <strong>${rep.numero_documento || '—'}</strong>
+          <strong>${esc(rep.numero_documento) || '—'}</strong>
           <small class="d-block text-muted">${api.getTipoDocumentoDisplay(rep.tipo_documento)}</small>
         </td>
         <td>
-          ${rep.nombre_completo || '—'}
-          ${rep.es_principal ? '<span class="badge bg-success ms-2" style="font-size:.65rem;">Principal</span>' : ''}
+          ${esc(rep.nombre_completo) || '—'}
+          ${rep.es_principal ? '<span class="erp-badge erp-badge--info ms-2"><i class="bi bi-star-fill"></i>Principal</span>' : ''}
         </td>
-        <td>${rep.cargo || '—'}</td>
+        <td>${esc(rep.cargo) || '—'}</td>
         <td>
           <small class="text-truncate d-block" style="max-width:140px;">
-            ${rep.email_contacto || rep.telefono_contacto || '—'}
+            ${esc(rep.email_contacto || rep.telefono_contacto) || '—'}
           </small>
         </td>
         <td>

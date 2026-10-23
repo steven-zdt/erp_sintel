@@ -81,37 +81,43 @@
     {# ── TAB: CONTACTOS ────────────────────────────────────────────── #}
     <div class="tab-pane fade" id="tab-pane-contactos" role="tabpanel" tabindex="0">
 
-      {# Toolbar #}
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <div class="d-flex gap-2 align-items-center">
+      <div class="erp-page-header">
+        <div class="erp-page-header__text">
+          <p class="erp-page-header__hint">
+            Las personas con quienes hablas en cada cliente: a quién llamar, a quién escribir y quién es el contacto principal.
+          </p>
+        </div>
+        <div class="erp-page-header__actions">
+          <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-contactos" title="Actualizar" aria-label="Actualizar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
           <button class="btn btn-primary btn-sm"
                   hx-get="/api/v1/clientes/contactos/render-offcanvas/crear/"
                   hx-target="#offcanvas-container-contactos"
                   hx-swap="innerHTML"
                   data-module="contactos" data-create-button>
-            <i class="bi bi-person-plus me-1"></i>Nuevo Contacto
-          </button>
-          <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-contactos" title="Refrescar">
-            <i class="bi bi-arrow-clockwise"></i>
+            <i class="bi bi-person-plus me-1"></i>Nuevo contacto
           </button>
         </div>
-        <div class="input-group input-group-sm" style="max-width:300px;">
+      </div>
+
+      <div class="mb-3" style="max-width:340px;">
+        <div class="input-group input-group-sm">
           <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
           <input type="text" id="search-contacto" class="form-control border-start-0 ps-0"
-                 placeholder="Buscar contacto..." data-module="contactos" data-search-input>
+                 placeholder="Buscar por nombre, correo o cliente…" aria-label="Buscar contactos"
+                 data-module="contactos" data-search-input>
         </div>
       </div>
 
       {# Grid #}
-      <div class="card shadow-sm border-0">
-        <div class="card-body p-0">
-          <div data-spinner="contactos" class="text-center py-5" style="display:none;">
-            <div class="spinner-border text-primary" role="status"></div>
-            <p class="mt-2 text-muted small">Cargando contactos...</p>
-          </div>
-          <div id="grid-contactos" data-grid="contactos" style="min-height:360px;"></div>
-          {% sintel_empty_state "No hay contactos registrados" data_attr="contactos" %}
+      <div class="erp-table-card">
+        <div data-spinner="contactos" class="text-center py-5" style="display:none;">
+          <div class="spinner-border text-primary" role="status"></div>
+          <p class="mt-2 text-muted small">Cargando contactos…</p>
         </div>
+        <div id="grid-contactos" data-grid="contactos" style="min-height:200px;"></div>
+        {% sintel_empty_state "Aún no hay contactos. Agrega el primero con «Nuevo contacto»." data_attr="contactos" %}
       </div>
     </div>
 
