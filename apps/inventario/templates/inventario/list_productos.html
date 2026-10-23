@@ -1,37 +1,44 @@
-{# list_productos.html - Módulo Productos v3.10.4 - Presentación Compacta #}
-<style>
-  #prod-kpis .kpi-card { background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 8px; padding: 8px 14px; }
-  #prod-kpis .kpi-label { font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em; color: #6c757d; }
-  #prod-kpis .kpi-val { font-size: 1.1rem; font-weight: 700; line-height: 1.2; }
-</style>
+{# list_productos.html - Productos: cabecera, tarjetas-filtro (HTMX) y tabla DataTables #}
 
 <div class="ui-module h-100 d-flex flex-column">
   <div id="feedback-productos-list" class="alert d-none mb-2" role="alert"></div>
 
-  {# Toolbar -- sin buscador propio: DataTables trae el suyo #}
-  <div class="d-flex justify-content-end align-items-center gap-2 mb-2">
-    <div class="d-flex gap-1">
-      <button type="button" class="btn btn-sm btn-outline-secondary"
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Lo que compras y vendes. El stock sube con cada entrada y baja con cada salida; te avisamos cuando un producto llega a su mínimo.
+      </p>
+    </div>
+    <div class="erp-page-header__actions">
+      <button type="button" class="btn btn-outline-secondary btn-sm"
               onclick="window.Sintel?.Inventario?.Productos?.List?.recargar()"
-              title="Recargar">
+              title="Actualizar" aria-label="Actualizar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
-      <button type="button" class="btn btn-sm btn-primary" id="btn-nuevo-producto"
+      <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-producto"
               hx-get="/api/v1/inventario/productos/gestor-offcanvas/"
               hx-target="#offcanvas-container-inventario"
               hx-swap="innerHTML"
               hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-inventario'); }">
-        <i class="bi bi-plus-lg me-1"></i>Nuevo Producto
+        <i class="bi bi-plus-lg me-1"></i>Nuevo producto
       </button>
     </div>
   </div>
 
-  {# KPIs -- siguen server-rendered via HTMX (kpis_productos.html) #}
+  {# Indicadores (HTMX); las tarjetas con data-filtro-prod filtran la tabla -- ver productos_list.js #}
   <div id="productos-kpis-panel"
        hx-get="{% url 'inventario:producto-tabla' %}"
        hx-trigger="load, producto-updated from:body"
        hx-target="this"
        hx-swap="innerHTML">
+  </div>
+
+  <div class="d-flex align-items-center gap-2 small text-muted mb-2">
+    <span id="productos-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+    <span id="productos-filtro-chip" class="erp-filter-chip d-none">
+      <span id="productos-filtro-chip-texto"></span>
+      <button type="button" id="productos-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+    </span>
   </div>
 
   {# Tabla -- esqueleto estatico, poblado via ajax por productos_list.js #}

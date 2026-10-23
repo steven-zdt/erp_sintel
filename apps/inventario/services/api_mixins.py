@@ -124,7 +124,7 @@ class ProductoServiceMixin:
 
         categorias = (
             CategoriaItem.objects.filter(activo=True)
-            .only("id", "nombre", "aplicacion")
+            .only("id", "uuid", "nombre", "aplicacion")
             .order_by("nombre")[:100]
         )
 
@@ -164,7 +164,7 @@ class ServicioServiceMixin:
                 activo=True,
                 aplicacion__in=[CategoriaItem.Aplicacion.SERVICIO, CategoriaItem.Aplicacion.TODO],
             )
-            .only("id", "nombre", "aplicacion")
+            .only("id", "uuid", "nombre", "aplicacion")
             .order_by("nombre")[:100]
         )
         return {
@@ -214,7 +214,7 @@ class ActivoFijoServiceMixin:
                 activo=True,
                 aplicacion__in=[CategoriaItem.Aplicacion.ACTIVO, CategoriaItem.Aplicacion.TODO],
             )
-            .only("id", "nombre", "aplicacion")
+            .only("id", "uuid", "nombre", "aplicacion")
             .order_by("nombre")[:100]
         )
         return {

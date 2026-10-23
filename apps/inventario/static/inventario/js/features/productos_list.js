@@ -35,53 +35,134 @@
         return div.innerHTML;
     }
 
-    function renderNombreProducto(data, type, row) {
-        var cat = row.categoria_nombre
-            ? '<span class="badge bg-light text-secondary border" style="font-size:.65rem;font-weight:500">' + escapeHtmlProducto(row.categoria_nombre) + '</span>' : '';
-        var cod = row.codigo
-            ? '<span class="font-monospace text-muted me-1" style="font-size:.72rem">' + escapeHtmlProducto(row.codigo) + '</span>' : '';
-        return '<div class="py-1 lh-sm"><div class="fw-semibold">' + escapeHtmlProducto(row.nombre || '—') + '</div>' +
-            '<div class="d-flex align-items-center gap-1 mt-1">' + cod + cat + '</div></div>';
+    function formatoNumero(n) {
+        return n.toLocaleString('es-CO', { maximumFractionDigits: 2 });
     }
 
+    function formatoCop(n) {
+        return '$' + parseFloat(n || 0).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+    }
+
+    function renderNombreProducto(data, type, row) {
+        var cat = row.categoria_nombre
+            ? '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtmlProducto(row.categoria_nombre) + '</span>' : '';
+        var cod = row.codigo
+            ? '<span class="font-monospace text-muted" style="font-size:.74rem">' + escapeHtmlProducto(row.codigo) + '</span>' : '';
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#64748b;border-radius:10px" aria-hidden="true"><i class="bi bi-box-seam"></i></span>' +
+            '<div class="min-w-0" style="max-width:280px"><div class="erp-party__name text-truncate" title="' + escapeHtmlProducto(row.nombre || '') + '">' + escapeHtmlProducto(row.nombre || '—') + '</div>' +
+            '<div class="d-flex align-items-center gap-2 mt-1">' + cod + cat + '</div></div></div>';
+    }
+
+    // El stock dice su estado en palabras: agotado / stock bajo / en orden, junto al numero y al minimo.
     function renderStockProducto(data, type, row) {
         var actual = parseFloat(row.stock_actual || 0);
         var minimo = parseFloat(row.stock_minimo || 0);
-        var alerta = actual <= minimo;
-        var cls = alerta ? 'bg-danger' : 'bg-success';
-        var icon = alerta ? '<i class="bi bi-exclamation-triangle-fill me-1" style="font-size:.7rem"></i>' : '';
-        var unidad = row.unidad ? '<span class="text-muted">' + escapeHtmlProducto(row.unidad) + '</span>' : '';
-        return '<div class="text-center lh-sm"><span class="badge ' + cls + '">' + icon + actual.toLocaleString('es-CO', { maximumFractionDigits: 2 }) + ' ' + unidad + '</span>' +
-            '<div class="text-muted mt-1" style="font-size:.68rem">mín ' + minimo.toLocaleString('es-CO', { maximumFractionDigits: 2 }) + '</div></div>';
+        var badge;
+        if (actual <= 0) {
+            badge = '<span class="erp-badge erp-badge--danger" title="Se agotó: no se puede vender"><i class="bi bi-x-octagon-fill"></i>Agotado</span>';
+        } else if (actual <= minimo) {
+            badge = '<span class="erp-badge erp-badge--pending" title="Está en su mínimo o por debajo: conviene reponerlo"><i class="bi bi-exclamation-triangle-fill"></i>Stock bajo</span>';
+        } else {
+            badge = '<span class="erp-badge erp-badge--ok" title="Tiene stock suficiente"><i class="bi bi-check-circle-fill"></i>En orden</span>';
+        }
+        var unidad = row.unidad ? ' ' + escapeHtmlProducto(row.unidad) : '';
+        return '<div class="lh-sm"><div class="fw-semibold erp-num">' + formatoNumero(actual) + unidad + '</div>' +
+            '<div class="mt-1">' + badge + '</div>' +
+            '<div class="erp-party__meta mt-1">mínimo ' + formatoNumero(minimo) + '</div></div>';
     }
 
+    // Precio de venta con su costo y el margen que deja: lo que realmente importa al fijar precios.
     function renderPrecioProducto(data, type, row) {
-        var precio = row.precio_venta ? '$' + parseFloat(row.precio_venta).toLocaleString('es-CO', { maximumFractionDigits: 0 }) : '$0';
-        var costo = row.costo_promedio
-            ? '<div class="text-muted mt-1" style="font-size:.72rem">Costo: $' + parseFloat(row.costo_promedio).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</div>' : '';
-        return '<div class="text-end lh-sm"><div class="fw-semibold">' + precio + '</div>' + costo + '</div>';
+        var precio = parseFloat(row.precio_venta || 0);
+        var costo = parseFloat(row.costo_promedio || 0);
+        var meta = '';
+        if (costo > 0) {
+            var margen = precio > 0 ? Math.round(((precio - costo) / precio) * 100) : null;
+            var colorMargen = margen === null ? '' : margen < 0 ? ' style="color:var(--erp-danger);font-weight:600"' : '';
+            meta = '<div class="erp-party__meta">Costo ' + formatoCop(costo) +
+                (margen !== null ? ' · <span' + colorMargen + '>margen ' + margen + '%</span>' : '') + '</div>';
+        }
+        return '<div class="text-end lh-sm"><div class="erp-money erp-num">' + formatoCop(precio) + '</div>' + meta + '</div>';
     }
 
     function renderEstadoProducto(value) {
-        if (value) return '<span class="badge bg-success-subtle text-success border border-success-subtle">Activo</span>';
-        return '<span class="badge bg-secondary-subtle text-secondary border">Inactivo</span>';
+        return value
+            ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Activo</span>'
+            : '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactivo</span>';
     }
 
     function renderAccionesProducto(data, type, row) {
         return '<div class="btn-group btn-group-sm" role="group">' +
-            '<button type="button" class="btn btn-outline-primary btn-edit-producto" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Editar" aria-label="Editar producto"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-info btn-ver-kardex" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Kardex" aria-label="Ver kardex del producto"><i class="bi bi-list-ul"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-producto" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Eliminar" aria-label="Eliminar producto"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-producto" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Editar" aria-label="Editar producto"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-ver-kardex" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Ver su historial de entradas y salidas (kardex)" aria-label="Ver kardex del producto"><i class="bi bi-list-ul"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-producto" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Eliminar (solo si está inactivo)" aria-label="Eliminar producto"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
     var PRODUCTOS_COLUMNS = [
         { data: null, title: 'Producto', render: renderNombreProducto },
         { data: null, title: 'Stock', render: renderStockProducto },
-        { data: null, title: 'Precio / Costo', render: renderPrecioProducto },
+        { data: null, title: 'Precio y margen', className: 'text-end', render: renderPrecioProducto },
         { data: 'activo', title: 'Estado', render: renderEstadoProducto },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesProducto },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesProducto },
     ];
+
+    // Filtro desde las tarjetas. Las tres de stock viajan por la URL (?stock=) porque comparan el stock con el
+    // minimo de cada producto; "Inactivos" usa el filtro de la columna Estado (3). Las tarjetas se re-renderizan
+    // por HTMX: el filtro activo vive aqui y se repinta tras cada swap.
+    var ETIQUETA_FILTRO = { SIN: 'Sin existencias', BAJO: 'Stock bajo', OK: 'En orden', INACTIVO: 'Inactivos' };
+    var filtroActivo = '';
+
+    function urlProductos() {
+        var stock = { SIN: 'sin', BAJO: 'bajo', OK: 'ok' }[filtroActivo];
+        return stock ? TABLA_PRODUCTOS_URL + '?stock=' + stock : TABLA_PRODUCTOS_URL;
+    }
+
+    function pintarFiltro() {
+        d.querySelectorAll('#productos-kpis-panel [data-filtro-prod]').forEach(function (card) {
+            var activa = card.dataset.filtroProd === filtroActivo;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        var chip = d.getElementById('productos-filtro-chip');
+        var hint = d.getElementById('productos-filtro-hint');
+        var texto = d.getElementById('productos-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !filtroActivo);
+            hint.classList.toggle('d-none', !!filtroActivo);
+            if (filtroActivo) texto.textContent = 'Mostrando: ' + ETIQUETA_FILTRO[filtroActivo];
+        }
+    }
+
+    function filtrarProductos(filtro) {
+        filtroActivo = filtro || '';
+        var dt = w.Sintel.Core.DataTablesFactory.get(TABLA_PRODUCTOS_SELECTOR);
+        if (dt) {
+            dt.column(3).search(filtroActivo === 'INACTIVO' ? 'false' : '');
+            dt.ajax.url(urlProductos()).load();
+        }
+        pintarFiltro();
+    }
+
+    var _filtroEnlazado = false;
+    function bindFiltros() {
+        if (_filtroEnlazado) return;
+        _filtroEnlazado = true;
+        var panel = d.getElementById('productos-kpis-panel');
+        if (panel) {
+            panel.addEventListener('click', function (ev) {
+                var card = ev.target.closest('[data-filtro-prod]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                filtrarProductos(card.dataset.filtroProd === filtroActivo ? '' : card.dataset.filtroProd);
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', function (ev) {
+            if (ev.target && ev.target.id === 'productos-kpis-panel') pintarFiltro();
+        });
+        var quitar = d.getElementById('productos-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', function () { filtrarProductos(''); });
+    }
 
     function initProductosTabla() {
         if (_productosTablaInicializada) return;
@@ -89,7 +170,15 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_PRODUCTOS_SELECTOR, TABLA_PRODUCTOS_URL, PRODUCTOS_COLUMNS, {
             pageLength: 15,
             order: [[0, 'asc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.id; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-box-seam"></i>' +
+                '<strong>Aún no tienes productos</strong>' +
+                'Crea el primero con el botón «Nuevo producto».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos productos con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
+        bindFiltros();
         _productosTablaInicializada = true;
     }
 
@@ -197,6 +286,13 @@
         _delegated = true;
 
         d.body.addEventListener('click', async (e) => {
+            // Toda la fila abre el producto (los botones siguen ahi para teclado y lectores).
+            const fila = e.target.closest('#tabla-productos tbody tr');
+            if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                fila.querySelector('.btn-edit-producto')?.click();
+                return;
+            }
+
             // Botón Editar
             const btnEdit = e.target.closest('.btn-edit-producto');
             if (btnEdit) {

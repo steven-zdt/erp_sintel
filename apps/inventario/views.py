@@ -17,7 +17,7 @@ viva para crear/editar/eliminar/kardex y para consumidores API-first.
 """
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Count, F, Sum
+from django.db.models import Count, F, Q, Sum
 from django.views.generic import TemplateView
 from django_tables2 import SingleTableView
 
@@ -47,24 +47,32 @@ class ProductoKpisView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        qs = ProductoSelector.get_list()
-        context["kpi_skus"] = qs.count()
-        context["kpi_activos"] = qs.filter(activo=True).count()
-        context["kpi_alertas"] = qs.filter(stock_actual__lte=F("stock_minimo")).count()
-        # stock_actual/costo_promedio ya estan en PRODUCTO_LIST_FIELDS (selectors.py) --
-        # NO volver a llamar .only() aqui: un segundo .only() sobre un queryset que ya
-        # trae campos de relacion via .only() (categoria__nombre) rompe con
-        # "Field Producto.categoria cannot be both deferred and traversed using
-        # select_related at the same time" (FieldError real, encontrado en F31.6).
+        # Las tarjetas muestran el panorama completo: no dependen de los filtros de la tabla.
+        # Solo cuentan los productos ACTIVOS (mismo criterio que InventarioExtractor.extraer_metricas()
+        # del Dashboard, para que "valor de inventario" sea una sola cifra en todo el ERP --
+        # REM P3-04, docs/remediation/REM-P3-04.md).
         #
-        # REM P3-04 (docs/remediation/REM-P3-04.md): filtrar por activo=True,
-        # mismo criterio que InventarioExtractor.extraer_metricas() (dashboard) --
-        # antes este KPI sumaba tambien productos inactivos, dando una cifra de
-        # "valor de inventario" distinta a la que se muestra en el Dashboard para
-        # el mismo concepto de negocio.
-        context["kpi_valor_total"] = sum(
-            (p.stock_actual or 0) * (p.costo_promedio or 0) for p in qs if p.activo
+        # stock_actual/costo_promedio ya estan en PRODUCTO_LIST_FIELDS (selectors.py) -- NO
+        # volver a llamar .only() aqui: un segundo .only() sobre un queryset que ya trae campos
+        # de relacion via .only() rompe con "Field Producto.categoria cannot be both deferred
+        # and traversed using select_related at the same time" (FieldError real, F31.6).
+        qs = ProductoSelector.get_list()
+        activos = qs.filter(activo=True)
+        agotado = Q(stock_actual__lte=0)
+        bajo = Q(stock_actual__gt=0, stock_actual__lte=F("stock_minimo"))
+        resumen = activos.aggregate(
+            n=Count("id"),
+            valor=Sum(F("stock_actual") * F("costo_promedio")),
+            sin=Count("id", filter=agotado),
+            bajo=Count("id", filter=bajo),
         )
+        context["total"] = qs.count()
+        context["activos"] = resumen["n"]
+        context["inactivos"] = context["total"] - resumen["n"]
+        context["valor_total"] = resumen["valor"] or 0
+        context["sin_existencias"] = resumen["sin"]
+        context["stock_bajo"] = resumen["bajo"]
+        context["en_orden"] = resumen["n"] - resumen["sin"] - resumen["bajo"]
         return context
 
 

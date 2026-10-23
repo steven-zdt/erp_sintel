@@ -29,7 +29,7 @@
           <select class="form-select" id="activo-categoria" name="categoria">
             <option value="">Sin categoría</option>
             {% for categoria in categorias %}
-              <option value="{{ categoria.id }}" {% if activo and activo.categoria_id == categoria.id %}selected{% endif %}>{{ categoria.nombre }}</option>
+              <option value="{{ categoria.uuid }}" {% if activo and activo.categoria_id == categoria.id %}selected{% endif %}>{{ categoria.nombre }}</option>
             {% endfor %}
           </select>
         </div>

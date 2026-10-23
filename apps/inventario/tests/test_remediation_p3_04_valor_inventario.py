@@ -38,4 +38,4 @@ class ValorInventarioP3_04Tests(SintelTestCase):
         self.assertEqual(response.status_code, 200)
         # Solo el producto activo (10 * 100 = 1000) debe contarse -- el
         # inactivo (50 * 1000 = 50000) debe quedar fuera.
-        self.assertEqual(response.context["kpi_valor_total"], Decimal("1000.00"))
+        self.assertEqual(response.context["valor_total"], Decimal("1000.00"))

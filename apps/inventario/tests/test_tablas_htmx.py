@@ -67,7 +67,7 @@ class InventarioTablasHtmxTests(SintelTestCase):
         response = self.client.get(reverse("inventario:producto-tabla"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "SKUs")
+        self.assertContains(response, "Valor del inventario")
 
     def test_dt_producto_contrato_basico(self):
         Producto.objects.create(

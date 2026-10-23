@@ -2,6 +2,7 @@ import re
 
 from django.core.exceptions import ObjectDoesNotExist, ValidationError
 from django.db import IntegrityError
+from django.db.models import F, Q
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
@@ -181,6 +182,23 @@ class CategoriaItemViewSet(BaseViewSet, inv_services.CategoriaItemServiceMixin):
         return Response(context, template_name="inventario/offcanvas_categoria.html")
 
 
+def _filtrar_por_estado_de_stock(qs, estado):
+    """Filtra productos ACTIVOS segun su stock frente al minimo (las mismas reglas de las tarjetas).
+
+    `sin` (agotados), `bajo` (queda algo pero en o por debajo del minimo) y `ok` (sobre el minimo).
+    Cualquier otro valor deja el queryset intacto.
+    """
+    condiciones = {
+        "sin": Q(stock_actual__lte=0),
+        "bajo": Q(stock_actual__gt=0, stock_actual__lte=F("stock_minimo")),
+        "ok": Q(stock_actual__gt=F("stock_minimo")),
+    }
+    condicion = condiciones.get((estado or "").strip().lower())
+    if condicion is None:
+        return qs
+    return qs.filter(condicion, activo=True)
+
+
 class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
     """
     WARNING: v2.61: ViewSet para PRODUCTOS con Inyección de Servicio.
@@ -207,6 +225,9 @@ class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
         es en realidad el UUID (source='uuid') -- "pk" es el id entero.
         """
         base_qs = inv_services.ProductoSelector.get_list()
+        # Filtro de las tarjetas ("Sin existencias", "Stock bajo", "En orden"): compara el stock
+        # con el minimo del propio producto, asi que no es un filtro por columna y viaja en la URL.
+        base_qs = _filtrar_por_estado_de_stock(base_qs, request.query_params.get("stock"))
 
         spec = DataTableSpec(
             fields_map={0: "nombre", 1: "stock_actual", 2: "precio_venta", 3: "activo"},

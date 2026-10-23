@@ -50,7 +50,7 @@
 
         <div class="col-12">
           <label for="servicio-descripcion" class="form-label">Descripción</label>
-          <textarea class="form-control" id="servicio-descripcion" name="descripcion" rows="2" placeholder="Detalle del servicio...">{% if servicio %}{{ servicio.descripcion }}{% endif %}</textarea>
+          <textarea class="form-control" id="servicio-descripcion" name="descripcion" rows="2" placeholder="Detalle del servicio...">{% if servicio %}{{ servicio.descripcion|default_if_none:"" }}{% endif %}</textarea>
         </div>
 
         <div class="col-12">

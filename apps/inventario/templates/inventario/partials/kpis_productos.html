@@ -1,22 +1,55 @@
-{# kpis_productos.html — Fragmento HTMX: solo KPIs (la tabla ya no vive #}
-{# aqui, ver partials/tabla_productos.html -- DataTables). #}
-<div id="prod-kpis" class="d-flex gap-2 mb-2 flex-wrap">
-  <div class="kpi-card">
-    <div class="kpi-label">SKUs</div>
-    <div class="kpi-val">{{ kpi_skus }}</div>
+{% load currency_filters %}
+{# kpis_productos.html — Fragmento HTMX. Las tarjetas con data-filtro-prod filtran la tabla (productos_list.js). #}
+
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="prod-kpis" style="--erp-kpi-min: 170px;">
+
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Valor del inventario">
+    <span class="erp-kpi__icon"><i class="bi bi-boxes"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Valor del inventario</div>
+      <div class="erp-kpi__value erp-num">$ {{ valor_total|format_cop }}</div>
+      <div class="erp-kpi__sub">{{ activos }} producto{{ activos|pluralize }} activo{{ activos|pluralize }}</div>
+    </div>
   </div>
-  <div class="kpi-card">
-    <div class="kpi-label">Activos</div>
-    <div class="kpi-val text-success">{{ kpi_activos }}</div>
-  </div>
-  {% if kpi_alertas > 0 %}
-  <div class="kpi-card border-danger">
-    <div class="kpi-label text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>Stock Bajo</div>
-    <div class="kpi-val text-danger">{{ kpi_alertas }}</div>
-  </div>
-  {% endif %}
-  <div class="kpi-card">
-    <div class="kpi-label">Valor Inventario</div>
-    <div class="kpi-val">${{ kpi_valor_total|floatformat:"0g" }}</div>
-  </div>
+
+  <button type="button" class="erp-kpi erp-kpi--danger" data-filtro-prod="SIN" aria-pressed="false"
+          title="Ver los productos agotados">
+    <span class="erp-kpi__icon"><i class="bi bi-x-octagon"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Sin existencias</span>
+      <span class="erp-kpi__value d-block erp-num">{{ sin_existencias }}</span>
+      <span class="erp-kpi__sub d-block">Agotados: no se pueden vender</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--pending" data-filtro-prod="BAJO" aria-pressed="false"
+          title="Ver los productos que están en su mínimo o por debajo">
+    <span class="erp-kpi__icon"><i class="bi bi-exclamation-triangle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Stock bajo</span>
+      <span class="erp-kpi__value d-block erp-num">{{ stock_bajo }}</span>
+      <span class="erp-kpi__sub d-block">Conviene reponerlos</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-filtro-prod="OK" aria-pressed="false"
+          title="Ver los productos con stock por encima de su mínimo">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">En orden</span>
+      <span class="erp-kpi__value d-block erp-num">{{ en_orden }}</span>
+      <span class="erp-kpi__sub d-block">Con stock suficiente</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi" data-filtro-prod="INACTIVO" aria-pressed="false"
+          title="Ver los productos inactivos">
+    <span class="erp-kpi__icon"><i class="bi bi-pause-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Inactivos</span>
+      <span class="erp-kpi__value d-block erp-num">{{ inactivos }}</span>
+      <span class="erp-kpi__sub d-block">No salen al vender ni comprar</span>
+    </span>
+  </button>
+
 </div>
