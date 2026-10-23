@@ -445,3 +445,11 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-area__rows .is-alert { color: var(--erp-danger); }
 .erp-area__rows .is-warn { color: var(--erp-pending); }
 .erp-area__empty { font-size: 0.84rem; color: var(--erp-ink-soft); margin: 0; }
+
+/* Telefono: el contenido gana ancho (antes 24px del main + 24px de .p-4 a cada lado). */
+@media (max-width: 575.98px) {
+  .ws-main { padding-left: 0.5rem !important; padding-right: 0.5rem !important; }
+  .ws-main > .workspace-content { padding: 0.5rem !important; }
+  .erp-page-header__actions { width: 100%; }
+  .erp-page-header__actions .btn-primary { flex: 1 1 auto; }
+}

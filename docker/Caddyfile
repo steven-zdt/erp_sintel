@@ -6,6 +6,13 @@
 	auto_https disable_redirects
 	# Los clientes que entran por IP no envian SNI: sin esto Caddy no elige certificado.
 	default_sni {$ERP_HOST}
+	# Quien escribe http://IP:8443 (puerto HTTPS) recibia un 400: se redirige a https.
+	servers {
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
 }
 
 # ERP_HOST: nombre DNS interno o IP del servidor (p. ej. erp.sintel.local, 192.168.1.10).
