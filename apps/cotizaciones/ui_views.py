@@ -3,7 +3,7 @@ Vistas UI para Cotizaciones v2.62.0 - SINTEL FSD
 """
 
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.db.models import Sum
+from django.db.models import Count, Sum
 from django.http import Http404
 from django.utils import timezone
 from django.views.generic import TemplateView
@@ -39,19 +39,32 @@ class CotizacionKpisView(LoginRequiredMixin, TemplateView):
         context = super().get_context_data(**kwargs)
         qs = CotizacionSelector.get_list()
         hoy = timezone.localdate()
-        context["kpi_total"] = qs.count()
-        context["kpi_borrador"] = qs.filter(estado="BORRADOR").count()
-        context["kpi_enviada"] = qs.filter(estado="ENVIADA").count()
-        # Hallazgo real (2026-09-25): filtraba por 'ACEPTADA', el nombre
-        # de estado anterior al rename de COTIZACIONES-02 (ACEPTADA ->
-        # APROBADA) -- este KPI mostraba 0 siempre, silenciosamente, desde
-        # ese rename (ningun registro real tiene ya 'ACEPTADA').
-        context["kpi_aceptada"] = qs.filter(estado="APROBADA").count()
-        context["kpi_vencidas"] = qs.filter(
-            estado__in=["BORRADOR", "ENVIADA"],
-            fecha_vencimiento__lt=hoy,
+        por_estado = {
+            fila["estado"]: fila
+            for fila in qs.values("estado").annotate(
+                n=Count("id"), monto=Sum("total_con_impuestos")
+            )
+        }
+
+        def _tarjeta(estado):
+            fila = por_estado.get(estado) or {}
+            return {"n": fila.get("n", 0), "monto": fila.get("monto") or 0}
+
+        context["borrador"] = _tarjeta("BORRADOR")
+        context["enviada"] = _tarjeta("ENVIADA")
+        context["aprobada"] = _tarjeta("APROBADA")
+        context["rechazada"] = _tarjeta("RECHAZADA")
+        context["archivada"] = _tarjeta("ARCHIVADA")
+        # Abiertas = lo que aun puede cerrarse (borrador + enviada); "vencidas" son las abiertas cuya
+        # fecha de vencimiento ya paso.
+        context["abiertas"] = {
+            "n": context["borrador"]["n"] + context["enviada"]["n"],
+            "monto": context["borrador"]["monto"] + context["enviada"]["monto"],
+        }
+        context["vencidas"] = qs.filter(
+            estado__in=["BORRADOR", "ENVIADA"], fecha_vencimiento__lt=hoy
         ).count()
-        context["kpi_monto"] = qs.aggregate(t=Sum("total_con_impuestos"))["t"] or 0
+        context["total"] = qs.count()
         return context
 
 

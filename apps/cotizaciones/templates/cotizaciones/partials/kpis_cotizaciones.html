@@ -1,22 +1,52 @@
-{% load sintel_ui %}
-{# kpis_cotizaciones.html — KPIs de Cotizaciones (extraidos al migrar a DataTables) #}
-<div class="row g-3 mb-3" id="cotizaciones-kpis">
-  {% sintel_kpi_card icon="file-earmark-text" color="primary" value=kpi_total label="Total" %}
-  {% sintel_kpi_card icon="pencil-square" color="secondary" value=kpi_borrador label="Borrador" %}
-  {% sintel_kpi_card icon="send" color="info" value=kpi_enviada label="Enviadas" %}
-  {% sintel_kpi_card icon="check2-circle" color="success" value=kpi_aceptada label="Aprobadas" %}
-  {% sintel_kpi_card icon="clock-history" color="danger" value=kpi_vencidas label="Vencidas" %}
-  <div class="col-6 col-md-4 col-xl-2">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-2">
-        <div class="rounded-circle bg-warning bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:40px;height:40px;">
-          <i class="bi bi-cash-stack text-warning"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="fw-bold lh-1 mb-1" style="font-size:0.85rem;">${{ kpi_monto|floatformat:"0g" }}</div>
-          <div class="small text-muted text-truncate">Monto Total</div>
-        </div>
+{% load currency_filters %}
+{# kpis_cotizaciones.html — Fragmento HTMX. Las tarjetas con data-estado filtran la tabla (cotizaciones.table.js). #}
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="cotizaciones-kpis" style="--erp-kpi-min: 180px;">
+
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Cotizaciones abiertas">
+    <span class="erp-kpi__icon"><i class="bi bi-hourglass-split"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Por cerrar</div>
+      <div class="erp-kpi__value erp-num">$ {{ abiertas.monto|format_cop }}</div>
+      <div class="erp-kpi__sub">
+        {{ abiertas.n }} abierta{{ abiertas.n|pluralize }}{% if vencidas %} · <span class="text-danger fw-semibold">{{ vencidas }} vencida{{ vencidas|pluralize }}</span>{% endif %}
       </div>
     </div>
   </div>
+
+  <button type="button" class="erp-kpi" data-estado="BORRADOR" aria-pressed="false" title="Ver las cotizaciones que aún no envías">
+    <span class="erp-kpi__icon"><i class="bi bi-pencil-square"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Por enviar</span>
+      <span class="erp-kpi__value d-block erp-num">{{ borrador.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ borrador.monto|format_cop }} · borradores</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--pending" data-estado="ENVIADA" aria-pressed="false" title="Ver las que esperan respuesta del cliente">
+    <span class="erp-kpi__icon"><i class="bi bi-send"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Esperando respuesta</span>
+      <span class="erp-kpi__value d-block erp-num">{{ enviada.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ enviada.monto|format_cop }} · en manos del cliente</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-estado="APROBADA" aria-pressed="false" title="Ver las cotizaciones que el cliente aprobó">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Aprobadas</span>
+      <span class="erp-kpi__value d-block erp-num">{{ aprobada.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ aprobada.monto|format_cop }} · listas para vender</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--danger" data-estado="RECHAZADA" aria-pressed="false" title="Ver las cotizaciones rechazadas">
+    <span class="erp-kpi__icon"><i class="bi bi-x-octagon"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Rechazadas</span>
+      <span class="erp-kpi__value d-block erp-num">{{ rechazada.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ rechazada.monto|format_cop }} · no se concretaron</span>
+    </span>
+  </button>
+
 </div>

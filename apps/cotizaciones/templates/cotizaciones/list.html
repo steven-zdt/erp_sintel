@@ -3,62 +3,64 @@
 {# Assets se cargan desde workspace.html, NO incluir aqui para evitar doble carga #}
 <div class="ui-module ui-cotizaciones" role="region" aria-label="Modulo de Cotizaciones">
 
-  {# === KPIs === #}
-  {# Migrados a DataTables (ver docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md) -- #}
-  {# server-rendered via HTMX (kpis_cotizaciones.html, CotizacionKpisView). Antes se   #}
-  {# computaban client-side sobre TODAS las filas ya cargadas por Tabulator,           #}
-  {# incompatible con paginacion server-side.                                          #}
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Tus propuestas a clientes, de la idea a la venta: prepáralas, envíalas y sigue si las aprueban.
+      </p>
+    </div>
+    <div class="erp-page-header__actions" id="toolbar-cotizaciones">
+      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.Sintel?.Cotizaciones?.table?.refresh()" title="Actualizar" aria-label="Actualizar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+      <div class="dropdown">
+        <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+          Más acciones
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li>
+            <button type="button" class="dropdown-item"
+              hx-get="/ui/cotizaciones/partials/configuracion/crear/"
+              hx-target="#offcanvas-container">
+              <i class="bi bi-plus-circle me-2"></i>Nueva plantilla
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item"
+              hx-get="/ui/cotizaciones/partials/configuracion/lista/"
+              hx-target="#offcanvas-container">
+              <i class="bi bi-gear me-2"></i>Configuración y plantillas
+            </button>
+          </li>
+        </ul>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-cotizaciones-crear"
+        hx-get="/ui/cotizaciones/editor/draft/"
+        hx-target="#offcanvas-container"
+        hx-swap="innerHTML"
+        hx-indicator="#spinner">
+        <i class="bi bi-plus-lg me-1"></i>Nueva cotización
+      </button>
+    </div>
+  </div>
+
+  {# Indicadores (HTMX); las tarjetas con data-estado filtran la tabla -- ver cotizaciones.table.js #}
   <div id="cotizaciones-kpis-panel"
        hx-get="{% url 'cotizaciones:ui_kpis_cotizacion' %}"
        hx-trigger="load, cotizacion-updated from:body"
        hx-target="this"
        hx-swap="innerHTML"></div>
 
-  {# === Toolbar === #}
-  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2" id="toolbar-cotizaciones">
-    <div class="btn-group shadow-sm">
-      <button type="button" class="btn btn-primary btn-sm" id="btn-cotizaciones-crear"
-        hx-get="/ui/cotizaciones/editor/draft/"
-        hx-target="#offcanvas-container"
-        hx-swap="innerHTML"
-        hx-indicator="#spinner">
-        <i class="bi bi-plus-lg me-1"></i>Nueva Cotizacion
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-        hx-get="/ui/cotizaciones/partials/configuracion/crear/"
-        hx-target="#offcanvas-container">
-        <i class="bi bi-plus-circle me-1"></i>Plantilla
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm"
-        hx-get="/ui/cotizaciones/partials/configuracion/lista/"
-        hx-target="#offcanvas-container">
-        <i class="bi bi-gear me-1"></i>Config.
-      </button>
-      <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.Sintel?.Cotizaciones?.table?.refresh()" title="Refrescar">
-        <i class="bi bi-arrow-clockwise"></i>
-      </button>
-    </div>
-    <div class="input-group input-group-sm" style="max-width:300px;">
+  <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-2">
+    <span id="cotizaciones-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+    <span id="cotizaciones-filtro-chip" class="erp-filter-chip d-none">
+      <span id="cotizaciones-filtro-chip-texto"></span>
+      <button type="button" id="cotizaciones-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+    </span>
+    <div class="input-group input-group-sm ms-auto" style="max-width:300px;">
       <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-      <input type="text" class="form-control border-start-0 ps-0" id="search-cotizacion" placeholder="Buscar cotizacion, cliente...">
+      <input type="text" class="form-control border-start-0 ps-0" id="search-cotizacion" placeholder="Buscar cotización o cliente…" aria-label="Buscar cotizaciones">
     </div>
-  </div>
-
-  {# === Filtros por Estado === #}
-  {# Hallazgo real (2026-09-25): estos valores seguian los nombres de     #}
-  {# estado ANTERIORES al rename de COTIZACIONES-02 (ACEPTADA->APROBADA, #}
-  {# CANCELADA->RECHAZADA) -- los chips "Aceptada"/"Cancelada" nunca      #}
-  {# filtraban nada real. Corregido a los valores reales de              #}
-  {# Cotizacion.Estado, agregando Archivada para completar el enum.      #}
-  <div class="d-flex gap-2 flex-wrap mb-3" id="filtros-estado-cotizaciones">
-    <button class="btn btn-sm btn-outline-dark active" data-estado="">
-      <i class="bi bi-grid-3x3-gap me-1"></i>Todos
-    </button>
-    <button class="btn btn-sm btn-outline-secondary" data-estado="BORRADOR">Borrador</button>
-    <button class="btn btn-sm btn-outline-info" data-estado="ENVIADA">Enviada</button>
-    <button class="btn btn-sm btn-outline-success" data-estado="APROBADA">Aprobada</button>
-    <button class="btn btn-sm btn-outline-danger" data-estado="RECHAZADA">Rechazada</button>
-    <button class="btn btn-sm btn-outline-dark" data-estado="ARCHIVADA">Archivada</button>
   </div>
 
   {# === Grid === #}

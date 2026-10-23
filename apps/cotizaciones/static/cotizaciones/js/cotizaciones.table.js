@@ -45,6 +45,16 @@
     }).format(n);
   }
 
+  // Fecha con su cercania ("hoy", "en 3 días", "hace 5 días") para leer los plazos de un vistazo.
+  function relativo(v) {
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    var dias = Math.round((new Date(v + 'T00:00:00') - hoy) / 86400000);
+    if (dias === 0) return 'hoy';
+    if (dias === 1) return 'mañana';
+    if (dias === -1) return 'ayer';
+    return dias > 0 ? 'en ' + dias + ' días' : 'hace ' + (-dias) + ' días';
+  }
+
   function fmtFecha(v) {
     if (!v) return '<span class="text-muted">—</span>';
     try {
@@ -53,99 +63,97 @@
     } catch (_) { return escapeHtml(v); }
   }
 
-  // Hallazgo real (2026-09-25): estas claves seguian los nombres de
-  // estado ANTERIORES al rename de COTIZACIONES-02 (ACEPTADA->APROBADA,
-  // CANCELADA->RECHAZADA, ver Cotizacion.Estado en models.py) -- ninguna
-  // cotizacion real tiene ya esos valores, asi que APROBADA/RECHAZADA/
-  // ARCHIVADA siempre caian al badge generico bg-light. Corregido a los
-  // valores reales.
+  // Los codigos de estado (BORRADOR, ENVIADA, APROBADA, RECHAZADA, ARCHIVADA) los fija el modelo; la etiqueta
+  // visible viene del servidor (configurable) y, si falta, la de aqui.
   var BADGE_ESTADO = {
-    BORRADOR: ['bg-secondary', 'Borrador'],
-    ENVIADA: ['bg-primary', 'Enviada'],
-    APROBADA: ['bg-success', 'Aprobada'],
-    RECHAZADA: ['bg-danger', 'Rechazada'],
-    ARCHIVADA: ['bg-dark', 'Archivada'],
+    BORRADOR: ['', 'bi-pencil-square', 'Por enviar'],
+    ENVIADA: ['erp-badge--pending', 'bi-send', 'Esperando respuesta'],
+    APROBADA: ['erp-badge--ok', 'bi-check-circle-fill', 'Aprobada'],
+    RECHAZADA: ['erp-badge--danger', 'bi-x-octagon-fill', 'Rechazada'],
+    ARCHIVADA: ['', 'bi-archive', 'Archivada'],
   };
 
   function renderEstado(data, type, row) {
-    var pair = BADGE_ESTADO[row.estado] || ['bg-light text-dark', row.estado || '—'];
-    var display = row.estado_display || pair[1];
-    return '<span class="badge ' + pair[0] + ' px-2 py-1">' + escapeHtml(display) + '</span>';
+    var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle', row.estado || '—'];
+    var display = row.estado_display || cfg[2];
+    return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(display) + '</span>';
   }
 
   var TIPO_MAP = { PRODUCTOS: 'Productos', SERVICIOS: 'Servicios', MIXTO: 'Mixto' };
 
   function renderNumero(data, type, row) {
     var num = row.numero_cotizacion || '—';
-    var cod = row.codigo_unico || '';
     var tipoLabel = TIPO_MAP[row.tipo_cotizacion] || row.tipo_cotizacion;
-    var tipoHtml = tipoLabel
-      ? '<span class="badge bg-light text-secondary border fw-normal" style="font-size:0.65rem;">' + escapeHtml(tipoLabel) + '</span> '
-      : '';
-    return '<div style="line-height:1.35;">' +
-      '<div class="fw-semibold">' + escapeHtml(num) + '</div>' +
-      '<div class="mt-1">' + tipoHtml + (cod ? '<code class="text-muted" style="font-size:0.7rem;">' + escapeHtml(cod) + '</code>' : '') + '</div>' +
-      '</div>';
+    var tipoHtml = tipoLabel ? '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtml(tipoLabel) + '</span>' : '';
+    return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(num) + '</div>' +
+      '<div class="mt-1">' + tipoHtml + '</div></div>';
+  }
+
+  function iniciales(nombre) {
+    var partes = String(nombre || '?').trim().split(/\s+/);
+    return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
   }
 
   function renderCliente(data, type, row) {
     var nombre = row.cliente_razon_social || row.cliente_nombre || '—';
-    return '<span class="text-truncate d-block small" style="max-width:160px;" title="' + escapeHtml(nombre) + '">' + escapeHtml(nombre) + '</span>';
+    return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#6366f1" aria-hidden="true">' + escapeHtml(iniciales(nombre)) + '</span>' +
+      '<div class="erp-party__name text-truncate" style="max-width:220px" title="' + escapeHtml(nombre) + '">' + escapeHtml(nombre) + '</div></div>';
+  }
+
+  function renderEmision(v) {
+    if (!v) return '<span class="text-muted">—</span>';
+    return '<div class="erp-date lh-sm"><div class="erp-date__main">' + fmtFecha(v) + '</div><div class="erp-date__rel">' + relativo(v) + '</div></div>';
   }
 
   function renderVencimiento(data, type, row) {
     var v = row.fecha_vencimiento;
-    if (!v) return '<span class="text-muted">—</span>';
+    if (!v) return '<span class="text-muted">Sin vencimiento</span>';
     var hoy = new Date();
     hoy.setHours(0, 0, 0, 0);
     var fecha = new Date(v + 'T00:00:00');
     var abierto = row.estado === 'BORRADOR' || row.estado === 'ENVIADA';
-    var vencida = abierto && fecha < hoy;
-    var label = fmtFecha(v);
-    if (vencida) {
-      return '<span class="text-danger fw-semibold" title="Vencida"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + label + '</span>';
+    if (abierto && fecha < hoy) {
+      return '<div class="erp-date lh-sm"><div class="erp-date__main text-danger fw-semibold"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + fmtFecha(v) + '</div>' +
+        '<div class="erp-date__rel text-danger">Vencida ' + relativo(v) + '</div></div>';
     }
-    return '<span>' + label + '</span>';
+    return '<div class="erp-date lh-sm"><div class="erp-date__main">' + fmtFecha(v) + '</div>' +
+      (abierto ? '<div class="erp-date__rel">' + relativo(v) + '</div>' : '') + '</div>';
   }
 
   function renderTotal(value) {
-    return '<span class="fw-semibold">' + fmtMoneda(value) + '</span>';
+    return '<span class="erp-money erp-num">' + fmtMoneda(value) + '</span>';
   }
 
   // Maquina de estados real (Cotizacion.Estado.TRANSICIONES_VALIDAS,
   // business_service.py): BORRADOR->ENVIADA (gated por PDF, endpoint
   // generar-pdf/), ENVIADA->APROBADA|RECHAZADA (endpoints aprobar/
-  // rechazar/). Solo se exponen aqui las transiciones que el usuario
-  // pidio -- volver-a-borrador/archivar quedan disponibles por API pero
-  // no se agregan a la grilla para no saturar la UI (alcance minimo,
-  // 2026-09-25).
+  // rechazar/). Solo se exponen aqui las transiciones habituales --
+  // volver-a-borrador/archivar quedan disponibles por API.
   function renderAcciones(data, type, row) {
     var uuid = row.uuid || '';
     if (!uuid) return '<span class="text-muted small">—</span>';
     var estado = row.estado;
+    var u = escapeHtml(uuid);
     var html = '<div class="btn-group btn-group-sm" role="group">';
 
     // Editar: solo BORRADOR admite edicion de cabecera/items
-    // (CotizacionService.actualizar_cotizacion() rechaza cualquier otro
-    // estado con 400) -- ocultarlo evita un click que siempre falla.
+    // (CotizacionService.actualizar_cotizacion() rechaza cualquier otro estado).
     if (estado === 'BORRADOR') {
-      html += '<button class="btn btn-outline-primary btn-edit-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>';
+      html += '<button class="btn btn-outline-secondary btn-edit-cotizacion" data-uuid="' + u + '" title="Editar" aria-label="Editar cotización"><i class="bi bi-pencil"></i></button>';
     }
-    html += '<button class="btn btn-outline-info btn-detail-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Detalle"><i class="bi bi-eye"></i></button>';
-    html += '<button class="btn btn-outline-secondary btn-pdf-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Descargar PDF"><i class="bi bi-file-pdf"></i></button>';
+    html += '<button class="btn btn-outline-secondary btn-detail-cotizacion" data-uuid="' + u + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
+    html += '<button class="btn btn-outline-secondary btn-pdf-cotizacion" data-uuid="' + u + '" title="Descargar PDF" aria-label="Descargar PDF"><i class="bi bi-file-pdf"></i></button>';
 
     if (estado === 'BORRADOR') {
-      html += '<button class="btn btn-outline-primary btn-send-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Enviar (genera PDF)"><i class="bi bi-send"></i></button>';
+      html += '<button class="btn btn-outline-primary btn-send-cotizacion" data-uuid="' + u + '" title="Enviar al cliente (genera el PDF)" aria-label="Enviar al cliente"><i class="bi bi-send"></i></button>';
     } else if (estado === 'ENVIADA') {
-      html += '<button class="btn btn-outline-success btn-approve-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Aprobar"><i class="bi bi-check-circle"></i></button>';
-      html += '<button class="btn btn-outline-danger btn-reject-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Rechazar"><i class="bi bi-x-circle"></i></button>';
+      html += '<button class="btn btn-outline-success btn-approve-cotizacion" data-uuid="' + u + '" title="El cliente la aprobó" aria-label="Marcar como aprobada"><i class="bi bi-check-circle"></i></button>';
+      html += '<button class="btn btn-outline-danger btn-reject-cotizacion" data-uuid="' + u + '" title="El cliente la rechazó" aria-label="Marcar como rechazada"><i class="bi bi-x-circle"></i></button>';
     }
 
-    // Eliminar: solo BORRADOR/ENVIADA (CotizacionService.eliminar_cotizacion()
-    // -- APROBADA/RECHAZADA/ARCHIVADA nunca admiten hard delete, la
-    // trazabilidad comercial se conserva via esos estados, no borrando).
+    // Eliminar: solo BORRADOR/ENVIADA (APROBADA/RECHAZADA/ARCHIVADA nunca admiten hard delete).
     if (estado === 'BORRADOR' || estado === 'ENVIADA') {
-      html += '<button class="btn btn-outline-danger btn-delete-cotizacion" data-uuid="' + escapeHtml(uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>';
+      html += '<button class="btn btn-outline-danger btn-delete-cotizacion" data-uuid="' + u + '" title="Eliminar" aria-label="Eliminar cotización"><i class="bi bi-trash"></i></button>';
     }
 
     html += '</div>';
@@ -155,11 +163,11 @@
   var COLUMNS = [
     { data: null, title: 'Cotizacion', render: renderNumero },
     { data: null, title: 'Cliente', render: renderCliente },
-    { data: 'fecha_emision', title: 'Emision', render: function (v) { return fmtFecha(v); } },
-    { data: null, title: 'Vencimiento', render: renderVencimiento },
+    { data: 'fecha_emision', title: 'Emitida', render: function (v) { return renderEmision(v); } },
+    { data: null, title: 'Vence', render: renderVencimiento },
     { data: null, title: 'Estado', render: renderEstado },
     { data: 'total_con_impuestos', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   // ── Busqueda global (input ya existente en el toolbar, redirigido a
@@ -181,22 +189,52 @@
     });
   }
 
-  // ── Filtros por Estado (chips) ────────────────────────────────────────────
+  // ── Filtro desde las tarjetas ────────────────────────────────────────────
+  // Filtra por la columna Estado (4). Las tarjetas se re-renderizan por HTMX: el filtro activo vive aqui y
+  // se repinta tras cada swap.
+
+  var ETIQUETA_FILTRO = { BORRADOR: 'Por enviar', ENVIADA: 'Esperando respuesta', APROBADA: 'Aprobadas', RECHAZADA: 'Rechazadas' };
+  var filtroActivo = '';
+
+  function pintarFiltro() {
+    d.querySelectorAll('#cotizaciones-kpis-panel [data-estado]').forEach(function (card) {
+      var activa = card.dataset.estado === filtroActivo;
+      card.classList.toggle('is-active', activa);
+      card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+    });
+    var chip = d.getElementById('cotizaciones-filtro-chip');
+    var hint = d.getElementById('cotizaciones-filtro-hint');
+    var texto = d.getElementById('cotizaciones-filtro-chip-texto');
+    if (chip && hint && texto) {
+      chip.classList.toggle('d-none', !filtroActivo);
+      hint.classList.toggle('d-none', !!filtroActivo);
+      if (filtroActivo) texto.textContent = 'Mostrando: ' + ETIQUETA_FILTRO[filtroActivo];
+    }
+  }
+
+  function filtrarPorEstado(estado) {
+    filtroActivo = estado || '';
+    if (w.Sintel.Core && w.Sintel.Core.DataTablesFactory) {
+      w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_SELECTOR, 4, filtroActivo);
+    }
+    pintarFiltro();
+  }
 
   function initFiltrosEstado() {
-    var contenedor = d.getElementById('filtros-estado-cotizaciones');
-    if (!contenedor || contenedor.dataset.bound === 'true') return;
-    contenedor.dataset.bound = 'true';
-    contenedor.addEventListener('click', function (e) {
-      var btn = e.target.closest('[data-estado]');
-      if (!btn) return;
-      contenedor.querySelectorAll('[data-estado]').forEach(function (b) { b.classList.remove('active'); });
-      btn.classList.add('active');
-      var estado = btn.getAttribute('data-estado');
-      if (w.Sintel.Core && w.Sintel.Core.DataTablesFactory) {
-        w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_SELECTOR, 4, estado);
-      }
+    var panel = d.getElementById('cotizaciones-kpis-panel');
+    if (!panel || panel.dataset.bound === 'true') return;
+    panel.dataset.bound = 'true';
+    panel.addEventListener('click', function (e) {
+      var card = e.target.closest('[data-estado]');
+      if (!card) return;
+      // Un segundo clic en la tarjeta activa quita el filtro.
+      filtrarPorEstado(card.dataset.estado === filtroActivo ? '' : card.dataset.estado);
     });
+    d.body.addEventListener('htmx:afterSwap', function (e) {
+      if (e.target && e.target.id === 'cotizaciones-kpis-panel') pintarFiltro();
+    });
+    var quitar = d.getElementById('cotizaciones-filtro-quitar');
+    if (quitar) quitar.addEventListener('click', function () { filtrarPorEstado(''); });
   }
 
   // ── Inicializar Tabla ─────────────────────────────────────────────────────
@@ -207,6 +245,13 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, DT_URL, COLUMNS, {
       pageLength: 20,
       order: [[2, 'desc']],
+      createdRow: function (row, data) { row.dataset.uuid = data.uuid || ''; row.dataset.estado = data.estado || ''; },
+      emptyTable: '<div class="erp-empty"><i class="bi bi-file-earmark-text"></i>' +
+        '<strong>Aún no tienes cotizaciones</strong>' +
+        'Crea la primera con el botón «Nueva cotización».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos cotizaciones con ese filtro</strong>' +
+        'Prueba otra búsqueda o quita el filtro activo.</div>',
     });
     initGridEvents();
     initFiltrosEstado();
@@ -222,6 +267,13 @@
   function initGridEvents() {
     d.body.addEventListener('click', function (e) {
       if (!e.target.closest(TABLA_SELECTOR)) return;
+      // Toda la fila abre el detalle (los botones siguen ahi para teclado y lectores).
+      var fila = e.target.closest('tbody tr');
+      if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+        var ver = fila.querySelector('.btn-detail-cotizacion');
+        if (ver) ver.click();
+        return;
+      }
       var btn = e.target.closest('button[data-uuid]');
       if (!btn) return;
       e.stopPropagation();
