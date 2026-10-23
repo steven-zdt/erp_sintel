@@ -18,15 +18,16 @@
     const TABLA_URL = '/api/v1/empleados/periodos-nomina/dt/';
     let _tablaInicializada = false;
 
+    // Lo que sigue en el ciclo del periodo: abierto -> preliquidado -> en revision -> aprobado -> pagado -> cerrado.
     var BADGE_ESTADO = {
-        ABIERTO: ['bg-primary', 'bi-unlock'],
-        PRELIQUIDADO: ['bg-info text-dark', 'bi-calculator'],
-        EN_REVISION: ['bg-warning text-dark', 'bi-eye'],
-        APROBADO: ['bg-info text-dark', 'bi-hand-thumbs-up'],
-        PAGADO: ['bg-success', 'bi-cash-coin'],
-        CERRADO: ['bg-secondary', 'bi-lock'],
-        ANULADO: ['bg-danger', 'bi-x-circle'],
-        BLOQUEADO: ['bg-dark', 'bi-slash-circle'],
+        ABIERTO: ['erp-badge--info', 'bi-unlock'],
+        PRELIQUIDADO: ['erp-badge--info', 'bi-calculator'],
+        EN_REVISION: ['erp-badge--pending', 'bi-eye'],
+        APROBADO: ['erp-badge--info', 'bi-hand-thumbs-up'],
+        PAGADO: ['erp-badge--ok', 'bi-cash-coin'],
+        CERRADO: ['', 'bi-lock'],
+        ANULADO: ['erp-badge--danger', 'bi-x-octagon'],
+        BLOQUEADO: ['erp-badge--danger', 'bi-slash-circle'],
     };
 
     function escapeHtml(str) {
@@ -35,54 +36,63 @@
         return div.innerHTML;
     }
 
+    function fmtFecha(iso) {
+        if (!iso) return '—';
+        var f = new Date(iso + 'T00:00:00');
+        return isNaN(f.getTime()) ? escapeHtml(iso) : f.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
     function renderPeriodo(value) {
-        return '<span class="fw-semibold font-monospace">' + escapeHtml(value) + '</span>';
+        return '<span class="fw-semibold">' + escapeHtml(value) + '</span>';
     }
 
     function renderVigencia(data, type, row) {
-        return '<span class="small"><i class="bi bi-calendar-range text-muted me-1"></i>' +
-            escapeHtml(row.fecha_inicio) + ' → ' + escapeHtml(row.fecha_fin) + '</span>';
+        return '<span class="small">' + fmtFecha(row.fecha_inicio) + ' → ' + fmtFecha(row.fecha_fin) + '</span>';
+    }
+
+    function renderFechaPago(value) {
+        return value ? '<span class="erp-date__main">' + fmtFecha(value) + '</span>' : '<span class="text-muted small">Sin fecha</span>';
     }
 
     function renderEmpleadosCount(value) {
-        return '<span class="badge bg-secondary-subtle text-secondary-emphasis">' + (value || 0) + '</span>';
+        var n = value || 0;
+        return '<span class="small"><i class="bi bi-people text-muted me-1"></i>' + n + '</span>';
     }
 
-    // PLAN_REDISENO_UX_NOMINA (F3): antes habia que abrir cada periodo para
-    // saber a quien le faltaba liquidar (solo estaba en get_resumen()); el
-    // listado ahora trae pendientes_count anotado (PeriodoNominaSelector.
-    // get_list()) y lo resalta igual que periodo_detail.js lo hace en el
-    // resumen de un periodo individual.
+    // PLAN_REDISENO_UX_NOMINA (F3): el listado trae pendientes_count anotado
+    // (PeriodoNominaSelector.get_list()) para saber a quien le falta liquidar
+    // sin abrir cada periodo.
     function renderPendientesCount(value) {
         var n = value || 0;
-        var cls = n > 0 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-secondary-subtle text-secondary-emphasis';
-        return '<span class="badge ' + cls + '">' + n + '</span>';
+        return n > 0
+            ? '<span class="erp-badge erp-badge--pending" title="Colaboradores sin liquidar en este período"><i class="bi bi-hourglass-split"></i>' + n + ' por liquidar</span>'
+            : '<span class="erp-badge erp-badge--ok"><i class="bi bi-check2-all"></i>Todo liquidado</span>';
     }
 
     function renderTotalNeto(value) {
         var monto = value || 0;
-        return '<span class="fw-semibold text-success">$' + Number(monto).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</span>';
+        return '<span class="erp-money erp-num">$' + Number(monto).toLocaleString('es-CO', { maximumFractionDigits: 0 }) + '</span>';
     }
 
     function renderEstado(data, type, row) {
-        var cfg = BADGE_ESTADO[row.estado] || ['bg-secondary', 'bi-question-circle'];
-        return '<span class="badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + ' me-1"></i>' + escapeHtml(row.estado_display || row.estado) + '</span>';
+        var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(row.estado_display || row.estado) + '</span>';
     }
 
     function renderAcciones(data, type, row) {
-        return '<button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-gestionar-periodo" ' +
-            'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver / Gestionar"><i class="bi bi-arrow-right-circle me-1"></i>Gestionar</button>';
+        return '<button type="button" class="btn btn-primary btn-sm btn-gestionar-periodo text-nowrap" ' +
+            'data-uuid="' + escapeHtml(row.uuid) + '" title="Abrir el período para liquidar, aprobar y pagar"><i class="bi bi-arrow-right-circle me-1"></i>Gestionar</button>';
     }
 
     var COLUMNS = [
         { data: 'periodo_mes', title: 'Período', render: function (v) { return renderPeriodo(v); } },
-        { data: null, title: 'Vigencia', orderable: false, render: renderVigencia },
-        { data: 'fecha_pago', title: 'Fecha de Pago' },
-        { data: 'empleados_count', title: 'Empleados', orderable: false, render: function (v) { return renderEmpleadosCount(v); } },
-        { data: 'pendientes_count', title: 'Pendientes', orderable: false, render: function (v) { return renderPendientesCount(v); } },
-        { data: 'total_neto_periodo', title: 'Total Neto', orderable: false, render: function (v) { return renderTotalNeto(v); } },
+        { data: null, title: 'Del…al', orderable: false, render: renderVigencia },
+        { data: 'fecha_pago', title: 'Se paga', render: function (v) { return renderFechaPago(v); } },
+        { data: 'empleados_count', title: 'Colaboradores', orderable: false, render: function (v) { return renderEmpleadosCount(v); } },
+        { data: 'pendientes_count', title: 'Por liquidar', orderable: false, render: function (v) { return renderPendientesCount(v); } },
+        { data: 'total_neto_periodo', title: 'Total neto', className: 'text-end', orderable: false, render: function (v) { return renderTotalNeto(v); } },
         { data: null, title: 'Estado', render: renderEstado },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-end', render: renderAcciones },
     ];
 
     function initTabla() {
@@ -91,6 +101,13 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, TABLA_URL, COLUMNS, {
             pageLength: 20,
             order: [[0, 'desc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid || ''; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-calendar-week"></i>' +
+                '<strong>Aún no hay períodos de pago</strong>' +
+                'Crea el primero con «Nuevo período» para empezar a liquidar la nómina.</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos períodos con ese filtro</strong>' +
+                'Prueba otro estado.</div>',
         });
         _tablaInicializada = true;
     }
@@ -116,6 +133,12 @@
     function attachTableListeners() {
         d.body.addEventListener('click', (ev) => {
             if (!ev.target.closest(TABLA_SELECTOR)) return;
+            // Toda la fila abre el período (el botón sigue ahi para teclado y lectores).
+            const fila = ev.target.closest('tbody tr');
+            if (fila && fila.dataset.uuid && !ev.target.closest('button, a')) {
+                fila.querySelector('.btn-gestionar-periodo')?.click();
+                return;
+            }
             const btn = ev.target.closest('.btn-gestionar-periodo');
             if (!btn) return;
             ev.preventDefault();
