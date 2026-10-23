@@ -23,13 +23,13 @@
     var _proyectosTablaInicializada = false;
 
     var FASE_MAP = {
-        BORRADOR: ['bg-secondary', 'Borrador'], INICIO: ['bg-info text-dark', 'Inicio'],
-        PLANEACION: ['bg-primary', 'Planeación'], EJECUCION: ['bg-warning text-dark', 'Ejecución'],
-        CIERRE: ['bg-success', 'Cierre'],
+        BORRADOR: ['', 'bi-lightbulb', 'Oportunidad'], INICIO: ['erp-badge--info', 'bi-flag', 'Inicio'],
+        PLANEACION: ['erp-badge--info', 'bi-diagram-3', 'Planeación'], EJECUCION: ['erp-badge--pending', 'bi-lightning-charge', 'Ejecución'],
+        CIERRE: ['erp-badge--ok', 'bi-check2-all', 'Cierre'],
     };
     var ESTADO_TAREA_MAP = {
-        PENDIENTE: ['bg-secondary', 'Pendiente'], EN_PROCESO: ['bg-primary', 'En Proceso'],
-        DETENIDO: ['bg-danger', 'Detenido'], COMPLETADO: ['bg-success', 'Completado'],
+        PENDIENTE: ['', 'bi-hourglass-split', 'Por arrancar'], EN_PROCESO: ['erp-badge--pending', 'bi-play-circle', 'En marcha'],
+        DETENIDO: ['erp-badge--danger', 'bi-pause-circle', 'Detenido'], COMPLETADO: ['erp-badge--ok', 'bi-check-circle-fill', 'Terminado'],
     };
     var MESES_PROYECTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -52,39 +52,44 @@
         return '$ ' + n.toLocaleString('es-CO', { maximumFractionDigits: 0 });
     }
 
+    function iniciales(nombre) {
+        var partes = String(nombre || '?').trim().split(/\s+/);
+        return ((partes[0] || '?')[0] + (partes.length > 1 ? partes[1][0] : '')).toUpperCase();
+    }
+
+    // Cliente bajo el nombre del proyecto: es lo primero que se pregunta ("¿de quién es?").
     function renderNombreProyecto(data, type, row) {
         var tipoHtml = row.tipo_servicio_display
-            ? '<span class="badge bg-light text-secondary border fw-normal me-1" style="font-size:0.65rem;">' + escapeHtmlProyecto(row.tipo_servicio_display) + '</span>' : '';
-        var codigoHtml = row.codigo ? '<code class="text-muted" style="font-size:0.7rem;">' + escapeHtmlProyecto(row.codigo) + '</code>' : '';
-        return '<div style="line-height:1.35;">' +
-            '<div class="fw-semibold text-truncate" style="max-width:200px;" title="' + escapeHtmlProyecto(row.nombre) + '">' + escapeHtmlProyecto(row.nombre || '—') + '</div>' +
-            '<div class="mt-1">' + tipoHtml + codigoHtml + '</div></div>';
+            ? '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtmlProyecto(row.tipo_servicio_display) + '</span>' : '';
+        var codigoHtml = row.codigo ? '<span class="font-monospace text-muted" style="font-size:.74rem">' + escapeHtmlProyecto(row.codigo) + '</span>' : '';
+        var cliente = row.cliente_nombre ? '<div class="erp-party__meta mt-1"><i class="bi bi-person me-1"></i>' + escapeHtmlProyecto(row.cliente_nombre) + '</div>' : '';
+        return '<div class="lh-sm"><div class="fw-semibold text-truncate" style="max-width:260px;" title="' + escapeHtmlProyecto(row.nombre) + '">' + escapeHtmlProyecto(row.nombre || '—') + '</div>' +
+            '<div class="d-flex align-items-center gap-2 mt-1">' + codigoHtml + tipoHtml + '</div>' + cliente + '</div>';
     }
 
     function renderFaseProyecto(value) {
-        var cfg = FASE_MAP[value] || ['bg-secondary', value || '—'];
-        return '<span class="badge ' + cfg[0] + ' px-2 py-1">' + escapeHtmlProyecto(cfg[1]) + '</span>';
+        var cfg = FASE_MAP[value] || ['', 'bi-question-circle', value || '—'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtmlProyecto(cfg[2]) + '</span>';
     }
 
     function renderEstadoTareaProyecto(value) {
-        var cfg = ESTADO_TAREA_MAP[value] || ['bg-light text-dark', value || '—'];
-        return '<span class="badge ' + cfg[0] + ' px-2 py-1">' + escapeHtmlProyecto(cfg[1]) + '</span>';
+        var cfg = ESTADO_TAREA_MAP[value] || ['', 'bi-question-circle', value || '—'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtmlProyecto(cfg[2]) + '</span>';
     }
 
     function renderAvanceProyecto(value) {
-        var pct = value || 0;
-        var color = pct >= 80 ? '#198754' : pct >= 40 ? '#ffc107' : '#6c757d';
-        return '<div style="line-height:1.2;"><div class="fw-semibold" style="font-size:0.8rem;color:' + color + ';">' + pct + '%</div>' +
-            '<div class="progress mt-1" style="height:5px;border-radius:3px;"><div class="progress-bar" style="width:' + pct + '%;background:' + color + ';"></div></div></div>';
+        var pct = Math.max(0, Math.min(100, parseFloat(value) || 0));
+        var color = pct >= 80 ? 'var(--erp-ok)' : pct >= 40 ? '#d97706' : '#64748b';
+        return '<div style="min-width:90px;line-height:1.2;"><div class="fw-semibold erp-num" style="font-size:.82rem;color:' + color + ';">' + pct + '%</div>' +
+            '<div class="progress mt-1" style="height:6px;border-radius:3px;" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100" aria-label="Avance del proyecto">' +
+            '<div class="progress-bar" style="width:' + pct + '%;background:' + color + ';"></div></div></div>';
     }
 
     function renderResponsableProyecto(data, type, row) {
         var nombre = row.responsable_actual_nombre;
-        if (!nombre) return '<span class="text-muted small">—</span>';
-        var iniciales = nombre.split(' ').slice(0, 2).map(function (w2) { return w2[0]; }).join('').toUpperCase();
-        return '<div class="d-flex align-items-center gap-2">' +
-            '<div class="rounded-circle bg-primary bg-opacity-10 text-primary d-flex align-items-center justify-content-center flex-shrink-0 fw-bold" style="width:26px;height:26px;font-size:0.65rem;">' + escapeHtmlProyecto(iniciales) + '</div>' +
-            '<span class="text-truncate small" style="max-width:110px;" title="' + escapeHtmlProyecto(nombre) + '">' + escapeHtmlProyecto(nombre) + '</span></div>';
+        if (!nombre) return '<span class="text-muted small">Sin responsable</span>';
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#6366f1;width:28px;height:28px;font-size:.65rem" aria-hidden="true">' + escapeHtmlProyecto(iniciales(nombre)) + '</span>' +
+            '<span class="text-truncate small" style="max-width:130px;" title="' + escapeHtmlProyecto(nombre) + '">' + escapeHtmlProyecto(nombre) + '</span></div>';
     }
 
     function renderClienteProyecto(value) {
@@ -95,50 +100,52 @@
     function renderDocumentosProyecto(data, type, row) {
         var parts = [];
         if (row.factura_costo_numero) {
-            parts.push('<span class="badge bg-light text-dark border fw-semibold" style="font-size:0.7rem;"><i class="bi bi-receipt me-1"></i>' + escapeHtmlProyecto(row.factura_costo_numero) + '</span>');
+            parts.push('<span class="erp-badge" title="Factura de costo"><i class="bi bi-receipt"></i>' + escapeHtmlProyecto(row.factura_costo_numero) + '</span>');
         }
         if (row.cotizacion_numero) {
-            parts.push('<span class="badge bg-info-subtle text-info-emphasis border border-info fw-semibold" style="font-size:0.7rem;"><i class="bi bi-file-earmark-text me-1"></i>' + escapeHtmlProyecto(row.cotizacion_numero) + '</span>');
+            parts.push('<span class="erp-badge erp-badge--info" title="Cotización de origen"><i class="bi bi-file-earmark-text"></i>' + escapeHtmlProyecto(row.cotizacion_numero) + '</span>');
         }
         if (!parts.length) return '<span class="text-muted small">—</span>';
-        return '<div class="d-flex flex-column gap-1 align-items-center">' + parts.join('') + '</div>';
+        return '<div class="d-flex flex-column gap-1 align-items-start">' + parts.join('') + '</div>';
     }
 
     function renderPeriodoProyecto(data, type, row) {
-        return '<div style="line-height:1.35;font-size:0.78rem;">' +
-            '<div><i class="bi bi-calendar-event text-muted me-1"></i>' + fmtFechaProyecto(row.fecha_inicio) + '</div>' +
-            '<div class="text-muted"><i class="bi bi-calendar-x me-1"></i>' + fmtFechaProyecto(row.fecha_fin_prevista) + '</div></div>';
+        return '<div class="lh-sm small text-nowrap">' +
+            '<div>Inicia ' + fmtFechaProyecto(row.fecha_inicio) + '</div>' +
+            '<div class="text-muted">Termina ' + fmtFechaProyecto(row.fecha_fin_prevista) + '</div></div>';
     }
 
     function renderContratoProyecto(data, type, row) {
         var margen = parseFloat(row.margen_rentabilidad || 0);
-        var badgeCls = margen > 0 ? 'bg-success' : margen < 0 ? 'bg-danger' : 'bg-secondary';
-        return '<div style="line-height:1.35; text-align:right;">' +
-            '<div class="fw-semibold" style="font-size:0.85rem;">' + fmtMonedaProyecto(row.valor_contrato_proyectado) + '</div>' +
-            '<div class="mt-1"><span class="badge ' + badgeCls + ' px-1" style="font-size:0.7rem;"><i class="bi bi-graph-up me-1"></i>' + margen.toFixed(1) + '%</span></div></div>';
+        var cls = margen > 0 ? 'erp-badge--ok' : margen < 0 ? 'erp-badge--danger' : '';
+        return '<div class="text-end lh-sm">' +
+            '<div class="erp-money erp-num text-nowrap">' + fmtMonedaProyecto(row.valor_contrato_proyectado) + '</div>' +
+            '<div class="mt-1"><span class="erp-badge ' + cls + '" title="Margen de rentabilidad"><i class="bi bi-graph-up"></i>' + margen.toFixed(1) + '%</span></div></div>';
     }
 
     function renderAccionesProyecto(data, type, row) {
         var empUuid = row.responsable_empleado_uuid || '';
         var empNombre = row.responsable_actual_nombre || '';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-secondary btn-tareas-cortas" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" data-emp-uuid="' + escapeHtmlProyecto(empUuid) + '" data-emp-nombre="' + escapeHtmlProyecto(empNombre) + '" title="Tareas Cortas"><i class="bi bi-list-task"></i></button>' +
-            '<button type="button" class="btn btn-outline-primary btn-edit-proyecto" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Editar proyecto"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-proyecto" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Eliminar proyecto"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-tareas-cortas" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" data-emp-uuid="' + escapeHtmlProyecto(empUuid) + '" data-emp-nombre="' + escapeHtmlProyecto(empNombre) + '" title="Tareas cortas" aria-label="Tareas cortas"><i class="bi bi-list-task"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-proyecto" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Abrir proyecto" aria-label="Abrir proyecto"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-proyecto" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Eliminar proyecto" aria-label="Eliminar proyecto"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
+    // El cliente ya se ve bajo el nombre; su columna (5) se conserva oculta para no mover los indices
+    // de columna que usan los filtros del servidor.
     var PROYECTOS_COLUMNS = [
         { data: null, title: 'Proyecto', render: renderNombreProyecto },
-        { data: 'fase_actual', title: 'Fase', render: renderFaseProyecto },
+        { data: 'fase_actual', title: 'Etapa', render: renderFaseProyecto },
         { data: 'estado_tarea', title: 'Estado', render: renderEstadoTareaProyecto },
         { data: 'porcentaje_avance', title: 'Avance', render: renderAvanceProyecto },
         { data: null, title: 'Responsable', render: renderResponsableProyecto },
-        { data: 'cliente_nombre', title: 'Cliente', render: renderClienteProyecto },
+        { data: 'cliente_nombre', title: 'Cliente', visible: false, render: renderClienteProyecto },
         { data: null, title: 'Documentos', orderable: false, searchable: false, render: renderDocumentosProyecto },
-        { data: null, title: 'Período', orderable: false, searchable: false, render: renderPeriodoProyecto },
-        { data: null, title: 'Contrato / Margen', orderable: false, searchable: false, render: renderContratoProyecto },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesProyecto },
+        { data: null, title: 'Plazo', orderable: false, searchable: false, render: renderPeriodoProyecto },
+        { data: null, title: 'Contrato y margen', className: 'text-end', orderable: false, searchable: false, render: renderContratoProyecto },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesProyecto },
     ];
 
     function initProyectosTabla() {
@@ -147,22 +154,79 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_PROYECTOS_SELECTOR, TABLA_PROYECTOS_URL, PROYECTOS_COLUMNS, {
             pageLength: 20,
             order: [],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid || ''; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-folder2-open"></i>' +
+                '<strong>Aún no tienes proyectos</strong>' +
+                'Crea el primero con el botón «Nuevo proyecto».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos proyectos con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
         _proyectosTablaInicializada = true;
     }
 
-    // ─── Chips de Fase: filtro real (columna 1) + toggle visual ────────────────
+    // ─── Filtros: etapa (columna 1, chips) y estado (columna 2, tarjetas) ─────────
+    // Se combinan entre si. Las tarjetas se re-renderizan por HTMX: el filtro activo vive aqui y se repinta
+    // tras cada swap.
+
+    var ETIQUETA_ESTADO = { EN_PROCESO: 'En marcha', PENDIENTE: 'Por arrancar', COMPLETADO: 'Terminados' };
+    var faseActiva = '';
+    var estadoActivo = '';
+
+    function pintarFiltros() {
+        d.querySelectorAll('#proyectos-kpis-panel [data-estado-proy]').forEach(function (card) {
+            var activa = card.dataset.estadoProy === estadoActivo;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        d.querySelectorAll('#filtros-fase-proyectos [data-fase]').forEach(function (b) {
+            var activo = b.dataset.fase === faseActiva;
+            b.classList.toggle('active', activo);
+            b.classList.toggle('btn-dark', activo);
+            b.classList.toggle('btn-outline-secondary', !activo);
+        });
+        var chip = d.getElementById('proyectos-filtro-chip');
+        var hint = d.getElementById('proyectos-filtro-hint');
+        var texto = d.getElementById('proyectos-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !estadoActivo);
+            hint.classList.toggle('d-none', !!estadoActivo);
+            if (estadoActivo) texto.textContent = 'Mostrando: ' + ETIQUETA_ESTADO[estadoActivo];
+        }
+    }
+
+    function aplicarFiltros() {
+        var F = w.Sintel.Core.DataTablesFactory;
+        F.columnSearch(TABLA_PROYECTOS_SELECTOR, 1, faseActiva);
+        F.columnSearch(TABLA_PROYECTOS_SELECTOR, 2, estadoActivo);
+        pintarFiltros();
+    }
 
     function initFiltrosFase() {
         const contenedor = d.getElementById('filtros-fase-proyectos');
-        if (!contenedor) return;
-        contenedor.addEventListener('click', (e) => {
-            const btn = e.target.closest('[data-fase]');
-            if (!btn) return;
-            contenedor.querySelectorAll('[data-fase]').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_PROYECTOS_SELECTOR, 1, btn.getAttribute('data-fase'));
+        if (contenedor) {
+            contenedor.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-fase]');
+                if (!btn) return;
+                faseActiva = btn.getAttribute('data-fase') || '';
+                aplicarFiltros();
+            });
+        }
+        const panel = d.getElementById('proyectos-kpis-panel');
+        if (panel) {
+            panel.addEventListener('click', (e) => {
+                const card = e.target.closest('[data-estado-proy]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                estadoActivo = card.dataset.estadoProy === estadoActivo ? '' : card.dataset.estadoProy;
+                aplicarFiltros();
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', (e) => {
+            if (e.target && e.target.id === 'proyectos-kpis-panel') pintarFiltros();
         });
+        const quitar = d.getElementById('proyectos-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', () => { estadoActivo = ''; aplicarFiltros(); });
     }
 
     // ─── Event Delegation (Editar / Eliminar / Tareas Cortas) ──────────────────
@@ -171,6 +235,13 @@
         d.body.addEventListener('click', async (e) => {
             // Tareas cortas: delegado por proyectos.nueva_tarea.list.js
             // (escucha .btn-tareas-cortas sobre document.body, no se toca aqui)
+
+            // Toda la fila abre el proyecto (los botones siguen ahi para teclado y lectores).
+            const fila = e.target.closest('#tabla-proyectos tbody tr');
+            if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                fila.querySelector('.btn-edit-proyecto')?.click();
+                return;
+            }
 
             // Editar
             const btnEdit = e.target.closest('#tabla-proyectos .btn-edit-proyecto');
@@ -213,7 +284,7 @@
                         w.SintelFeedback?.success?.('Proyecto eliminado correctamente');
                         w.refreshProyectosTable?.();
                     } else {
-                        w.UIManager?.handleError?.(res, MOD) || alert('Error al eliminar');
+                        w.UIManager?.handleError?.(res, MOD) || w.SintelFeedback?.error?.('Error al eliminar el proyecto');
                     }
                 } catch (_) {
                     w.SintelFeedback?.error?.('Error al eliminar el proyecto');

@@ -1,36 +1,41 @@
-{% load sintel_ui %}
-{# kpis_proyectos.html — Fragmento HTMX: solo KPIs (la tabla ya no vive #}
-{# aqui, ver partials/tabla_proyectos.html -- DataTables). #}
+{% load currency_filters %}
+{# kpis_proyectos.html — Fragmento HTMX. Las tarjetas con data-estado-proy filtran la tabla (proyectos_list.js). #}
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="proyectos-kpis" style="--erp-kpi-min: 180px;">
 
-<div class="row g-3 mb-3" id="proyectos-kpis">
-  {% sintel_kpi_card icon="folder2-open" color="primary" value=kpis.total label="Total Proyectos" %}
-  {% sintel_kpi_card icon="lightning-charge" color="warning" value=kpis.ejecucion label="En Ejecucion" %}
-  {% sintel_kpi_card icon="hourglass-split" color="secondary" value=kpis.pendientes label="Pendientes" %}
-  {% sintel_kpi_card icon="check2-circle" color="success" value=kpis.completados label="Completados" %}
-  <div class="col-6 col-md-4 col-xl-2">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-2">
-        <div class="rounded-circle d-flex align-items-center justify-content-center flex-shrink-0" style="width:40px;height:40px;background:rgba(111,66,193,.1) !important;">
-          <i class="bi bi-bar-chart-line" style="color:#6f42c1;"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="fs-4 fw-bold lh-1 mb-1">{{ kpis.avance_prom }}%</div>
-          <div class="small text-muted text-truncate">Avance Prom.</div>
-        </div>
-      </div>
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Valor de los contratos">
+    <span class="erp-kpi__icon"><i class="bi bi-cash-stack"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Valor de los contratos</div>
+      <div class="erp-kpi__value erp-num">$ {{ kpis.cartera|format_cop }}</div>
+      <div class="erp-kpi__sub">{{ kpis.total }} proyecto{{ kpis.total|pluralize }} · avance promedio {{ kpis.avance_prom }}%</div>
     </div>
   </div>
-  <div class="col-6 col-md-4 col-xl-2">
-    <div class="card border-0 shadow-sm h-100">
-      <div class="card-body py-3 px-3 d-flex align-items-center gap-2">
-        <div class="rounded-circle bg-info bg-opacity-10 d-flex align-items-center justify-content-center flex-shrink-0" style="width:40px;height:40px;">
-          <i class="bi bi-cash-stack text-info"></i>
-        </div>
-        <div class="min-w-0">
-          <div class="fw-bold lh-1 mb-1" style="font-size:0.9rem;">$ {{ kpis.cartera|floatformat:"0g" }}</div>
-          <div class="small text-muted text-truncate">Cartera Total</div>
-        </div>
-      </div>
-    </div>
-  </div>
+
+  <button type="button" class="erp-kpi erp-kpi--pending" data-estado-proy="EN_PROCESO" aria-pressed="false" title="Ver los proyectos que se están trabajando">
+    <span class="erp-kpi__icon"><i class="bi bi-lightning-charge"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">En marcha</span>
+      <span class="erp-kpi__value d-block erp-num">{{ kpis.ejecucion }}</span>
+      <span class="erp-kpi__sub d-block">Se están trabajando ahora</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi" data-estado-proy="PENDIENTE" aria-pressed="false" title="Ver los proyectos que aún no arrancan">
+    <span class="erp-kpi__icon"><i class="bi bi-hourglass-split"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Por arrancar</span>
+      <span class="erp-kpi__value d-block erp-num">{{ kpis.pendientes }}</span>
+      <span class="erp-kpi__sub d-block">Esperando su turno</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-estado-proy="COMPLETADO" aria-pressed="false" title="Ver los proyectos terminados">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Terminados</span>
+      <span class="erp-kpi__value d-block erp-num">{{ kpis.completados }}</span>
+      <span class="erp-kpi__sub d-block">Ya entregados</span>
+    </span>
+  </button>
+
 </div>

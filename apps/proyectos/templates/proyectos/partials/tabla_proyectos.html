@@ -5,21 +5,21 @@
 {# POST /api/v1/proyectos/dt/. Indices de columna deben coincidir 1:1 con  #}
 {# fields_map/column_filters de ProyectoViewSet.dt().                     #}
 
-<div class="card shadow-sm border-0">
-  <div class="card-body p-0">
+<div class="erp-table-card">
+  <div>
     <div class="w-100" style="max-width:100%; overflow-x:auto;">
       <table id="tabla-proyectos" class="table table-hover align-middle mb-0 w-100">
         <thead>
           <tr>
             <th>Proyecto</th>
-            <th>Fase</th>
+            <th>Etapa</th>
             <th>Estado</th>
             <th>Avance</th>
             <th>Responsable</th>
             <th>Cliente</th>
             <th>Documentos</th>
-            <th>Período</th>
-            <th>Contrato / Margen</th>
+            <th>Plazo</th>
+            <th class="text-end">Contrato y margen</th>
             <th></th>
           </tr>
         </thead>

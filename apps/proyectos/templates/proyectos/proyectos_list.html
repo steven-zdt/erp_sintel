@@ -33,40 +33,51 @@
   <div class="tab-content" id="proyectos-subtab-content">
     <div class="tab-pane fade show active" id="tab-pane-proyectos-list" role="tabpanel" aria-labelledby="tab-proyectos-list" tabindex="0">
 
-      {# === Toolbar === #}
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3" id="toolbar-proyectos">
-        <div class="d-flex gap-2 flex-wrap align-items-center">
+      <div class="erp-page-header" id="toolbar-proyectos">
+        <div class="erp-page-header__text">
+          <p class="erp-page-header__hint">
+            Tus trabajos de principio a fin: planea, ejecuta y cierra cada proyecto viendo su avance, su costo y cuánto deja.
+          </p>
+        </div>
+        <div class="erp-page-header__actions">
+          <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.ProyectosModule?.refresh()" title="Actualizar" aria-label="Actualizar">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
           <button type="button" class="btn btn-primary btn-sm"
                   hx-get="/api/v1/proyectos/gestor-offcanvas/"
                   hx-target="#offcanvas-container-proyectos"
                   hx-swap="innerHTML"
-                  hx-on::after-request="if(event.detail.successful){ window.Sintel?.Core?.mostrarOffcanvasSeguro('offcanvas-proyecto'); }"
-            <i class="bi bi-folder-plus me-1"></i>Nuevo Proyecto
-          </button>
-          <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.ProyectosModule?.refresh()" title="Refrescar">
-            <i class="bi bi-arrow-clockwise"></i>
+                  hx-on::after-request="if(event.detail.successful){ window.Sintel?.Core?.mostrarOffcanvasSeguro('offcanvas-proyecto'); }">
+            <i class="bi bi-folder-plus me-1"></i>Nuevo proyecto
           </button>
         </div>
       </div>
 
-      {# === Filtros por Fase -- DataTables (columnSearch), ver proyectos_list.js === #}
-      <div class="d-flex gap-2 flex-wrap mb-3" id="filtros-fase-proyectos">
-        <button class="btn btn-sm btn-outline-dark active" data-fase="">
-          <i class="bi bi-grid-3x3-gap me-1"></i>Todos
-        </button>
-        <button class="btn btn-sm btn-outline-secondary" data-fase="BORRADOR">Borrador</button>
-        <button class="btn btn-sm btn-outline-info" data-fase="INICIO">Inicio</button>
-        <button class="btn btn-sm btn-outline-primary" data-fase="PLANEACION">Planeacion</button>
-        <button class="btn btn-sm btn-outline-warning" data-fase="EJECUCION">Ejecucion</button>
-        <button class="btn btn-sm btn-outline-success" data-fase="CIERRE">Cierre</button>
-      </div>
-
-      {# KPIs -- siguen server-rendered via HTMX (kpis_proyectos.html) #}
+      {# Indicadores (HTMX); las tarjetas con data-estado-proy filtran la tabla -- ver proyectos_list.js #}
       <div id="proyectos-kpis-panel"
            hx-get="{% url 'proyectos:proyecto-tabla' %}"
            hx-trigger="load, proyecto-updated from:body"
            hx-target="this"
            hx-swap="innerHTML"></div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mb-2">
+        <span id="proyectos-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta o una etapa para filtrar la lista</span>
+        <span id="proyectos-filtro-chip" class="erp-filter-chip d-none">
+          <span id="proyectos-filtro-chip-texto"></span>
+          <button type="button" id="proyectos-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+        </span>
+      </div>
+
+      {# Etapa del proyecto -- DataTables (columnSearch en la columna Fase), ver proyectos_list.js #}
+      <div class="d-flex gap-2 flex-wrap mb-3 align-items-center" id="filtros-fase-proyectos" role="group" aria-label="Filtrar por etapa">
+        <span class="small text-muted me-1">Etapa:</span>
+        <button class="btn btn-sm btn-dark active" data-fase="">Todas</button>
+        <button class="btn btn-sm btn-outline-secondary" data-fase="BORRADOR">Oportunidad</button>
+        <button class="btn btn-sm btn-outline-secondary" data-fase="INICIO">Inicio</button>
+        <button class="btn btn-sm btn-outline-secondary" data-fase="PLANEACION">Planeación</button>
+        <button class="btn btn-sm btn-outline-secondary" data-fase="EJECUCION">Ejecución</button>
+        <button class="btn btn-sm btn-outline-secondary" data-fase="CIERRE">Cierre</button>
+      </div>
 
       {# Tabla -- esqueleto estatico, poblado via ajax por proyectos_list.js #}
       {% include 'proyectos/partials/tabla_proyectos.html' %}
