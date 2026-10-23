@@ -45,66 +45,74 @@
   <div class="tab-content" id="proveedores-tab-content">
     {# ── TAB 1: Directorio de Proveedores ───────────────────────────────── #}
     <div class="tab-pane fade show active" id="subtab-directorio" role="tabpanel" aria-labelledby="subtab-directorio-btn">
-      <div class="card shadow-sm">
-        <div class="card-header bg-white py-3 px-3 d-block">
-          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <h6 class="mb-0 text-secondary fw-semibold">
-              <i class="bi bi-truck me-2"></i>Directorio de Proveedores
-            </h6>
 
-            <div class="d-flex align-items-center flex-wrap gap-2">
-              {# Boton Nuevo + Importar/Exportar + Refrescar #}
-              <a class="btn btn-outline-secondary btn-sm" href="/api/v1/proveedores/exportar/">
-                <i class="bi bi-download me-1"></i>Exportar
-              </a>
-              <button class="btn btn-outline-secondary btn-sm"
-                      hx-get="/api/v1/proveedores/render-offcanvas/importar/"
-                      hx-target="#offcanvas-container-proveedores"
-                      hx-swap="innerHTML">
-                <i class="bi bi-upload me-1"></i>Importar
-              </button>
-              <button class="btn btn-primary btn-sm"
-                      hx-get="/api/v1/proveedores/render-offcanvas/crear/"
-                      hx-target="#offcanvas-container-proveedores"
-                      hx-swap="innerHTML"
-                      data-module="proveedores"
-                      data-create-button>
-                <i class="bi bi-plus-lg me-1"></i>Nuevo Proveedor
-              </button>
-              <button class="btn btn-outline-secondary btn-sm" title="Refrescar" id="btn-refresh-proveedores">
-                <i class="bi bi-arrow-clockwise"></i>
-              </button>
-            </div>
-          </div>
-
-          {# Filtros por tipo -- DataTables (columnSearch), ver proveedores_main.js #}
-          <div class="d-flex gap-2 flex-wrap mt-3" id="filtros-tipo-proveedores">
-            <button class="btn btn-sm btn-outline-dark active" data-filtro-prov="">
-              <i class="bi bi-grid-3x3-gap me-1"></i>Todos
-            </button>
-            <button class="btn btn-sm btn-outline-info" data-filtro-prov="JURIDICA">
-              <i class="bi bi-building me-1"></i>Jurídicas
-            </button>
-            <button class="btn btn-sm btn-outline-secondary" data-filtro-prov="NATURAL">
-              <i class="bi bi-person me-1"></i>Naturales
-            </button>
-            <button class="btn btn-sm btn-outline-warning" data-filtro-prov="RETENEDOR">
-              <i class="bi bi-shield-check me-1"></i>Retenedores
-            </button>
-            <button class="btn btn-sm btn-outline-success" data-filtro-prov="ACTIVO">
-              <i class="bi bi-check-circle me-1"></i>Activos
-            </button>
-            <button class="btn btn-sm btn-outline-danger" data-filtro-prov="INACTIVO">
-              <i class="bi bi-x-circle me-1"></i>Inactivos
-            </button>
-          </div>
+      <div class="erp-page-header">
+        <div class="erp-page-header__text">
+          <p class="erp-page-header__hint">
+            Las empresas y personas a las que les compras. Desde aquí ves cuánto les debes y cuáles son agentes retenedores.
+          </p>
         </div>
-
-        <div class="card-body p-0">
-          {# Tabla -- esqueleto estatico, poblado via ajax por proveedores_main.js #}
-          {% include 'proveedores/partials/tabla_proveedores.html' %}
+        <div class="erp-page-header__actions">
+          <button class="btn btn-outline-secondary btn-sm" title="Actualizar" aria-label="Actualizar" id="btn-refresh-proveedores">
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+          <div class="dropdown">
+            <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
+              Más acciones
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm">
+              <li>
+                <button type="button" class="dropdown-item"
+                        hx-get="/api/v1/proveedores/render-offcanvas/importar/"
+                        hx-target="#offcanvas-container-proveedores"
+                        hx-swap="innerHTML">
+                  <i class="bi bi-upload me-2"></i>Importar desde Excel o CSV
+                  <small class="d-block text-muted ms-4">Carga muchos proveedores de una vez</small>
+                </button>
+              </li>
+              <li>
+                <a class="dropdown-item" href="/api/v1/proveedores/exportar/">
+                  <i class="bi bi-download me-2"></i>Exportar el directorio
+                  <small class="d-block text-muted ms-4">Descarga la lista en un archivo</small>
+                </a>
+              </li>
+            </ul>
+          </div>
+          <button class="btn btn-primary btn-sm"
+                  hx-get="/api/v1/proveedores/render-offcanvas/crear/"
+                  hx-target="#offcanvas-container-proveedores"
+                  hx-swap="innerHTML"
+                  data-module="proveedores"
+                  data-create-button>
+            <i class="bi bi-plus-lg me-1"></i>Nuevo proveedor
+          </button>
         </div>
       </div>
+
+      {# Indicadores (HTMX); las tarjetas con data-filtro-prov filtran la tabla -- ver proveedores_main.js #}
+      <div id="proveedores-kpis-panel"
+           hx-get="/api/v1/proveedores/render-kpis/"
+           hx-trigger="load, proveedor-updated from:body"
+           hx-target="this"
+           hx-swap="innerHTML"></div>
+
+      <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2" id="filtros-tipo-proveedores">
+        <div class="d-flex align-items-center gap-2 small text-muted">
+          <span id="proveedores-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+          <span id="proveedores-filtro-chip" class="erp-filter-chip d-none">
+            <span id="proveedores-filtro-chip-texto"></span>
+            <button type="button" id="proveedores-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+          </span>
+        </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Tipo de persona">
+          <button type="button" class="btn btn-outline-secondary active" data-tipo-prov="">Todos</button>
+          <button type="button" class="btn btn-outline-secondary" data-tipo-prov="JURIDICA"><i class="bi bi-building me-1"></i>Empresas</button>
+          <button type="button" class="btn btn-outline-secondary" data-tipo-prov="NATURAL"><i class="bi bi-person me-1"></i>Personas</button>
+        </div>
+      </div>
+
+      {# Tabla -- esqueleto estatico, poblado via ajax por proveedores_main.js #}
+      {% include 'proveedores/partials/tabla_proveedores.html' %}
     </div>
 
     {# ── TAB 2: Cuentas por Pagar ──────────────────────────────── #}

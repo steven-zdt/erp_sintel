@@ -160,6 +160,16 @@ class ProveedorSelector:
     """Clase selectora para inyección en mixins."""
 
     @staticmethod
+    def get_kpis() -> dict:
+        """Conteos del directorio para las tarjetas de la lista (una sola consulta)."""
+        return Proveedor.objects.all().aggregate(
+            total=Count("id"),
+            activos=Count(Case(When(activo=True, then=1), output_field=IntegerField())),
+            inactivos=Count(Case(When(activo=False, then=1), output_field=IntegerField())),
+            retenedores=Count(Case(When(es_retenedor=True, then=1), output_field=IntegerField())),
+        )
+
+    @staticmethod
     def get_list(search: str = None, filtro: str = None):
         """
         Retorna listado optimizado con representante principal precargado.

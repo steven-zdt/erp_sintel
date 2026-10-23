@@ -342,3 +342,9 @@ button.erp-step__toggle:focus-visible { outline: 3px solid var(--erp-info-soft);
 
 /* Fila de ítem con error */
 tr.erp-row-invalid td { background: var(--erp-danger-soft); }
+
+/* Numeracion automatica: un paso oculto no cuenta (sirve para formularios con secciones condicionales). */
+.erp-steps { counter-reset: erp-step; }
+.erp-step__num--auto { counter-increment: erp-step; }
+.erp-step__num--auto::before { content: counter(erp-step); }
+

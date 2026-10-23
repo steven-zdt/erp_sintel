@@ -298,6 +298,15 @@
       await guardar(form);
     });
 
+    // Un campo marcado en rojo vuelve a la normalidad en cuanto se corrige.
+    const quitarError = (ev) => {
+      if (!ev.target.classList || !ev.target.classList.contains('is-invalid')) return;
+      ev.target.classList.remove('is-invalid');
+      if (!form.querySelector('.is-invalid')) d.querySelector('#form-proveedor-feedback')?.classList.add('d-none');
+    };
+    form.addEventListener('input', quitarError);
+    form.addEventListener('change', quitarError);
+
     const btnGuardar = container.querySelector('#btn-guardar-proveedor');
     if (btnGuardar) {
       btnGuardar.addEventListener('click', () => form.requestSubmit());
@@ -390,11 +399,52 @@
     return null;
   }
 
+  // ── Errores junto al campo (en lugar del globo del navegador) ───────────
+
+  function marcarError(field, mensaje) {
+    field.classList.add('is-invalid');
+    let fb = field.parentNode.querySelector(':scope > .invalid-feedback');
+    if (!fb) {
+      fb = d.createElement('div');
+      fb.className = 'invalid-feedback';
+      field.insertAdjacentElement('afterend', fb);
+    }
+    fb.textContent = mensaje;
+  }
+
+  function mensajeDeCampo(field) {
+    if (field.validity.valueMissing) return 'Este dato es obligatorio.';
+    if (field.validity.typeMismatch) return 'El formato no es válido.';
+    if (field.validity.rangeUnderflow || field.validity.rangeOverflow) return 'El valor está fuera del rango permitido.';
+    return field.validationMessage || 'Revisa este dato.';
+  }
+
+  /** Marca los campos invalidos y lleva el foco al primero. Devuelve true si todo esta bien. */
+  function validarCamposRequeridos(form) {
+    form.querySelectorAll('.is-invalid').forEach((el) => el.classList.remove('is-invalid'));
+    const invalidos = [...form.querySelectorAll('input, select, textarea')].filter(
+      (f) => !f.disabled && f.offsetParent !== null && !f.checkValidity()
+    );
+    invalidos.forEach((f) => marcarError(f, mensajeDeCampo(f)));
+    const aviso = d.querySelector('#form-proveedor-feedback');
+    if (!invalidos.length) {
+      if (aviso) aviso.classList.add('d-none');
+      return true;
+    }
+    if (aviso) {
+      aviso.textContent = 'Revisa los campos marcados en rojo antes de guardar.';
+      aviso.classList.remove('d-none');
+    }
+    invalidos[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+    invalidos[0].focus({ preventScroll: true });
+    return false;
+  }
+
   /**
    * Persistencia Garantizada (Zero Trust + DOM Shield)
    */
   async function guardar(form) {
-    if (!form.checkValidity()) return form.reportValidity();
+    if (!validarCamposRequeridos(form)) return;
 
     const id = form.querySelector('#proveedor-id')?.value || '';
     const payload = buildPayload(form);

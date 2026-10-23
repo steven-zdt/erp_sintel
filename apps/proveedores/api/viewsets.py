@@ -36,6 +36,7 @@ from apps.proveedores.services.api_mixins import (
     ProveedorServiceMixin,
     RepresentanteServiceMixin,
 )
+from apps.proveedores.services.selectors import CuentasPagarSelector, ProveedorSelector
 
 logger = logging.getLogger(__name__)
 
@@ -261,6 +262,22 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
         detail=False,
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
+        url_path="render-kpis",
+    )
+    def render_kpis(self, request):
+        """Tarjetas de la lista (HTMX): cuanto se debe, activos, retenedores e inactivos."""
+        context = {
+            "kpis": ProveedorSelector.get_kpis(),
+            "por_pagar": CuentasPagarSelector.resumen_por_empresa(),
+        }
+        return render_template_safe(
+            context, "proveedores/partials/kpis_proveedores.html", request=request
+        )
+
+    @action(
+        detail=False,
+        methods=["get"],
+        renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="render-offcanvas/importar",
     )
     def render_offcanvas_importar(self, request):
@@ -438,7 +455,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         def _entero(clave, por_defecto):
             try:
                 return int(body.get(clave, por_defecto) or por_defecto)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 return por_defecto
 
         draw = _entero("draw", 0)

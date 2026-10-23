@@ -6,13 +6,16 @@
 <style>
   #offcanvas-proveedor {
     width: 720px !important;
+    max-width: 100vw;
   }
   #offcanvas-proveedor .offcanvas-body {
     padding: 1.5rem;
   }
   #offcanvas-proveedor .section-divider {
-    margin-bottom: 1.75rem;
+    padding: 1.1rem 0;
+    border-bottom: 1px solid var(--erp-border);
   }
+  #offcanvas-proveedor .section-divider:last-of-type { border-bottom: 0; }
   #offcanvas-proveedor .form-label {
     font-size: 0.8rem;
     font-weight: 600;
@@ -32,23 +35,6 @@
     border-color: #0d6efd;
     box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
   }
-  #offcanvas-proveedor .section-title {
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
-    border-bottom: 2px solid #e9ecef;
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-  }
-  #offcanvas-proveedor .section-title.s-primary   { color: #0d6efd; border-color: #cfe2ff; }
-  #offcanvas-proveedor .section-title.s-success   { color: #198754; border-color: #d1e7dd; }
-  #offcanvas-proveedor .section-title.s-info      { color: #0dcaf0; border-color: #cff4fc; }
-  #offcanvas-proveedor .section-title.s-warning   { color: #dc8500; border-color: #fff3cd; }
-  #offcanvas-proveedor .section-title.s-secondary { color: #6c757d; border-color: #e9ecef; }
   #offcanvas-proveedor .switch-card {
     display: flex;
     align-items: center;
@@ -66,9 +52,9 @@
     padding: 1rem;
   }
   #offcanvas-proveedor .offcanvas-footer {
-    border-top: 1px solid #dee2e6;
-    padding: 1rem 1.5rem;
-    background: #f8f9fa;
+    border-top: 1px solid var(--erp-border);
+    padding: 0.85rem 1.5rem;
+    background: #f9fafb;
     flex-shrink: 0;
   }
 </style>
@@ -78,12 +64,17 @@
      {% if modo_detalle and proveedor %}data-proveedor-uuid="{{ proveedor.uuid }}"{% endif %}>
 
   <div class="offcanvas-header border-bottom py-3 px-4">
+    <div>
     <h5 class="offcanvas-title fw-semibold" id="offcanvas-proveedor-label">
       <i class="bi bi-building-fill text-primary me-2"></i>
       <span id="offcanvas-proveedor-titulo">
-        {% if modo_detalle %}Detalle de Proveedor{% elif proveedor %}Editar Proveedor{% else %}Nuevo Proveedor{% endif %}
+        {% if modo_detalle %}Detalle del proveedor{% elif proveedor %}Editar proveedor{% else %}Nuevo proveedor{% endif %}
       </span>
     </h5>
+    <p class="small text-muted mb-0 mt-1">
+      {% if modo_detalle %}{{ proveedor.razon_social }}{% elif proveedor %}{{ proveedor.razon_social }}{% else %}Con nombre, documento y régimen ya puedes registrarle compras; el resto lo completas cuando quieras.{% endif %}
+    </p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
@@ -114,7 +105,7 @@
     {% if modo_detalle %}<div class="tab-pane fade show active p-3" id="tab-prov-info" role="tabpanel" tabindex="0">{% endif %}
     <div id="form-proveedor-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
 
-    <form id="form-proveedor" method="POST" onsubmit="return false;">
+    <form id="form-proveedor" class="erp-steps" method="POST" onsubmit="return false;" novalidate>
       <input type="hidden" id="proveedor-id" name="id"
              value="{% if proveedor %}{{ proveedor.uuid }}{% endif %}">
 
@@ -122,9 +113,13 @@
 
         {# ── 1. Identificación Legal ─────────────────────────────────── #}
         <div class="section-divider">
-          <p class="section-title s-primary">
-            <i class="bi bi-card-text"></i>Identificación Legal
-          </p>
+          <div class="erp-step__head">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div>
+              <h6 class="erp-step__title">¿Quién es el proveedor?</h6>
+              <p class="erp-step__hint">Los datos con que aparece en sus facturas.</p>
+            </div>
+          </div>
           <div class="row g-3">
             <div class="col-6">
               <label for="proveedor-tipo_persona" class="form-label">
@@ -162,7 +157,7 @@
               </label>
               <input type="text" class="form-control" id="proveedor-numero_documento" name="numero_documento"
                      value="{% if proveedor %}{{ proveedor.numero_documento }}{% endif %}"
-                     placeholder="Sin dígito de verificación" required>
+                     placeholder="Ej: 900123456 (sin dígito de verificación)" required>
             </div>
             <div class="col-2">
               <label for="proveedor-digito_verificacion" class="form-label">Díg. Verif.</label>
@@ -193,9 +188,13 @@
         {#     ProveedorBusinessService.crear_proveedor().)                  #}
         {% if not proveedor %}
         <div class="section-divider" id="seccion-representante">
-          <p class="section-title s-info">
-            <i class="bi bi-person-check"></i>Representante
-          </p>
+          <div class="erp-step__head">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div>
+              <h6 class="erp-step__title">Representante legal</h6>
+              <p class="erp-step__hint">La persona que responde por la empresa en los documentos.</p>
+            </div>
+          </div>
 
           {# NATURAL: representante = el usuario actual, precargado. Solo se #}
           {# pide numero de documento -- el sistema no lo tiene registrado.  #}
@@ -286,9 +285,13 @@
 
         {# ── 2. Información Tributaria ────────────────────────────────── #}
         <div class="section-divider">
-          <p class="section-title s-success">
-            <i class="bi bi-receipt"></i>Información Tributaria
-          </p>
+          <div class="erp-step__head">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div>
+              <h6 class="erp-step__title">Impuestos y retenciones</h6>
+              <p class="erp-step__hint">Define cómo se le calculan los impuestos en tus compras.</p>
+            </div>
+          </div>
           <div class="row g-3">
             <div class="col-6">
               <label for="proveedor-regimen_tributario" class="form-label">
@@ -416,9 +419,13 @@
 
         {# ── 3. Contacto y Ubicación ──────────────────────────────────── #}
         <div class="section-divider">
-          <p class="section-title s-info">
-            <i class="bi bi-geo-alt"></i>Contacto y Ubicación
-          </p>
+          <div class="erp-step__head">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div>
+              <h6 class="erp-step__title">¿Cómo contactarlo?</h6>
+              <p class="erp-step__hint">Opcional, pero útil para pedidos y pagos.</p>
+            </div>
+          </div>
           <div class="row g-3">
             <div class="col-6">
               <label for="proveedor-email_contacto" class="form-label">Email de Contacto</label>
@@ -464,9 +471,13 @@
 
         {# ── 4. Información Comercial y Bancaria ──────────────────────── #}
         <div class="section-divider">
-          <p class="section-title s-warning">
-            <i class="bi bi-bank"></i>Información Comercial y Bancaria
-          </p>
+          <div class="erp-step__head">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div>
+              <h6 class="erp-step__title">Condiciones de pago</h6>
+              <p class="erp-step__hint">El plazo que te da y la cuenta donde le pagas.</p>
+            </div>
+          </div>
           <div class="row g-3">
             <div class="col-3">
               <label for="proveedor-plazo_pago_dias" class="form-label">Plazo de Pago</label>
@@ -506,9 +517,13 @@
 
         {# ── 5. Observaciones ─────────────────────────────────────────── #}
         <div class="mb-2">
-          <p class="section-title s-secondary">
-            <i class="bi bi-file-text"></i>Observaciones
-          </p>
+          <div class="erp-step__head">
+            <span class="erp-step__num erp-step__num--auto"></span>
+            <div>
+              <h6 class="erp-step__title">Notas</h6>
+              <p class="erp-step__hint">Cualquier dato interno que convenga recordar.</p>
+            </div>
+          </div>
           <textarea class="form-control" id="proveedor-observaciones" name="observaciones" rows="3"
                     placeholder="Notas o condiciones adicionales del proveedor">{% if proveedor %}{{ proveedor.observaciones|default:'' }}{% endif %}</textarea>
         </div>
@@ -563,12 +578,12 @@
 
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">
         {% if modo_detalle %}Cerrar{% else %}Cancelar{% endif %}
       </button>
       {% if not modo_detalle %}
-        <button type="button" class="btn btn-primary btn-sm px-4" id="btn-guardar-proveedor">
-          <i class="bi bi-save me-1"></i>{% if proveedor %}Actualizar{% else %}Crear{% endif %} Proveedor
+        <button type="button" class="btn btn-primary btn-sm" id="btn-guardar-proveedor">
+          <i class="bi bi-save me-1"></i>{% if proveedor %}Guardar cambios{% else %}Guardar proveedor{% endif %}
         </button>
       {% endif %}
     </div>
