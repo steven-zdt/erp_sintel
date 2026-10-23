@@ -43,15 +43,15 @@
     function renderEmpleado(data, type, row) {
         var nombre = (row.primer_nombre + ' ' + row.primer_apellido).trim();
         var total = row.total_liquidaciones || 0;
-        var cls = total > 0 ? 'bg-primary' : 'bg-secondary';
-        return '<div class="fw-semibold text-truncate" style="font-size:.8rem;" title="' + escapeHtml(nombre) + '">' +
-            '<i class="bi bi-person-fill text-info me-1"></i>' + escapeHtml(nombre) + '</div>' +
-            '<div class="text-muted" style="font-size:.68rem;">' + escapeHtml(row.numero_documento || '') + '</div>' +
-            '<span class="badge ' + cls + '" style="font-size:.7rem;">' + total + '</span>';
+        var ini = ((row.primer_nombre || '?').slice(0, 1) + (row.primer_apellido || '').slice(0, 1)).toUpperCase();
+        var txt = total > 0 ? total + (total === 1 ? ' liquidación' : ' liquidaciones') : 'Sin liquidaciones';
+        return '<div class="erp-party"><span class="erp-avatar" style="--avatar-bg:#2563eb;width:30px;height:30px;font-size:.7rem" aria-hidden="true">' + escapeHtml(ini) + '</span>' +
+            '<div class="lh-sm min-w-0"><div class="erp-party__name text-truncate" style="max-width:170px" title="' + escapeHtml(nombre) + '">' + escapeHtml(nombre) + '</div>' +
+            '<div class="erp-party__meta">' + txt + '</div></div></div>';
     }
 
     var COLUMNS = [
-        { data: null, title: 'Empleado', orderable: false, render: renderEmpleado },
+        { data: null, title: 'Colaborador', orderable: false, render: renderEmpleado },
     ];
 
     function initMasterTabla() {

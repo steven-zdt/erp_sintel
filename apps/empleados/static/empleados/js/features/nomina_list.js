@@ -40,9 +40,9 @@
     let periodoActivoUuid = null;
 
     var BADGE_ESTADO_PERIODO = {
-        ABIERTO: 'bg-primary', PRELIQUIDADO: 'bg-info text-dark', EN_REVISION: 'bg-warning text-dark',
-        APROBADO: 'bg-info text-dark', PAGADO: 'bg-success', CERRADO: 'bg-secondary',
-        ANULADO: 'bg-danger', BLOQUEADO: 'bg-dark',
+        ABIERTO: 'erp-badge--info', PRELIQUIDADO: 'erp-badge--info', EN_REVISION: 'erp-badge--pending',
+        APROBADO: 'erp-badge--info', PAGADO: 'erp-badge--ok', CERRADO: '',
+        ANULADO: 'erp-badge--danger', BLOQUEADO: 'erp-badge--danger',
     };
 
     function escapeHtml(str) {
@@ -55,11 +55,12 @@
     // identificador + badge de conteo) -- el resto de columnas del dt()
     // compartido con "Periodos de Nomina" quedan ocultas (ver COLUMNS).
     function renderPeriodoMaster(value, type, row) {
-        var cls = BADGE_ESTADO_PERIODO[row.estado] || 'bg-secondary';
+        var cls = BADGE_ESTADO_PERIODO[row.estado] || '';
+        var n = row.empleados_count || 0;
         return '<div class="d-flex align-items-start justify-content-between gap-1 py-1">' +
-            '<div class="lh-sm"><div class="fw-semibold small font-monospace">' + escapeHtml(value) + '</div>' +
-            '<div class="mt-1"><span class="badge ' + cls + '" style="font-size:.65rem;">' + escapeHtml(row.estado_display || row.estado) + '</span></div></div>' +
-            '<span class="badge bg-primary-subtle text-primary border border-primary-subtle flex-shrink-0 mt-1" title="Nóminas en este período">' + (row.empleados_count || 0) + '</span>' +
+            '<div class="lh-sm"><div class="fw-semibold small">' + escapeHtml(value) + '</div>' +
+            '<div class="mt-1"><span class="erp-badge ' + cls + '">' + escapeHtml(row.estado_display || row.estado) + '</span></div></div>' +
+            '<span class="small text-muted flex-shrink-0 mt-1" title="Pagos de nómina en este período"><i class="bi bi-people me-1"></i>' + n + '</span>' +
             '</div>';
     }
 

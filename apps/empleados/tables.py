@@ -24,10 +24,10 @@ from apps.core.formatting import formatear_cop, formatear_numero_cop
 from apps.empleados.models import Devengo, LiquidacionPrestacion
 
 _BADGE_TIPO_LIQUIDACION = {
-    "PRIMA_SERVICIOS": ("bg-info text-dark", "bi-award", "Prima"),
-    "CESANTIAS": ("bg-warning text-dark", "bi-piggy-bank", "Cesantías"),
-    "VACACIONES": ("bg-success", "bi-sun", "Vacaciones"),
-    "LIQUIDACION_DEFINITIVA": ("bg-danger", "bi-file-earmark-break", "Liquidación"),
+    "PRIMA_SERVICIOS": ("erp-badge--info", "bi-award", "Prima de servicios"),
+    "CESANTIAS": ("erp-badge--pending", "bi-piggy-bank", "Cesantías"),
+    "VACACIONES": ("erp-badge--ok", "bi-sun", "Vacaciones"),
+    "LIQUIDACION_DEFINITIVA": ("erp-badge--danger", "bi-file-earmark-break", "Liquidación final"),
 }
 
 
@@ -40,11 +40,11 @@ class DevengoDetailTable(tables.Table):
     # creacion de nomina solo exige periodo_mes. Con ese accessor la columna salia
     # siempre vacia aunque render_periodo tuviera el fallback correcto a periodo_mes.
     periodo = tables.Column(accessor="periodo_mes", verbose_name="Período", orderable=False)
-    dias_laborados = tables.Column(verbose_name="Días")
-    fecha_pago = tables.DateColumn(verbose_name="Fecha Pago", format="d M Y")
-    salario_base = tables.Column(verbose_name="Salario Base")
-    valor_horas_extras = tables.Column(verbose_name="H.E. y Recargos")
-    neto_pagar = tables.Column(verbose_name="Neto a Pagar")
+    dias_laborados = tables.Column(verbose_name="Días trabajados")
+    fecha_pago = tables.DateColumn(verbose_name="Se paga", format="d M Y")
+    salario_base = tables.Column(verbose_name="Salario base")
+    valor_horas_extras = tables.Column(verbose_name="Horas extra y recargos")
+    neto_pagar = tables.Column(verbose_name="Neto a pagar")
     anulado = tables.Column(verbose_name="Estado")
     acciones = tables.Column(empty_values=(), orderable=False, verbose_name="")
 
@@ -62,7 +62,7 @@ class DevengoDetailTable(tables.Table):
             "acciones",
         )
         attrs = {"class": "table table-hover align-middle mb-0", "id": "tabla-nomina-detail"}
-        empty_text = "Sin nóminas para este empleado"
+        empty_text = "Este colaborador aún no tiene pagos de nómina"
         order_by = ("-fecha_pago", "-periodo_mes")
 
     def render_periodo(self, record):
@@ -76,8 +76,8 @@ class DevengoDetailTable(tables.Table):
 
     def render_dias_laborados(self, value):
         return format_html(
-            '<span class="badge bg-primary-subtle text-primary border border-primary-subtle">{}</span>',
-            value or 0,
+            '<span class="erp-badge">{} días</span>',
+            f"{float(value or 0):g}",
         )
 
     def render_salario_base(self, value):
@@ -86,24 +86,28 @@ class DevengoDetailTable(tables.Table):
     def render_valor_horas_extras(self, value):
         if value:
             return format_html(
-                '<span class="text-warning fw-semibold">${}</span>', formatear_numero_cop(value, 0)
+                '<span class="erp-money erp-num">${}</span>', formatear_numero_cop(value, 0)
             )
         return mark_safe('<span class="text-muted">—</span>')
 
     def render_neto_pagar(self, record):
         if record.anulado:
             return format_html(
-                '<span class="text-decoration-line-through text-muted small">${}</span> <span class="badge bg-danger ms-1">Anulada</span>',
+                '<span class="text-decoration-line-through text-muted small">${}</span> <span class="erp-badge erp-badge--danger ms-1">Anulada</span>',
                 formatear_numero_cop(record.neto_pagar, 0),
             )
         return format_html(
-            '<strong class="text-success">${}</strong>', formatear_numero_cop(record.neto_pagar, 0)
+            '<span class="erp-money erp-num">${}</span>', formatear_numero_cop(record.neto_pagar, 0)
         )
 
     def render_anulado(self, value):
         if value:
-            return mark_safe('<span class="badge bg-danger">Anulado</span>')
-        return mark_safe('<span class="badge bg-success">Activo</span>')
+            return mark_safe(
+                '<span class="erp-badge erp-badge--danger"><i class="bi bi-x-octagon-fill"></i>Anulado</span>'
+            )
+        return mark_safe(
+            '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Vigente</span>'
+        )
 
     def render_acciones(self, record):
         # feature 2026-09-10: "Ver" (detalle solo lectura) + "PDF" (desprendible
@@ -118,11 +122,11 @@ class DevengoDetailTable(tables.Table):
         # ya eliminaba en duro sin restriccion de estado -- solo le faltaba
         # el boton en esta columna. Disponible tanto activa como anulada.
         botones = format_html(
-            '<button type="button" class="btn btn-sm btn-outline-info btn-ver-nomina" data-uuid="{0}" title="Ver detalle">'
+            '<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-nomina" data-uuid="{0}" title="Ver detalle" aria-label="Ver detalle">'
             '<i class="bi bi-eye"></i></button>'
-            '<a href="/api/v1/empleados/devengos/{0}/pdf/" target="_blank" class="btn btn-sm btn-outline-danger" title="Generar desprendible PDF">'
+            '<a href="/api/v1/empleados/devengos/{0}/pdf/" target="_blank" class="btn btn-sm btn-outline-secondary" title="Desprendible de pago (PDF)" aria-label="Desprendible PDF">'
             '<i class="bi bi-file-earmark-pdf"></i></a>'
-            '<button type="button" class="btn btn-outline-dark btn-eliminar-nomina" data-uuid="{0}" title="Eliminar nómina definitivamente">'
+            '<button type="button" class="btn btn-outline-danger btn-eliminar-nomina" data-uuid="{0}" title="Eliminar definitivamente" aria-label="Eliminar nómina">'
             '<i class="bi bi-trash"></i></button>',
             record.uuid,
         )
@@ -131,9 +135,9 @@ class DevengoDetailTable(tables.Table):
         return format_html(
             '<div class="btn-group btn-group-sm">{0}'
             '<button type="button" class="btn btn-outline-primary btn-editar-nomina" data-uuid="{1}" '
-            'data-empleado-uuid="{2}" data-empleado-nombre="{3}" title="Editar nómina">'
+            'data-empleado-uuid="{2}" data-empleado-nombre="{3}" title="Editar" aria-label="Editar nómina">'
             '<i class="bi bi-pencil"></i></button>'
-            '<button type="button" class="btn btn-outline-danger btn-anular-nomina" data-uuid="{1}" title="Anular nómina">'
+            '<button type="button" class="btn btn-outline-warning btn-anular-nomina" data-uuid="{1}" title="Anular: queda sin efecto pero se conserva" aria-label="Anular nómina">'
             '<i class="bi bi-slash-circle"></i></button></div>',
             botones,
             record.uuid,
@@ -156,13 +160,13 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
     el empleado ya esta fijo por ?empleado_uuid= y se muestra en el header).
     """
 
-    empleado = tables.Column(accessor="empleado", verbose_name="Empleado", orderable=False)
+    empleado = tables.Column(accessor="empleado", verbose_name="Colaborador", orderable=False)
     # DEUDA-31 (AUDITORIA_FLUJO_EMPLEADOS.md): aprobacion/pago INDIVIDUAL
     # por empleado dentro del periodo -- antes solo existia a nivel de
     # PeriodoNomina completo. Columna nueva, exclusiva de esta vista (la
     # del empleado en DevengoDetailTable no la necesita: ahi el usuario ya
     # esta viendo el historico de UN empleado, no gestionando un periodo).
-    estado_pago = tables.Column(verbose_name="Aprobación/Pago", orderable=False)
+    estado_pago = tables.Column(verbose_name="Avance del pago", orderable=False)
 
     class Meta(DevengoDetailTable.Meta):
         sequence = (
@@ -177,7 +181,7 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
             "anulado",
             "acciones",
         )
-        empty_text = "Sin nóminas creadas en este período"
+        empty_text = "Aún no hay pagos de nómina en este período"
 
     def render_empleado(self, record):
         return format_html(
@@ -189,12 +193,14 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
 
     def render_estado_pago(self, record):
         badges = {
-            "PENDIENTE": ("bg-secondary-subtle text-secondary-emphasis", "Pendiente"),
-            "APROBADO": ("bg-info-subtle text-info-emphasis", "Aprobado"),
-            "PAGADO": ("bg-success-subtle text-success-emphasis", "Pagado"),
+            "PENDIENTE": ("erp-badge--pending", "bi-hourglass-split", "Por aprobar"),
+            "APROBADO": ("erp-badge--info", "bi-hand-thumbs-up", "Aprobado: falta pagar"),
+            "PAGADO": ("erp-badge--ok", "bi-cash-coin", "Pagado"),
         }
-        clase, etiqueta = badges.get(record.estado_pago, badges["PENDIENTE"])
-        return format_html('<span class="badge {}">{}</span>', clase, etiqueta)
+        clase, icono, etiqueta = badges.get(record.estado_pago, badges["PENDIENTE"])
+        return format_html(
+            '<span class="erp-badge {}"><i class="bi {}"></i>{}</span>', clase, icono, etiqueta
+        )
 
     def render_acciones(self, record):
         # Reutiliza los botones ya probados de la clase base (Ver/PDF/
@@ -207,14 +213,14 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
         if record.estado_pago == "PENDIENTE":
             acciones_pago = format_html(
                 '<button type="button" class="btn btn-outline-secondary btn-enviar-revision-individual" '
-                'data-uuid="{}" title="Enviar a revisión (Centro de Aprobaciones)">'
+                'data-uuid="{}" title="Enviar a revisión (Centro de Aprobaciones)" aria-label="Enviar a revisión">'
                 '<i class="bi bi-send-check"></i></button>',
                 record.uuid,
             )
         elif record.estado_pago == "APROBADO":
             acciones_pago = format_html(
                 '<button type="button" class="btn btn-outline-success btn-marcar-pagado-individual" '
-                'data-uuid="{}" title="Registrar pago de esta nómina">'
+                'data-uuid="{}" title="Registrar que ya se pagó" aria-label="Registrar pago">'
                 '<i class="bi bi-cash-stack"></i></button>',
                 record.uuid,
             )
@@ -233,9 +239,9 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
 class LiquidacionDetailTable(tables.Table):
     """Detail: historico de liquidaciones del empleado seleccionado en el master."""
 
-    tipo_liquidacion = tables.Column(verbose_name="Tipo")
-    fecha_corte = tables.Column(verbose_name="Corte")
-    base_salarial = tables.Column(verbose_name="Base Salarial")
+    tipo_liquidacion = tables.Column(verbose_name="Concepto")
+    fecha_corte = tables.Column(verbose_name="Fecha de corte")
+    base_salarial = tables.Column(verbose_name="Base salarial")
     valor_total = tables.Column(verbose_name="Total")
     estado = tables.Column(verbose_name="Estado")
     acciones = tables.Column(empty_values=(), orderable=False, verbose_name="")
@@ -252,15 +258,15 @@ class LiquidacionDetailTable(tables.Table):
             "acciones",
         )
         attrs = {"class": "table table-hover align-middle mb-0", "id": "tabla-liquidacion-detail"}
-        empty_text = "Sin liquidaciones para este empleado"
+        empty_text = "Este colaborador aún no tiene liquidaciones"
         order_by = "-fecha_corte"
 
-    def render_tipo_liquidacion(self, value):
-        cls, icon, label = _BADGE_TIPO_LIQUIDACION.get(
-            value, ("bg-secondary", "bi-calculator", value or "—")
-        )
+    def render_tipo_liquidacion(self, value, record):
+        # `value` llega como la etiqueta de las choices (no el codigo): se busca por el codigo real.
+        value = record.tipo_liquidacion
+        cls, icon, label = _BADGE_TIPO_LIQUIDACION.get(value, ("", "bi-calculator", value or "—"))
         return format_html(
-            '<span class="badge {}" style="font-size:.68rem;"><i class="bi {} me-1"></i>{}</span>',
+            '<span class="erp-badge {}"><i class="bi {}"></i>{}</span>',
             cls,
             icon,
             label,
@@ -281,27 +287,27 @@ class LiquidacionDetailTable(tables.Table):
 
     def render_valor_total(self, value):
         return format_html(
-            '<span class="font-monospace fw-bold text-success">${}</span>',
+            '<span class="erp-money erp-num">${}</span>',
             formatear_numero_cop(value, 0),
         )
 
     def render_estado(self, value):
         if value == "PAGADO":
             return mark_safe(
-                '<span class="badge bg-success" style="font-size:.68rem;"><i class="bi bi-check2-all me-1"></i>Pagado</span>'
+                '<span class="erp-badge erp-badge--ok"><i class="bi bi-check2-all"></i>Pagado</span>'
             )
         return mark_safe(
-            '<span class="badge bg-warning text-dark" style="font-size:.68rem;"><i class="bi bi-hourglass-split me-1"></i>Proyectado</span>'
+            '<span class="erp-badge erp-badge--pending" title="Calculada, aún no se paga"><i class="bi bi-hourglass-split"></i>Por pagar</span>'
         )
 
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm">'
-            '<button class="btn btn-outline-primary py-0 px-2 btn-ver-liquidacion" data-uuid="{0}" title="Ver liquidación">'
+            '<button class="btn btn-outline-secondary py-0 px-2 btn-ver-liquidacion" data-uuid="{0}" title="Ver liquidación" aria-label="Ver liquidación">'
             '<i class="bi bi-eye"></i></button>'
-            '<a class="btn btn-outline-danger py-0 px-2" href="/api/v1/empleados/liquidaciones-prestaciones/{0}/pdf/" target="_blank" title="PDF">'
+            '<a class="btn btn-outline-secondary py-0 px-2" href="/api/v1/empleados/liquidaciones-prestaciones/{0}/pdf/" target="_blank" title="Descargar PDF" aria-label="Descargar PDF">'
             '<i class="bi bi-file-earmark-pdf"></i></a>'
-            '<button class="btn btn-outline-secondary py-0 px-2 btn-eliminar-liquidacion" data-uuid="{0}" title="Eliminar">'
+            '<button class="btn btn-outline-danger py-0 px-2 btn-eliminar-liquidacion" data-uuid="{0}" title="Eliminar" aria-label="Eliminar liquidación">'
             '<i class="bi bi-trash"></i></button>'
             "</div>",
             record.uuid,
