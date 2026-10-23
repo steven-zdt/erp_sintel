@@ -1,9 +1,8 @@
 {# offcanvas_crear_liquidacion.html - Formulario para CREAR/SIMULAR Liquidacion de Prestaciones #}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-liquidacion-crear" aria-labelledby="offcanvas-liquidacion-crear-label" style="width: 90%; max-width: 750px;">
-  <div class="offcanvas-header border-bottom bg-light">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-liquidacion-crear-label">
-      <i class="bi bi-calculator-fill text-info me-2"></i>
-      <span>Liquidacion de Prestaciones Sociales</span>
+      <span>Liquidación al retirar a un colaborador</span>
       {% if empleado %}
         <small class="text-muted d-block mt-1">{{ empleado.nombre_completo }}</small>
       {% endif %}
@@ -35,7 +34,7 @@
               <small class="text-muted font-monospace">{{ empleado.numero_documento }}</small>
             </div>
             <div class="col-md-6">
-              <label class="form-label text-muted small mb-1">Contrato Activo</label>
+              <label class="form-label text-muted small mb-1">Contrato vigente</label>
               {% if contrato %}
                 <div class="fw-semibold py-1 text-dark">
                   Cargo: {{ contrato.cargo }} ({{ contrato.get_tipo_display }})
@@ -53,9 +52,9 @@
         {% else %}
           <div class="row g-3">
             <div class="col-md-12">
-              <label for="liquidacion-crear-empleado-select" class="form-label text-danger fw-bold">Seleccionar Empleado *</label>
+              <label for="liquidacion-crear-empleado-select" class="form-label fw-bold">Colaborador <span class="text-danger">*</span></label>
               <select class="form-select select2-simple" id="liquidacion-crear-empleado-select" name="empleado_id" required>
-                <option value="">Seleccione un empleado con contrato activo...</option>
+                <option value="">Elige al colaborador (con contrato vigente)…</option>
                 {% for emp in empleados_disponibles %}
                   <option value="{{ emp.id }}">{{ emp.primer_nombre }} {{ emp.primer_apellido }} (Doc: {{ emp.numero_documento }})</option>
                 {% endfor %}
@@ -87,7 +86,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="liquidacion-crear-tipo" class="form-label text-danger fw-bold">Tipo de Liquidacion *</label>
+            <label for="liquidacion-crear-tipo" class="form-label fw-bold">Motivo de la liquidación <span class="text-danger">*</span></label>
             <select class="form-select" id="liquidacion-crear-tipo" name="tipo_liquidacion" required>
               {% for val, label in tipos_liquidacion %}
                 <option value="{{ val }}" {% if val == 'LIQUIDACION_DEFINITIVA' %}selected{% endif %}>{{ label }}</option>
@@ -95,11 +94,11 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-fecha-corte" class="form-label text-danger fw-bold">Fecha Corte / Liquidacion *</label>
+            <label for="liquidacion-crear-fecha-corte" class="form-label fw-bold">Fecha de corte <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="liquidacion-crear-fecha-corte" name="fecha_corte" required>
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-dias-salario" class="form-label fw-bold text-dark">Días de Salario Pendientes</label>
+            <label for="liquidacion-crear-dias-salario" class="form-label fw-bold text-dark">Días de salario pendientes</label>
             <input type="number" class="form-control" id="liquidacion-crear-dias-salario" name="dias_salario_pendiente" value="0" min="0" step="1">
           </div>
           <div class="col-md-6">
@@ -119,7 +118,7 @@
           <h6 class="text-primary border-bottom pb-2 mb-0 flex-grow-1">
             <i class="bi bi-file-earmark-spreadsheet me-2"></i>Simulacion de Liquidacion
           </h6>
-          <button type="button" class="btn btn-outline-info btn-sm ms-3" id="btn-simular-liquidacion" style="margin-bottom: 6px;">
+          <button type="button" class="btn btn-outline-info btn-sm ms-3" id="btn-simular-liquidacion" title="Calcula cuánto se le debe sin guardar nada" style="margin-bottom: 6px;">
             <i class="bi bi-play-circle me-1"></i>Calcular
           </button>
         </div>
@@ -227,11 +226,9 @@
   </div>
   <div class="offcanvas-footer border-top bg-light p-3">
     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
-        <i class="bi bi-x-lg me-1"></i>Cancelar
-      </button>
-      <button type="button" class="btn btn-success" id="btn-guardar-liquidacion-crear">
-        <i class="bi bi-check-lg me-1"></i>Registrar Liquidacion
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-guardar-liquidacion-crear">
+        <i class="bi bi-check-circle me-1"></i>Registrar liquidación
       </button>
     </div>
   </div>

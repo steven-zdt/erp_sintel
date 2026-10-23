@@ -7,7 +7,7 @@
   <div class="offcanvas-header border-bottom bg-light">
     <h5 class="offcanvas-title" id="offcanvas-contrato-editar-label">
       <i class="bi bi-pencil-square me-2"></i>
-      <span>Editar Contrato</span>
+      <span>Editar contrato</span>
       {% if contrato %}
         <small class="text-muted d-block mt-1">{{ contrato.empleado.nombre_completo }}</small>
       {% endif %}
@@ -42,9 +42,9 @@
         {% endif %}
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-editar-tipo" class="form-label text-danger fw-bold">Tipo de Contrato *</label>
+            <label for="contrato-editar-tipo" class="form-label fw-bold">Tipo de contrato <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-tipo" name="tipo" required>
-              <option value="">Seleccione un tipo</option>
+              <option value="">Elige el tipo</option>
               <option value="FIJO" {% if contrato and contrato.tipo == "FIJO" %}selected{% endif %}>Término Fijo</option>
               <option value="INDEF" {% if contrato and contrato.tipo == "INDEF" %}selected{% endif %}>Indefinido</option>
               <option value="OBRA" {% if contrato and contrato.tipo == "OBRA" %}selected{% endif %}>Obra o Labor</option>
@@ -52,7 +52,7 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="contrato-editar-estado" class="form-label text-danger fw-bold">Estado *</label>
+            <label for="contrato-editar-estado" class="form-label fw-bold">Estado <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-estado" name="estado" required>
               <option value="ACTIVO" {% if contrato and contrato.estado == "ACTIVO" %}selected{% endif %}>Activo</option>
               <option value="INACTIVO" {% if contrato and contrato.estado == "INACTIVO" %}selected{% endif %}>Inactivo</option>
@@ -69,13 +69,13 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-editar-fecha_inicio" class="form-label text-danger fw-bold">Fecha Inicio *</label>
+            <label for="contrato-editar-fecha_inicio" class="form-label fw-bold">Desde <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="contrato-editar-fecha_inicio" name="fecha_inicio" 
                    value="{% if contrato %}{{ contrato.fecha_inicio|date:'Y-m-d' }}{% endif %}" 
                    required>
           </div>
           <div class="col-md-6">
-            <label for="contrato-editar-fecha_fin" class="form-label">Fecha Fin</label>
+            <label for="contrato-editar-fecha_fin" class="form-label">Hasta</label>
             <div class="input-group">
               <input type="date" class="form-control" id="contrato-editar-fecha_fin" name="fecha_fin" 
                      value="{% if contrato and contrato.fecha_fin %}{{ contrato.fecha_fin|date:'Y-m-d' }}{% endif %}">
@@ -95,7 +95,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="contrato-editar-cargo" class="form-label text-danger fw-bold">Cargo *</label>
+            <label for="contrato-editar-cargo" class="form-label fw-bold">Cargo <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="contrato-editar-cargo" name="cargo" 
                    value="{% if contrato %}{{ contrato.cargo }}{% endif %}" 
                    placeholder="Cargo del empleado" required>
@@ -110,21 +110,21 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-editar-salario_mensual" class="form-label text-danger fw-bold">Salario Mensual (COP) *</label>
+            <label for="contrato-editar-salario_mensual" class="form-label fw-bold">Salario mensual (COP) <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="contrato-editar-salario_mensual" name="salario_mensual" 
                    value="{% if contrato %}{{ contrato.salario_mensual|unlocalize }}{% endif %}" 
                    step="0.01" min="0" required>
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
           </div>
           <div class="col-md-6">
-            <label for="contrato-editar-auxilio_transporte" class="form-label">Auxilio de Transporte (COP)</label>
+            <label for="contrato-editar-auxilio_transporte" class="form-label">Auxilio de transporte (COP)</label>
             <input type="number" class="form-control" id="contrato-editar-auxilio_transporte" name="auxilio_transporte"
                    value="{% if contrato %}{{ contrato.auxilio_transporte|default:0|unlocalize }}{% else %}0{% endif %}"
                    step="0.01" min="0">
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
           </div>
           <div class="col-md-6">
-            <label for="contrato-editar-horas_semanales" class="form-label text-danger fw-bold">Jornada Semanal *</label>
+            <label for="contrato-editar-horas_semanales" class="form-label fw-bold">Jornada semanal <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-horas_semanales" name="horas_semanales" required>
               {% with hs=contrato.horas_semanales|default:42 %}
               <option value="42" {% if hs == 42 %}selected{% endif %}>42 h/semana — Estándar Colombia 2026</option>
@@ -137,7 +137,7 @@
             <small class="form-text text-muted">Ley 2101/2021 — base para cálculo de H.E. y recargos</small>
           </div>
           <div class="col-md-12">
-            <label for="contrato-editar-prestamos_empresa" class="form-label">Préstamos de la Empresa (COP)</label>
+            <label for="contrato-editar-prestamos_empresa" class="form-label">Préstamos de la empresa (COP)</label>
             <input type="number" class="form-control" id="contrato-editar-prestamos_empresa" name="prestamos_empresa" 
                    value="{% if contrato %}{{ contrato.prestamos_empresa|default:0|unlocalize }}{% else %}0{% endif %}" 
                    step="0.01" min="0" 
@@ -154,7 +154,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="contrato-editar-archivo_pdf" class="form-label">Archivo PDF del Contrato</label>
+            <label for="contrato-editar-archivo_pdf" class="form-label">Archivo PDF del contrato</label>
             <input type="file" class="form-control" id="contrato-editar-archivo_pdf" name="archivo_pdf" accept=".pdf" 
                    aria-label="Subir archivo PDF del contrato">
             <small class="form-text text-muted">Copia digital del contrato firmado (PDF) - Opcional</small>
@@ -171,7 +171,7 @@
   {# ⚠️ Offcanvas Footer para botones de acción #}
   <div class="offcanvas-footer border-top bg-light p-3">
     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">
         <i class="bi bi-x-lg me-1"></i>Cancelar
       </button>
       {# v2026-10-06: ver el comentario equivalente en offcanvas_crear_contrato.html -- #}

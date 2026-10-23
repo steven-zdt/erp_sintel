@@ -77,11 +77,11 @@
       {# ── 1. Identificación ──────────────────────────────────────── #}
       <div class="section-divider">
         <p class="section-title s-primary">
-          <i class="bi bi-card-text"></i>Identificación
+          <i class="bi bi-card-text"></i>¿Quién es?
         </p>
         <div class="row g-3">
           <div class="col-6">
-            <label for="empleado-tipo_documento" class="form-label">Tipo Documento</label>
+            <label for="empleado-tipo_documento" class="form-label">Tipo de documento</label>
             <select class="form-select" id="empleado-tipo_documento" name="tipo_documento" required>
               <option value="CC" {% if empleado.tipo_documento == "CC" %}selected{% endif %}>Cédula de Ciudadanía</option>
               <option value="CE" {% if empleado.tipo_documento == "CE" %}selected{% endif %}>Cédula de Extranjería</option>
@@ -90,27 +90,27 @@
             </select>
           </div>
           <div class="col-6">
-            <label for="empleado-numero_documento" class="form-label">Número Documento</label>
+            <label for="empleado-numero_documento" class="form-label">Número de documento</label>
             <input type="text" class="form-control" id="empleado-numero_documento" name="numero_documento"
                    value="{{ empleado.numero_documento }}" required>
           </div>
           <div class="col-6">
-            <label for="empleado-primer_nombre" class="form-label">Primer Nombre</label>
+            <label for="empleado-primer_nombre" class="form-label">Primer nombre</label>
             <input type="text" class="form-control" id="empleado-primer_nombre" name="primer_nombre"
                    value="{{ empleado.primer_nombre }}" required>
           </div>
           <div class="col-6">
-            <label for="empleado-segundo_nombre" class="form-label">Segundo Nombre</label>
+            <label for="empleado-segundo_nombre" class="form-label">Segundo nombre</label>
             <input type="text" class="form-control" id="empleado-segundo_nombre" name="segundo_nombre"
                    value="{{ empleado.segundo_nombre|default:'' }}">
           </div>
           <div class="col-6">
-            <label for="empleado-primer_apellido" class="form-label">Primer Apellido</label>
+            <label for="empleado-primer_apellido" class="form-label">Primer apellido</label>
             <input type="text" class="form-control" id="empleado-primer_apellido" name="primer_apellido"
                    value="{{ empleado.primer_apellido }}" required>
           </div>
           <div class="col-6">
-            <label for="empleado-segundo_apellido" class="form-label">Segundo Apellido</label>
+            <label for="empleado-segundo_apellido" class="form-label">Segundo apellido</label>
             <input type="text" class="form-control" id="empleado-segundo_apellido" name="segundo_apellido"
                    value="{{ empleado.segundo_apellido|default:'' }}">
           </div>
@@ -120,11 +120,11 @@
       {# ── 2. Contacto ────────────────────────────────────────── #}
       <div class="section-divider">
         <p class="section-title s-info">
-          <i class="bi bi-telephone"></i>Contacto
+          <i class="bi bi-telephone"></i>¿Cómo contactarlo?
         </p>
         <div class="row g-3">
           <div class="col-6">
-            <label for="empleado-email" class="form-label">Email</label>
+            <label for="empleado-email" class="form-label">Correo</label>
             <input type="email" class="form-control" id="empleado-email" name="email"
                    value="{{ empleado.email }}" required>
           </div>
@@ -139,13 +139,13 @@
       {# ── 3. Seguridad Social y Riesgos ──────────────────────── #}
       <div class="section-divider">
         <p class="section-title s-warning">
-          <i class="bi bi-shield-check"></i>Seguridad Social
+          <i class="bi bi-shield-check"></i>Seguridad social
         </p>
         <div class="row g-3">
           <div class="col-4">
             <label for="empleado-eps" class="form-label">EPS</label>
             <select class="form-select" id="empleado-eps" name="eps" required>
-              <option value="">Seleccionar...</option>
+              <option value="">Elige…</option>
               {% for code, name in EPS_CHOICES %}
                 <option value="{{ code }}" {% if empleado.eps == code %}selected{% endif %}>{{ name }}</option>
               {% endfor %}
@@ -154,7 +154,7 @@
           <div class="col-4">
             <label for="empleado-afp" class="form-label">Fondo de Pensión</label>
             <select class="form-select" id="empleado-afp" name="afp" required>
-              <option value="">Seleccionar...</option>
+              <option value="">Elige…</option>
               {% for code, name in AFP_CHOICES %}
                 <option value="{{ code }}" {% if empleado.afp == code %}selected{% endif %}>{{ name }}</option>
               {% endfor %}
@@ -163,7 +163,7 @@
           <div class="col-4">
             <label for="empleado-arl" class="form-label">ARL</label>
             <select class="form-select" id="empleado-arl" name="arl" required>
-              <option value="">Seleccionar...</option>
+              <option value="">Elige…</option>
               {% for code, name in ARL_CHOICES %}
                 <option value="{{ code }}" {% if empleado.arl == code %}selected{% endif %}>{{ name }}</option>
               {% endfor %}
@@ -183,13 +183,13 @@
       {# ── 4. Estructura Organizativa ────────────────────────── #}
       <div class="section-divider">
         <p class="section-title s-success">
-          <i class="bi bi-building"></i>Estructura Organizativa
+          <i class="bi bi-building"></i>¿Dónde trabaja?
         </p>
         <div class="row g-3">
           <div class="col-6">
             <label for="empleado-sede" class="form-label">Sede</label>
             <select class="form-select" id="empleado-sede" name="sede">
-              <option value="">Seleccionar Sede...</option>
+              <option value="">Elige la sede…</option>
               {% for s in sedes %}
                 <option value="{{ s.uuid }}" {% if empleado.sede.uuid == s.uuid %}selected{% endif %}>{{ s.nombre }}</option>
               {% endfor %}
@@ -198,7 +198,7 @@
           <div class="col-6">
             <label for="empleado-area" class="form-label">Área</label>
             <select class="form-select" id="empleado-area" name="area">
-              <option value="">Seleccionar Área...</option>
+              <option value="">Elige el área…</option>
               {% for a in areas %}
                 <option value="{{ a.uuid }}" data-sede-uuid="{{ a.sede.uuid }}" {% if empleado.area.uuid == a.uuid %}selected{% endif %} style="display: none;">{{ a.nombre }}</option>
               {% endfor %}
@@ -270,13 +270,13 @@
       {# ── 6. Nómina Electrónica DIAN (DSPNE) ───────────────────── #}
       <div class="section-divider">
         <p class="section-title s-primary">
-          <i class="bi bi-file-earmark-lock2"></i>Nómina Electrónica DIAN
+          <i class="bi bi-file-earmark-lock2"></i>Nómina electrónica (DIAN)
         </p>
         <div class="row g-3">
           <div class="col-12">
             <label for="empleado-resolucion_dian" class="form-label">
               Resolución DIAN asignada
-              <span class="badge bg-secondary ms-1" style="font-size:.62rem;font-weight:500;">Opcional</span>
+              <span class="badge text-bg-light fw-normal ms-1">Opcional</span>
             </label>
             <select class="form-select" id="empleado-resolucion_dian" name="resolucion_dian">
               <option value="">Sin resolución asignada</option>
@@ -316,7 +316,7 @@
       {# ── 7. Foto de Perfil ─────────────────────────────────── #}
       <div class="mb-2">
         <p class="section-title s-success">
-          <i class="bi bi-person-bounding-box"></i>Foto de Perfil
+          <i class="bi bi-person-bounding-box"></i>Foto
           <span class="ms-1 fw-normal text-muted" style="font-size:.65rem;text-transform:none;">(opcional)</span>
         </p>
         <div class="d-flex align-items-center gap-3">
@@ -355,7 +355,7 @@
 
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-end gap-2">
-      <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="button" class="btn btn-primary btn-sm px-4" id="btn-guardar-empleado">
         <i class="bi bi-check-lg me-1"></i>Actualizar Empleado
       </button>

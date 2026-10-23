@@ -6,7 +6,7 @@
   <div class="offcanvas-header border-bottom bg-light">
     <h5 class="offcanvas-title" id="offcanvas-contrato-crear-label">
       <i class="bi bi-file-earmark-plus me-2"></i>
-      <span>Nuevo Contrato</span>
+      <span>Nuevo contrato</span>
       {% if empleado %}
         <small class="text-muted d-block mt-1">{{ empleado.nombre_completo }}</small>
       {% endif %}
@@ -23,10 +23,10 @@
       {% csrf_token %}
       {% if modo_independiente %}
         <div class="mb-4">
-          <label for="contrato-crear-empleado-id" class="form-label text-danger fw-bold">Empleado *</label>
+          <label for="contrato-crear-empleado-id" class="form-label fw-bold">Empleado <span class="text-danger">*</span></label>
           {% if empleados_disponibles %}
           <select class="form-select" id="contrato-crear-empleado-id" name="empleado" required>
-            <option value="">Seleccione un empleado...</option>
+            <option value="">Elige el colaborador…</option>
             {% for emp in empleados_disponibles %}
               <option value="{{ emp.id }}">{{ emp.numero_documento }} - {{ emp.primer_nombre }} {{ emp.primer_apellido }}</option>
             {% endfor %}
@@ -63,9 +63,9 @@
         {% endif %}
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-crear-tipo" class="form-label text-danger fw-bold">Tipo de Contrato *</label>
+            <label for="contrato-crear-tipo" class="form-label fw-bold">Tipo de contrato <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-tipo" name="tipo" required>
-              <option value="">Seleccione un tipo</option>
+              <option value="">Elige el tipo</option>
               <option value="FIJO">Término Fijo</option>
               <option value="INDEF">Indefinido</option>
               <option value="OBRA">Obra o Labor</option>
@@ -73,7 +73,7 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="contrato-crear-estado" class="form-label text-danger fw-bold">Estado *</label>
+            <label for="contrato-crear-estado" class="form-label fw-bold">Estado <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-estado" name="estado" required>
               <option value="ACTIVO" selected>Activo</option>
               <option value="INACTIVO">Inactivo</option>
@@ -90,11 +90,11 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-crear-fecha_inicio" class="form-label text-danger fw-bold">Fecha Inicio *</label>
+            <label for="contrato-crear-fecha_inicio" class="form-label fw-bold">Desde <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="contrato-crear-fecha_inicio" name="fecha_inicio" required>
           </div>
           <div class="col-md-6">
-            <label for="contrato-crear-fecha_fin" class="form-label">Fecha Fin</label>
+            <label for="contrato-crear-fecha_fin" class="form-label">Hasta</label>
             <div class="input-group">
               <input type="date" class="form-control" id="contrato-crear-fecha_fin" name="fecha_fin">
               <div class="input-group-text">
@@ -113,7 +113,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="contrato-crear-cargo" class="form-label text-danger fw-bold">Cargo *</label>
+            <label for="contrato-crear-cargo" class="form-label fw-bold">Cargo <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="contrato-crear-cargo" name="cargo" 
                    placeholder="Cargo del empleado" required>
           </div>
@@ -127,19 +127,19 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-crear-salario_mensual" class="form-label text-danger fw-bold">Salario Mensual (COP) *</label>
+            <label for="contrato-crear-salario_mensual" class="form-label fw-bold">Salario mensual (COP) <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="contrato-crear-salario_mensual" name="salario_mensual" 
                    step="0.01" min="0" required>
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
           </div>
           <div class="col-md-6">
-            <label for="contrato-crear-auxilio_transporte" class="form-label">Auxilio de Transporte (COP)</label>
+            <label for="contrato-crear-auxilio_transporte" class="form-label">Auxilio de transporte (COP)</label>
             <input type="number" class="form-control" id="contrato-crear-auxilio_transporte" name="auxilio_transporte"
                    value="0" step="0.01" min="0">
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
           </div>
           <div class="col-md-6">
-            <label for="contrato-crear-horas_semanales" class="form-label text-danger fw-bold">Jornada Semanal *</label>
+            <label for="contrato-crear-horas_semanales" class="form-label fw-bold">Jornada semanal <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-horas_semanales" name="horas_semanales" required>
               <option value="42" selected>42 h/semana — Estándar Colombia 2026</option>
               <option value="40">40 h/semana</option>
@@ -150,7 +150,7 @@
             <small class="form-text text-muted">Ley 2101/2021 — base para cálculo de H.E. y recargos</small>
           </div>
           <div class="col-md-12">
-            <label for="contrato-crear-prestamos_empresa" class="form-label">Préstamos de la Empresa (COP)</label>
+            <label for="contrato-crear-prestamos_empresa" class="form-label">Préstamos de la empresa (COP)</label>
             <input type="number" class="form-control" id="contrato-crear-prestamos_empresa" name="prestamos_empresa" 
                    value="0" step="0.01" min="0" 
                    placeholder="Préstamos o deudas que la empresa tiene con el empleado (puede ser 0)">
@@ -166,7 +166,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="contrato-crear-archivo_pdf" class="form-label">Archivo PDF del Contrato</label>
+            <label for="contrato-crear-archivo_pdf" class="form-label">Archivo PDF del contrato</label>
             <input type="file" class="form-control" id="contrato-crear-archivo_pdf" name="archivo_pdf" accept=".pdf" 
                    aria-label="Subir archivo PDF del contrato">
             <small class="form-text text-muted">Copia digital del contrato firmado (PDF) - Opcional</small>
@@ -178,7 +178,7 @@
   {# ⚠️ Offcanvas Footer para botones de acción #}
   <div class="offcanvas-footer border-top bg-light p-3">
     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">
         <i class="bi bi-x-lg me-1"></i>Cancelar
       </button>
       {# v2026-10-06: hx-target apuntaba al mismo contenedor que observa #}

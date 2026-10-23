@@ -2,11 +2,11 @@
 {# pendiente_offcanvas_contabilizar.html - Asignacion manual de cuentas PUC #}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-pendiente-contabilizar"
      aria-labelledby="offcanvas-pendiente-label" style="width:90%;max-width:780px;">
-  <div class="offcanvas-header border-bottom bg-success text-white">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-pendiente-label">
-      <i class="bi bi-journal-plus me-2"></i>Contabilizar Documento
+      Contabilizar documento
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
   <div class="offcanvas-body">
@@ -19,24 +19,22 @@
       <div class="d-flex align-items-start gap-3">
         <i class="bi bi-lightning-charge-fill text-warning fs-4 flex-shrink-0 mt-1"></i>
         <div class="flex-grow-1">
-          <h6 class="alert-heading fw-bold mb-1">Plantilla Contable Auto-generada</h6>
+          <h6 class="alert-heading fw-bold mb-1">Te sugerimos una plantilla contable</h6>
           <p class="mb-2 small">
-            Hemos inferido una plantilla contable basada en los datos del modulo
-            <strong>{{ app_label }}</strong>. Por normativa
-            <strong>NIIF PYMES Colombia</strong>, por favor revisa y confirma las
-            cuentas auxiliares (nivel 6) antes de aplicarla.
+            Armamos una plantilla con base en los datos del módulo
+            <strong>{{ app_label }}</strong>. Revisa y confirma las cuentas antes de aplicarla.
           </p>
           <div class="d-flex align-items-center gap-2">
             <button type="button"
                     id="btn-revisar-plantilla-sugerida"
                     class="btn btn-warning btn-sm fw-semibold"
                     data-uuid="{{ plantilla_sugerida_uuid }}">
-              <i class="bi bi-pencil-square me-1"></i>Revisar y Activar Plantilla
+              <i class="bi bi-pencil-square me-1"></i>Revisar y activar plantilla
             </button>
             <button type="button"
                     id="btn-omitir-plantilla-sugerida"
                     class="btn btn-outline-secondary btn-sm">
-              Omitir, continuar manual
+              Omitir y elegir las cuentas yo
             </button>
           </div>
         </div>
@@ -81,7 +79,7 @@
     {# Campos del asiento #}
     <div class="row g-2 mb-3">
       <div class="col-md-4">
-        <label class="form-label small fw-bold">Periodo Contable *</label>
+        <label class="form-label small fw-bold">Período contable <span class="text-danger">*</span></label>
         <select class="form-select form-select-sm" id="asiento-periodo" required>
           <option value="" selected disabled>Seleccione...</option>
           {% for pc in periodos_disponibles %}
@@ -92,7 +90,7 @@
         </select>
       </div>
       <div class="col-md-4">
-        <label class="form-label small fw-bold">Tipo Comprobante *</label>
+        <label class="form-label small fw-bold">Tipo de comprobante <span class="text-danger">*</span></label>
         <select class="form-select form-select-sm" id="asiento-tipo-comprobante">
           <option value="" selected disabled>Seleccione...</option>
           {% for tc in tipos_comprobante %}
@@ -105,12 +103,12 @@
         <small class="text-muted d-block" id="preview-numero">Siguiente: -</small>
       </div>
       <div class="col-md-4">
-        <label class="form-label small fw-bold">Fecha del Asiento *</label>
+        <label class="form-label small fw-bold">Fecha del asiento <span class="text-danger">*</span></label>
         <input type="date" class="form-control form-control-sm" id="asiento-fecha"
                value="{{ fecha|date:'Y-m-d' }}">
       </div>
       <div class="col-12">
-        <label class="form-label small fw-bold">Descripcion *</label>
+        <label class="form-label small fw-bold">Descripción <span class="text-danger">*</span></label>
         <input type="text" class="form-control form-control-sm" id="asiento-descripcion"
                value="Contabilizacion {{ numero }} - {{ tercero_nombre }}" maxlength="500">
       </div>
@@ -151,14 +149,14 @@
 
     {# Tabla de lineas dinamicas #}
     <div class="d-flex align-items-center justify-content-between mb-2">
-      <h6 class="mb-0 small fw-bold text-primary">LINEAS DEL ASIENTO (Partida Doble)</h6>
+      <h6 class="mb-0 small fw-bold text-primary">LÍNEAS DEL ASIENTO (débito = crédito)</h6>
       <div class="d-flex gap-2">
         <button type="button" class="btn btn-sm btn-outline-primary" id="btn-ia-sugerir"
                 title="El asistente de IA sugiere las lineas contables. Revisa antes de confirmar.">
           <i class="bi bi-stars me-1"></i>Diligenciar con IA
         </button>
         <button type="button" class="btn btn-sm btn-outline-success" id="btn-agregar-linea">
-          <i class="bi bi-plus-circle"></i> Agregar Linea
+          <i class="bi bi-plus-circle"></i> Agregar línea
         </button>
       </div>
     </div>
@@ -214,7 +212,7 @@
             </div>
             <span class="badge bg-light text-primary border ms-auto flex-shrink-0" id="modal-cuentas-count"></span>
           </div>
-          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
         </div>
         <div class="modal-body p-0">
           {# Filtros por tipo #}
@@ -260,10 +258,10 @@
 
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end align-items-center">
-      <small class="text-muted me-auto" id="hint-cuadratura">El Debe debe ser igual al Haber para generar el asiento.</small>
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
-      <button type="button" class="btn btn-success" id="btn-generar-asiento" disabled>
-        <i class="bi bi-check2-circle me-1"></i>Generar Asiento
+      <small class="text-muted me-auto" id="hint-cuadratura">Para generarlo, el débito debe ser igual al crédito.</small>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="btn-generar-asiento" disabled>
+        <i class="bi bi-check2-circle me-1"></i>Generar asiento
       </button>
     </div>
   </div>
@@ -1071,7 +1069,7 @@ inyectar JS arbitrario.
         if (window.notyf) window.notyf.error('No se pudo abrir el editor de plantilla.');
       } finally {
         btnRevisar.disabled = false;
-        btnRevisar.innerHTML = '<i class="bi bi-pencil-square me-1"></i>Revisar y Activar Plantilla';
+        btnRevisar.innerHTML = '<i class="bi bi-pencil-square me-1"></i>Revisar y activar plantilla';
       }
     });
   })();

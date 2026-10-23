@@ -1,6 +1,6 @@
 {% load static %}
 <div class="offcanvas-header">
-  <h5 class="offcanvas-title">{% if instance %}Editar Servicio{% else %}Nuevo Servicio{% endif %}</h5>
+  <h5 class="offcanvas-title">{% if instance %}Editar servicio{% else %}Nuevo servicio{% endif %}</h5>
   <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
 </div>
 <div class="offcanvas-body">
@@ -19,7 +19,7 @@
       {% endcomment %}
       <input type="number" step="0.01" id="servicio-precio-venta" name="precio_venta" class="form-control" value="{{ instance.precio_venta|default_if_none:''|stringformat:'s' }}" required>
     </div>
-    <button type="submit" class="btn btn-primary w-100">{% if instance %}Guardar Cambios{% else %}Guardar Servicio{% endif %}</button>
+    <button type="submit" class="btn btn-primary w-100">{% if instance %}Guardar cambios{% else %}Guardar servicio{% endif %}</button>
   </form>
 </div>
 
