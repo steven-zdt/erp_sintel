@@ -4,16 +4,16 @@
 {# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/periodos-contables/{id}/render-offcanvas/detalle/ #}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-periodo-contable-detalle" 
      aria-labelledby="offcanvas-periodo-contable-detalle-label" style="width: 90%; max-width: 600px;">
-  <div class="offcanvas-header border-bottom bg-primary text-white">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-periodo-contable-detalle-label">
-      <i class="bi bi-eye me-2"></i>Detalle de Periodo Contable
+      Período contable
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
   
   <div class="offcanvas-body">
     <div class="row g-3">
-      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DEL PERIODO</h6></div>
+      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">Datos del período</h6></div>
       
       <div class="col-md-6">
         <label class="form-label small fw-bold text-muted">Periodo</label>
@@ -79,7 +79,7 @@
   
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">Cerrar</button>
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cerrar</button>
     </div>
   </div>
 </div>

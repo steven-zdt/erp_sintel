@@ -4,11 +4,11 @@
 {# ⚠️ HTMX: Cargado dinámicamente desde /api/v1/contabilidad/cuentas-contables/{id}/render-offcanvas/detalle/ #}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cuenta-contable-detalle" 
      aria-labelledby="offcanvas-cuenta-contable-detalle-label" style="width: 90%; max-width: 600px;">
-  <div class="offcanvas-header border-bottom bg-primary text-white">
+  <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title" id="offcanvas-cuenta-contable-detalle-label">
-      <i class="bi bi-eye me-2"></i>Detalle de Cuenta Contable
+      Cuenta contable
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
   
   <div class="offcanvas-body">
@@ -18,7 +18,7 @@
       </div>
     {% elif cuenta %}
     <div class="row g-3">
-      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">DATOS DE LA CUENTA</h6></div>
+      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">Datos de la cuenta</h6></div>
       
       <div class="col-md-6">
         <label class="form-label small fw-bold text-muted">Código</label>
@@ -97,7 +97,7 @@
   
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex gap-2 justify-content-end">
-      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
+      <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">
         <i class="bi bi-x-circle me-2"></i>Cancelar
       </button>
     </div>

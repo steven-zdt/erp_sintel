@@ -8,24 +8,22 @@
      style="width: min(780px, 96vw);">
 
   {# ── Header con gradiente ────────────────────────────────────────── #}
-  <div class="offcanvas-header py-3 px-4 border-bottom"
-       style="background: linear-gradient(135deg,#1e3a5f 0%,#0d6efd 100%);">
+  <div class="offcanvas-header py-3 px-4 border-bottom">
     <div class="flex-grow-1 min-w-0">
-      <h5 class="offcanvas-title fw-bold text-white mb-0 text-truncate" id="offcanvas-liq-detalle-label">
-        <i class="bi bi-file-earmark-spreadsheet-fill me-2"></i>
-        {{ liquidacion.get_tipo_liquidacion_display }}
+      <h5 class="offcanvas-title fw-semibold mb-0 text-truncate" id="offcanvas-liq-detalle-label">
+        Liquidación: {{ liquidacion.get_tipo_liquidacion_display }}
       </h5>
-      <small class="text-white opacity-75">
-        {{ empleado.nombre_completo }} &mdash; Doc: {{ empleado.numero_documento }}
+      <small class="text-muted">
+        {{ empleado.nombre_completo }} · Doc. {{ empleado.numero_documento }}
       </small>
     </div>
     <div class="d-flex align-items-center gap-2 ms-2 flex-shrink-0">
       {% if liquidacion.estado == 'PAGADO' %}
         <span class="badge bg-success"><i class="bi bi-check2-all me-1"></i>Pagado</span>
       {% else %}
-        <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Proyectado</span>
+        <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Por pagar</span>
       {% endif %}
-      <button type="button" class="btn-close btn-close-white ms-1" data-bs-dismiss="offcanvas"></button>
+      <button type="button" class="btn-close ms-1" data-bs-dismiss="offcanvas"></button>
     </div>
   </div>
 
@@ -249,7 +247,7 @@
         </button>
         {% endif %}
       </div>
-      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">
         <i class="bi bi-x-lg me-1"></i>Cerrar
       </button>
     </div>

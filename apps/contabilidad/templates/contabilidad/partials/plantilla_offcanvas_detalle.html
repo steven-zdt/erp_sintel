@@ -7,10 +7,9 @@
      aria-labelledby="offcanvas-plantilla-detalle-label"
      style="width: 95%; max-width: 860px;">
 
-  <div class="offcanvas-header border-bottom"
-       style="background: linear-gradient(135deg, #1a237e 0%, #283593 100%);">
-    <h5 class="offcanvas-title text-white" id="offcanvas-plantilla-detalle-label">
-      <i class="bi bi-eye me-2"></i>Detalle — Plantilla Contable
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title" id="offcanvas-plantilla-detalle-label">
+      Plantilla contable
       {% if plantilla %}
         <span class="badge ms-2 small fw-normal
           {% if plantilla.tipo_transaccion == 'VENTA' %}bg-success
@@ -22,7 +21,7 @@
         </span>
       {% endif %}
     </h5>
-    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
 
   <div class="offcanvas-body p-4">
@@ -243,7 +242,7 @@
 
   <div class="offcanvas-footer border-top p-3 bg-light">
     <div class="d-flex justify-content-end">
-      <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+      <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
     </div>
   </div>
 

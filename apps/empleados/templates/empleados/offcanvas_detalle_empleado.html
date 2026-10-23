@@ -11,7 +11,7 @@
     background-color: #f8f9fa;
   }
   #offcanvas-empleado-detalle .profile-header-card {
-    background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+    background: #ffffff;
     border-radius: 12px;
     padding: 1.5rem;
     margin-bottom: 2rem;
@@ -89,7 +89,7 @@
 
   <div class="offcanvas-header border-bottom py-3 px-4 bg-white">
     <h5 class="offcanvas-title fw-semibold" id="offcanvas-empleado-detalle-label">
-      <i class="bi bi-person-bounding-box text-primary me-2"></i>Detalle del Empleado
+      Ficha del colaborador
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
@@ -110,7 +110,7 @@
           {{ empleado.primer_nombre }} {{ empleado.segundo_nombre|default:"" }} {{ empleado.primer_apellido }} {{ empleado.segundo_apellido|default:"" }}
         </h4>
         <div class="d-flex align-items-center gap-2 mt-1">
-          <span class="badge {% if empleado.estado == 'ACTIVO' %}bg-success{% else %}bg-danger{% endif %}">
+          <span class="erp-badge {% if empleado.estado == 'ACTIVO' %}erp-badge--ok{% endif %}">
             <i class="bi {% if empleado.estado == 'ACTIVO' %}bi-check-circle{% else %}bi-x-circle{% endif %} me-1"></i>
             {{ empleado.get_estado_display }}
           </span>
@@ -124,15 +124,15 @@
     <!-- Seccion 1: Informacion Personal y Contacto -->
     <div class="detail-section">
       <p class="section-title s-primary">
-        <i class="bi bi-person-vcard"></i>Información Personal y Contacto
+        <i class="bi bi-person-vcard"></i>¿Quién es y cómo contactarlo?
       </p>
       <div class="row g-3">
         <div class="col-md-6">
-          <div class="data-label">Primer Nombre</div>
+          <div class="data-label">Primer nombre</div>
           <div class="data-value">{{ empleado.primer_nombre }}</div>
         </div>
         <div class="col-md-6">
-          <div class="data-label">Segundo Nombre</div>
+          <div class="data-label">Segundo nombre</div>
           {% if empleado.segundo_nombre %}
             <div class="data-value">{{ empleado.segundo_nombre }}</div>
           {% else %}
@@ -140,11 +140,11 @@
           {% endif %}
         </div>
         <div class="col-md-6">
-          <div class="data-label">Primer Apellido</div>
+          <div class="data-label">Primer apellido</div>
           <div class="data-value">{{ empleado.primer_apellido }}</div>
         </div>
         <div class="col-md-6">
-          <div class="data-label">Segundo Apellido</div>
+          <div class="data-label">Segundo apellido</div>
           {% if empleado.segundo_apellido %}
             <div class="data-value">{{ empleado.segundo_apellido }}</div>
           {% else %}
@@ -252,7 +252,7 @@
   </div>
 
   <div class="offcanvas-footer border-top py-3 px-4 bg-white text-end">
-    <button type="button" class="btn btn-secondary px-4" data-bs-dismiss="offcanvas">Cerrar</button>
+    <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="offcanvas">Cerrar</button>
   </div>
 
 </div>

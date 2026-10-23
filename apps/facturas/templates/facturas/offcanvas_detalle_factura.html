@@ -3,7 +3,7 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-ver-factura" aria-labelledby="offcanvas-ver-factura-label" style="width: 90%; max-width: 800px;">
     <div class="offcanvas-header border-bottom bg-light">
         <h5 class="offcanvas-title" id="offcanvas-ver-factura-label">
-            <i class="bi bi-eye me-2"></i>Detalle de Factura
+            Ficha de la factura
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
@@ -13,7 +13,7 @@
             {# Información General #}
             <div class="col-12">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-info-circle me-2"></i>Información General
+                    <i class="bi bi-info-circle me-2"></i>Datos de la factura
                 </h6>
             </div>
             
@@ -55,7 +55,7 @@
             {# Emisor #}
             <div class="col-12 mt-3">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-person-badge me-2"></i>Emisor
+                    <i class="bi bi-person-badge me-2"></i>Quién la emitió
                 </h6>
             </div>
             
@@ -72,7 +72,7 @@
             {# Receptor #}
             <div class="col-12 mt-3">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-person me-2"></i>Receptor
+                    <i class="bi bi-person me-2"></i>A quién se la emitieron
                 </h6>
             </div>
             
@@ -89,7 +89,7 @@
             {# Totales #}
             <div class="col-12 mt-3">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-calculator me-2"></i>Totales
+                    <i class="bi bi-calculator me-2"></i>Cuánto suma
                 </h6>
             </div>
             
@@ -125,7 +125,7 @@
                cuya autorizacion no siempre se persiste igual). #}
             <div class="col-12 mt-3" id="view_autorizacion_container" style="display: none;">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-patch-check me-2"></i>Autorización DIAN
+                    <i class="bi bi-patch-check me-2"></i>Respuesta de la DIAN
                 </h6>
             </div>
             <div class="col-md-6" id="view_autorizacion_numero_wrap" style="display: none;">
@@ -148,7 +148,7 @@
             {# Desglose de Impuestos #}
             <div class="col-12 mt-3" id="view_impuestos_desglosados_section">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-percent me-2"></i>Desglose de Impuestos
+                    <i class="bi bi-percent me-2"></i>Impuestos
                 </h6>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered">
@@ -189,18 +189,18 @@
             </div>
 
             {% comment %}
-            Orden de Compra vinculada -- referencia documental de solo lectura,
+            Orden de compra vinculada -- referencia documental de solo lectura,
             mismo patron que "Cotizacion vinculada" de arriba. El vinculo se
             crea/quita desde Compras (OrdenCompra.factura_asociada, offcanvas
             de la Orden) -- Facturas solo lo muestra, nunca lo edita.
             {% endcomment %}
             <div class="col-12 mt-3">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-link-45deg me-2"></i>Orden de Compra vinculada
+                    <i class="bi bi-link-45deg me-2"></i>Orden de compra vinculada
                 </h6>
                 <div id="view_orden_compra_vinculada_container" data-factura-uuid="">
                     <div id="view_orden_compra_vinculada_empty" class="d-flex gap-2 align-items-center">
-                        <span class="text-muted small">Sin Orden de Compra vinculada.</span>
+                        <span class="text-muted small">Sin Orden de compra vinculada.</span>
                     </div>
                     <div id="view_orden_compra_vinculada_card" class="d-none align-items-center border rounded p-2">
                         <span class="badge text-bg-light border" id="view_orden_compra_vinculada_label">-</span>
@@ -211,7 +211,7 @@
             {# Items de la Factura #}
             <div class="col-12 mt-3">
                 <h6 class="text-primary fw-bold border-bottom pb-2 mb-3">
-                    <i class="bi bi-list-ul me-2"></i>Items de la Factura
+                    <i class="bi bi-list-ul me-2"></i>Lo que se facturó
                 </h6>
             </div>
             
@@ -238,7 +238,7 @@
     </div>
     
     <div class="offcanvas-footer p-3 border-top bg-light">
-        <button type="button" class="btn btn-secondary w-100" data-bs-dismiss="offcanvas">
+        <button type="button" class="btn btn-outline-secondary w-100" data-bs-dismiss="offcanvas">
             <i class="bi bi-x-circle me-2"></i>Cerrar
         </button>
     </div>
