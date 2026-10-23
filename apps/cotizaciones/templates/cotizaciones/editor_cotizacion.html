@@ -8,17 +8,18 @@
 <div class="offcanvas-header border-bottom py-2 bg-white sticky-top">
   <div class="d-flex align-items-center gap-2">
     <i class="bi bi-file-text text-primary fs-5"></i>
-    <h6 class="mb-0 fw-bold">
-      {% if cotizacion %}Cotizacion {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion }}{% else %}Nueva
-      Cotizacion{% endif %}
-    </h6>
+    <div>
+      <h6 class="mb-0 fw-bold">
+        {% if cotizacion %}Cotización {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion }}{% else %}Nueva cotización{% endif %}
+      </h6>
+      <div class="small text-muted">Elige el cliente, agrega lo que vendes y guarda. Para enviarla al cliente usa «Enviar» en la lista.</div>
+    </div>
     {% if cotizacion %}
-    <span class="badge rounded-pill
-      {% if cotizacion.estado == 'BORRADOR' %}bg-secondary
-      {% elif cotizacion.estado == 'ENVIADA' %}bg-primary
-      {% elif cotizacion.estado == 'ACEPTADA' %}bg-success
-      {% else %}bg-danger{% endif %}" style="font-size:0.7rem;">
-      {{ cotizacion.estado }}
+    <span class="erp-badge
+      {% if cotizacion.estado == 'ENVIADA' %}erp-badge--pending
+      {% elif cotizacion.estado == 'APROBADA' %}erp-badge--ok
+      {% elif cotizacion.estado == 'RECHAZADA' %}erp-badge--danger{% endif %}">
+      {% if cotizacion.estado == 'BORRADOR' %}Por enviar{% elif cotizacion.estado == 'ENVIADA' %}Esperando respuesta{% elif cotizacion.estado == 'APROBADA' %}Aprobada{% elif cotizacion.estado == 'RECHAZADA' %}Rechazada{% else %}{{ cotizacion.estado }}{% endif %}
     </span>
     {% endif %}
   </div>
@@ -39,7 +40,7 @@
           SINTEL
         </div>
         <div class="fw-semibold" style="font-size:0.75rem; color:#7a8fa3; text-transform:uppercase; letter-spacing:1px;">
-          Propuesta Economica
+          Propuesta económica
         </div>
       </div>
       <div class="col-auto text-end">
@@ -51,8 +52,8 @@
     {# -- Fila 1: No. / Cliente / Fecha / F.C -- #}
     <div class="row g-2 mb-2">
       <div class="col-md-3">
-        <label class="form-label form-label-sm fw-bold mb-1" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;">Cotizacion No.</label>
-        <input type="text" class="form-control form-control-sm" id="cot-numero" placeholder="(generado automaticamente)"
+        <label class="form-label form-label-sm fw-bold mb-1" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;">Cotización No.</label>
+        <input type="text" class="form-control form-control-sm" id="cot-numero" placeholder="(se genera al guardar)"
           value="{{ cotizacion.codigo_unico|default:'' }}" readonly
           style="background:#eceff1; font-weight:700; color:#0d47a1; border:1px solid #cfd8dc;">
       </div>
@@ -61,7 +62,7 @@
           Cliente <span class="text-danger">*</span>
         </label>
         <select class="form-select form-select-sm" id="cot-cliente-select">
-          <option value="">-- Seleccione cliente --</option>
+          <option value="">Elige el cliente…</option>
           {% for c in clientes %}
           <option value="{{ c.uuid }}" {% if cotizacion.cliente.uuid == c.uuid %}selected{% endif %}>
             {{ c.razon_social }}
@@ -71,12 +72,12 @@
         <input type="hidden" id="cot-cliente-id" value="{{ cotizacion.cliente.uuid|default:'' }}">
       </div>
       <div class="col-md-2">
-        <label class="form-label form-label-sm fw-semibold mb-1">Fecha Emision</label>
+        <label class="form-label form-label-sm fw-semibold mb-1">Fecha de emisión</label>
         <input type="date" class="form-control form-control-sm" id="cot-fecha-emision"
           value="{{ cotizacion.fecha_emision|date:'Y-m-d'|default:'' }}">
       </div>
       <div class="col-md-3">
-        <label class="form-label form-label-sm fw-semibold mb-1">Vencimiento</label>
+        <label class="form-label form-label-sm fw-semibold mb-1">Válida hasta</label>
         <input type="date" class="form-control form-control-sm" id="cot-fecha-vencimiento"
           value="{{ cotizacion.fecha_vencimiento|date:'Y-m-d'|default:'' }}">
       </div>
@@ -85,9 +86,9 @@
     {# -- Fila 2: Configuracion / Tipo / IVA / AIU -- #}
     <div class="row g-2">
       <div class="col-md-3">
-        <label class="form-label form-label-sm fw-semibold mb-1">Plantilla</label>
+        <label class="form-label form-label-sm fw-semibold mb-1" title="Define el encabezado, las condiciones y el formato del PDF">Plantilla del PDF</label>
         <select class="form-select form-select-sm" id="cot-config-select">
-          <option value="">Seleccione...</option>
+          <option value="">Elige una plantilla…</option>
           {% for config in configuraciones %}
           <option value="{{ config.uuid }}" {% if config.uuid == cotizacion.configuracion.uuid %}selected{% endif %}>
             {{ config.nombre_configuracion }}
@@ -97,30 +98,30 @@
         <input type="hidden" id="cot-config-id" value="{{ cotizacion.configuracion.uuid|default:'' }}">
       </div>
       <div class="col-md-2">
-        <label class="form-label form-label-sm fw-semibold mb-1">Tipo</label>
+        <label class="form-label form-label-sm fw-semibold mb-1">Qué vendes</label>
         <select class="form-select form-select-sm" id="cot-tipo">
-          <option value="MIXTO" {% if cotizacion.tipo_cotizacion == 'MIXTO' %}selected{% endif %}>MIXTO</option>
-          <option value="PRODUCTOS" {% if cotizacion.tipo_cotizacion == 'PRODUCTOS' %}selected{% endif %}>PRODUCTOS
+          <option value="MIXTO" {% if cotizacion.tipo_cotizacion == 'MIXTO' %}selected{% endif %}>Mixto</option>
+          <option value="PRODUCTOS" {% if cotizacion.tipo_cotizacion == 'PRODUCTOS' %}selected{% endif %}>Productos
           </option>
-          <option value="SERVICIOS" {% if cotizacion.tipo_cotizacion == 'SERVICIOS' %}selected{% endif %}>SERVICIOS
+          <option value="SERVICIOS" {% if cotizacion.tipo_cotizacion == 'SERVICIOS' %}selected{% endif %}>Servicios
           </option>
         </select>
       </div>
       <div class="col-md-2">
-        <label class="form-label form-label-sm fw-bold mb-1" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;">IVA %</label>
+        <label class="form-label form-label-sm fw-bold mb-1" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;" title="Impuesto que se suma al valor de la propuesta">IVA %</label>
         <input type="number" class="form-control form-control-sm border-primary" id="cot-iva"
           value="{{ cotizacion.iva_porcentaje|default:'19.00' }}" min="0" max="100" step="0.01"
           style="background:#eceff1; font-weight:700; color:#0d47a1;">
       </div>
       <div class="col-md-2">
-        <label class="form-label form-label-sm fw-bold mb-1" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;">Utilidad %</label>
+        <label class="form-label form-label-sm fw-bold mb-1" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;" title="Lo que ganas sobre el costo: el valor unitario sale del costo base más este porcentaje">Utilidad %</label>
         <input type="number" class="form-control form-control-sm border-primary" id="cot-utilidad-global" value="20.00"
           min="0" max="1000" step="0.01" style="background:#eceff1; font-weight:700; color:#0d47a1;">
       </div>
       <div class="col-md-3">
         <div class="form-check form-switch mb-1">
           <input class="form-check-input" type="checkbox" id="cot-aplicar-aiu" {% if cotizacion.porcentaje_aiu_admin or cotizacion.porcentaje_aiu_imprevistos or cotizacion.porcentaje_aiu_utilidad %}checked{% endif %}>
-          <label class="form-check-label fw-bold text-dark" for="cot-aplicar-aiu" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;">APLICAR AIU</label>
+          <label class="form-check-label fw-bold text-dark" for="cot-aplicar-aiu" style="font-size:0.65rem; color:#546e7a; text-transform:uppercase;" title="Administración, Imprevistos y Utilidad: se usa en contratos de obra">Aplicar AIU</label>
         </div>
         <div id="cot-aiu-fields" class="{% if not cotizacion.porcentaje_aiu_admin and not cotizacion.porcentaje_aiu_imprevistos and not cotizacion.porcentaje_aiu_utilidad %}d-none{% endif %}">
           <div class="input-group input-group-sm">
@@ -158,13 +159,13 @@
       <thead>
         <tr style="background:#0d47a1;color:#fff;font-size:0.75rem;text-transform:uppercase;">
           <th class="text-center py-2">#</th>
-          <th class="py-2">Descripcion</th>
+          <th class="py-2">Descripción</th>
           <th class="py-2">Marca</th>
           <th class="py-2">Referencia</th>
           <th class="text-center py-2">Cant.</th>
           <th class="text-center py-2">Und.</th>
-          <th class="text-end py-2">Costo U. Base</th>
-          <th class="text-end py-2">V. Unitario</th>
+          <th class="text-end py-2">Costo unitario</th>
+          <th class="text-end py-2">Precio unitario</th>
           <th class="text-end py-2">Subtotal</th>
           <th class="py-2"></th>
         </tr>
@@ -206,7 +207,7 @@
           <td colspan="10" class="py-1 border-top-0" style="background:#f8f9fa;">
             <button type="button" class="btn btn-outline-primary btn-xs py-0 px-2 btn-add-item" data-tipo="PRODUCTO"
               style="font-size:0.75rem;">
-              <i class="bi bi-plus-circle"></i> Agregar Dispositivo
+              <i class="bi bi-plus-circle"></i> Agregar dispositivo
             </button>
           </td>
         </tr>
@@ -247,7 +248,7 @@
           <td colspan="10" class="py-1 border-top-0" style="background:#f8f9fa;">
             <button type="button" class="btn btn-outline-success btn-xs py-0 px-2 btn-add-item" data-tipo="MATERIAL"
               style="font-size:0.75rem;">
-              <i class="bi bi-plus-circle"></i> Agregar Material
+              <i class="bi bi-plus-circle"></i> Agregar material
             </button>
           </td>
         </tr>
@@ -288,7 +289,7 @@
           <td colspan="10" class="py-1 border-top-0" style="background:#f8f9fa;">
             <button type="button" class="btn btn-outline-warning btn-xs py-0 px-2 btn-add-item" data-tipo="SERVICIO"
               style="font-size:0.75rem;">
-              <i class="bi bi-plus-circle"></i> Agregar Servicio
+              <i class="bi bi-plus-circle"></i> Agregar servicio
             </button>
           </td>
         </tr>
@@ -378,7 +379,7 @@
       <tbody id="seccion-RESUMEN" class="seccion-body">
         <tr class="seccion-header" data-secnum="4" style="background:#0d47a1;color:#fff;font-size:0.8rem;text-transform:uppercase;">
           <td class="fw-bold text-center">4.0</td>
-          <td colspan="8" class="fw-bold">Resumen de Propuesta Economica</td>
+          <td colspan="8" class="fw-bold">Resumen de la propuesta</td>
           <td></td>
         </tr>
         <tr class="resumen-row">
@@ -390,7 +391,7 @@
         </tr>
         <tr class="resumen-row">
           <td colspan="8" class="text-end fw-bold py-2 pe-3"
-            style="background:#0d47a1; color:#fff; font-size:0.95rem; text-transform:uppercase;">Total General Propuesta $
+            style="background:#0d47a1; color:#fff; font-size:0.95rem; text-transform:uppercase;">Total de la propuesta $
           </td>
           <td class="text-end fw-bold py-2 pe-2" id="summary-total-general"
             style="background:#0d47a1; color:#fff; font-size:1.1rem;">$ 0</td>
@@ -409,15 +410,15 @@
 {# ===== FOOTER (Q-6: Guardar/PDF movidos del header al footer) ===== #}
 <div class="offcanvas-footer border-top bg-white p-3">
   <div class="d-flex justify-content-end gap-2">
-    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
     <a href="{% if cotizacion %}/api/v1/cotizaciones/{{ cotizacion.uuid }}/exportar-pdf/{% else %}#{% endif %}"
       target="_blank"
       id="btn-pdf-cot"
       class="btn btn-outline-danger btn-sm {% if not cotizacion %}d-none{% endif %}">
-      <i class="bi bi-file-pdf"></i> PDF
+      <i class="bi bi-file-pdf"></i> Ver PDF
     </a>
-    <button type="button" class="btn btn-success btn-sm fw-semibold" id="btn-guardar-cot">
-      <i class="bi bi-check2-circle"></i> Guardar
+    <button type="button" class="btn btn-primary btn-sm fw-semibold" id="btn-guardar-cot">
+      <i class="bi bi-check2-circle me-1"></i>Guardar cotización
     </button>
   </div>
 </div>

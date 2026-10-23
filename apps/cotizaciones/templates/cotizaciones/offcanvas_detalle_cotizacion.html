@@ -11,7 +11,8 @@
         </div>
     </div>
     <div class="d-flex align-items-center">
-        <span class="badge {% if cotizacion.estado == 'ACEPTADA' %}bg-success{% elif cotizacion.estado == 'BORRADOR' %}bg-secondary{% else %}bg-primary{% endif %} me-3">
+        {# Los estados son BORRADOR/ENVIADA/APROBADA/RECHAZADA/ARCHIVADA (ya no existe ACEPTADA). #}
+        <span class="erp-badge {% if cotizacion.estado == 'APROBADA' %}erp-badge--ok{% elif cotizacion.estado == 'ENVIADA' %}erp-badge--pending{% elif cotizacion.estado == 'RECHAZADA' %}erp-badge--danger{% endif %} me-3">
             {{ cotizacion.get_estado_display }}
         </span>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
@@ -28,12 +29,12 @@
                 <small class="text-muted">{{ cotizacion.cliente.nit }}</small>
             </div>
             <div class="col-6">
-                <label class="text-xs text-uppercase fw-bold text-muted mb-1 d-block">Fecha Emisión</label>
+                <label class="text-xs text-uppercase fw-bold text-muted mb-1 d-block">Fecha de emisión</label>
                 <div class="fw-semibold text-dark">{{ cotizacion.fecha_emision|date:"d/m/Y" }}</div>
-                <small class="text-muted">Vence: {{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}</small>
+                <small class="text-muted">Válida hasta: {{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}</small>
             </div>
             <div class="col-12">
-                <label class="text-xs text-uppercase fw-bold text-muted mb-1 d-block">Configuración Financiera</label>
+                <label class="text-xs text-uppercase fw-bold text-muted mb-1 d-block">Porcentajes aplicados</label>
                 <div class="d-flex gap-2">
                     <span class="badge bg-light text-dark border">AIU Admin: {{ cotizacion.porcentaje_aiu_admin }}%</span>
                     <span class="badge bg-light text-dark border">Utilidad: {{ cotizacion.porcentaje_aiu_utilidad }}%</span>
@@ -45,14 +46,14 @@
 
     <!-- 2. DESGLOSE DE MÓDULOS -->
     <div class="p-4 bg-light">
-        <h6 class="text-uppercase fw-bold text-primary mb-3" style="font-size: 0.75rem; letter-spacing: 0.05em;">Desglose de la Propuesta</h6>
+        <h6 class="text-uppercase fw-bold text-primary mb-3" style="font-size: 0.75rem; letter-spacing: 0.05em;">Detalle de la propuesta</h6>
         
         <!-- MODULO 1: DISPOSITIVOS -->
         <div class="card border-0 shadow-sm mb-3">
             <div class="card-header bg-white py-3 border-0">
                 <div class="d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold"><i class="bi bi-cpu me-2 text-primary"></i>1.0 Dispositivos</h6>
-                    <span class="fw-bold text-primary" id="det-subtotal-1">Calculating...</span>
+                    <span class="fw-bold text-primary" id="det-subtotal-1">Calculando…</span>
                 </div>
             </div>
             <div class="card-body p-0">
@@ -88,7 +89,7 @@
             <div class="card-header bg-white py-3 border-0">
                 <div class="d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold"><i class="bi bi-diagram-3 me-2 text-success"></i>2.0 Infraestructura</h6>
-                    <span class="fw-bold text-success" id="det-subtotal-2">Calculating...</span>
+                    <span class="fw-bold text-success" id="det-subtotal-2">Calculando…</span>
                 </div>
             </div>
             <div class="card-body p-0">
@@ -124,7 +125,7 @@
             <div class="card-header bg-white py-3 border-0">
                 <div class="d-flex justify-content-between align-items-center">
                     <h6 class="mb-0 fw-bold"><i class="bi bi-gear-wide-connected me-2 text-warning"></i>3.0 Servicios</h6>
-                    <span class="fw-bold text-warning" id="det-subtotal-3">Calculating...</span>
+                    <span class="fw-bold text-warning" id="det-subtotal-3">Calculando…</span>
                 </div>
             </div>
             <div class="card-body p-0">
