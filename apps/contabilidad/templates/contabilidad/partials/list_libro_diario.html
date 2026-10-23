@@ -4,6 +4,14 @@
 {# v3.7.7: Fuente de datos cambiada a AsientoContable; filtro por PeriodoContable #}
 <div id="ui-contabilidad-libro-diario" class="ui-module ui-contabilidad">
 
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Todos los asientos en orden de fecha, como lo exige el Código de Comercio. Elige un período (o un rango) y consulta.
+      </p>
+    </div>
+  </div>
+
   {# Barra de filtros #}
   <div class="card border-0 shadow-sm mb-3">
     <div class="card-body py-2">
@@ -12,10 +20,10 @@
         {# Periodo (fuente primaria) #}
         <div class="col-auto">
           <label for="filter-periodo-libro" class="form-label form-label-sm mb-1 fw-semibold">
-            Periodo
+            Período
           </label>
           <select id="filter-periodo-libro" class="form-select form-select-sm" style="min-width: 170px;">
-            <option value="">— Seleccionar —</option>
+            <option value="">Elige un período…</option>
           </select>
         </div>
 
@@ -44,7 +52,7 @@
         <div class="col-auto">
           <label for="search-libro-diario" class="form-label form-label-sm mb-1">Buscar</label>
           <input type="search" id="search-libro-diario" class="form-control form-control-sm"
-                 placeholder="Numero o descripcion..." style="width: 200px;">
+                 placeholder="Número o descripción…" style="width: 200px;">
         </div>
 
         {# Botones #}
@@ -75,7 +83,7 @@
   {# Nota normativa #}
   <div class="mt-2 text-muted small">
     <i class="bi bi-info-circle me-1"></i>
-    Libro Diario — Codigo de Comercio Art. 48. Asientos contables en orden cronologico por periodo.
+    Libro Diario — Código de Comercio, art. 48: asientos en orden cronológico por período.
   </div>
 </div>
 

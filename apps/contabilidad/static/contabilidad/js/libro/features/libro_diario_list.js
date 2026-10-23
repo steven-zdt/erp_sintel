@@ -69,53 +69,53 @@
   // ---------------------------------------------------------------------------
 
   function renderNumero(value) {
-    return '<strong>' + escapeHtml(value || '---') + '</strong>';
+    return '<span class="fw-semibold">' + escapeHtml(value || '---') + '</span>';
   }
 
   function renderDescripcion(value) {
-    var v = value || '---';
-    var texto = v.length > 60 ? v.substring(0, 60) + '...' : v;
-    return escapeHtml(texto);
+    if (!value) return '<span class="text-muted">Sin descripción</span>';
+    var texto = value.length > 60 ? value.substring(0, 60) + '…' : value;
+    return '<span title="' + escapeHtml(value) + '">' + escapeHtml(texto) + '</span>';
   }
 
   function renderEstado(value) {
     var map = {
-      BORRADOR: '<span class="badge bg-secondary">Borrador</span>',
-      APROBADO: '<span class="badge bg-success">Aprobado</span>',
-      CERRADO: '<span class="badge bg-info">Cerrado</span>',
+      BORRADOR: '<span class="erp-badge"><i class="bi bi-pencil-square"></i>Borrador</span>',
+      APROBADO: '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Aprobado</span>',
+      CERRADO: '<span class="erp-badge erp-badge--info"><i class="bi bi-lock-fill"></i>Cerrado</span>',
     };
-    return map[value] || '<span class="badge bg-light text-dark">' + escapeHtml(value || '---') + '</span>';
+    return map[value] || '<span class="erp-badge">' + escapeHtml(value || '---') + '</span>';
   }
 
   function renderMovimientos(value) {
     var n = parseInt(value) || 0;
-    return n > 0 ? '<span class="badge bg-primary">' + n + '</span>' : '<span class="text-muted">0</span>';
+    return n > 0 ? '<span class="small">' + n + (n === 1 ? ' línea' : ' líneas') + '</span>' : '<span class="text-muted small">Sin líneas</span>';
   }
 
   function renderCuadratura(data, type, row) {
     var debe = parseFloat(row.total_debe) || 0;
     var haber = parseFloat(row.total_haber) || 0;
     return Math.abs(debe - haber) < 0.01
-      ? '<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>OK</span>'
-      : '<span class="badge bg-danger"><i class="bi bi-x-circle me-1"></i>Error</span>';
+      ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Cuadra</span>'
+      : '<span class="erp-badge erp-badge--danger" title="Débito y crédito no son iguales"><i class="bi bi-x-octagon-fill"></i>Descuadre</span>';
   }
 
   function renderAcciones(data, type, row) {
     if (!row.uuid) return '';
     return '<button class="btn btn-sm btn-outline-secondary btn-ver-asiento-libro" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Ver detalle del asiento"><i class="bi bi-eye"></i></button>';
+      '" title="Ver detalle del asiento" aria-label="Ver detalle del asiento"><i class="bi bi-eye"></i></button>';
   }
 
   var COLUMNS = [
-    { data: 'numero', title: 'Numero', render: function (v) { return renderNumero(v); } },
+    { data: 'numero', title: 'Número', render: function (v) { return renderNumero(v); } },
     { data: 'fecha', title: 'Fecha', render: function (v) { return fmtFecha(v); } },
-    { data: 'descripcion', title: 'Descripcion', orderable: false, render: function (v) { return renderDescripcion(v); } },
+    { data: 'descripcion', title: 'Descripción', orderable: false, render: function (v) { return renderDescripcion(v); } },
     { data: 'estado', title: 'Estado', render: function (v) { return renderEstado(v); } },
-    { data: 'movimientos_count', title: 'Movs.', orderable: false, render: function (v) { return renderMovimientos(v); } },
-    { data: 'total_debe', title: 'Debito', className: 'text-end', render: function (v) { return '<span class="text-primary">' + fmtMoney(v) + '</span>'; } },
-    { data: 'total_haber', title: 'Credito', className: 'text-end', render: function (v) { return '<span class="text-danger">' + fmtMoney(v) + '</span>'; } },
+    { data: 'movimientos_count', title: 'Líneas', orderable: false, render: function (v) { return renderMovimientos(v); } },
+    { data: 'total_debe', title: 'Débito', className: 'text-end', render: function (v) { return '<span class="erp-num">' + fmtMoney(v) + '</span>'; } },
+    { data: 'total_haber', title: 'Crédito', className: 'text-end', render: function (v) { return '<span class="erp-num">' + fmtMoney(v) + '</span>'; } },
     { data: null, title: 'Cuadratura', orderable: false, render: renderCuadratura },
-    { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
+    { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
   // ---------------------------------------------------------------------------
@@ -135,19 +135,16 @@
     const cuadra = Math.abs(totalDebe - totalHaber) < 0.01;
 
     const cuadraBadge = total > 0
-      ? `<span class="badge ${cuadra ? 'bg-success' : 'bg-danger'}">
-           ${cuadra ? '<i class="bi bi-check-circle me-1"></i>Cuadratura OK' : 'Descuadre ' + fmtMoney(Math.abs(totalDebe - totalHaber))}
-         </span>`
+      ? (cuadra
+        ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Todo cuadra</span>'
+        : '<span class="erp-badge erp-badge--danger"><i class="bi bi-x-octagon-fill"></i>Descuadre ' + fmtMoney(Math.abs(totalDebe - totalHaber)) + '</span>')
       : '';
 
-    el.innerHTML = `
-      <span class="badge bg-secondary">${total} asientos</span>
-      <span class="badge bg-success">${cuadrados} cuadrados</span>
-      ${descuadre > 0 ? `<span class="badge bg-danger">${descuadre} descuadrados</span>` : ''}
-      <span class="badge bg-outline-secondary border text-dark">D: ${fmtMoney(totalDebe)}</span>
-      <span class="badge bg-outline-secondary border text-dark">H: ${fmtMoney(totalHaber)}</span>
-      ${cuadraBadge}
-    `;
+    el.innerHTML = '<span class="erp-badge">' + total + (total === 1 ? ' asiento' : ' asientos') + '</span>' +
+      (descuadre > 0 ? '<span class="erp-badge erp-badge--danger">' + descuadre + ' descuadrados</span>' : '') +
+      '<span class="erp-badge" title="Total de los débitos">Débito ' + fmtMoney(totalDebe) + '</span>' +
+      '<span class="erp-badge" title="Total de los créditos">Crédito ' + fmtMoney(totalHaber) + '</span>' +
+      cuadraBadge;
   }
 
   // ---------------------------------------------------------------------------
@@ -180,6 +177,12 @@
       pageLength: 25,
       order: [[1, 'asc'], [0, 'asc']],
       onDraw: updateResumen,
+      emptyTable: '<div class="erp-empty"><i class="bi bi-journal-bookmark"></i>' +
+        '<strong>No hay asientos en este período</strong>' +
+        'Elige otro período o rango de fechas y pulsa «Consultar».</div>',
+      zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+        '<strong>No encontramos asientos con esa búsqueda</strong>' +
+        'Prueba con otro número o descripción.</div>',
     });
     inicializada = true;
   }
