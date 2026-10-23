@@ -89,6 +89,29 @@
         if (subtotalEl) subtotalEl.textContent = formatCurrency(subtotalAcumulado);
         if (impuestosEl) impuestosEl.textContent = formatCurrency(impuestosAcumulado);
         if (totalEl) totalEl.textContent = formatCurrency(totalAcumulado);
+        // El pie del formulario repite el total para que siempre este a la vista.
+        const totalPie = d.getElementById('compra-footer-total');
+        if (totalPie) totalPie.textContent = formatCurrency(totalAcumulado);
+    }
+
+    // ─── Errores junto al campo (ademas del aviso general) ────────────────────
+
+    function marcarCampoInvalido(el, mensaje) {
+        if (!el) return;
+        el.classList.add('is-invalid');
+        if (el.tagName === 'DIV') el.classList.add('border', 'border-danger', 'rounded');
+        let fb = el.parentNode.querySelector(':scope > .invalid-feedback');
+        if (!fb) {
+            fb = d.createElement('div');
+            fb.className = 'invalid-feedback d-block';
+            el.insertAdjacentElement('afterend', fb);
+        }
+        fb.textContent = mensaje;
+    }
+
+    function limpiarCamposInvalidos(form) {
+        form.querySelectorAll('.is-invalid').forEach(el => el.classList.remove('is-invalid', 'border', 'border-danger', 'rounded'));
+        form.querySelectorAll('.invalid-feedback.d-block').forEach(el => el.remove());
     }
 
     // ─── Dynamic Row Management ───────────────────────────────────────────────
@@ -405,46 +428,58 @@
         }
 
         const { mode, uuid, payload } = recolectarDatos(form);
+        limpiarCamposInvalidos(form);
 
-        // Validacion cliente: Al menos un item
-        if (payload.items.length === 0) {
-            w.UIManager?.notifyError("Debe agregar al menos un item con descripción");
-            if (btnSave) btnSave.disabled = false;
-            return;
-        }
-
-        // Fase 4 (PLAN_OPTIMIZACION_COMPRAS...): #proveedor paso de <select
-        // required> a input hidden (buscador async) -- la validacion nativa
-        // del navegador no se dispara sobre un hidden, se re-valida aqui.
-        if (!payload.proveedor) {
-            w.UIManager?.notifyError("Debe seleccionar un proveedor.");
-            if (btnSave) btnSave.disabled = false;
-            return;
-        }
-
-        // Toda Orden de Compra debe tener >= 1 Requisicion, sin excepcion
-        // posible (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3) -- el
-        // backend re-valida esto de todos modos (nunca confiar solo en JS),
-        // pero se valida aqui tambien para dar feedback inmediato sin
-        // round-trip.
-        if (mode === 'create' && payload.requisiciones.length === 0) {
-            w.UIManager?.notifyError("Debe seleccionar una Requisición de origen.");
-            if (btnSave) btnSave.disabled = false;
-            return;
-        }
+        // Validacion cliente: se revisa TODO a la vez y cada problema se marca junto a su campo
+        // (el backend re-valida de todos modos: nunca confiar solo en JS).
+        const problemas = [];
+        let primerCampo = null;
+        const marcar = (el, mensaje) => {
+            marcarCampoInvalido(el, mensaje);
+            problemas.push(mensaje);
+            if (!primerCampo) primerCampo = el;
+        };
 
         if (mode === 'create') {
             const plantillaSel = form.querySelector('#plantilla');
-            if (plantillaSel && plantillaSel.value) {
+            if (plantillaSel && !plantillaSel.value) {
+                marcar(plantillaSel, 'Elige la plantilla de numeración.');
+            } else if (plantillaSel) {
                 const opt = plantillaSel.options[plantillaSel.selectedIndex];
                 const actual = parseInt(opt.getAttribute('data-actual')) || 1;
                 const hasta = parseInt(opt.getAttribute('data-hasta')) || 0;
-                if (hasta > 0 && actual > hasta) {
-                    w.UIManager?.notifyError("La plantilla seleccionada está agotada.");
-                    if (btnSave) btnSave.disabled = false;
-                    return;
-                }
+                if (hasta > 0 && actual > hasta) marcar(plantillaSel, 'Esta plantilla ya agotó su rango: elige otra.');
             }
+        }
+
+        // Fase 4 (PLAN_OPTIMIZACION_COMPRAS...): #proveedor paso de <select required> a input
+        // hidden (buscador async) -- la validacion nativa del navegador no se dispara sobre un
+        // hidden, se re-valida aqui.
+        if (!payload.proveedor) marcar(form.querySelector('#proveedor-buscar'), 'Busca y elige el proveedor de la lista.');
+
+        // Toda Orden de Compra debe tener >= 1 Requisicion, sin excepcion posible
+        // (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3).
+        if (mode === 'create' && payload.requisiciones.length === 0) {
+            marcar(
+                form.querySelector('[data-compra-requisicion-action="mostrar-buscador"]'),
+                'Vincula al menos una requisición: toda orden nace de una.'
+            );
+        }
+
+        if (payload.items.length === 0) {
+            marcar(form.querySelector('.table-responsive'), 'Agrega al menos un ítem con descripción.');
+        }
+
+        if (problemas.length) {
+            const aviso = d.querySelector(form.id === 'compra-crear-form' ? '#form-compra-crear-feedback' : '#form-compra-editar-feedback');
+            if (aviso) {
+                aviso.textContent = 'Revisa lo marcado en rojo antes de guardar.';
+                aviso.classList.remove('d-none');
+            }
+            if (btnSave) btnSave.disabled = false;
+            if (primerCampo && primerCampo.scrollIntoView) primerCampo.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (primerCampo && primerCampo.focus && primerCampo.tagName !== 'DIV') primerCampo.focus({ preventScroll: true });
+            return;
         }
 
         try {

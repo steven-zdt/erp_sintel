@@ -7,6 +7,7 @@
 <style>
   .offcanvas-compra-form {
     width: 800px !important;
+    max-width: 100vw;
   }
   .offcanvas-compra-form .offcanvas-body {
     padding: 1.5rem;
@@ -33,20 +34,44 @@
     border-color: #0d6efd;
     box-shadow: 0 0 0 0.2rem rgba(13,110,253,.12);
   }
+  /* Cada seccion es un paso numerado (el numero lo pone un contador CSS: un paso oculto no cuenta). */
+  .offcanvas-compra-form form { counter-reset: erp-step; }
   .offcanvas-compra-form .section-title {
-    font-size: 0.7rem;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.98rem;
+    font-weight: 650;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--erp-ink);
+    border: 0;
+    padding-bottom: 0;
+    margin-bottom: 0.9rem;
+  }
+  .offcanvas-compra-form .section-title::before {
+    counter-increment: erp-step;
+    content: counter(erp-step);
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--erp-info-soft);
+    color: #155e75;
+    font-size: 0.8rem;
     font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #0d6efd;
-    border-bottom: 2px solid #e9ecef;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
+  }
+  .offcanvas-compra-form .section-title > i { display: none; }
+  .offcanvas-compra-form .section-divider {
+    padding-bottom: 1.1rem;
+    border-bottom: 1px solid var(--erp-border);
   }
   .offcanvas-compra-form .offcanvas-footer {
-    border-top: 1px solid #dee2e6;
-    padding: 1rem 1.5rem;
-    background: #f8f9fa;
+    border-top: 1px solid var(--erp-border);
+    padding: 0.85rem 1.5rem;
+    background: #f9fafb;
   }
   .offcanvas-compra-form .table-items th {
     font-size: 0.75rem;

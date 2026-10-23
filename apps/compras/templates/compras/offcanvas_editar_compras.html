@@ -5,9 +5,12 @@
 
 <div class="offcanvas offcanvas-end offcanvas-compra-form" tabindex="-1" id="offcanvas-compra-editar" aria-labelledby="offcanvas-compra-editar-label">
     <div class="offcanvas-header border-bottom py-3 px-4">
-        <h5 class="offcanvas-title fw-semibold" id="offcanvas-compra-editar-label">
-            <i class="bi bi-pencil-square text-primary me-2"></i>Editar Orden de Compra: {{ instance.consecutivo }}
-        </h5>
+        <div>
+            <h5 class="offcanvas-title fw-semibold" id="offcanvas-compra-editar-label">
+                <i class="bi bi-pencil-square text-primary me-2"></i>Editar orden {{ instance.consecutivo }}
+            </h5>
+            <p class="small text-muted mb-0 mt-1">{{ instance.proveedor.razon_social }}</p>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
 
@@ -21,7 +24,7 @@
             {# ── Sección: Datos Generales ───────────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-file-earmark-text me-1"></i>Información General
+                    <i class="bi bi-file-earmark-text me-1"></i>¿Cuándo?
                 </p>
                 <div class="row g-3">
                     <div class="col-md-4">
@@ -42,7 +45,7 @@
             {# ── Sección: Relaciones ────────────────────────────────── #}
             <div class="section-divider">
                 <p class="section-title">
-                    <i class="bi bi-person-badge me-1"></i>Asociaciones
+                    <i class="bi bi-person-badge me-1"></i>¿A quién le compras?
                 </p>
                 <div class="row g-3">
                     {# Fase 11: buscador Proveedor/Proyecto compartido con    #}
@@ -56,7 +59,7 @@
             <div class="section-divider">
                 <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
                     <p class="section-title mb-0 border-0 pb-0">
-                        <i class="bi bi-list-check me-1"></i>Detalle de Items
+                        <i class="bi bi-list-check me-1"></i>¿Qué pides?
                     </p>
                     <button type="button" class="btn btn-outline-primary btn-sm" id="btn-agregar-item">
                         <i class="bi bi-plus-lg me-1"></i>Agregar Item
@@ -115,5 +118,5 @@
         </form>
     </div>
 
-    {% include "compras/partials/acciones_footer.html" with form_id="compra-editar-form" boton_texto="Guardar Cambios" %}
+    {% include "compras/partials/acciones_footer.html" with form_id="compra-editar-form" boton_texto="Guardar cambios" total=instance.total %}
 </div>

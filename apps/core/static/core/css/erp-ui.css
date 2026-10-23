@@ -61,7 +61,7 @@
 /* ── Tarjetas de indicador (opcionalmente filtran la tabla) ─────────────── */
 .erp-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(var(--erp-kpi-min, 210px), 1fr));
   gap: 0.75rem;
   margin-bottom: 1rem;
 }
@@ -347,4 +347,45 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-steps { counter-reset: erp-step; }
 .erp-step__num--auto { counter-increment: erp-step; }
 .erp-step__num--auto::before { content: counter(erp-step); }
+
+
+/* Variante compacta: 5 o mas tarjetas en una fila */
+.erp-kpi-grid--compact .erp-kpi { padding: 0.75rem 0.8rem; gap: 0.55rem; }
+.erp-kpi-grid--compact .erp-kpi__icon { width: 32px; height: 32px; font-size: 1rem; border-radius: 8px; }
+.erp-kpi-grid--compact .erp-kpi__value { font-size: 1.1rem; white-space: nowrap; }
+
+/* ── Indicador de avance de un documento (borrador -> ... -> cerrado) ─── */
+.erp-flow { list-style: none; display: flex; margin: 0 0 1rem; padding: 0; }
+.erp-flow__step { flex: 1 1 0; position: relative; text-align: center; font-size: 0.78rem; color: var(--erp-ink-soft); }
+.erp-flow__step::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  left: -50%;
+  width: 100%;
+  height: 2px;
+  background: var(--erp-border);
+  z-index: 0;
+}
+.erp-flow__step:first-child::before { display: none; }
+.erp-flow__dot {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--erp-border);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.erp-flow__label { display: block; margin-top: 0.25rem; font-weight: 600; }
+.erp-flow__step.is-done { color: var(--erp-ok); }
+.erp-flow__step.is-done::before { background: var(--erp-ok); }
+.erp-flow__step.is-done .erp-flow__dot { background: var(--erp-ok); border-color: var(--erp-ok); color: #fff; }
+.erp-flow__step.is-current { color: #155e75; }
+.erp-flow__step.is-current::before { background: var(--erp-ok); }
+.erp-flow__step.is-current .erp-flow__dot { border-color: var(--erp-info); color: #155e75; box-shadow: 0 0 0 3px var(--erp-info-soft); }
 

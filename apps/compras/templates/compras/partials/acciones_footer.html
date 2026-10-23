@@ -1,11 +1,17 @@
 {# acciones_footer.html - Fase 11 (PLAN_OPTIMIZACION_COMPRAS...) #}
 {# Compartido por offcanvas_crear_compras.html / offcanvas_editar_compras.html. #}
-{# Variables: `form_id` (string), `boton_texto` (string). #}
+{# Variables: `form_id` (string), `boton_texto` (string), `total` (opcional: total ya guardado). #}
 <div class="offcanvas-footer">
-    <div class="d-flex justify-content-end gap-2">
-        <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cancelar</button>
-        <button type="submit" class="btn btn-primary btn-sm px-4" id="btn-guardar-compra" form="{{ form_id }}">
-            <i class="bi bi-save me-1"></i>{{ boton_texto }}
-        </button>
+    <div class="d-flex align-items-center justify-content-between gap-3 flex-wrap">
+        <div class="erp-total-bar" aria-live="polite">
+            <span class="erp-total-bar__label">Total de la orden</span>
+            <span class="erp-total-bar__value erp-num" id="compra-footer-total">${% if total %}{{ total|floatformat:"0g" }}{% else %}0{% endif %}</span>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btn-guardar-compra" form="{{ form_id }}">
+                <i class="bi bi-save me-1"></i>{{ boton_texto }}
+            </button>
+        </div>
     </div>
 </div>

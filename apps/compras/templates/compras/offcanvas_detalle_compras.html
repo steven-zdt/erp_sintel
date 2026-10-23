@@ -2,6 +2,7 @@
 <style>
   #offcanvas-compra-detalle {
     width: 800px !important;
+    max-width: 100vw;
   }
   #offcanvas-compra-detalle .offcanvas-body {
     padding: 1.5rem;
@@ -23,14 +24,12 @@
     color: #212529;
   }
   #offcanvas-compra-detalle .section-title {
-    font-size: 0.7rem;
+    font-size: 0.78rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #0d6efd;
-    border-bottom: 2px solid #e9ecef;
-    padding-bottom: 0.5rem;
-    margin-bottom: 1rem;
+    letter-spacing: 0.04em;
+    color: var(--erp-ink-soft);
+    margin-bottom: 0.75rem;
   }
   #offcanvas-compra-detalle .offcanvas-footer {
     border-top: 1px solid #dee2e6;
@@ -50,27 +49,49 @@
     <div class="offcanvas-header border-bottom py-3 px-4">
         <div class="d-flex align-items-center">
             <h5 class="offcanvas-title fw-semibold me-3" id="offcanvas-compra-detalle-label">
-                <i class="bi bi-file-earmark-text text-primary me-2"></i>Orden de Compra: {{ instance.consecutivo }}
+                <i class="bi bi-file-earmark-text text-primary me-2"></i>Orden de compra {{ instance.consecutivo }}
             </h5>
-            {# Badge de Estado #}
+            {# Badge de Estado (mismo lenguaje que la lista) #}
             {% if instance.estado == 'BORRADOR' %}
-                <span class="badge bg-secondary">Borrador</span>
+                <span class="erp-badge"><i class="bi bi-pencil-square"></i>Borrador</span>
             {% elif instance.estado == 'PENDIENTE' %}
-                <span class="badge bg-warning text-dark" title="Requiere autorizacion del administrador desde el Centro de Aprobaciones">Pendiente de Autorización</span>
+                <span class="erp-badge erp-badge--pending" title="Requiere autorizacion del administrador desde el Centro de Aprobaciones"><i class="bi bi-hourglass-split"></i>Por aprobar</span>
             {% elif instance.estado == 'APROBADA' %}
-                <span class="badge bg-success">Aprobada</span>
+                <span class="erp-badge erp-badge--info"><i class="bi bi-truck"></i>Por recibir</span>
             {% elif instance.estado == 'PARCIAL' %}
-                <span class="badge bg-info text-dark">Recibida Parcial</span>
+                <span class="erp-badge erp-badge--info"><i class="bi bi-box-arrow-in-down"></i>Recibida parcial</span>
             {% elif instance.estado == 'RECIBIDA' %}
-                <span class="badge bg-info text-dark">Recibida</span>
+                <span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Recibida</span>
             {% elif instance.estado == 'ANULADA' %}
-                <span class="badge bg-danger">Anulada</span>
+                <span class="erp-badge erp-badge--danger"><i class="bi bi-x-circle-fill"></i>Anulada</span>
             {% endif %}
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
 
     <div class="offcanvas-body">
+        {# ── Avance de la orden y cifras clave ─────────────────── #}
+        {% if instance.estado == 'ANULADA' %}
+            <div class="alert alert-danger py-2 small mb-3"><i class="bi bi-x-circle me-1"></i>Esta orden fue anulada: no suma en los totales y ya no se puede modificar.</div>
+        {% elif instance.estado == 'BORRADOR' %}{% include "compras/partials/flujo_orden.html" with paso=0 %}
+        {% elif instance.estado == 'PENDIENTE' %}{% include "compras/partials/flujo_orden.html" with paso=1 %}
+        {% elif instance.estado == 'APROBADA' %}{% include "compras/partials/flujo_orden.html" with paso=2 %}
+        {% elif instance.estado == 'PARCIAL' %}{% include "compras/partials/flujo_orden.html" with paso=2 parcial=True %}
+        {% elif instance.estado == 'RECIBIDA' %}{% include "compras/partials/flujo_orden.html" with paso=3 %}
+        {% endif %}
+        <div class="erp-stat-row mb-4">
+            <div class="erp-stat">
+                <div class="erp-stat__label">Total de la orden</div>
+                <div class="erp-stat__value erp-num">${{ instance.total|floatformat:"0g" }}</div>
+                <div class="erp-stat__hint">Subtotal ${{ instance.subtotal|floatformat:"0g" }} + IVA ${{ instance.impuestos|floatformat:"0g" }}</div>
+            </div>
+            <div class="erp-stat">
+                <div class="erp-stat__label">Entrega esperada</div>
+                <div class="erp-stat__value" style="font-size:1.05rem">{% if instance.fecha_entrega %}{{ instance.fecha_entrega|date:'d/m/Y' }}{% else %}<span class="text-muted fw-normal">Sin fecha</span>{% endif %}</div>
+                <div class="erp-stat__hint">{{ instance.proveedor.razon_social }}</div>
+            </div>
+        </div>
+
         {# ── Sección: Datos Generales ───────────────────────────── #}
         <div class="section-divider">
             <p class="section-title">Información General</p>

@@ -120,14 +120,16 @@
     var TABLA_ORDENES_URL = '/api/v1/compras/dt/';
     var _ordenesTablaInicializada = false;
 
-    var BADGE_ESTADO_ORDEN = {
-        BORRADOR: ['bg-secondary bg-opacity-10 text-secondary', 'border-secondary border-opacity-20'],
-        PENDIENTE: ['bg-warning bg-opacity-10 text-warning-emphasis', 'border-warning border-opacity-20'],
-        APROBADA: ['bg-success bg-opacity-10 text-success', 'border-success border-opacity-20'],
-        PARCIAL: ['bg-info bg-opacity-10 text-info-emphasis', 'border-info border-opacity-20'],
-        RECIBIDA: ['bg-info bg-opacity-10 text-info-emphasis', 'border-info border-opacity-20'],
-        ANULADA: ['bg-danger bg-opacity-10 text-danger', 'border-danger border-opacity-20'],
+    // Un lenguaje por estado: color + icono + frase corta (igual en todos los modulos, ver erp-ui.css).
+    var ESTADO_ORDEN = {
+        BORRADOR: { clase: '', icono: 'bi-pencil-square', label: 'Borrador', ayuda: 'Aun no se envia a aprobacion' },
+        PENDIENTE: { clase: 'erp-badge--pending', icono: 'bi-hourglass-split', label: 'Por aprobar', ayuda: 'Espera el visto bueno' },
+        APROBADA: { clase: 'erp-badge--info', icono: 'bi-truck', label: 'Por recibir', ayuda: 'Aprobada: falta que llegue la mercancia' },
+        PARCIAL: { clase: 'erp-badge--info', icono: 'bi-box-arrow-in-down', label: 'Recibida parcial', ayuda: 'Llego una parte de la mercancia' },
+        RECIBIDA: { clase: 'erp-badge--ok', icono: 'bi-check-circle-fill', label: 'Recibida', ayuda: 'Toda la mercancia ya llego' },
+        ANULADA: { clase: 'erp-badge--danger', icono: 'bi-x-circle-fill', label: 'Anulada', ayuda: 'No suma en los totales' },
     };
+    var AVATAR_COLORES = ['#0891b2', '#7c3aed', '#db2777', '#ea580c', '#16a34a', '#2563eb', '#ca8a04', '#475569'];
 
     function escapeHtmlOrden(str) {
         var div = d.createElement('div');
@@ -135,73 +137,168 @@
         return div.innerHTML;
     }
 
+    function inicialesOrden(nombre) {
+        var partes = String(nombre || '?').split(/\s+/).filter(function (p) {
+            return /[A-Za-zÁÉÍÓÚÑáéíóúñ]/.test(p.charAt(0));
+        });
+        return ((partes[0] || '?').charAt(0) + (partes[1] ? partes[1].charAt(0) : '')).toUpperCase();
+    }
+
+    function colorAvatarOrden(nombre) {
+        var h = 0;
+        String(nombre || '').split('').forEach(function (c) { h = (h * 31 + c.charCodeAt(0)) >>> 0; });
+        return AVATAR_COLORES[h % AVATAR_COLORES.length];
+    }
+
+    function diasDesdeHoy(iso) {
+        var f = new Date(iso + 'T00:00:00');
+        if (isNaN(f.getTime())) return null;
+        var hoy = new Date();
+        hoy.setHours(0, 0, 0, 0);
+        return Math.round((hoy - f) / 86400000);
+    }
+
     function formatFechaOrden(iso) {
         if (!iso) return null;
         var parsed = new Date(iso + 'T00:00:00');
         if (isNaN(parsed.getTime())) return escapeHtmlOrden(iso);
-        return parsed.toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' });
+        return parsed.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
     }
 
-    function renderConsecutivo(value) {
-        return '<span class="fw-bold text-primary" style="font-size:0.85rem;">' + escapeHtmlOrden(value || '—') + '</span>';
+    function textoRelativoOrden(dias) {
+        if (dias === null) return '';
+        if (dias === 0) return 'hoy';
+        if (dias === 1) return 'ayer';
+        if (dias > 1 && dias < 30) return 'hace ' + dias + ' días';
+        if (dias >= 30 && dias < 365) {
+            var m = Math.floor(dias / 30);
+            return 'hace ' + m + (m === 1 ? ' mes' : ' meses');
+        }
+        return '';
+    }
+
+    // La sede va bajo el numero de orden (la columna "Sede" queda oculta para dar aire a la tabla).
+    function renderConsecutivo(value, type, row) {
+        var sede = row && row.sede_nombre ? '<div class="erp-party__meta">' + escapeHtmlOrden(row.sede_nombre) + '</div>' : '';
+        return '<div class="erp-date"><div class="fw-semibold erp-num">' + escapeHtmlOrden(value || '—') + '</div>' + sede + '</div>';
     }
 
     function renderFecha(value) {
         var f = formatFechaOrden(value);
-        return f ? '<i class="bi bi-calendar2 me-1 text-muted"></i>' + f : '<span class="text-muted">—</span>';
+        if (!f) return '<span class="text-muted">—</span>';
+        var rel = textoRelativoOrden(diasDesdeHoy(value));
+        return '<div class="erp-date"><div class="erp-date__main">' + f + '</div>' +
+            (rel ? '<div class="erp-date__rel">' + escapeHtmlOrden(rel) + '</div>' : '') + '</div>';
     }
 
-    function renderFechaEntrega(value) {
-        if (!value) return '<span class="text-muted fst-italic small">No definida</span>';
-        return '<i class="bi bi-calendar-check text-muted me-1"></i>' + escapeHtmlOrden(formatFechaOrden(value));
+    // La entrega importa mientras la mercancia no ha llegado: si ya paso la fecha se avisa en rojo.
+    function renderFechaEntrega(value, type, row) {
+        if (!value) return '<span class="text-muted small" title="No se definio fecha de entrega">Sin fecha</span>';
+        var f = formatFechaOrden(value);
+        var abierta = row && (row.estado === 'APROBADA' || row.estado === 'PARCIAL');
+        var dias = diasDesdeHoy(value);
+        var nota = '';
+        if (abierta && dias !== null) {
+            if (dias > 0) nota = '<div class="erp-date__rel" style="color:var(--erp-danger);font-weight:600">atrasada ' + dias + (dias === 1 ? ' día' : ' días') + '</div>';
+            else if (dias === 0) nota = '<div class="erp-date__rel" style="color:var(--erp-pending);font-weight:600">llega hoy</div>';
+            else nota = '<div class="erp-date__rel">en ' + Math.abs(dias) + (dias === -1 ? ' día' : ' días') + '</div>';
+        }
+        return '<div class="erp-date"><div class="erp-date__main">' + f + '</div>' + nota + '</div>';
     }
 
     function renderProveedorOrden(data, type, row) {
         var nombre = row.proveedor_nombre || '—';
-        var nitHtml = row.proveedor_nit
-            ? '<div class="mt-1 small text-muted">NIT: <code class="text-secondary">' + escapeHtmlOrden(row.proveedor_nit) + '</code></div>' : '';
-        return '<div class="fw-semibold text-dark small">' + escapeHtmlOrden(nombre) + '</div>' + nitHtml;
+        var nit = row.proveedor_nit ? '<div class="erp-party__meta">NIT ' + escapeHtmlOrden(row.proveedor_nit) +
+            (row.proyecto_nombre ? ' · <i class="bi bi-folder"></i> ' + escapeHtmlOrden(row.proyecto_nombre) : '') + '</div>' : '';
+        return '<div class="erp-party">' +
+            '<span class="erp-avatar" style="--avatar-bg:' + colorAvatarOrden(nombre) + '" aria-hidden="true">' + escapeHtmlOrden(inicialesOrden(nombre)) + '</span>' +
+            '<div class="min-w-0" style="max-width:210px"><div class="erp-party__name text-truncate" title="' + escapeHtmlOrden(nombre) + '">' + escapeHtmlOrden(nombre) + '</div>' + nit + '</div></div>';
     }
 
     function renderProyectoOrden(data, type, row) {
-        if (!row.proyecto_nombre) return '<span class="text-muted small">—</span>';
-        return '<span class="badge bg-light text-dark border border-secondary"><i class="bi bi-folder text-secondary me-1"></i>' + escapeHtmlOrden(row.proyecto_nombre) + '</span>';
+        if (!row.proyecto_nombre) return '<span class="text-muted small" title="No esta asociada a un proyecto">—</span>';
+        return '<span class="erp-badge"><i class="bi bi-folder"></i>' + escapeHtmlOrden(row.proyecto_nombre) + '</span>';
     }
 
     function renderTotalOrden(value) {
         var formatted = (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
             ? w.DOMUtils.formatCurrency(value) : value;
-        return '<span class="fw-bold text-dark">' + formatted + '</span>';
+        return '<div class="erp-money erp-num">' + formatted + '</div>';
     }
 
     function renderEstadoOrden(value) {
-        var cfg = BADGE_ESTADO_ORDEN[value] || ['bg-secondary text-white', 'border-secondary'];
-        return '<span class="badge ' + cfg[0] + ' border ' + cfg[1] + ' px-2 py-1">' + escapeHtmlOrden(value) + '</span>';
+        var e = ESTADO_ORDEN[value] || { clase: '', icono: 'bi-dot', label: value, ayuda: '' };
+        return '<span class="erp-badge ' + e.clase + '" title="' + escapeHtmlOrden(e.ayuda) + '"><i class="bi ' + e.icono + '"></i>' + escapeHtmlOrden(e.label) + '</span>';
     }
 
     function renderAccionesOrden(data, type, row) {
         var canEdit = row.estado === 'BORRADOR' || row.estado === 'PENDIENTE';
         var canDelete = row.estado === 'BORRADOR';
-        var editCls = canEdit ? 'btn-outline-primary' : 'btn-light disabled';
+        var editCls = canEdit ? 'btn-outline-secondary' : 'btn-light disabled';
         var deleteCls = canDelete ? 'btn-outline-danger' : 'btn-light disabled';
+        var editTitle = canEdit ? 'Editar' : 'Solo se edita en borrador o pendiente';
+        var deleteTitle = canDelete ? 'Eliminar' : 'Solo se elimina un borrador';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-info btn-view-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Ver Detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn ' + editCls + ' btn-edit-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-view-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
+            '<button type="button" class="btn ' + editCls + ' btn-edit-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
     var ORDENES_COLUMNS = [
-        { data: 'consecutivo', title: 'Consecutivo', render: renderConsecutivo },
-        { data: 'fecha', title: 'Fecha Emisión', render: renderFecha },
-        { data: 'fecha_entrega', title: 'Fecha Entrega', render: renderFechaEntrega },
+        { data: 'consecutivo', title: 'Orden', className: 'text-start', render: renderConsecutivo },
+        { data: 'fecha', title: 'Fecha', className: 'text-nowrap', render: renderFecha },
+        { data: 'fecha_entrega', title: 'Entrega', className: 'text-nowrap', render: renderFechaEntrega },
         { data: null, title: 'Proveedor', render: renderProveedorOrden },
-        { data: null, title: 'Proyecto', orderable: false, searchable: false, render: renderProyectoOrden },
-        { data: 'sede_nombre', title: 'Sede' },
-        { data: 'total', title: 'Total', render: function (v) { return renderTotalOrden(v); } },
+        { data: null, title: 'Proyecto', orderable: false, searchable: false, visible: false, render: renderProyectoOrden },
+        { data: 'sede_nombre', title: 'Sede', visible: false },
+        { data: 'total', title: 'Total', className: 'text-end', render: function (v) { return renderTotalOrden(v); } },
         { data: 'estado', title: 'Estado', render: renderEstadoOrden },
-        { data: null, title: '', orderable: false, searchable: false, render: renderAccionesOrden },
+        { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesOrden },
     ];
+
+    // Filtro por estado desde las tarjetas (columna 7 = estado, ver OrdenCompraViewSet.dt()).
+    // Las tarjetas se re-renderizan por HTMX: el estado activo vive aqui y se repinta tras cada swap.
+    var estadoActivoOrden = '';
+
+    function pintarFiltroOrden() {
+        d.querySelectorAll('#compras-kpis-panel [data-estado]').forEach(function (card) {
+            var activa = card.dataset.estado === estadoActivoOrden;
+            card.classList.toggle('is-active', activa);
+            card.setAttribute('aria-pressed', activa ? 'true' : 'false');
+        });
+        var chip = d.getElementById('compras-filtro-chip');
+        var hint = d.getElementById('compras-filtro-hint');
+        var texto = d.getElementById('compras-filtro-chip-texto');
+        if (chip && hint && texto) {
+            chip.classList.toggle('d-none', !estadoActivoOrden);
+            hint.classList.toggle('d-none', !!estadoActivoOrden);
+            if (estadoActivoOrden) texto.textContent = 'Mostrando: ' + (ESTADO_ORDEN[estadoActivoOrden] || {}).label;
+        }
+    }
+
+    function filtrarOrdenesPorEstado(estado) {
+        estadoActivoOrden = estado || '';
+        w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_ORDENES_SELECTOR, 7, estadoActivoOrden);
+        pintarFiltroOrden();
+    }
+
+    function bindFiltroEstadoOrden() {
+        var panel = d.getElementById('compras-kpis-panel');
+        if (panel) {
+            panel.addEventListener('click', function (ev) {
+                var card = ev.target.closest('[data-estado]');
+                if (!card) return;
+                // Un segundo clic en la tarjeta activa quita el filtro.
+                filtrarOrdenesPorEstado(card.dataset.estado === estadoActivoOrden ? '' : card.dataset.estado);
+            });
+        }
+        d.body.addEventListener('htmx:afterSwap', function (ev) {
+            if (ev.target && ev.target.id === 'compras-kpis-panel') pintarFiltroOrden();
+        });
+        var quitar = d.getElementById('compras-filtro-quitar');
+        if (quitar) quitar.addEventListener('click', function () { filtrarOrdenesPorEstado(''); });
+    }
 
     function initOrdenesTabla() {
         if (_ordenesTablaInicializada) return;
@@ -209,7 +306,15 @@
         w.Sintel.Core.DataTablesFactory.create(TABLA_ORDENES_SELECTOR, TABLA_ORDENES_URL, ORDENES_COLUMNS, {
             pageLength: 20,
             order: [[1, 'desc']],
+            createdRow: function (row, data) { row.dataset.uuid = data.uuid; },
+            emptyTable: '<div class="erp-empty"><i class="bi bi-bag-plus"></i>' +
+                '<strong>Aún no hay órdenes de compra</strong>' +
+                'Crea la primera con el botón «Nueva orden».</div>',
+            zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
+                '<strong>No encontramos órdenes con ese filtro</strong>' +
+                'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
+        bindFiltroEstadoOrden();
         _ordenesTablaInicializada = true;
     }
 
@@ -314,6 +419,12 @@
                     const uuid = btnDel.getAttribute('data-uuid');
                     if (uuid) ComprasList.eliminarCompra(uuid);
                     return;
+                }
+
+                // Toda la fila abre el detalle (los botones siguen ahi para teclado y lectores).
+                const fila = e.target.closest('#tabla-ordenes-compra tbody tr');
+                if (fila && fila.dataset.uuid && !e.target.closest('button, a')) {
+                    ComprasList.verDetalle(fila.dataset.uuid);
                 }
             });
         }

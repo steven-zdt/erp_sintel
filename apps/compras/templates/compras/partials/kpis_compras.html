@@ -1,37 +1,64 @@
-{# kpis_compras.html — Fragmento HTMX: solo KPIs (la tabla ya no vive aqui, #}
-{# ver partials/tabla_compras.html -- DataTables). #}
+{% load currency_filters %}
+{# kpis_compras.html — Fragmento HTMX. Las tarjetas con data-estado filtran la tabla (compras_list.js). #}
+{# Cada tarjeta es un paso del ciclo de una orden: Borrador -> Por aprobar -> Por recibir -> Recibida. #}
 
-<div class="row g-3 mb-4">
-  <div class="col-md-3">
-    <div class="card bg-light border-0 shadow-sm">
-      <div class="card-body p-3">
-        <span class="text-muted small d-block mb-1">Total Órdenes</span>
-        <h4 class="mb-0 fw-bold">{{ kpi_total_ordenes }}</h4>
+<div class="erp-kpi-grid erp-kpi-grid--compact" id="compras-kpis" style="--erp-kpi-min: 170px;">
+
+  <div class="erp-kpi erp-kpi--info" role="group" aria-label="Compras de {{ mes_nombre }}">
+    <span class="erp-kpi__icon"><i class="bi bi-bag-check"></i></span>
+    <div class="erp-kpi__body">
+      <div class="erp-kpi__label">Comprado en {{ mes_nombre }}</div>
+      <div class="erp-kpi__value erp-num">$ {{ mes_monto|format_cop }}</div>
+      <div class="erp-kpi__sub">
+        {% if mes_variacion is None %}
+          Sin compras en {{ mes_anterior_nombre }} para comparar
+        {% elif mes_variacion >= 0 %}
+          <span class="erp-trend erp-trend--up"><i class="bi bi-arrow-up-short"></i>{{ mes_variacion }}%</span> más que en {{ mes_anterior_nombre }}
+        {% else %}
+          <span class="erp-trend erp-trend--down"><i class="bi bi-arrow-down-short"></i>{{ mes_variacion }}%</span> frente a {{ mes_anterior_nombre }}
+        {% endif %}
       </div>
     </div>
   </div>
-  <div class="col-md-3">
-    <div class="card bg-light border-0 shadow-sm">
-      <div class="card-body p-3">
-        <span class="text-muted small d-block mb-1">Monto Total</span>
-        <h4 class="mb-0 fw-bold text-primary">${{ kpi_monto_total|floatformat:"0g" }}</h4>
-      </div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card bg-light border-0 shadow-sm">
-      <div class="card-body p-3">
-        <span class="text-muted small d-block mb-1">Aprobadas</span>
-        <h4 class="mb-0 fw-bold text-success">{{ kpi_aprobadas }}</h4>
-      </div>
-    </div>
-  </div>
-  <div class="col-md-3">
-    <div class="card bg-light border-0 shadow-sm">
-      <div class="card-body p-3">
-        <span class="text-muted small d-block mb-1">Pendientes</span>
-        <h4 class="mb-0 fw-bold text-warning">{{ kpi_pendientes }}</h4>
-      </div>
-    </div>
-  </div>
+
+  <button type="button" class="erp-kpi" data-estado="BORRADOR" aria-pressed="false"
+          title="Ver solo los borradores: aún no se envían a aprobación">
+    <span class="erp-kpi__icon"><i class="bi bi-pencil-square"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Borradores</span>
+      <span class="erp-kpi__value d-block erp-num">{{ borrador.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ borrador.monto|format_cop }} · sin enviar</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--pending" data-estado="PENDIENTE" aria-pressed="false"
+          title="Ver las órdenes que esperan aprobación">
+    <span class="erp-kpi__icon"><i class="bi bi-hourglass-split"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Por aprobar</span>
+      <span class="erp-kpi__value d-block erp-num">{{ pendiente.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ pendiente.monto|format_cop }} · esperan visto bueno</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--info" data-estado="APROBADA" aria-pressed="false"
+          title="Ver las órdenes aprobadas cuya mercancía aún no llega">
+    <span class="erp-kpi__icon"><i class="bi bi-truck"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Por recibir</span>
+      <span class="erp-kpi__value d-block erp-num">{{ aprobada.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ aprobada.monto|format_cop }}{% if parcial.n %} · +{{ parcial.n }} parcial{{ parcial.n|pluralize:",es" }}{% endif %}</span>
+    </span>
+  </button>
+
+  <button type="button" class="erp-kpi erp-kpi--ok" data-estado="RECIBIDA" aria-pressed="false"
+          title="Ver las órdenes ya recibidas completas">
+    <span class="erp-kpi__icon"><i class="bi bi-box-seam"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Recibidas</span>
+      <span class="erp-kpi__value d-block erp-num">{{ recibida.n }}</span>
+      <span class="erp-kpi__sub d-block erp-num">$ {{ recibida.monto|format_cop }} · completadas</span>
+    </span>
+  </button>
+
 </div>
