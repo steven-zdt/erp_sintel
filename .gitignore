@@ -29,3 +29,8 @@ root.crt
 
 # Informes generados por OpenCode (tareas largas)
 reportes/opencode/
+
+# Documentos tributarios y temporales de Word (no versionar)
+RUT*.docx
+~$*.docx
+RUT*.pdf
