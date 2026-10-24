@@ -29,9 +29,25 @@ UNIFICAR = {
             "Focus eletronics Syetems",
             "Fcus eletronics Systems",
             "Fpcus eletronics Systems",
+            "Seguridad Focus",  # unificado por decision del usuario (2026-10-24)
         ],
     ),
-    "Seguridad Antares": (None, ["Seguridad Antares", "Seguridad Anatres LTDA"]),
+    # Por decision del usuario (2026-10-24): ANTARES y los contactos/genericos sin cliente propio
+    # (German Gonzalez, Mauricio Ortiz, cliente final, Conjunto residencial) se asocian a Antares.
+    "Seguridad Antares LTDA": (
+        None,
+        [
+            "Seguridad Antares",
+            "Seguridad Anatres LTDA",
+            "ANTARES",
+            "German Gonzalez",
+            "Mauricio Ortiz",
+            "cliente final",
+            "Conjunto residencial",
+        ],
+    ),
+    # Cliente independiente (decision del usuario): Conjunto Azur y Edificio Azur son el mismo.
+    "Edificio Azur": (None, ["EDIFICIO AZUR", "Conjunto Azur"]),
     "JM Tracking S.A.S": (
         None,
         ["JM TRACKIGN S.A.S", "JM TRACKIN S.A.S", "Seguridad JM TRACKIGN S.A.S"],
@@ -46,32 +62,24 @@ UNIFICAR = {
     # Solo mayusculas / texto de referencia fuera del nombre.
     "Administración Edificio Kangjai": (None, ["ADMINISTRACION EDIFICIO KANGJAI"]),
     "Administración Santa Paula": (None, ["ADMINISTRACION SANTA PAULA"]),
-    "Edificio Azur": (None, ["EDIFICIO AZUR"]),
     "JM Security": ("860.067.378-7", ["JM SECURITY"]),
     "Atlas": (None, ["ATLAS PARTE 241173"]),
 }
 
 # Dudosos: no se modifican; se listan para decision del usuario.
-DUDOSOS = [
-    "cliente final",
-    "Conjunto residencial",
-    "German Gonzalez",
-    "Mauricio Ortiz",
-    "ANTARES",
-    "Seguridad Focus",
-    "Seguridad Focus/ INVERSIONES SEQUOIA COLOMBIA S.A.S",
-    "Conjunto Azur",
-]
+DUDOSOS = ["Seguridad Focus/ INVERSIONES SEQUOIA COLOMBIA S.A.S"]
 
 with transaction.atomic():
     base = Cliente.objects.filter(observaciones__startswith=MARCA)
     reasignadas = borrados = renombrados = 0
     for final, (nit, viejos) in UNIFICAR.items():
-        grupo = sorted(base.filter(razon_social__in=viejos + [final]), key=lambda c: c.id)
+        orden = [final] + viejos  # el cliente que se conserva es el primero de esta lista
+        grupo = sorted(
+            base.filter(razon_social__in=orden), key=lambda c: (orden.index(c.razon_social), c.id)
+        )
         if not grupo:
             continue
-        # El cliente que se conserva: el que ya tiene el nombre final, o el de menor id.
-        principal = next((c for c in grupo if c.razon_social == final), grupo[0])
+        principal = grupo[0]
         for dup in grupo:
             if dup.pk == principal.pk:
                 continue
