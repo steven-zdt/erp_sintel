@@ -1,0 +1,100 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "anthropic/claude-sonnet-5-5",
+  "small_model": "anthropic/claude-haiku-5-5",
+  "instructions": ["CLAUDE.md", ".opencode/workflow/README.md"],
+  "permission": {
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      ".env.*": "deny",
+      ".env.example": "allow",
+      "root.crt": "deny",
+      "media_private/**": "deny",
+      ".claude/settings.local.json": "deny"
+    },
+    "edit": {
+      "*": "ask",
+      ".env": "deny",
+      ".env.*": "deny",
+      "**/migrations/*.py": "ask",
+      "media_private/**": "deny",
+      "root.crt": "deny"
+    },
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git show*": "allow",
+      "git branch*": "allow",
+      "Get-ChildItem*": "allow",
+      "Get-Content*": "allow",
+      "Select-String*": "allow",
+      "*ruff.exe check*": "allow",
+      "*pytest*": "allow",
+      "*manage.py makemigrations --check*": "allow",
+      "*manage.py check*": "allow",
+      "*manage.py spectacular*": "allow",
+      "*scripts\\cierre.py*": "allow",
+      "*manage.py migrate*": "ask",
+      "*manage.py flush*": "deny",
+      "*manage.py sqlflush*": "deny",
+      "*manage.py loaddata*": "ask",
+      "*dropdb*": "deny",
+      "*DROP *": "deny",
+      "*TRUNCATE *": "deny",
+      "*DELETE FROM*": "deny",
+      "*docker compose*down*-v*": "deny",
+      "*docker volume*": "deny",
+      "*docker system prune*": "deny",
+      "git push*": "ask",
+      "git reset --hard*": "deny",
+      "git clean*": "deny",
+      "git checkout -- *": "deny",
+      "git restore*": "ask",
+      "Remove-Item*": "ask",
+      "rm *": "ask",
+      "pip install*": "ask",
+      "*Stop-Process*": "ask"
+    },
+    "webfetch": "ask"
+  },
+  "mcp": {
+    "erp-postgres-ro": {
+      "type": "local",
+      "command": [".venv-mcp/Scripts/python.exe", "scripts/mcp_postgres_ro.py"],
+      "environment": {
+        "ERP_MCP_PG_DSN": "{env:ERP_MCP_PG_DSN}"
+      },
+      "enabled": true
+    },
+    "playwright": {
+      "type": "local",
+      "command": ["npx.cmd", "-y", "@playwright/mcp@latest"],
+      "enabled": false
+    },
+    "erp-filesystem": {
+      "type": "local",
+      "command": ["npx.cmd", "-y", "@modelcontextprotocol/server-filesystem", "I:\\erp_sintel"],
+      "enabled": true
+    }
+  },
+  "agent": {
+    "revisor": {
+      "description": "Revisa cambios del ERP (capas, Pull contable, permisos, ids de templates) sin modificar nada.",
+      "mode": "subagent",
+      "permission": {
+        "edit": "deny",
+        "bash": {
+          "*": "deny",
+          "git diff*": "allow",
+          "git status*": "allow",
+          "git log*": "allow",
+          "*ruff.exe check*": "allow"
+        }
+      },
+      "prompt": "Eres revisor de codigo del ERP Sintel (Django 6, DRF, PostgreSQL). Revisa solo lo pedido y verifica contra CLAUDE.md: la logica de negocio va en services (no en viewsets, serializers ni signals); lookup publico por uuid; ServiceErrorMixin (422/400/404); modelo Pull contable (las apps origen no crean asientos); ids de templates con prefijo por app; PATCH parcial que no reinicia campos; SafeTemplateHTMLRenderer; sin innerHTML con mensajes del servidor. Reporta hallazgos con archivo:linea y severidad. No edites archivos."
+    }
+  }
+}
