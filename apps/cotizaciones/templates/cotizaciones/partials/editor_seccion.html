@@ -1,0 +1,31 @@
+{# editor_seccion.html - Seccion de items del editor de cotizacion. Variables: tipo, num, titulo, boton, acento (info|ok|pending). #}
+<tbody id="seccion-{{ tipo }}" class="seccion-body cot-sec cot-sec--{{ acento }}">
+  <tr class="seccion-header" data-secnum="{{ num }}">
+    <td class="text-center">{{ num }}.0</td>
+    <td colspan="8">{{ titulo }}</td>
+    <td></td>
+  </tr>
+  {# Las filas de items se insertan aqui por JS #}
+  <tr id="subtotal-row-{{ tipo }}" class="cot-sec__sub">
+    <td colspan="8" class="text-end">Subtotal {{ num }}.0 (neto)</td>
+    <td class="text-end erp-num" id="subtotal-{{ tipo }}">$0</td>
+    <td></td>
+  </tr>
+  <tr id="iva-row-{{ tipo }}" class="cot-sec__iva">
+    <td colspan="8" class="text-end">IVA</td>
+    <td class="text-end erp-num" id="iva-{{ tipo }}">$0</td>
+    <td></td>
+  </tr>
+  <tr id="total-row-{{ tipo }}" class="cot-sec__total">
+    <td colspan="8" class="text-end">Total sección {{ num }}.0</td>
+    <td class="text-end erp-num" id="total-{{ tipo }}">$0</td>
+    <td></td>
+  </tr>
+  <tr class="add-item-row" id="add-row-{{ tipo }}">
+    <td colspan="10">
+      <button type="button" class="btn btn-outline-primary btn-sm py-0 px-2 btn-add-item" data-tipo="{{ tipo }}">
+        <i class="bi bi-plus-circle me-1"></i>{{ boton }}
+      </button>
+    </td>
+  </tr>
+</tbody>

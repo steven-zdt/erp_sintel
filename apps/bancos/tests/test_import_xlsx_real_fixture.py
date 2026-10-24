@@ -119,7 +119,7 @@ class ImportXLSXFixtureRealTests(SintelTestCase):
         contenido = resp.content.decode("utf-8")
         self.assertIn("Ingresos", contenido)
         self.assertIn("Egresos", contenido)
-        self.assertIn("Pendientes", contenido)
+        self.assertIn("Sin emparejar", contenido)
         self.assertIn("Conciliados", contenido)
 
     def test_reprocesar_extracto_con_conciliaciones_forzado_reemplaza(self):

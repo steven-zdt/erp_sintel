@@ -4,27 +4,27 @@
      data-bs-backdrop="static" data-bs-keyboard="false"
      style="width: 850px !important; max-width: 95vw;">
   <style>
-    /* Scoped Premium Styles for the Timeline Stepper Wizard */
+    /* Asistente por fases del proyecto (se apoya en los tokens de erp-ui.css) */
     #offcanvas-proyecto .stepper-wrapper {
         display: flex;
         justify-content: space-between;
         align-items: center;
         position: relative;
-        margin-bottom: 2rem;
+        margin-bottom: 1.5rem;
         padding: 0 1rem;
     }
     #offcanvas-proyecto .stepper-progress-line {
         position: absolute;
-        top: 24px;
+        top: 20px;
         left: 3rem;
         right: 3rem;
-        height: 4px;
-        background-color: #e9ecef;
+        height: 3px;
+        background-color: var(--erp-border);
         z-index: 1;
     }
     #offcanvas-proyecto .stepper-progress-bar {
         height: 100%;
-        background: linear-gradient(90deg, #0d6efd 0%, #0dcaf0 100%);
+        background: var(--erp-ok);
         width: 0%;
         transition: width 0.4s cubic-bezier(0.4, 0, 0.2, 1);
     }
@@ -39,54 +39,52 @@
         text-align: center;
     }
     #offcanvas-proyecto .step-circle {
-        width: 48px;
-        height: 48px;
+        width: 40px;
+        height: 40px;
         border-radius: 50%;
-        background-color: #fff;
-        border: 3px solid #dee2e6;
+        background-color: var(--erp-surface);
+        border: 2px solid var(--erp-border);
         display: flex;
         align-items: center;
         justify-content: center;
         font-weight: 700;
-        font-size: 1.1rem;
-        color: #6c757d;
+        font-size: 1rem;
+        color: var(--erp-ink-soft);
         transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-        box-shadow: 0 2px 5px rgba(0,0,0,0.05);
     }
     #offcanvas-proyecto .step-node.active .step-circle {
-        border-color: #0d6efd;
-        color: #0d6efd;
-        background-color: #f0f5ff;
-        box-shadow: 0 0 0 5px rgba(13, 110, 253, 0.2);
-        transform: scale(1.1);
+        border-color: var(--erp-info);
+        color: #155e75;
+        background-color: var(--erp-info-soft);
+        box-shadow: 0 0 0 4px var(--erp-info-soft);
     }
     #offcanvas-proyecto .step-node.completed .step-circle {
-        border-color: #198754;
+        border-color: var(--erp-ok);
         color: #fff;
-        background-color: #198754;
+        background-color: var(--erp-ok);
     }
     #offcanvas-proyecto .step-node.locked .step-circle {
-        border-color: #e9ecef;
-        color: #adb5bd;
-        background-color: #f8f9fa;
+        color: var(--erp-ink-soft);
+        background-color: var(--erp-neutral-soft);
+        opacity: 0.75;
         cursor: not-allowed;
     }
     #offcanvas-proyecto .step-label {
-        font-size: 0.75rem;
+        font-size: 0.78rem;
         font-weight: 600;
-        margin-top: 0.5rem;
-        color: #6c757d;
+        margin-top: 0.4rem;
+        color: var(--erp-ink-soft);
         transition: color 0.3s ease;
     }
     #offcanvas-proyecto .step-node.active .step-label {
-        color: #0d6efd;
+        color: #155e75;
         font-weight: 700;
     }
     #offcanvas-proyecto .step-node.completed .step-label {
-        color: #198754;
+        color: var(--erp-ok);
     }
-    
-    /* Step Panes */
+
+    /* Paneles de cada fase */
     #offcanvas-proyecto .step-pane {
         display: none;
         animation: slideIn 0.35s ease-out forwards;
@@ -95,40 +93,47 @@
         display: block;
     }
     @keyframes slideIn {
-        from { opacity: 0; transform: translateY(15px); }
+        from { opacity: 0; transform: translateY(10px); }
         to { opacity: 1; transform: translateY(0); }
     }
+    @media (prefers-reduced-motion: reduce) {
+        #offcanvas-proyecto .step-pane { animation: none; }
+        #offcanvas-proyecto .stepper-progress-bar, #offcanvas-proyecto .step-circle { transition: none; }
+    }
+    #offcanvas-proyecto .form-label { font-size: 0.85rem; font-weight: 600; margin-bottom: 0.25rem; }
+    @media (max-width: 576px) {
+        #offcanvas-proyecto .stepper-wrapper { padding: 0; }
+        #offcanvas-proyecto .stepper-progress-line { left: 1.5rem; right: 1.5rem; }
+        #offcanvas-proyecto .step-label { font-size: 0.64rem; line-height: 1.15; }
+    }
 
-    /* Locked overlay */
+    /* Fase todavia bloqueada */
     #offcanvas-proyecto .locked-overlay {
-        border-radius: 12px;
+        border-radius: var(--erp-radius);
         padding: 3rem 2rem;
         text-align: center;
-        border: 2px dashed #dee2e6;
-        background: rgba(248, 249, 250, 0.85);
-        backdrop-filter: blur(4px);
-        box-shadow: 0 4px 15px rgba(0,0,0,0.03);
+        border: 2px dashed var(--erp-border);
+        background: var(--erp-neutral-soft);
     }
     #offcanvas-proyecto .locked-icon {
-        font-size: 3.5rem;
-        color: #a8aeb4;
-        margin-bottom: 1.5rem;
+        font-size: 3rem;
+        color: var(--erp-ink-soft);
+        margin-bottom: 1rem;
     }
-    
-    /* Financial premium cards */
+
+    /* Tarjetas de cifras financieras */
     #offcanvas-proyecto .finance-card {
-        border-radius: 10px;
+        border-radius: var(--erp-radius-sm);
         border: none;
-        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        transition: box-shadow 0.3s ease;
     }
     #offcanvas-proyecto .finance-card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 8px 20px rgba(0,0,0,0.08);
+        box-shadow: var(--erp-shadow-hover);
     }
-    
-    /* Slider Custom Bubble */
+
+    /* Burbuja del control deslizante */
     #offcanvas-proyecto .range-bubble {
-        background-color: #0d6efd;
+        background-color: var(--erp-info);
         color: white;
         padding: 2px 8px;
         border-radius: 4px;
@@ -142,7 +147,7 @@
       <i class="bi bi-kanban me-2 text-primary"></i>
       <span id="offcanvas-proyecto-titulo">{% if proyecto %}Editar Proyecto{% else %}Nuevo Proyecto{% endif %}</span>
     </h5>
-    <span class="badge bg-secondary ms-3" id="proyecto-badge-fase-actual">Borrador</span>
+    <span class="erp-badge ms-3" id="proyecto-badge-fase-actual">Borrador</span>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
   
@@ -183,24 +188,24 @@
       
       <!-- STEP 0: Borrador / Oportunidad -->
       <div class="step-pane active" id="pane-step-0">
-        <h5 class="text-primary border-bottom pb-2 mb-3">
+        <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
           <i class="bi bi-info-circle me-2"></i>Fase 0: Borrador / Oportunidad
         </h5>
         
         <div class="row g-3">
           <div class="col-md-4">
-            <label for="proyecto-codigo" class="form-label fw-bold">Código del Proyecto</label>
+            <label for="proyecto-codigo" class="form-label">Código del Proyecto</label>
             <input type="text" class="form-control bg-light" id="proyecto-codigo" name="codigo" 
                    value="{% if proyecto %}{{ proyecto.codigo }}{% endif %}" readonly placeholder="PRJ-YYYY-XXXX">
             <div class="form-text text-muted">Generado automáticamente al guardar.</div>
           </div>
           <div class="col-md-8">
-            <label for="proyecto-nombre" class="form-label text-danger fw-bold">Nombre del Proyecto *</label>
+            <label for="proyecto-nombre" class="form-label">Nombre del Proyecto *</label>
             <input type="text" class="form-control border-primary" id="proyecto-nombre" name="nombre" 
                    value="{% if proyecto %}{{ proyecto.nombre }}{% endif %}" required placeholder="Ej. Implementación ERP Sintel">
           </div>
           <div class="col-md-6">
-            <label for="proyecto-tipo" class="form-label fw-bold">Tipo de Servicio</label>
+            <label for="proyecto-tipo" class="form-label">Tipo de Servicio</label>
             <select class="form-select" id="proyecto-tipo" name="tipo_servicio">
               {% for value, label in tipos_servicio %}
                 <option value="{{ value }}" {% if proyecto and proyecto.tipo_servicio == value %}selected{% endif %}>{{ label }}</option>
@@ -208,7 +213,7 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="proyecto-estado" class="form-label fw-bold">Estado de Tarea</label>
+            <label for="proyecto-estado" class="form-label">Estado de Tarea</label>
             <select class="form-select" id="proyecto-estado" name="estado_tarea">
               {% for value, label in estados_tarea %}
                 <option value="{{ value }}" {% if proyecto and proyecto.estado_tarea == value %}selected{% elif not proyecto and value == 'PENDIENTE' %}selected{% endif %}>{{ label }}</option>
@@ -217,7 +222,7 @@
           </div>
           
           <div class="col-md-12">
-            <label for="proyecto-cliente-select" class="form-label fw-bold">Vincular Cliente</label>
+            <label for="proyecto-cliente-select" class="form-label">Vincular Cliente</label>
             <select class="form-select" id="proyecto-cliente-select">
               <option value="">-- Seleccionar cliente existente --</option>
               {% for cliente in clientes %}
@@ -231,7 +236,7 @@
           </div>
 
           <div class="col-md-12">
-            <label for="proyecto-movimiento-inventario-search" class="form-label fw-bold">Movimiento de Inventario (Opcional)</label>
+            <label for="proyecto-movimiento-inventario-search" class="form-label">Movimiento de Inventario (Opcional)</label>
             <div class="position-relative">
               <input type="text" class="form-control" id="proyecto-movimiento-inventario-search"
                      placeholder="Buscar por producto, activo, código..." autocomplete="off"
@@ -317,7 +322,7 @@
           </div>
 
           <div class="col-12">
-            <label for="proyecto-descripcion" class="form-label fw-bold">Descripción General</label>
+            <label for="proyecto-descripcion" class="form-label">Descripción General</label>
             <textarea class="form-control" id="proyecto-descripcion" name="descripcion" rows="4" 
                       placeholder="Detalles, alcances u observaciones iniciales del proyecto...">{% if proyecto %}{{ proyecto.descripcion }}{% endif %}</textarea>
           </div>
@@ -338,7 +343,7 @@
         </div>
         
         <div class="unlocked-content" id="unlocked-step-1">
-          <h5 class="text-primary border-bottom pb-2 mb-3">
+          <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
             <i class="bi bi-play-fill me-2"></i>Fase 1: Inicio (Validación Comercial y Viabilidad)
           </h5>
           <p class="text-muted small mb-3">
@@ -351,7 +356,7 @@
 
           <div class="row g-3">
             <div class="col-md-12">
-              <label for="proyecto-responsable-comercial-select" class="form-label fw-bold">① Responsable Comercial (Nómina)</label>
+              <label for="proyecto-responsable-comercial-select" class="form-label">① Responsable Comercial (Nómina)</label>
               <select class="form-select border-primary" id="proyecto-responsable-comercial-select">
                 <option value="">-- Seleccionar Responsable --</option>
                 {% for empleado in empleados %}
@@ -384,7 +389,7 @@
               </h6>
               <div class="row g-3">
                 <div class="col-md-12">
-                  <label for="proyecto-factura-venta-select" class="form-label fw-bold">Seleccionar Factura de Venta</label>
+                  <label for="proyecto-factura-venta-select" class="form-label">Seleccionar Factura de Venta</label>
                   <select class="form-select border-primary" id="proyecto-factura-venta-select">
                     <option value="">-- Sin factura vinculada --</option>
                     {% for factura in facturas %}
@@ -455,7 +460,7 @@
               </h6>
               <div class="row g-3">
                 <div class="col-md-6">
-                  <label for="inicio-supervisor-search" class="form-label small fw-bold">Supervisor del Proyecto</label>
+                  <label for="inicio-supervisor-search" class="form-label small">Supervisor del Proyecto</label>
                   <input type="text" id="inicio-supervisor-search" class="form-control form-control-sm"
                          placeholder="Buscar empleado activo..." autocomplete="off"
                          value="{% if proyecto %}{{ proyecto.supervisor_nombre }}{% endif %}">
@@ -464,7 +469,7 @@
                   <input type="hidden" id="inicio-supervisor-nombre" name="supervisor_nombre" value="{% if proyecto %}{{ proyecto.supervisor_nombre }}{% endif %}">
                 </div>
                 <div class="col-md-6">
-                  <label for="inicio-contratista-search" class="form-label small fw-bold">Contratista / Proveedor Principal</label>
+                  <label for="inicio-contratista-search" class="form-label small">Contratista / Proveedor Principal</label>
                   <input type="text" id="inicio-contratista-search" class="form-control form-control-sm"
                          placeholder="Buscar proveedor..." autocomplete="off"
                          value="{% if proyecto %}{{ proyecto.proveedor_nombre }}{% endif %}">
@@ -531,7 +536,7 @@
 
               <div id="inicio-form-cotizacion-costo" class="d-none row g-2 mb-3 p-3 bg-light rounded">
                 <div class="col-md-3">
-                  <label class="form-label form-label-sm fw-bold">Categoría</label>
+                  <label class="form-label form-label-sm">Categoría</label>
                   <select id="cc-categoria" class="form-select form-select-sm">
                     <option value="MANO_OBRA">Mano de Obra</option>
                     <option value="MATERIALES">Materiales</option>
@@ -539,23 +544,23 @@
                   </select>
                 </div>
                 <div class="col-md-5">
-                  <label class="form-label form-label-sm fw-bold">Proveedor</label>
+                  <label class="form-label form-label-sm">Proveedor</label>
                   <input type="text" id="cc-proveedor-nombre" class="form-control form-control-sm" placeholder="Nombre del proveedor">
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label form-label-sm fw-bold">Valor (antes de IVA) *</label>
+                  <label class="form-label form-label-sm">Valor (antes de IVA) *</label>
                   <input type="number" id="cc-valor" class="form-control form-control-sm" min="0" step="0.01">
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label form-label-sm fw-bold">Descripción</label>
+                  <label class="form-label form-label-sm">Descripción</label>
                   <input type="text" id="cc-descripcion" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-3">
-                  <label class="form-label form-label-sm fw-bold">Fecha</label>
+                  <label class="form-label form-label-sm">Fecha</label>
                   <input type="date" id="cc-fecha" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-3">
-                  <label class="form-label form-label-sm fw-bold">PDF *</label>
+                  <label class="form-label form-label-sm">PDF *</label>
                   <input type="file" id="cc-archivo-pdf" class="form-control form-control-sm" accept="application/pdf">
                 </div>
                 <div class="col-12 d-flex justify-content-end gap-2">
@@ -603,7 +608,7 @@
 
               <div id="inicio-form-inversion" class="d-none row g-2 mb-3 p-3 bg-light rounded">
                 <div class="col-md-3">
-                  <label class="form-label form-label-sm fw-bold">Categoría</label>
+                  <label class="form-label form-label-sm">Categoría</label>
                   <select id="inv-categoria" class="form-select form-select-sm">
                     <option value="MANO_OBRA">Mano de Obra</option>
                     <option value="MATERIALES">Materiales</option>
@@ -611,23 +616,23 @@
                   </select>
                 </div>
                 <div class="col-md-5">
-                  <label class="form-label form-label-sm fw-bold">Proveedor</label>
+                  <label class="form-label form-label-sm">Proveedor</label>
                   <input type="text" id="inv-proveedor-nombre" class="form-control form-control-sm" placeholder="Nombre del proveedor">
                 </div>
                 <div class="col-md-4">
-                  <label class="form-label form-label-sm fw-bold">Valor *</label>
+                  <label class="form-label form-label-sm">Valor *</label>
                   <input type="number" id="inv-valor" class="form-control form-control-sm" min="0" step="0.01">
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label form-label-sm fw-bold">Descripción</label>
+                  <label class="form-label form-label-sm">Descripción</label>
                   <input type="text" id="inv-descripcion" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-3">
-                  <label class="form-label form-label-sm fw-bold">Fecha *</label>
+                  <label class="form-label form-label-sm">Fecha *</label>
                   <input type="date" id="inv-fecha" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-3">
-                  <label class="form-label form-label-sm fw-bold">Documento / Ref.</label>
+                  <label class="form-label form-label-sm">Documento / Ref.</label>
                   <input type="text" id="inv-documento-referencia" class="form-control form-control-sm">
                 </div>
                 <div class="col-12 d-flex justify-content-end gap-2">
@@ -745,7 +750,7 @@
               </div>
               {# Motivo de rechazo: input inline, nunca prompt() nativo (mismo criterio que Seccion 20 del plan Fase 3) #}
               <div id="inicio-rechazo-form" class="d-none mt-2 p-2 bg-light border rounded">
-                <label for="inicio-rechazo-motivo" class="form-label small fw-bold">Motivo del rechazo *</label>
+                <label for="inicio-rechazo-motivo" class="form-label small">Motivo del rechazo *</label>
                 <textarea id="inicio-rechazo-motivo" class="form-control form-control-sm" rows="2"></textarea>
                 <div class="d-flex justify-content-end gap-2 mt-2">
                   <button type="button" id="btn-cancelar-rechazo-inicio" class="btn btn-sm btn-outline-secondary">Cancelar</button>
@@ -755,7 +760,7 @@
             </div>
 
             <div class="col-md-12 mt-4">
-              <label for="proyecto-contrato-archivo" class="form-label fw-bold">Documento / Archivo del Contrato</label>
+              <label for="proyecto-contrato-archivo" class="form-label">Documento / Archivo del Contrato</label>
               
               <!-- Download link badge if existing -->
               <div id="contrato-archivo-existing" class="mb-3 p-2 bg-light border rounded d-none">
@@ -812,7 +817,7 @@
         </div>
         
         <div class="unlocked-content" id="unlocked-step-2">
-          <h5 class="text-primary border-bottom pb-2 mb-3">
+          <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
             <i class="bi bi-pencil-square me-2"></i>Fase 2: Planeación (Diseño y Técnica)
           </h5>
           
@@ -894,18 +899,18 @@
             </div>
 
             <div class="col-md-6 mt-3">
-              <label for="proyecto-fecha-inicio" class="form-label fw-bold">Fecha de Inicio Real</label>
+              <label for="proyecto-fecha-inicio" class="form-label">Fecha de Inicio Real</label>
               <input type="date" class="form-control" id="proyecto-fecha-inicio" name="fecha_inicio"
                      value="{% if proyecto and proyecto.fecha_inicio %}{{ proyecto.fecha_inicio|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}">
             </div>
             <div class="col-md-6 mt-3">
-              <label for="proyecto-fecha-fin" class="form-label fw-bold">Fecha Fin Estimada</label>
+              <label for="proyecto-fecha-fin" class="form-label">Fecha Fin Estimada</label>
               <input type="date" class="form-control" id="proyecto-fecha-fin" name="fecha_fin_estimada" 
                      value="{% if proyecto and proyecto.fecha_fin_estimada %}{{ proyecto.fecha_fin_estimada|date:'Y-m-d' }}{% endif %}">
             </div>
             
             <div class="col-md-12 mt-3">
-              <label for="proyecto-valor" class="form-label fw-bold">Valor Total Contrato Proyectado</label>
+              <label for="proyecto-valor" class="form-label">Valor Total Contrato Proyectado</label>
               <div class="input-group">
                 <span class="input-group-text bg-light">$</span>
                 <input type="number" step="0.01" min="0" class="form-control text-end fw-bold" id="proyecto-valor" name="valor_contrato_proyectado" 
@@ -1005,7 +1010,7 @@
             </div>
 
             <div class="col-md-6 mt-4">
-              <label for="proyecto-acta-inicio-archivo" class="form-label fw-bold">Acta de Inicio Firmada</label>
+              <label for="proyecto-acta-inicio-archivo" class="form-label">Acta de Inicio Firmada</label>
               
               <div id="acta-inicio-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
                 <span class="badge bg-success p-2"><i class="bi bi-file-earmark-check me-1"></i>Acta cargada</span>
@@ -1015,7 +1020,7 @@
               <input type="file" class="form-control" id="proyecto-acta-inicio-archivo" name="acta_inicio_archivo">
             </div>
             <div class="col-md-6 mt-4">
-              <label for="proyecto-cronograma-archivo" class="form-label fw-bold">Cronograma / Plan de Trabajo</label>
+              <label for="proyecto-cronograma-archivo" class="form-label">Cronograma / Plan de Trabajo</label>
               
               <div id="cronograma-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
                 <span class="badge bg-success p-2"><i class="bi bi-file-earmark-check me-1"></i>Cronograma</span>
@@ -1042,13 +1047,13 @@
         </div>
         
         <div class="unlocked-content" id="unlocked-step-3">
-          <h5 class="text-primary border-bottom pb-2 mb-3">
+          <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
             <i class="bi bi-gear-fill me-2"></i>Fase 3: Ejecución (Operativa)
           </h5>
           
           <div class="row g-3">
             <div class="col-md-12">
-              <label for="proyecto-responsable-operativo-select" class="form-label fw-bold">Responsable Operativo (Nómina)</label>
+              <label for="proyecto-responsable-operativo-select" class="form-label">Responsable Operativo (Nómina)</label>
               <select class="form-select border-primary" id="proyecto-responsable-operativo-select">
                 <option value="">-- Seleccionar Responsable --</option>
                 {% for empleado in empleados %}
@@ -1069,7 +1074,7 @@
                  avance/proyecto-estado-tarea): el JS que ya los maneja no
                  cambia, solo cambio su ubicacion en el DOM.) -->
             <div class="col-md-12 mt-2">
-              <label for="proyecto-porcentaje-avance" class="form-label fw-bold">
+              <label for="proyecto-porcentaje-avance" class="form-label">
                 <i class="bi bi-percent me-1"></i>Porcentaje de Avance
               </label>
               <div class="d-flex align-items-center gap-3">
@@ -1080,7 +1085,7 @@
               </div>
             </div>
             <div class="col-md-12">
-              <label for="proyecto-estado-tarea" class="form-label fw-bold">Estado Operativo</label>
+              <label for="proyecto-estado-tarea" class="form-label">Estado Operativo</label>
               <select class="form-select border-primary" id="proyecto-estado-tarea" name="estado_tarea">
                 <option value="PENDIENTE" {% if proyecto and proyecto.estado_tarea == 'PENDIENTE' %}selected{% endif %}>Pendiente</option>
                 <option value="EN_PROCESO" {% if proyecto and proyecto.estado_tarea == 'EN_PROCESO' %}selected{% endif %}>En Proceso</option>
@@ -1093,7 +1098,7 @@
                  cargan ANTES de cerrar, mientras el proyecto aun esta
                  editable en Ejecucion -- Fase 4 solo los muestra). -->
             <div class="col-md-6">
-              <label for="proyecto-acta-entrega-archivo" class="form-label fw-bold">
+              <label for="proyecto-acta-entrega-archivo" class="form-label">
                 <i class="bi bi-file-earmark-pdf me-1"></i>Acta de Entrega Firmada
               </label>
               <div id="acta-entrega-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
@@ -1103,7 +1108,7 @@
                      name="acta_entrega_archivo">
             </div>
             <div class="col-md-6">
-              <label for="proyecto-informe-final-archivo" class="form-label fw-bold">
+              <label for="proyecto-informe-final-archivo" class="form-label">
                 <i class="bi bi-file-earmark-text me-1"></i>Informe Final del Proyecto
               </label>
               <div id="informe-final-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
@@ -1329,19 +1334,19 @@
               <!-- Formulario para crear tarea -->
               <div class="row g-2 mb-3 p-3 bg-light rounded">
                 <div class="col-md-2">
-                  <label for="tareas-fecha-inicio" class="form-label form-label-sm fw-bold">Inicio</label>
+                  <label for="tareas-fecha-inicio" class="form-label form-label-sm">Inicio</label>
                   <input type="date" id="tareas-fecha-inicio" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-2">
-                  <label for="tareas-fecha-fin" class="form-label form-label-sm fw-bold">Fin</label>
+                  <label for="tareas-fecha-fin" class="form-label form-label-sm">Fin</label>
                   <input type="date" id="tareas-fecha-fin" class="form-control form-control-sm">
                 </div>
                 <div class="col-md-3">
-                  <label for="tareas-titulo" class="form-label form-label-sm fw-bold">Título</label>
+                  <label for="tareas-titulo" class="form-label form-label-sm">Título</label>
                   <input type="text" id="tareas-titulo" class="form-control form-control-sm" placeholder="Ej: Cableado">
                 </div>
                 <div class="col-md-2">
-                  <label for="tareas-prioridad" class="form-label form-label-sm fw-bold">Prioridad</label>
+                  <label for="tareas-prioridad" class="form-label form-label-sm">Prioridad</label>
                   <select id="tareas-prioridad" class="form-select form-select-sm">
                     <option value="NORMAL">Normal</option>
                     <option value="BAJA">Baja</option>
@@ -1436,7 +1441,7 @@
         </div>
         
         <div class="unlocked-content" id="unlocked-step-4">
-          <h5 class="text-primary border-bottom pb-2 mb-4">
+          <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-4">
             <i class="bi bi-file-earmark-text me-2"></i>Fase 4: Informe Ejecutivo de Cierre
           </h5>
 

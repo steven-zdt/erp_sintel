@@ -195,7 +195,7 @@
                     order: [],
                     emptyTable: '<div class="erp-empty"><i class="bi bi-receipt"></i>' +
                         '<strong>Aún no hay facturas</strong>' +
-                        'Impórtalas con el botón «Importar XML / PDF».</div>',
+                        'Impórtalas con el botón «Importar XML».</div>',
                     zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
                         '<strong>No encontramos facturas con ese filtro</strong>' +
                         'Prueba otra búsqueda o vuelve a «Todas».</div>',

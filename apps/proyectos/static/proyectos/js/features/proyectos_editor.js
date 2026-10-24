@@ -460,13 +460,9 @@
             };
             badgeFase.textContent = labelMap[currentFase] || currentFase;
             
-            // Color según fase
-            badgeFase.className = 'badge ms-3 ';
-            if (currentFase === 'BORRADOR') badgeFase.classList.add('bg-secondary');
-            else if (currentFase === 'INICIO') badgeFase.classList.add('bg-info', 'text-dark');
-            else if (currentFase === 'PLANEACION') badgeFase.classList.add('bg-primary');
-            else if (currentFase === 'EJECUCION') badgeFase.classList.add('bg-warning', 'text-dark');
-            else if (currentFase === 'CIERRE') badgeFase.classList.add('bg-success');
+            // Color según fase (mismo lenguaje de badges que el resto del ERP)
+            const claseFase = { BORRADOR: '', INICIO: 'erp-badge--info', PLANEACION: 'erp-badge--pending', EJECUCION: 'erp-badge--pending', CIERRE: 'erp-badge--ok' }[currentFase] || '';
+            badgeFase.className = ('erp-badge ms-3 ' + claseFase).trim();
         }
 
         // PLAN_AJUSTE_CICLO_PROYECTOS_FASE_1_VIABILIDAD_APROBACION: candado

@@ -82,16 +82,45 @@
      * @param {string} estado - Estado de la factura
      * @returns {string} HTML del badge
      */
-    function getBadgeEstado(estado) {
+    function pintarEstado(estado) {
+        const el = d.getElementById('view_estado');
+        if (!el) return;
         const estados = {
-            'BORRADOR': { clase: 'bg-secondary', texto: 'Borrador' },
-            'ENVIADA': { clase: 'bg-primary', texto: 'Enviada' },
-            'ACEPTADA': { clase: 'bg-success', texto: 'Aceptada' },
-            'RECHAZADA': { clase: 'bg-danger', texto: 'Rechazada' },
-            'ANULADA': { clase: 'bg-dark', texto: 'Anulada' }
+            'BORRADOR': { clase: '', icono: 'bi-pencil-square', texto: 'Borrador' },
+            'ENVIADA': { clase: 'erp-badge--info', icono: 'bi-send', texto: 'Enviada' },
+            'ACEPTADA': { clase: 'erp-badge--ok', icono: 'bi-check-circle-fill', texto: 'Aceptada' },
+            'RECHAZADA': { clase: 'erp-badge--danger', icono: 'bi-x-circle-fill', texto: 'Rechazada' },
+            'ERROR_TRANSMISION': { clase: 'erp-badge--danger', icono: 'bi-exclamation-triangle-fill', texto: 'Error de transmisión' },
+            'ANULADA': { clase: '', icono: 'bi-slash-circle', texto: 'Anulada' }
         };
-        const estadoInfo = estados[estado] || { clase: 'bg-secondary', texto: estado || 'N/A' };
-        return `<span class="badge ${estadoInfo.clase}">${estadoInfo.texto}</span>`;
+        const info = estados[estado] || { clase: '', icono: 'bi-dash', texto: estado || 'N/A' };
+        el.className = 'erp-badge ' + info.clase;
+        const icono = d.createElement('i');
+        icono.className = 'bi ' + info.icono;
+        el.replaceChildren(icono, d.createTextNode(info.texto));
+    }
+
+    /**
+     * Arma una fila con textContent: lo que viene del XML de un tercero no se interpreta como HTML.
+     * @param {{texto: string, clase: string}[]} celdas
+     */
+    function armarFila(celdas) {
+        const row = d.createElement('tr');
+        celdas.forEach(c => {
+            const td = d.createElement('td');
+            td.className = c.clase || '';
+            td.textContent = c.texto;
+            row.appendChild(td);
+        });
+        return row;
+    }
+
+    function avisarError(mensaje) {
+        if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
+            w.SintelFeedback.error(mensaje);
+        } else {
+            console.error(MOD, mensaje);
+        }
     }
 
     /**
@@ -207,7 +236,7 @@
                     if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
                         w.SintelFeedback.warning('La factura ya no existe (puede haber sido eliminada)');
                     } else {
-                        alert('La factura ya no existe (puede haber sido eliminada)');
+                        avisarError('La factura ya no existe (puede haber sido eliminada)');
                     }
                     return;
                 }
@@ -215,7 +244,7 @@
                 if (w.UIManager && typeof w.UIManager.handleError === 'function') {
                     w.UIManager.handleError(response, MOD);
                 } else {
-                    alert('Error al obtener los datos de la factura');
+                    avisarError('Error al obtener los datos de la factura');
                 }
                 return;
             }
@@ -232,8 +261,9 @@
 
             // Información General
             setElement('view_numero_factura', data.numero);
-            setElement('view_estado', data.estado, (estado) => getBadgeEstado(estado));
-            setElement('view_fecha_emision', data.fecha_emision, formatearFecha);
+            pintarEstado(data.estado);
+            setElement('view_titulo_numero', data.numero);
+            setElement('view_fecha_emision', data.fecha_emision, formatearSoloFecha);
             setElement('view_fecha_vencimiento', data.fecha_vencimiento, formatearSoloFecha);
             setElement('view_moneda', data.moneda || 'COP');
             setElement('view_forma_pago', data.forma_pago);
@@ -251,6 +281,7 @@
             setElement('view_subtotal', data.subtotal, (val) => formatearMoneda(val, data.moneda || 'COP'));
             setElement('view_impuestos', data.impuestos, (val) => formatearMoneda(val, data.moneda || 'COP'));
             setElement('view_total', data.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
+            setElement('view_total_destacado', data.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
 
             // Valor en Letras (FST-375 secc. 7/27) -- SIEMPRE generado por
             // backend (FacturaDetailSerializer.get_valor_en_letras), el
@@ -263,10 +294,6 @@
 
             // CUFE
             if (data.cufe) {
-                const cufeContainer = d.getElementById('view_cufe_container');
-                if (cufeContainer) {
-                    cufeContainer.style.display = 'block';
-                }
                 setElement('view_cufe', data.cufe);
             }
 
@@ -274,9 +301,11 @@
             // si la factura no tiene ningun dato de autorizacion.
             const tieneAutorizacion = data.autorizacion_numero || data.autorizacion_prefijo
                 || data.autorizacion_rango_desde || data.autorizacion_vigencia_inicio;
+            const bloqueDian = d.getElementById('view_cufe_container');
+            if (bloqueDian && (data.cufe || tieneAutorizacion || data.qr_code)) {
+                bloqueDian.style.display = 'block';
+            }
             if (tieneAutorizacion) {
-                const autContainer = d.getElementById('view_autorizacion_container');
-                if (autContainer) autContainer.style.display = 'block';
 
                 if (data.autorizacion_numero) {
                     const wrap = d.getElementById('view_autorizacion_numero_wrap');
@@ -318,14 +347,12 @@
                 const impuestos = data.impuestos_desglosados;
                 if (impuestos && Array.isArray(impuestos) && impuestos.length > 0) {
                     impuestos.forEach(tax => {
-                        const row = d.createElement('tr');
-                        row.innerHTML = `
-                            <td><span class="fw-semibold">${tax.tipo_impuesto || 'OTRO'}</span></td>
-                            <td class="text-end">${parseFloat(tax.porcentaje || 0).toFixed(2)}%</td>
-                            <td class="text-end">${formatearMoneda(tax.base_imponible, data.moneda || 'COP')}</td>
-                            <td class="text-end fw-semibold text-dark">${formatearMoneda(tax.valor_impuesto, data.moneda || 'COP')}</td>
-                        `;
-                        taxBody.appendChild(row);
+                        taxBody.appendChild(armarFila([
+                            { texto: tax.tipo_impuesto || 'OTRO', clase: 'fw-semibold' },
+                            { texto: parseFloat(tax.porcentaje || 0).toFixed(2) + '%', clase: 'text-end erp-num' },
+                            { texto: formatearMoneda(tax.base_imponible, data.moneda || 'COP'), clase: 'text-end erp-num' },
+                            { texto: formatearMoneda(tax.valor_impuesto, data.moneda || 'COP'), clase: 'text-end erp-num fw-semibold' }
+                        ]));
                     });
                 } else {
                     const row = d.createElement('tr');
@@ -382,19 +409,17 @@
 
                 if (items && Array.isArray(items) && items.length > 0) {
                     items.forEach(item => {
-                        const row = d.createElement('tr');
                         // ⚠️ v2.61.2: Usar valor_unitario en lugar de precio_unitario
                         const valorUnitario = item.valor_unitario || item.precio_unitario || 0;
                         const cantidad = item.cantidad || 0;
                         const total = item.total || (cantidad * valorUnitario);
-                        
-                        row.innerHTML = `
-                            <td class="text-start">${item.descripcion || '-'}</td>
-                            <td class="text-end">${cantidad}</td>
-                            <td class="text-end">${formatearMoneda(valorUnitario, data.moneda || 'COP')}</td>
-                            <td class="text-end">${formatearMoneda(total, data.moneda || 'COP')}</td>
-                        `;
-                        tableBody.appendChild(row);
+
+                        tableBody.appendChild(armarFila([
+                            { texto: item.descripcion || '-', clase: 'text-wrap' },
+                            { texto: String(parseFloat(cantidad) || 0), clase: 'text-end erp-num' },
+                            { texto: formatearMoneda(valorUnitario, data.moneda || 'COP'), clase: 'text-end erp-num' },
+                            { texto: formatearMoneda(total, data.moneda || 'COP'), clase: 'text-end erp-num fw-medium' }
+                        ]));
                     });
                 } else {
                     // Si no hay items, mostrar mensaje
@@ -411,7 +436,7 @@
             if (w.UIManager && typeof w.UIManager.handleError === 'function') {
                 w.UIManager.handleError({ ok: false, status: 500, data: { detail: 'Error de conexión' } }, MOD);
             } else {
-                alert('Error de conexión al obtener los datos de la factura');
+                avisarError('Error de conexión al obtener los datos de la factura');
             }
         }
     }

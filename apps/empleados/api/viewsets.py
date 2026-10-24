@@ -471,6 +471,8 @@ class EmpleadoViewSet(
                 instance = self.selector_class.get_detail(obj_uuid)
                 context["empleado"] = instance
                 if request.query_params.get("mode") == "ver":
+                    # Solo un contrato ACTIVO por empleado (constraint): la ficha lo resume sin salario
+                    context["contrato_vigente"] = instance.contratos.filter(estado="ACTIVO").first()
                     return Response(
                         context, template_name="empleados/offcanvas_detalle_empleado.html"
                     )

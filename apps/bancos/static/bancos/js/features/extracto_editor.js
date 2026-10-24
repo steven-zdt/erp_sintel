@@ -187,10 +187,10 @@
         const tipoBadge = container.querySelector('#conc-tipo-badge');
         if (tipoBadge) {
           if (esEgreso) {
-            tipoBadge.className   = 'ms-auto badge bg-danger';
+            tipoBadge.className   = 'ms-auto erp-badge erp-badge--danger';
             tipoBadge.innerHTML   = '<i class="bi bi-arrow-down me-1"></i>Egreso';
           } else {
-            tipoBadge.className   = 'ms-auto badge bg-success';
+            tipoBadge.className   = 'ms-auto erp-badge erp-badge--ok';
             tipoBadge.innerHTML   = '<i class="bi bi-arrow-up me-1"></i>Ingreso';
           }
         }
@@ -300,29 +300,29 @@
       (q) => `${API_TX_BASE}search-facturas/?naturaleza=${naturalezaFac}&q=${encodeURIComponent(q)}`,
       (f) => {
         const natBadge = f.naturaleza === 'VENTA'
-          ? `<span class="badge bg-primary" style="font-size:.58rem;"><i class="bi bi-arrow-up-right me-1"></i>Venta</span>`
-          : `<span class="badge bg-warning text-dark" style="font-size:.58rem;"><i class="bi bi-arrow-down-left me-1"></i>Compra</span>`;
+          ? `<span class="erp-badge erp-badge--info"><i class="bi bi-arrow-up-right"></i>Venta</span>`
+          : `<span class="erp-badge erp-badge--pending"><i class="bi bi-arrow-down-left"></i>Compra</span>`;
 
         const PAGO_MAP = {
-          'PAGADA':       ['bg-success',           'Pagada'],
-          'PAGO_PARCIAL': ['bg-info text-dark',    'Parcial'],
-          'NO_PAGADA':    ['bg-danger',            'Sin pago'],
+          'PAGADA':       ['erp-badge--ok',      'Pagada'],
+          'PAGO_PARCIAL': ['erp-badge--pending', 'Parcial'],
+          'NO_PAGADA':    ['erp-badge--danger',  'Sin pago'],
         };
-        const [pagoCls, pagoLbl] = PAGO_MAP[f.estado_pago] || ['bg-secondary', f.estado_pago || '—'];
-        const pagoBadge = `<span class="badge ${pagoCls}" style="font-size:.58rem;">${pagoLbl}</span>`;
+        const [pagoCls, pagoLbl] = PAGO_MAP[f.estado_pago] || ['', _esc(f.estado_pago || '—')];
+        const pagoBadge = `<span class="erp-badge ${pagoCls}">${pagoLbl}</span>`;
 
         const docNum = (f.prefijo ? f.prefijo + '-' : '') + (f.numero || '—');
         return `
           <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-            <span class="ac-name fw-bold text-truncate">${docNum}</span>
+            <span class="ac-name fw-bold text-truncate">${_esc(docNum)}</span>
             <div class="d-flex gap-1 flex-shrink-0">${natBadge}${pagoBadge}</div>
           </div>
-          <div class="ac-sub text-truncate"><i class="bi bi-person me-1"></i>${f.nombre || '—'}</div>
+          <div class="ac-sub text-truncate"><i class="bi bi-person me-1"></i>${_esc(f.nombre || '—')}</div>
           <div class="ac-sub d-flex justify-content-between">
-            <span><i class="bi bi-credit-card me-1"></i>${f.nit || '—'}</span>
+            <span><i class="bi bi-credit-card me-1"></i>${_esc(f.nit || '—')}</span>
             <span class="fw-semibold text-success">$${_fmt(f.total)}</span>
           </div>
-          <div class="ac-sub text-muted">${f.tipo_display || ''} · ${f.fecha || ''}</div>`;
+          <div class="ac-sub text-muted">${_esc(f.tipo_display || '')} · ${_esc(f.fecha || '')}</div>`;
       },
       (f) => {
         const docNum = (f.prefijo ? f.prefijo + '-' : '') + (f.numero || '—');
@@ -335,14 +335,14 @@
     _initAC(container, 'proveedor',
       (q) => `${API_TX_BASE}search-proveedores/?q=${encodeURIComponent(q)}`,
       (p) => {
-        const banco = p.banco ? `<span class="badge bg-light text-dark border" style="font-size:.58rem;">${p.banco}</span>` : '';
+        const banco = p.banco ? `<span class="badge bg-light text-dark border" style="font-size:.58rem;">${_esc(p.banco)}</span>` : '';
         return `
-          <div class="ac-name text-truncate">${p.razon_social}</div>
+          <div class="ac-name text-truncate">${_esc(p.razon_social)}</div>
           <div class="ac-sub d-flex justify-content-between align-items-center">
-            <span>${p.tipo_documento}: ${p.numero_documento}</span>
+            <span>${_esc(p.tipo_documento)}: ${_esc(p.numero_documento)}</span>
             ${banco}
           </div>
-          ${p.ciudad ? `<div class="ac-sub"><i class="bi bi-geo-alt me-1" style="font-size:.65rem;"></i>${p.ciudad}</div>` : ''}`;
+          ${p.ciudad ? `<div class="ac-sub"><i class="bi bi-geo-alt me-1" style="font-size:.65rem;"></i>${_esc(p.ciudad)}</div>` : ''}`;
       },
       (p) => _setChip(container, 'proveedor', p.uuid,
         p.nombre_comercial || p.razon_social,
@@ -354,12 +354,12 @@
       (c) => {
         const nombre = c.nombre_comercial || c.razon_social;
         return `
-          <div class="ac-name text-truncate">${nombre}</div>
+          <div class="ac-name text-truncate">${_esc(nombre)}</div>
           <div class="ac-sub d-flex justify-content-between align-items-center">
-            <span>${c.tipo_documento}: ${c.numero_documento}</span>
-            ${c.ciudad ? `<span class="text-muted">${c.ciudad}</span>` : ''}
+            <span>${_esc(c.tipo_documento)}: ${_esc(c.numero_documento)}</span>
+            ${c.ciudad ? `<span class="text-muted">${_esc(c.ciudad)}</span>` : ''}
           </div>
-          ${c.email ? `<div class="ac-sub"><i class="bi bi-envelope me-1" style="font-size:.65rem;"></i>${c.email}</div>` : ''}`;
+          ${c.email ? `<div class="ac-sub"><i class="bi bi-envelope me-1" style="font-size:.65rem;"></i>${_esc(c.email)}</div>` : ''}`;
       },
       (c) => _setChip(container, 'cliente', c.uuid,
         c.nombre_comercial || c.razon_social,
@@ -419,16 +419,16 @@
         if (tipo === 'CARTERA' || tipo === 'CUENTA_POR_PAGAR') {
           const nombre = item.nombre_comercial || item.razon_social;
           return `
-            <div class="ac-name text-truncate">${nombre}</div>
+            <div class="ac-name text-truncate">${_esc(nombre)}</div>
             <div class="ac-sub">${item.tipo_documento}: ${item.numero_documento}</div>`;
         }
         const docNum = (item.prefijo ? item.prefijo + '-' : '') + (item.numero || '—');
         return `
           <div class="d-flex justify-content-between align-items-center gap-1 mb-1">
-            <span class="ac-name fw-bold text-truncate">${docNum}</span>
+            <span class="ac-name fw-bold text-truncate">${_esc(docNum)}</span>
             <span class="fw-semibold text-success">$${_fmt(item.total)}</span>
           </div>
-          <div class="ac-sub text-truncate"><i class="bi bi-person me-1"></i>${item.nombre || '—'}</div>`;
+          <div class="ac-sub text-truncate"><i class="bi bi-person me-1"></i>${_esc(item.nombre || '—')}</div>`;
       },
       (item) => {
         const tipo = aplTipoSel?.value;
@@ -609,14 +609,12 @@
       const row = container.querySelector(`.tx-row[data-uuid="${uuid}"]`);
       if (row) {
         row.dataset.conciliado = tx.conciliado ? '1' : '0';
-        const badge = row.querySelector('td:last-child .badge');
+        const badge = row.querySelector('td:last-child .erp-badge');
         if (badge && tx.conciliado) {
-          badge.className = 'badge bg-success';
-          badge.style.fontSize = '.62rem';
+          badge.className = 'erp-badge erp-badge--ok';
           badge.innerHTML = '<i class="bi bi-check2-all me-1"></i>Conciliado';
         } else if (badge && tx.estado_aplicacion === 'PARCIAL') {
-          badge.className = 'badge bg-warning text-dark';
-          badge.style.fontSize = '.62rem';
+          badge.className = 'erp-badge erp-badge--pending';
           badge.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Parcial';
         }
       }
@@ -653,7 +651,7 @@
             ${a.tipo_referencia_display || a.tipo_referencia}
           </div>
           <div class="text-muted text-truncate" style="max-width:180px;font-size:.68rem;">
-            ${a.notas ? a.notas : (a.referencia_uuid ? 'Ref: ...' + a.referencia_uuid.slice(-8) : 'Sin referencia')}
+            ${a.notas ? _esc(a.notas) : (a.referencia_uuid ? 'Ref: ...' + a.referencia_uuid.slice(-8) : 'Sin referencia')}
           </div>
         </div>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
@@ -712,10 +710,10 @@
     box.innerHTML = badgeHtml + sugerencias.map((s, i) => `
       <div class="ac-item" data-idx="${i}">
         <div class="d-flex justify-content-between">
-          <span class="ac-name text-truncate">${s.descripcion}</span>
+          <span class="ac-name text-truncate">${_esc(s.descripcion)}</span>
           <span class="badge bg-info text-dark" style="font-size:.6rem;">${Math.round(s.score * 100)}%</span>
         </div>
-        <div class="ac-sub">${(s.reason || []).join(' · ')}</div>
+        <div class="ac-sub">${_esc((s.reason || []).join(' · '))}</div>
       </div>`).join('');
     box.classList.remove('d-none');
 
@@ -829,7 +827,7 @@
       container.querySelector('.conc-step:first-of-type .conc-step-num')?.classList.add('done');
     }
 
-    const badge = row.querySelector('td:last-child .badge');
+    const badge = row.querySelector('td:last-child .erp-badge');
     if (!badge) return;
 
     if (conciliado) {
@@ -838,14 +836,19 @@
       if (payload.proveedor_uuid) partes.push('Proveedor');
       if (payload.cliente_uuid)   partes.push('Cliente');
       const lbl = partes.map(p => p.charAt(0)).join('+') || 'OK';
-      badge.className   = 'badge bg-success';
-      badge.style.fontSize = '.62rem';
+      badge.className   = 'erp-badge erp-badge--ok';
       badge.innerHTML   = `<i class="bi bi-check2-all me-1"></i>${lbl}`;
     } else {
-      badge.className   = 'badge bg-light text-muted border';
-      badge.style.fontSize = '.62rem';
-      badge.innerHTML   = '<i class="bi bi-dash me-1"></i>Pendiente';
+      badge.className   = 'erp-badge';
+      badge.innerHTML   = '<i class="bi bi-dash"></i>Pendiente';
     }
+  }
+
+  // Escapa texto de la BD antes de armarlo como HTML (nombres, notas, ciudades...).
+  function _esc(val) {
+    const el = document.createElement('div');
+    el.textContent = val == null ? '' : String(val);
+    return el.innerHTML;
   }
 
   function _fmt(val) {

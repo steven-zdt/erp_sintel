@@ -1,0 +1,33 @@
+{# detalle_grupo.html - Items de un tipo en el detalle de cotizacion. Variables: cotizacion, tipo, titulo, icono, vacio. #}
+<div class="erp-card-soft mb-3" data-grupo="{{ tipo }}">
+    <div class="d-flex justify-content-between align-items-baseline mb-2">
+        <h6 class="mb-0 fw-semibold"><i class="bi {{ icono }} me-2 text-primary"></i>{{ titulo }}</h6>
+        <span class="text-end">
+            <span class="fw-bold erp-num" data-grupo-total>—</span>
+            <span class="d-block text-muted" style="font-size:0.72rem" data-grupo-pct></span>
+        </span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0 erp-items">
+            <thead>
+                <tr>
+                    <th>Descripción</th>
+                    <th class="text-end">Cant.</th>
+                    <th class="text-end">Subtotal</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for item in cotizacion.items.all %}
+                    {% if item.tipo_item == tipo %}
+                    <tr data-tipo="{{ tipo }}" data-subtotal="{{ item.subtotal_linea|stringformat:'.2f' }}">
+                        <td class="text-wrap">{{ item.descripcion }}</td>
+                        <td class="text-end erp-num">{{ item.cantidad|floatformat:"-2" }}</td>
+                        <td class="text-end erp-num fw-medium">${{ item.subtotal_linea|floatformat:"0g" }}</td>
+                    </tr>
+                    {% endif %}
+                {% endfor %}
+                <tr class="cot-grupo-vacio d-none"><td colspan="3" class="text-center text-muted py-2">{{ vacio }}</td></tr>
+            </tbody>
+        </table>
+    </div>
+</div>

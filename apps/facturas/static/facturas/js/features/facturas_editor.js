@@ -100,8 +100,14 @@
             return;
         }
         
+        // Una factura ya guardada trae sus totales del XML (la tarjeta dice "Viene del XML"):
+        // recalcularlos desde los ítems los pisaba si algún ítem no trae su % de IVA.
+        if (form.querySelector('#factura-id')?.value) {
+            return;
+        }
+
         const totales = calcularTotales();
-        
+
         const subtotalEl = d.querySelector('#factura-subtotal');
         const impuestosEl = d.querySelector('#factura-impuestos');
         const totalEl = d.querySelector('#factura-total');

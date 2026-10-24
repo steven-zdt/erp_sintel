@@ -6,58 +6,62 @@
   #offcanvas-extracto-detalle { width: min(96vw, 1100px) !important; }
   #offcanvas-extracto-detalle .offcanvas-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; height: 100%; }
 
-  /* Split layout */
-  .det-split { display: flex; height: 100%; min-height: 0; }
-  .det-left  { flex: 1 1 0; min-width: 0; overflow-y: auto; padding: 1rem 1.25rem; border-right: 1px solid #dee2e6; }
-  .det-right { width: 380px; flex-shrink: 0; overflow-y: auto; background: #f8f9fa; padding: 1rem 1.25rem; display: flex; flex-direction: column; }
+  #offcanvas-extracto-detalle .erp-stat-row { grid-template-columns: repeat(auto-fit, minmax(105px, 1fr)); gap: .4rem; }
+  #offcanvas-extracto-detalle .erp-stat { padding: .45rem .65rem; }
 
-  /* Tabla transacciones */
-  .tx-table { font-size: .8rem; border-collapse: collapse; width: 100%; }
-  .tx-table th { position: sticky; top: 0; background: #1e3a5f; color: #fff; padding: 7px 10px; font-size: .68rem; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
-  .tx-table td { padding: 6px 10px; border-bottom: 1px solid #f0f0f0; vertical-align: middle; }
+  /* Lista a la izquierda, panel de emparejamiento a la derecha */
+  .det-split { display: flex; height: 100%; min-height: 0; }
+  .det-left  { flex: 1 1 0; min-width: 0; overflow-y: auto; padding: 1rem 1.25rem; border-right: 1px solid var(--erp-border); }
+  .det-right { width: 380px; flex-shrink: 0; overflow-y: auto; background: var(--erp-neutral-soft); padding: 1rem 1.25rem; display: flex; flex-direction: column; }
+
+  /* Tabla de transacciones */
+  .tx-table { font-size: .82rem; border-collapse: collapse; width: 100%; }
+  .tx-table th { position: sticky; top: 0; z-index: 1; background: var(--erp-neutral-soft); color: var(--erp-ink-soft); padding: 7px 8px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; border-bottom: 1px solid var(--erp-border); }
+  .tx-table td { padding: 7px 8px; white-space: nowrap; border-bottom: 1px solid var(--erp-border); vertical-align: middle; }
   .tx-table tbody tr { cursor: pointer; transition: background .1s; }
-  .tx-table tbody tr:hover { background: #e8f0fe !important; }
-  .tx-table tbody tr.tx-activa { background: #cfe2ff !important; }
-  .tx-table tbody tr.tx-activa td { border-left: 3px solid #0d6efd; }
+  .tx-table tbody tr:hover { background: var(--erp-info-soft); }
+  .tx-table tbody tr.tx-activa { background: var(--erp-info-soft); }
+  .tx-table tbody tr.tx-activa td:first-child { box-shadow: inset 3px 0 0 var(--erp-info); }
 
   /* Valores +/- */
-  .val-ingreso { color: #198754; font-weight: 700; font-family: monospace; }
-  .val-egreso  { color: #dc3545; font-weight: 700; font-family: monospace; }
+  .val-ingreso { color: var(--erp-ok); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .val-egreso  { color: var(--erp-danger); font-weight: 700; font-variant-numeric: tabular-nums; }
 
-  /* Panel conciliación */
-  .conc-placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #adb5bd; text-align: center; padding: 2rem; }
+  /* Panel de emparejamiento */
+  .conc-placeholder { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--erp-ink-soft); text-align: center; padding: 2rem; }
   .conc-form { display: none; flex-direction: column; gap: .75rem; }
   .conc-form.visible { display: flex; }
 
-  /* Autocomplete */
+  /* Autocompletado */
   .autocomplete-wrapper { position: relative; }
   .ac-input { font-size: .82rem; }
-  .ac-dropdown { position: absolute; left: 0; right: 0; top: 100%; z-index: 1060; background: #fff; border: 1px solid #dee2e6; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); max-height: 220px; overflow-y: auto; display: none; }
+  .ac-dropdown { position: absolute; left: 0; right: 0; top: 100%; z-index: 1060; background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: var(--erp-radius-sm); box-shadow: var(--erp-shadow-hover); max-height: 220px; overflow-y: auto; display: none; }
   .ac-dropdown.open { display: block; }
-  .ac-item { padding: 8px 12px; cursor: pointer; font-size: .8rem; border-bottom: 1px solid #f5f5f5; }
-  .ac-item:hover, .ac-item.focused { background: #e8f0fe; }
+  .ac-item { padding: 8px 12px; cursor: pointer; font-size: .8rem; border-bottom: 1px solid var(--erp-border); }
+  .ac-item:hover, .ac-item.focused { background: var(--erp-info-soft); }
   .ac-item .ac-name { font-weight: 600; }
-  .ac-item .ac-sub  { font-size: .72rem; color: #6c757d; }
+  .ac-item .ac-sub  { font-size: .72rem; color: var(--erp-ink-soft); }
 
-  /* Chip seleccionado */
-  .chip-selected { background: #e8f0fe; border: 1px solid #0d6efd33; border-radius: 8px; padding: 7px 10px; font-size: .78rem; display: flex; align-items: center; justify-content: space-between; }
-  .chip-selected .chip-label { font-weight: 600; color: #1e3a5f; }
-  .chip-selected .chip-sub   { font-size: .7rem; color: #6c757d; }
-  .chip-remove { background: none; border: none; color: #dc3545; cursor: pointer; font-size: 1rem; padding: 0 2px; line-height: 1; }
+  /* Chip del elemento elegido */
+  .chip-selected { background: var(--erp-info-soft); border-radius: var(--erp-radius-sm); padding: 7px 10px; font-size: .8rem; display: flex; align-items: center; justify-content: space-between; }
+  .chip-selected .chip-label { font-weight: 600; }
+  .chip-selected .chip-sub   { font-size: .72rem; color: var(--erp-ink-soft); }
+  .chip-remove { background: none; border: none; color: var(--erp-danger); cursor: pointer; font-size: 1.1rem; padding: 0 4px; line-height: 1; }
 
-  /* Pasos conciliación */
+  /* Pasos */
   .conc-step { position: relative; padding-left: 36px; margin-bottom: .5rem; }
-  .conc-step::before { content: ''; position: absolute; left: 14px; top: 28px; bottom: 0; width: 1px; background: #dee2e6; }
+  .conc-step::before { content: ''; position: absolute; left: 14px; top: 28px; bottom: 0; width: 1px; background: var(--erp-border); }
   .conc-step:last-of-type::before { display: none; }
   .conc-step-header { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
-  .conc-step-num { position: absolute; left: 0; width: 28px; height: 28px; border-radius: 50%; background: #1e3a5f; color: #fff; font-size: .72rem; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-  .conc-step-num.done { background: #198754; }
-  .conc-step-label { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: #495057; }
-  .conc-step-body { background: #fff; border: 1px solid #e9ecef; border-radius: 8px; padding: 10px 12px; }
+  .conc-step-num { position: absolute; left: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--erp-surface); border: 2px solid var(--erp-info); color: #155e75; font-size: .74rem; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+  .conc-step-num.done { background: var(--erp-ok); border-color: var(--erp-ok); color: #fff; }
+  .conc-step-label { font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--erp-ink-soft); }
+  .conc-step-body { background: var(--erp-surface); border: 1px solid var(--erp-border); border-radius: var(--erp-radius-sm); padding: 10px 12px; }
 
   @media (max-width: 768px) {
-    .det-split { flex-direction: column; }
-    .det-right { width: 100%; border-right: none; border-top: 1px solid #dee2e6; }
+    .det-split { flex-direction: column; overflow-y: auto; }
+    .det-left { overflow: visible; border-right: none; }
+    .det-right { width: 100%; overflow: visible; border-top: 1px solid var(--erp-border); }
   }
 </style>
 
@@ -65,40 +69,41 @@
      id="offcanvas-extracto-detalle"
      aria-labelledby="offcanvas-extracto-detalle-label">
 
-  {# ── Header ────────────────────────────────────────────────────────── #}
-  <div class="offcanvas-header py-3 px-4 border-bottom"
-       style="background: linear-gradient(135deg,#1e3a5f,#0d6efd);">
-    <div>
-      <h5 class="offcanvas-title fw-bold text-white mb-0" id="offcanvas-extracto-detalle-label">
-        <i class="bi bi-bank me-2"></i>{{ extracto.cuenta.nombre }}
+  {# ── Encabezado ─────────────────────────────────────────────────────── #}
+  <div class="offcanvas-header py-3 px-4 border-bottom">
+    <div class="min-w-0">
+      <h5 class="offcanvas-title fw-semibold mb-0" id="offcanvas-extracto-detalle-label">
+        <i class="bi bi-bank text-primary me-2"></i>{{ extracto.cuenta.nombre }}
       </h5>
-      <small class="text-white opacity-75">
-        {{ extracto.cuenta.numero }} &mdash; {{ extracto.get_mes_display }} / {{ extracto.anio }}
-        &mdash; Saldo inicial: {{ extracto.saldo_inicial|currency_cop }}
-        &nbsp;→&nbsp; final: {{ extracto.saldo_final|currency_cop }}
+      <small class="text-muted">
+        {{ extracto.cuenta.numero }} &middot; {{ extracto.get_mes_display }} {{ extracto.anio }}
+        &middot; Saldo {{ extracto.saldo_inicial|currency_cop }} &rarr; {{ extracto.saldo_final|currency_cop }}
       </small>
     </div>
     <div class="d-flex align-items-center gap-2 ms-2">
       {% if extracto.procesado %}
-        <span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Procesado</span>
+        <span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Procesado</span>
       {% else %}
-        <span class="badge bg-warning text-dark"><i class="bi bi-hourglass-split me-1"></i>Pendiente</span>
-        <button class="btn btn-sm btn-warning" id="btn-procesar-extracto-detalle" data-uuid="{{ extracto.uuid }}">
-          <i class="bi bi-cpu me-1"></i>Procesar
+        <span class="erp-badge erp-badge--pending"><i class="bi bi-hourglass-split"></i>Por procesar</span>
+        <button class="btn btn-sm btn-primary" id="btn-procesar-extracto-detalle" data-uuid="{{ extracto.uuid }}">
+          <i class="bi bi-cpu me-1"></i>Procesar extracto
         </button>
       {% endif %}
-      <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
   </div>
 
-  {# Fase 19: KPI resumido del extracto #}
-  <div class="d-flex flex-wrap gap-3 px-4 py-2 border-bottom bg-light" style="font-size:.72rem;">
-    <span><i class="bi bi-arrow-up-circle text-success me-1"></i>Ingresos: <strong>{{ kpis.ingresos|currency_cop }}</strong></span>
-    <span><i class="bi bi-arrow-down-circle text-danger me-1"></i>Egresos: <strong>{{ kpis.egresos|currency_cop }}</strong></span>
-    <span><i class="bi bi-dash-circle me-1"></i>Neto: <strong>{{ kpis.neto|currency_cop }}</strong></span>
-    <span><i class="bi bi-hourglass-split text-warning me-1"></i>Pendientes por emparejar: <strong id="kpi-pendientes">{{ kpis.pendientes }}</strong></span>
-    <span><i class="bi bi-check2-all text-success me-1"></i>Conciliados: <strong id="kpi-conciliados">{{ kpis.conciliadas }}</strong>/<span id="kpi-total">{{ kpis.total }}</span></span>
+  {# Resumen del extracto #}
+  <div class="px-4 py-2 border-bottom">
+    <div class="erp-stat-row">
+      <div class="erp-stat"><div class="erp-stat__label"><i class="bi bi-arrow-up-circle text-success me-1"></i>Ingresos</div><div class="erp-stat__value erp-num" style="font-size:1.05rem">{{ kpis.ingresos|currency_cop }}</div></div>
+      <div class="erp-stat"><div class="erp-stat__label"><i class="bi bi-arrow-down-circle text-danger me-1"></i>Egresos</div><div class="erp-stat__value erp-num" style="font-size:1.05rem">{{ kpis.egresos|currency_cop }}</div></div>
+      <div class="erp-stat"><div class="erp-stat__label">Neto del mes</div><div class="erp-stat__value erp-num" style="font-size:1.05rem">{{ kpis.neto|currency_cop }}</div></div>
+      <div class="erp-stat"><div class="erp-stat__label"><i class="bi bi-hourglass-split text-warning me-1"></i>Sin emparejar</div><div class="erp-stat__value" style="font-size:1.05rem" id="kpi-pendientes">{{ kpis.pendientes }}</div></div>
+      <div class="erp-stat erp-stat--accent"><div class="erp-stat__label"><i class="bi bi-check2-all me-1"></i>Conciliados</div><div class="erp-stat__value" style="font-size:1.05rem"><span id="kpi-conciliados">{{ kpis.conciliadas }}</span> de <span id="kpi-total">{{ kpis.total }}</span></div></div>
+    </div>
   </div>
+
 
   <div class="offcanvas-body">
     <div class="det-split">
@@ -106,14 +111,17 @@
       {# ══════════════ PANEL IZQUIERDO: Transacciones ══════════════ #}
       <div class="det-left">
 
-        {# Filtros rapidos #}
-        <div class="d-flex gap-1 mb-2 flex-wrap align-items-center">
-          <span class="text-muted" style="font-size:.65rem;text-transform:uppercase;font-weight:700;letter-spacing:.04em;">Filtrar:</span>
-          <button class="btn btn-xs btn-outline-dark active" data-filtro-tx="TODOS" style="font-size:.7rem;padding:2px 8px;">Todos</button>
-          <button class="btn btn-xs btn-outline-success" data-filtro-tx="INGRESO" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-arrow-up me-1"></i>Ingresos</button>
-          <button class="btn btn-xs btn-outline-danger" data-filtro-tx="EGRESO" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-arrow-down me-1"></i>Egresos</button>
-          <button class="btn btn-xs btn-outline-info ms-auto" data-filtro-conc="PENDIENTE" style="font-size:.7rem;padding:2px 8px;"><i class="bi bi-dash-circle me-1"></i>Sin emparejar</button>
-          <button class="btn btn-xs btn-outline-secondary" data-filtro-conc="TODOS_CONC" style="font-size:.7rem;padding:2px 8px;">Todos</button>
+        {# Filtros rápidos: por tipo de movimiento y por estado de emparejamiento #}
+        <div class="d-flex gap-2 mb-3 flex-wrap align-items-center">
+          <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por tipo">
+            <button type="button" class="btn btn-outline-secondary active" data-filtro-tx="TODOS">Todos</button>
+            <button type="button" class="btn btn-outline-secondary" data-filtro-tx="INGRESO"><i class="bi bi-arrow-up text-success me-1"></i>Ingresos</button>
+            <button type="button" class="btn btn-outline-secondary" data-filtro-tx="EGRESO"><i class="bi bi-arrow-down text-danger me-1"></i>Egresos</button>
+          </div>
+          <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Filtrar por estado">
+            <button type="button" class="btn btn-outline-secondary" data-filtro-conc="PENDIENTE"><i class="bi bi-dash-circle me-1"></i>Sin emparejar</button>
+            <button type="button" class="btn btn-outline-secondary active" data-filtro-conc="TODOS_CONC">Todos</button>
+          </div>
         </div>
 
         {# Tabla #}
@@ -146,7 +154,7 @@
                   data-descripcion="{{ tx.descripcion|truncatechars:80 }}">
                 <td><span class="font-monospace" style="font-size:.74rem;">{{ tx.fecha|date:"d/m/Y" }}</span></td>
                 <td>
-                  <div class="text-truncate fw-semibold" style="max-width:220px;" title="{{ tx.descripcion }}">{{ tx.descripcion }}</div>
+                  <div class="text-truncate fw-semibold" style="max-width:170px;" title="{{ tx.descripcion }}">{{ tx.descripcion }}</div>
                   {% if tx.sucursal %}<div class="text-muted" style="font-size:.68rem;">{{ tx.sucursal }}</div>{% endif %}
                 </td>
                 <td class="text-muted font-monospace" style="font-size:.74rem;">{{ tx.dcto|default:"—" }}</td>
@@ -156,12 +164,12 @@
                 <td class="text-end text-muted font-monospace" style="font-size:.76rem;">{{ tx.saldo|currency_cop }}</td>
                 <td class="text-center">
                   {% if tx.conciliado %}
-                    <span class="badge bg-success" style="font-size:.62rem;">
+                    <span class="erp-badge erp-badge--ok">
                       <i class="bi bi-check2-all me-1"></i>
                       {% if tx.factura_uuid and tx.proveedor_uuid %}F+P{% elif tx.factura_uuid %}Factura{% elif tx.proveedor_uuid %}Proveedor{% elif tx.cliente_uuid %}Cliente{% else %}OK{% endif %}
                     </span>
                   {% else %}
-                    <span class="badge bg-light text-muted border" style="font-size:.62rem;"><i class="bi bi-dash me-1"></i>Pendiente</span>
+                    <span class="erp-badge"><i class="bi bi-dash"></i>Pendiente</span>
                   {% endif %}
                 </td>
               </tr>
@@ -182,25 +190,17 @@
       <div class="det-right">
 
         {# ── Título del panel ── #}
-        <div class="pb-2 mb-2 border-bottom d-flex align-items-center gap-2"
-             style="background:#f8f9fa;position:sticky;top:0;z-index:5;padding-top:.5rem;">
-          <div style="background:#1e3a5f;border-radius:6px;padding:5px 8px;">
-            <i class="bi bi-link-45deg text-white" style="font-size:.95rem;"></i>
-          </div>
-          <div>
-            <div style="font-size:.75rem;font-weight:700;color:#1e3a5f;text-transform:uppercase;letter-spacing:.05em;">Emparejar este movimiento</div>
-            <div style="font-size:.66rem;color:#6c757d;">{{ extracto.cuenta.nombre }} — {{ extracto.get_mes_display }} {{ extracto.anio }}</div>
-          </div>
+        <div class="pb-2 mb-3 border-bottom" style="background:var(--erp-neutral-soft);position:sticky;top:0;z-index:5;">
+          <p class="erp-section mb-0"><i class="bi bi-link-45deg"></i>Emparejar este movimiento</p>
+          <div class="text-muted" style="font-size:.72rem;">{{ extracto.cuenta.nombre }} &middot; {{ extracto.get_mes_display }} {{ extracto.anio }}</div>
         </div>
 
         {# Placeholder #}
         <div class="conc-placeholder" id="conc-placeholder">
-          <i class="bi bi-arrow-left-circle-fill" style="font-size:2.5rem;margin-bottom:.75rem;opacity:.3;color:#1e3a5f;"></i>
-          <div class="fw-semibold" style="font-size:.82rem;color:#495057;">Elige un movimiento</div>
-          <div style="font-size:.73rem;color:#adb5bd;margin-top:4px;">Toca una fila de la lista<br>para emparejarla con su documento</div>
+          <i class="bi bi-hand-index" style="font-size:2.2rem;margin-bottom:.6rem;opacity:.5;"></i>
+          <div class="fw-semibold" style="font-size:.88rem;color:var(--erp-ink);">Elige un movimiento</div>
+          <div style="font-size:.78rem;margin-top:4px;">Toca una fila de la lista<br>para emparejarla con su documento.</div>
         </div>
-
-        {# Formulario de conciliación — flujo cíclico 3 pasos #}
         <div class="conc-form" id="conc-form">
 
           <input type="hidden" id="conc-uuid">

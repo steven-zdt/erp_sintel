@@ -299,14 +299,10 @@
       var ivaRaw = d.getElementById('cot-iva').value;
       var ivaPct = (ivaRaw === "") ? 19 : (parseFloat(ivaRaw) || 0);
 
-      var seccionTotales = {}; // Almacenar totales finales por sección para indicadores
-
       ['PRODUCTO', 'MATERIAL', 'SERVICIO'].forEach(function (tipo) {
         var netoSeccion = subtotales[tipo];
         var ivaSeccion = netoSeccion * (ivaPct / 100);
         var totalSeccion = netoSeccion + ivaSeccion;
-        
-        seccionTotales[tipo] = totalSeccion;
 
         // Actualizar UI de la sección en la tabla
         var elSub = d.getElementById('subtotal-' + tipo);
@@ -321,30 +317,27 @@
         totalIvaGeneral += ivaSeccion;
       });
 
-      // El total final base es la suma de los totales de las secciones
-      var totalFinal = totalNetoGeneral + totalIvaGeneral;
-      var ivaConsolidado = totalIvaGeneral;
-
+      // Misma regla que el servidor (CotizacionService.calcular_totales) y el PDF:
+      // el AIU se calcula sobre el neto y el IVA sobre neto + AIU.
       var swAiu = d.getElementById('cot-aplicar-aiu');
       var aiuActivo = swAiu ? swAiu.checked : false;
+      var valorAiu = 0;
 
       if (aiuActivo) {
         var adminPct = parseFloat(d.getElementById('cot-aiu-admin').value) || 0;
         var imprPct = parseFloat(d.getElementById('cot-aiu-imprevistos').value) || 0;
         var utilPct = parseFloat(d.getElementById('cot-aiu-utilidad').value) || 0;
-
-        var valorAiu = totalNetoGeneral * ((adminPct + imprPct + utilPct) / 100);
-        var valorIvaAiu = (totalNetoGeneral * (utilPct / 100)) * (ivaPct / 100); 
-        
-        totalFinal += valorAiu + valorIvaAiu;
-        ivaConsolidado += valorIvaAiu;
+        valorAiu = totalNetoGeneral * ((adminPct + imprPct + utilPct) / 100);
       }
 
-      // Actualizar Indicadores de Participación
+      var ivaConsolidado = (totalNetoGeneral + valorAiu) * (ivaPct / 100);
+      var totalFinal = totalNetoGeneral + valorAiu + ivaConsolidado;
+
+      // Participación de cada rubro sobre el subtotal neto
       ['PRODUCTO', 'MATERIAL', 'SERVICIO'].forEach(function (tipo) {
-        var valSeccion = seccionTotales[tipo] || 0;
-        var pct = totalFinal > 0 ? (valSeccion / totalFinal) * 100 : 0;
-        
+        var valSeccion = subtotales[tipo] || 0;
+        var pct = totalNetoGeneral > 0 ? (valSeccion / totalNetoGeneral) * 100 : 0;
+
         var elVal = d.getElementById('indicador-valor-' + tipo);
         var elPct = d.getElementById('indicador-pct-' + tipo);
         
@@ -355,6 +348,11 @@
       // Actualizar Resumen de Costos Simplificado
       var elSumNeto = d.getElementById('summary-subtotal-neto');
       if (elSumNeto) elSumNeto.innerText = self.format(totalNetoGeneral);
+
+      var elAiuFila = d.getElementById('summary-aiu-fila');
+      var elAiu = d.getElementById('summary-aiu');
+      if (elAiuFila) elAiuFila.classList.toggle('d-none', valorAiu <= 0);
+      if (elAiu) elAiu.innerText = self.format(valorAiu);
 
       // Actualizar Resumen Final
       var elIvaCons = d.getElementById('summary-iva-consolidado');

@@ -453,3 +453,10 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
   .erp-page-header__actions { width: 100%; }
   .erp-page-header__actions .btn-primary { flex: 1 1 auto; }
 }
+
+/* Cabecera de tarjeta de formulario: neutra, para agrupar campos de solo lectura */
+.erp-card-head {
+  background: var(--erp-neutral-soft);
+  color: var(--erp-ink);
+  border-bottom: 1px solid var(--erp-border);
+}
