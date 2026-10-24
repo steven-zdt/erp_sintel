@@ -201,6 +201,7 @@ class ClienteViewSet(
                 sobrescribir=entrada.validated_data["sobrescribir"],
                 ajustes=entrada.validated_data.get("ajustes"),
                 crear_representante=entrada.validated_data["crear_representante"],
+                contactos=entrada.validated_data.get("contactos"),
             )
         except ClienteExistenteError as exc:
             return Response(

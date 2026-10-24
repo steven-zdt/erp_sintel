@@ -225,9 +225,14 @@
         }
 
         // ⚠️ Aislamiento Gradual: Llamar a la API
-        const response = clienteId 
+        // Si se cargo un RUT (clientes.rut.js), el alta va por /clientes/desde-rut/: conserva el RUT completo,
+        // el CIIU y valida el NIT/DV; el formulario aporta las correcciones del usuario (ajustes y contactos).
+        const rut = !clienteId && w.AppCliente.rutDigest && w.AppCliente.rut;
+        const response = clienteId
             ? await w.clientesAPI.update(clienteId, payload)
-            : await w.clientesAPI.create(payload);
+            : (rut
+                ? await w.clientesAPI.createDesdeRut(rut.construirPeticion(payload))
+                : await w.clientesAPI.create(payload));
         
         if (response && response.ok) {
             // Éxito
@@ -257,7 +262,14 @@
                 errorContainer.classList.add('alert', 'alert-danger', 'mb-3');
                 errorContainer.style.display = 'block';
 
-                if (errorData.detail && typeof errorData.detail === 'string') {
+                if (errorData.codigo === 'cliente_existente') {
+                    // /desde-rut/ avisa que ya hay un cliente con ese NIT (nunca se pisa en silencio)
+                    errorContainer.textContent = 'Ya existe un cliente con este NIT: ' + (errorData.razon_social || '') +
+                        '. Búscalo en la lista en lugar de crearlo de nuevo.';
+                } else if (errorData.codigo === 'datos_invalidos') {
+                    errorContainer.textContent = (errorData.mensaje || 'El RUT no es válido') + ': ' +
+                        formatApiError(errorData.detalle);
+                } else if (errorData.detail && typeof errorData.detail === 'string') {
                     errorContainer.textContent = errorData.detail;
                 } else {
                     // Formatear errores de campo (incluye contactos anidados)

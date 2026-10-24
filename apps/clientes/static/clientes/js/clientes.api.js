@@ -33,6 +33,8 @@
       },
       get: (id) => w.Sintel.Core.Http.request('GET', `${CLIENTES_BASE}/${id}/`),
       create: (payload) => w.Sintel.Core.Http.request('POST', `${CLIENTES_BASE}/`, payload),
+      // Alta desde el RUT leido (POST /api/v1/clientes/desde-rut/): {datos, sobrescribir, ajustes, contactos}
+      createDesdeRut: (payload) => w.Sintel.Core.Http.request('POST', `${CLIENTES_BASE}/desde-rut/`, payload),
       update: (id, payload) => w.Sintel.Core.Http.request('PATCH', `${CLIENTES_BASE}/${id}/`, payload),
       delete: (id) => w.Sintel.Core.Http.request('DELETE', `${CLIENTES_BASE}/${id}/`),
       

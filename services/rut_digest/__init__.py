@@ -7,7 +7,7 @@ Falta el parser por zonas (rutas A y B), que depende del motor de OCR; ver PLAN_
 
 from .contracts import ESQUEMA_VERSION, EstadoDigest, ResultadoRut, RutDigestError
 from .esquema import JSON_SCHEMA, validar
-from .mapeo import a_cliente
+from .mapeo import a_cliente, contacto_representante, sugerencia_cliente
 from .serializadores import serializar
 from .validators import calcular_dv, dv_coincide
 
@@ -18,6 +18,8 @@ __all__ = [
     "ResultadoRut",
     "RutDigestError",
     "a_cliente",
+    "contacto_representante",
+    "sugerencia_cliente",
     "calcular_dv",
     "dv_coincide",
     "serializar",

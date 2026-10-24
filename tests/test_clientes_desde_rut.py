@@ -100,7 +100,9 @@ def test_ajustes_del_usuario(api_admin, rut):
     assert r.status_code == 201
     c = Cliente.objects.get(uuid=r.json()["uuid"])
     assert c.nombre_comercial == "Sintel" and c.regimen_tributario == "ORDINARIO"
-    assert _post(api_admin, rut, ajustes={"activo": False}).status_code == 422  # campo no ajustable
+    assert (
+        _post(api_admin, rut, ajustes={"numero_documento": "123"}).status_code == 422
+    )  # el NIT sale del RUT
     assert _post(api_admin, rut, ajustes={"regimen_tributario": "X"}).status_code == 422
 
 
@@ -133,3 +135,82 @@ def test_el_detalle_expone_los_datos_del_rut_en_solo_lectura(api_admin, rut):
     )
     assert r.status_code == 200
     assert Cliente.objects.get(uuid=uuid).ciiu_principal == "8020"  # PATCH no puede escribirlos
+
+
+@pytest.mark.django_db
+def test_formulario_envia_ajustes_y_contactos(api_admin, rut):
+    """Lo que manda el formulario de captura: valores revisados + lista completa de contactos."""
+    contactos = [
+        {
+            "nombre_completo": "Ana Gomez",
+            "cargo": "Gerente",
+            "email": "ana@sintel.co",
+            "telefono": "3001112233",
+            "activo": True,
+            "is_principal": True,
+            "es_representante_legal": True,
+        },
+        {"nombre_completo": "Luis Perez", "email": "luis@sintel.co", "activo": True},
+    ]
+    ajustes = {
+        "razon_social": "SINTEL TECNOLOGY S.A.S.",
+        "observaciones": "Cliente estrategico",
+        "aplica_retefuente": True,
+        "retefuente_porcentaje": 2.5,
+        "es_retenedor": True,
+        "activo": True,
+    }
+    r = _post(api_admin, rut, ajustes=ajustes, contactos=contactos)
+    assert r.status_code == 201, r.content
+    c = Cliente.objects.get(uuid=r.json()["uuid"])
+    assert c.razon_social == "SINTEL TECNOLOGY S.A.S." and c.observaciones == "Cliente estrategico"
+    assert c.aplica_retefuente is True and float(c.retefuente_porcentaje) == 2.5
+    assert sorted(c.contactos.values_list("nombre_completo", flat=True)) == [
+        "Ana Gomez",
+        "Luis Perez",
+    ]
+    assert c.contactos.filter(es_representante_legal=True).count() == 1
+    assert c.datos_rut["identificacion"]["nit"] == "901123299"  # el RUT se conserva
+
+
+@pytest.mark.django_db
+def test_con_contactos_una_empresa_exige_representante_legal(api_admin, rut):
+    sin_rep = [{"nombre_completo": "Luis Perez", "email": "luis@sintel.co", "activo": True}]
+    r = _post(api_admin, rut, contactos=sin_rep)
+    assert r.status_code == 422 and "representante" in json.dumps(r.json()).lower()
+    assert not Cliente.objects.filter(
+        numero_documento="901123299"
+    ).exists()  # transaccion revertida
+
+
+@pytest.mark.django_db
+def test_el_formulario_de_nuevo_cliente_trae_cargar_rut(api_admin):
+    """El offcanvas de crear incluye la seccion "Cargar RUT"; el de editar no."""
+    r = api_admin.get("/api/v1/clientes/render-offcanvas/crear/", HTTP_ACCEPT="text/html")
+    assert r.status_code == 200
+    html = r.content.decode()
+    for ident in ("rut-archivo", "btn-leer-rut", "rut-estado", "rut-revision", "btn-quitar-rut"):
+        assert f'id="{ident}"' in html, ident
+    assert 'accept="application/pdf,.pdf"' in html
+
+
+@pytest.mark.django_db
+def test_el_resultado_del_digest_incluye_la_sugerencia_para_el_formulario(api_admin, monkeypatch):
+    from services.rut_digest import trabajos
+    from services.rut_digest.contracts import EstadoDigest, ResultadoRut
+
+    datos = json.loads(POC.read_text(encoding="utf-8"))
+    monkeypatch.setattr(
+        trabajos, "digest_ruta", lambda ruta: ResultadoRut(datos, EstadoDigest.REQUIERE_REVISION)
+    )
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    pdf = SimpleUploadedFile("rut.pdf", b"%PDF-1.7 x", content_type="application/pdf")
+    r = api_admin.post(
+        "/api/v1/documentos/rut/digest/?modo=sync", {"archivo": pdf}, format="multipart"
+    )
+    sug = r.json()["sugerencia_cliente"]
+    assert sug["cliente"]["numero_documento"] == "901123299" and sug["dv"] == 1
+    assert sug["cliente"]["regimen_tributario"] == "SIMPLE" and sug["ciiu_principal"] == "8020"
+    assert sug["contacto_representante"]["nombre_completo"] == "Christian Steven Dominguez Torres"
+    assert sug["contacto_representante"]["es_representante_legal"] is True

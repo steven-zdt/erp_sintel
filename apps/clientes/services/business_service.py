@@ -16,13 +16,22 @@ logger = logging.getLogger(__name__)
 # Campos del cliente que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
 AJUSTES_DESDE_RUT = (
     "tipo_persona",
+    "razon_social",
     "nombre_comercial",
     "regimen_tributario",
     "es_retenedor",
+    "aplica_retefuente",
+    "retefuente_porcentaje",
+    "aplica_reteica",
+    "reteica_porcentaje",
+    "aplica_reteiva",
+    "reteiva_porcentaje",
     "email",
     "telefono",
     "direccion",
     "ciudad",
+    "observaciones",
+    "activo",
 )
 
 
@@ -129,36 +138,11 @@ class ClienteBusinessService:
 
     @staticmethod
     def _contacto_representante(datos: dict, payload: dict) -> list | None:
-        """Contacto con el representante legal del RUT. El RUT no trae correo: se usa el de la empresa."""
-        reps = datos.get("representantes") or []
-        rep = next((r for r in reps if (r.get("representacion") or {}).get("codigo") == "18"), None)
-        rep = rep or (reps[0] if reps else None)
-        correo = payload.get("email")
-        if not rep or not correo:
-            return None
-        nombre = " ".join(
-            p
-            for p in (
-                rep.get("primer_nombre"),
-                rep.get("otros_nombres"),
-                rep.get("primer_apellido"),
-                rep.get("segundo_apellido"),
-            )
-            if p
-        ).title()
-        if not nombre:
-            return None
-        return [
-            {
-                "nombre_completo": nombre[:180],
-                "cargo": "Representante legal",
-                "email": correo,
-                "telefono": payload.get("telefono") or "",
-                "is_principal": True,
-                "es_representante_legal": True,
-                "activo": True,
-            }
-        ]
+        """Contacto con el representante legal del RUT (usa el correo de la empresa: el RUT no trae el suyo)."""
+        from services.rut_digest import contacto_representante
+
+        contacto = contacto_representante(datos, payload.get("email"), payload.get("telefono"))
+        return [contacto] if contacto else None
 
     @transaction.atomic
     def registrar_desde_rut(
@@ -168,11 +152,14 @@ class ClienteBusinessService:
         sobrescribir: bool = False,
         ajustes: dict | None = None,
         crear_representante: bool = True,
+        contactos: list | None = None,
     ) -> tuple[Cliente, bool]:
         """
         Crea (o actualiza, si `sobrescribir`) un cliente a partir del resultado normalizado del RUT, ya revisado
         por el usuario. `numero_documento` va sin DV (como el NIT de las facturas XML); el DV queda en `datos_rut`.
-        Al crear, agrega el representante legal del RUT como contacto; al actualizar no toca los contactos.
+        Contactos: si `contactos` viene (el formulario de captura), es la lista completa y se aplica la regla del
+        representante legal como en la captura manual; si no, al crear se agrega el representante legal del RUT
+        (si `crear_representante`) y al actualizar no se tocan los contactos.
         """
         from services.rut_digest import a_cliente, validar
 
@@ -200,11 +187,14 @@ class ClienteBusinessService:
         existente = self.buscar_por_nit(ident["nit"], ident.get("dv"))
         if existente and not sobrescribir:
             raise ClienteExistenteError(existente)
-        contactos = None
-        if existente is None and crear_representante:
+        desde_formulario = contactos is not None
+        if not desde_formulario and existente is None and crear_representante:
             contactos = self._contacto_representante(datos, payload)
         return self.registrar_cliente_completo(
-            payload, contactos_raw=contactos, cliente_instance=existente
+            payload,
+            contactos_raw=contactos,
+            cliente_instance=existente,
+            validar_representante=desde_formulario,
         )
 
     @transaction.atomic

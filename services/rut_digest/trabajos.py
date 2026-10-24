@@ -17,6 +17,7 @@ from celery import shared_task
 from django.core.cache import cache
 
 from .contracts import ResultadoRut, RutDigestError
+from .mapeo import sugerencia_cliente
 from .servicio import digest_ruta
 
 logger = logging.getLogger("services.rut_digest")
@@ -50,6 +51,7 @@ def resultado_a_dict(r: ResultadoRut) -> dict[str, Any]:
     return {
         "estado_digest": r.estado.value,
         "datos": r.datos,
+        "sugerencia_cliente": sugerencia_cliente(r.datos),
         "errores": r.errores,
         "advertencias": r.advertencias,
     }

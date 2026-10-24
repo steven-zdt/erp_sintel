@@ -1,0 +1,33 @@
+{# _cargar_rut.html — "Cargar RUT": autocompleta el formulario con la lectura del PDF (solo al crear un cliente). #}
+{# Lo gobierna clientes.rut.js; la lectura sale de POST /api/v1/documentos/rut/digest/ y se guarda con /clientes/desde-rut/. #}
+<section class="erp-rut" id="rut-cargar" aria-labelledby="rut-titulo">
+  <div class="erp-rut__head">
+    <i class="bi bi-file-earmark-pdf erp-rut__icon" aria-hidden="true"></i>
+    <div>
+      <h6 class="erp-rut__title" id="rut-titulo">¿Tienes el RUT en PDF?</h6>
+      <p class="erp-rut__hint">Súbelo y completamos el formulario por ti. Tú revisas los datos y guardas.</p>
+    </div>
+  </div>
+
+  <div class="erp-rut__acciones">
+    <input type="file" class="form-control form-control-sm" id="rut-archivo"
+           accept="application/pdf,.pdf" aria-label="Archivo PDF del RUT" />
+    <button type="button" class="btn btn-outline-primary btn-sm flex-shrink-0" id="btn-leer-rut" disabled>
+      <i class="bi bi-magic me-1"></i>Leer RUT
+    </button>
+  </div>
+
+  <div id="rut-estado" class="erp-rut__estado d-none" role="status" aria-live="polite"></div>
+
+  {# Panel de revisión: lo llena clientes.rut.js con textContent (nunca innerHTML con datos del documento) #}
+  <div id="rut-revision" class="erp-rut__revision d-none">
+    <div class="d-flex align-items-start justify-content-between gap-2">
+      <div id="rut-resumen" class="small"></div>
+      <button type="button" class="btn btn-link btn-sm text-decoration-none flex-shrink-0 p-0" id="btn-quitar-rut">
+        Quitar RUT
+      </button>
+    </div>
+    <ul id="rut-avisos" class="erp-rut__avisos small mb-0"></ul>
+    <div id="rut-responsabilidades" class="d-flex flex-wrap gap-1 mt-2"></div>
+  </div>
+</section>

@@ -23,6 +23,11 @@ class DesdeRutSerializer(serializers.Serializer):
         required=False,
         help_text="Correcciones del usuario a campos del cliente (nombre_comercial, regimen_tributario, email...)",
     )
+    contactos = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        help_text="Lista completa de contactos del formulario; si viene, reemplaza al representante automatico",
+    )
 
     def validate_datos(self, value):
         if not isinstance(value, dict):

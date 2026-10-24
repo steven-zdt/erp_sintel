@@ -3,6 +3,22 @@
   #offcanvas-cliente { width: 680px !important; max-width: 100vw; }
   #offcanvas-cliente .form-label { font-size: 0.82rem; font-weight: 600; color: #374151; margin-bottom: 0.3rem; }
   #offcanvas-cliente .offcanvas-footer { border-top: 1px solid var(--erp-border); padding: 0.85rem 1.5rem; background: #f9fafb; }
+
+  /* Cargar RUT */
+  #offcanvas-cliente .erp-rut { border: 1px dashed var(--erp-border); border-radius: 10px; background: #f8fafc; padding: 0.9rem 1rem; margin-bottom: 1.25rem; }
+  #offcanvas-cliente .erp-rut__head { display: flex; gap: 0.7rem; align-items: flex-start; margin-bottom: 0.7rem; }
+  #offcanvas-cliente .erp-rut__icon { font-size: 1.6rem; color: #b91c1c; line-height: 1; }
+  #offcanvas-cliente .erp-rut__title { font-size: 0.95rem; font-weight: 650; margin: 0; }
+  #offcanvas-cliente .erp-rut__hint { font-size: 0.82rem; color: var(--erp-ink-soft, #6b7280); margin: 0.1rem 0 0; }
+  #offcanvas-cliente .erp-rut__acciones { display: flex; gap: 0.5rem; align-items: center; }
+  #offcanvas-cliente .erp-rut__estado { font-size: 0.85rem; margin-top: 0.6rem; padding: 0.45rem 0.7rem; border-radius: 8px; }
+  #offcanvas-cliente .erp-rut__estado--progreso { background: #eff6ff; color: #1e40af; }
+  #offcanvas-cliente .erp-rut__estado--ok { background: #ecfdf5; color: #166534; }
+  #offcanvas-cliente .erp-rut__estado--error { background: #fef2f2; color: #991b1b; }
+  #offcanvas-cliente .erp-rut__revision { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--erp-border); }
+  #offcanvas-cliente .erp-rut__avisos { padding-left: 1.1rem; margin-top: 0.4rem; color: #92400e; }
+  #offcanvas-cliente .erp-rut-revisar { outline: 2px solid #f59e0b; outline-offset: 1px; background-color: #fffbeb; }
+  @media (max-width: 575.98px) { #offcanvas-cliente .erp-rut__acciones { flex-wrap: wrap; } }
 </style>
 
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-cliente" aria-labelledby="offcanvas-cliente-label">
@@ -17,6 +33,9 @@
   </div>
 
   <div class="offcanvas-body px-4 py-3">
+    {# Cargar RUT: autocompleta el formulario con la lectura del PDF (clientes.rut.js) #}
+    {% include 'clientes/partials/_cargar_rut.html' %}
+
     {# Contenedor de errores (Error Boundary Pattern) #}
     <div id="form-cliente-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
     <div id="cliente-feedback" class="alert d-none" role="alert" aria-live="polite"></div>
