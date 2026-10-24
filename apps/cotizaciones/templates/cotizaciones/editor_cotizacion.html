@@ -11,6 +11,18 @@
 
   #cot-editor-body .cot-items { font-size: 0.82rem; min-width: 860px; background: var(--erp-surface); border-color: var(--erp-border); }
   #cot-editor-body .cot-items thead th { background: var(--erp-neutral-soft); color: var(--erp-ink-soft); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+  /* En telefono se ocultan marca, referencia y unidad (secundarias) para que cantidad, costo y precio entren con menos desplazamiento */
+  @media (max-width: 575.98px) {
+    #cot-editor-body .cot-items { min-width: 700px; }
+    #cot-editor-body .cot-items thead th:nth-child(5) { min-width: 76px; }
+    #cot-editor-body .cot-items thead th:nth-child(7) { min-width: 120px; }
+    #cot-editor-body .cot-items thead th:nth-child(3),
+    #cot-editor-body .cot-items thead th:nth-child(4),
+    #cot-editor-body .cot-items thead th:nth-child(6),
+    #cot-editor-body .cot-items .item-row td:nth-child(3),
+    #cot-editor-body .cot-items .item-row td:nth-child(4),
+    #cot-editor-body .cot-items .item-row td:nth-child(6) { display: none; }
+  }
   #cot-editor-body .cot-sec .seccion-header td { background: var(--erp-neutral-soft); font-size: 0.78rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
   #cot-editor-body .cot-sec .seccion-header td:first-child { border-left: 4px solid var(--cot-acento); }
   #cot-editor-body .cot-sec--info { --cot-acento: var(--erp-info); }
