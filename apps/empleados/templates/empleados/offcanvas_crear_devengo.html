@@ -48,17 +48,17 @@
         {# Fechas #}
         <div class="row g-3 mb-3">
           <div class="col-md-4">
-            <label for="devengo-fecha_inicio" class="form-label fw-bold text-danger">Fecha Inicio <span class="text-danger">*</span></label>
+            <label for="devengo-fecha_inicio" class="form-label text-danger">Fecha Inicio <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="devengo-fecha_inicio" name="fecha_inicio" required
                    value="{% if devengo %}{{ devengo.fecha_inicio|date:'Y-m-d' }}{% else %}{{ fecha_inicio_default }}{% endif %}">
           </div>
           <div class="col-md-4">
-            <label for="devengo-fecha_fin_field" class="form-label fw-bold text-danger">Fecha Fin <span class="text-danger">*</span></label>
+            <label for="devengo-fecha_fin_field" class="form-label text-danger">Fecha Fin <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="devengo-fecha_fin_field" name="fecha_fin" required
                    value="{% if devengo %}{{ devengo.fecha_fin|date:'Y-m-d' }}{% else %}{{ fecha_fin_default }}{% endif %}">
           </div>
           <div class="col-md-4">
-            <label for="devengo-fecha_pago" class="form-label fw-bold text-danger">Fecha de Pago <span class="text-danger">*</span></label>
+            <label for="devengo-fecha_pago" class="form-label text-danger">Fecha de Pago <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="devengo-fecha_pago" name="fecha_pago" required
                    value="{% if devengo %}{{ devengo.fecha_pago|date:'Y-m-d' }}{% else %}{{ fecha_pago_default }}{% endif %}">
           </div>
@@ -70,7 +70,7 @@
         {# Selector de empleado — habilitado tras ingresar período válido (o preseleccionado) #}
         <div class="row g-3 mb-3">
           <div class="col-md-8">
-            <label for="devengo-select-empleado" class="form-label fw-bold text-danger">Empleado <span class="text-danger">*</span></label>
+            <label for="devengo-select-empleado" class="form-label text-danger">Empleado <span class="text-danger">*</span></label>
             <select id="devengo-select-empleado" class="form-select" disabled>
               <option value="">Primero indica el período trabajado…</option>
             </select>
@@ -122,7 +122,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="devengo-dias_laborados" class="form-label fw-bold text-danger">Días Laborados <span class="text-danger">*</span></label>
+            <label for="devengo-dias_laborados" class="form-label text-danger">Días Laborados <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="devengo-dias_laborados" name="dias_laborados"
                    step="0.1" min="0.5" max="31" required
                    value="{% if devengo %}{{ devengo.dias_laborados|unlocalize }}{% else %}{{ dias_laborados_default }}{% endif %}"

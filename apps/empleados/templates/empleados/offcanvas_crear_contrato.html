@@ -23,7 +23,7 @@
       {% csrf_token %}
       {% if modo_independiente %}
         <div class="mb-4">
-          <label for="contrato-crear-empleado-id" class="form-label fw-bold">Empleado <span class="text-danger">*</span></label>
+          <label for="contrato-crear-empleado-id" class="form-label">Empleado <span class="text-danger">*</span></label>
           {% if empleados_disponibles %}
           <select class="form-select" id="contrato-crear-empleado-id" name="empleado" required>
             <option value="">Elige el colaborador…</option>
@@ -63,7 +63,7 @@
         {% endif %}
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-crear-tipo" class="form-label fw-bold">Tipo de contrato <span class="text-danger">*</span></label>
+            <label for="contrato-crear-tipo" class="form-label">Tipo de contrato <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-tipo" name="tipo" required>
               <option value="">Elige el tipo</option>
               <option value="FIJO">Término Fijo</option>
@@ -73,7 +73,7 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="contrato-crear-estado" class="form-label fw-bold">Estado <span class="text-danger">*</span></label>
+            <label for="contrato-crear-estado" class="form-label">Estado <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-estado" name="estado" required>
               <option value="ACTIVO" selected>Activo</option>
               <option value="INACTIVO">Inactivo</option>
@@ -90,7 +90,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-crear-fecha_inicio" class="form-label fw-bold">Desde <span class="text-danger">*</span></label>
+            <label for="contrato-crear-fecha_inicio" class="form-label">Desde <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="contrato-crear-fecha_inicio" name="fecha_inicio" required>
           </div>
           <div class="col-md-6">
@@ -113,7 +113,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="contrato-crear-cargo" class="form-label fw-bold">Cargo <span class="text-danger">*</span></label>
+            <label for="contrato-crear-cargo" class="form-label">Cargo <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="contrato-crear-cargo" name="cargo" 
                    placeholder="Cargo del empleado" required>
           </div>
@@ -127,7 +127,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-crear-salario_mensual" class="form-label fw-bold">Salario mensual (COP) <span class="text-danger">*</span></label>
+            <label for="contrato-crear-salario_mensual" class="form-label">Salario mensual (COP) <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="contrato-crear-salario_mensual" name="salario_mensual" 
                    step="0.01" min="0" required>
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
@@ -139,7 +139,7 @@
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
           </div>
           <div class="col-md-6">
-            <label for="contrato-crear-horas_semanales" class="form-label fw-bold">Jornada semanal <span class="text-danger">*</span></label>
+            <label for="contrato-crear-horas_semanales" class="form-label">Jornada semanal <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-horas_semanales" name="horas_semanales" required>
               <option value="42" selected>42 h/semana — Estándar Colombia 2026</option>
               <option value="40">40 h/semana</option>
@@ -191,7 +191,7 @@
       {# bloqueaba toda la pagina). Sin hx-target, settle apunta al boton   #}
       {# mismo (default), que nadie observa -- mismo patron ya usado por    #}
       {# btn-guardar-devengo (hx-target="#empleados-panel", un target inerte).#}
-      <button type="button" class="btn btn-success" id="btn-guardar-contrato-crear"
+      <button type="button" class="btn btn-primary" id="btn-guardar-contrato-crear"
               hx-post="/api/v1/empleados/contratos/"
               hx-swap="none"
               hx-include="#form-contrato-crear"
@@ -199,7 +199,7 @@
               hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
               hx-on::before-request="this.disabled=true; this.innerHTML='<span class=\'spinner-border spinner-border-sm me-1\' role=\'status\'></span>Guardando...';"
               hx-on::response-error="let data={};try{data=JSON.parse(event.detail.xhr.responseText);}catch(e){}window.UIManager&&window.UIManager.handleError&&window.UIManager.handleError({ok:false,status:event.detail.xhr.status,data:data},'[contratos.crear]',{errorContainerSelector:'#form-contrato-crear-feedback'});">
-        <i class="bi bi-check-lg me-1"></i>Guardar Contrato
+        <i class="bi bi-check-lg me-1"></i>Guardar contrato
       </button>
     </div>
   </div>

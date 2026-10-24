@@ -52,7 +52,7 @@
         {% else %}
           <div class="row g-3">
             <div class="col-md-12">
-              <label for="liquidacion-crear-empleado-select" class="form-label fw-bold">Colaborador <span class="text-danger">*</span></label>
+              <label for="liquidacion-crear-empleado-select" class="form-label">Colaborador <span class="text-danger">*</span></label>
               <select class="form-select select2-simple" id="liquidacion-crear-empleado-select" name="empleado_id" required>
                 <option value="">Elige al colaborador (con contrato vigente)…</option>
                 {% for emp in empleados_disponibles %}
@@ -86,7 +86,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="liquidacion-crear-tipo" class="form-label fw-bold">Motivo de la liquidación <span class="text-danger">*</span></label>
+            <label for="liquidacion-crear-tipo" class="form-label">Motivo de la liquidación <span class="text-danger">*</span></label>
             <select class="form-select" id="liquidacion-crear-tipo" name="tipo_liquidacion" required>
               {% for val, label in tipos_liquidacion %}
                 <option value="{{ val }}" {% if val == 'LIQUIDACION_DEFINITIVA' %}selected{% endif %}>{{ label }}</option>
@@ -94,15 +94,15 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-fecha-corte" class="form-label fw-bold">Fecha de corte <span class="text-danger">*</span></label>
+            <label for="liquidacion-crear-fecha-corte" class="form-label">Fecha de corte <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="liquidacion-crear-fecha-corte" name="fecha_corte" required>
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-dias-salario" class="form-label fw-bold text-dark">Días de salario pendientes</label>
+            <label for="liquidacion-crear-dias-salario" class="form-label text-dark">Días de salario pendientes</label>
             <input type="number" class="form-control" id="liquidacion-crear-dias-salario" name="dias_salario_pendiente" value="0" min="0" step="1">
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-indemnizacion" class="form-label fw-bold text-dark">Indemnización (COP)</label>
+            <label for="liquidacion-crear-indemnizacion" class="form-label text-dark">Indemnización (COP)</label>
             <input type="number" class="form-control" id="liquidacion-crear-indemnizacion" name="indemnizacion" value="0.00" min="0" step="0.01">
           </div>
           <div class="col-md-12">

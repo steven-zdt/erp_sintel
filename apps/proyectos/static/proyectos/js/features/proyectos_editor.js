@@ -3061,7 +3061,9 @@
             setEl('cierre-avance-final', `${resumen.ejecucion.porcentaje_avance}%`);
             setEl('cierre-estado-final', resumen.ejecucion.estado_tarea_display);
             setEl('cierre-fecha-real', currentProyecto?.fecha_cierre_real || '--');
-            setEl('cierre-tiempo-estado', resumen.ejecucion.tiempo?.estado_cronograma || '--');
+            const ESTADO_CRONOGRAMA = { SIN_FECHAS: 'Sin fechas definidas', EN_FECHA: 'En fecha', POR_VENCER: 'Por vencer', ATRASADO: 'Atrasado', FINALIZADO: 'Finalizado' };
+            const estadoCrono = resumen.ejecucion.tiempo?.estado_cronograma;
+            setEl('cierre-tiempo-estado', ESTADO_CRONOGRAMA[estadoCrono] || estadoCrono || '--');
 
             setEl('cierre-tareas-total', resumen.ejecucion.tareas.total);
             setEl('cierre-tareas-completadas', resumen.ejecucion.tareas.completadas);

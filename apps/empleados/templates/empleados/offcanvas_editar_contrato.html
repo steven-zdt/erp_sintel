@@ -42,7 +42,7 @@
         {% endif %}
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-editar-tipo" class="form-label fw-bold">Tipo de contrato <span class="text-danger">*</span></label>
+            <label for="contrato-editar-tipo" class="form-label">Tipo de contrato <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-tipo" name="tipo" required>
               <option value="">Elige el tipo</option>
               <option value="FIJO" {% if contrato and contrato.tipo == "FIJO" %}selected{% endif %}>Término Fijo</option>
@@ -52,7 +52,7 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="contrato-editar-estado" class="form-label fw-bold">Estado <span class="text-danger">*</span></label>
+            <label for="contrato-editar-estado" class="form-label">Estado <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-estado" name="estado" required>
               <option value="ACTIVO" {% if contrato and contrato.estado == "ACTIVO" %}selected{% endif %}>Activo</option>
               <option value="INACTIVO" {% if contrato and contrato.estado == "INACTIVO" %}selected{% endif %}>Inactivo</option>
@@ -69,7 +69,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-editar-fecha_inicio" class="form-label fw-bold">Desde <span class="text-danger">*</span></label>
+            <label for="contrato-editar-fecha_inicio" class="form-label">Desde <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="contrato-editar-fecha_inicio" name="fecha_inicio" 
                    value="{% if contrato %}{{ contrato.fecha_inicio|date:'Y-m-d' }}{% endif %}" 
                    required>
@@ -95,7 +95,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-12">
-            <label for="contrato-editar-cargo" class="form-label fw-bold">Cargo <span class="text-danger">*</span></label>
+            <label for="contrato-editar-cargo" class="form-label">Cargo <span class="text-danger">*</span></label>
             <input type="text" class="form-control" id="contrato-editar-cargo" name="cargo" 
                    value="{% if contrato %}{{ contrato.cargo }}{% endif %}" 
                    placeholder="Cargo del empleado" required>
@@ -110,7 +110,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="contrato-editar-salario_mensual" class="form-label fw-bold">Salario mensual (COP) <span class="text-danger">*</span></label>
+            <label for="contrato-editar-salario_mensual" class="form-label">Salario mensual (COP) <span class="text-danger">*</span></label>
             <input type="number" class="form-control" id="contrato-editar-salario_mensual" name="salario_mensual" 
                    value="{% if contrato %}{{ contrato.salario_mensual|unlocalize }}{% endif %}" 
                    step="0.01" min="0" required>
@@ -124,7 +124,7 @@
             <small class="form-text text-muted">Valor en Pesos Colombianos</small>
           </div>
           <div class="col-md-6">
-            <label for="contrato-editar-horas_semanales" class="form-label fw-bold">Jornada semanal <span class="text-danger">*</span></label>
+            <label for="contrato-editar-horas_semanales" class="form-label">Jornada semanal <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-horas_semanales" name="horas_semanales" required>
               {% with hs=contrato.horas_semanales|default:42 %}
               <option value="42" {% if hs == 42 %}selected{% endif %}>42 h/semana — Estándar Colombia 2026</option>
@@ -177,7 +177,7 @@
       {# v2026-10-06: ver el comentario equivalente en offcanvas_crear_contrato.html -- #}
       {# hx-target hacia el mismo contenedor que observa setupOffcanvasLoadListener()  #}
       {# re-abria este offcanvas en pleno cierre tras cada guardado exitoso.           #}
-      <button type="button" class="btn btn-success" id="btn-guardar-contrato-editar"
+      <button type="button" class="btn btn-primary" id="btn-guardar-contrato-editar"
               hx-patch="/api/v1/empleados/contratos/{{ contrato.uuid }}/"
               hx-swap="none"
               hx-include="#form-contrato-editar"
