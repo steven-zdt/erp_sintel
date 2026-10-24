@@ -1,5 +1,5 @@
 {# offcanvas_form.html - Sequential Timeline Wizard v3.5.1 #}
-{% load static %}
+{% load static l10n %}
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-proyecto" aria-labelledby="offcanvas-proyecto-label" 
      data-bs-backdrop="static" data-bs-keyboard="false"
      style="width: 850px !important; max-width: 95vw;">
@@ -298,20 +298,20 @@
                 </table>
               </div>
 
-              <div class="d-flex justify-content-end gap-2">
-                <div class="card bg-light border-0" style="min-width: 160px;">
+              <div class="d-flex flex-wrap justify-content-end gap-2">
+                <div class="card bg-light border-0 flex-fill" style="min-width: 160px;">
                   <div class="card-body p-2 d-flex justify-content-between align-items-center">
                     <small class="text-muted">Comprometido:</small>
                     <span class="fw-bold" id="ordenes-compra-comprometido">$ 0</span>
                   </div>
                 </div>
-                <div class="card bg-success bg-opacity-10 border-0" style="min-width: 160px;">
+                <div class="card bg-success bg-opacity-10 border-0 flex-fill" style="min-width: 160px;">
                   <div class="card-body p-2 d-flex justify-content-between align-items-center">
                     <small class="text-muted">Recibido:</small>
                     <span class="fw-bold text-success" id="ordenes-compra-recibido">$ 0</span>
                   </div>
                 </div>
-                <div class="card bg-warning bg-opacity-10 border-0" style="min-width: 160px;">
+                <div class="card bg-warning bg-opacity-10 border-0 flex-fill" style="min-width: 160px;">
                   <div class="card-body p-2 d-flex justify-content-between align-items-center">
                     <small class="text-muted">Pendiente:</small>
                     <span class="fw-bold text-warning" id="ordenes-compra-pendiente">$ 0</span>
@@ -914,7 +914,7 @@
               <div class="input-group">
                 <span class="input-group-text bg-light">$</span>
                 <input type="number" step="0.01" min="0" class="form-control text-end fw-bold" id="proyecto-valor" name="valor_contrato_proyectado" 
-                       value="{% if proyecto %}{{ proyecto.valor_contrato_proyectado }}{% else %}0{% endif %}">
+                       value="{% if proyecto %}{{ proyecto.valor_contrato_proyectado|unlocalize }}{% else %}0{% endif %}">
               </div>
             </div>
 
@@ -924,7 +924,7 @@
 
               <!-- Formulario para agregar ítem -->
               <div class="row g-2 mb-3">
-                <div class="col-3">
+                <div class="col-12 col-md-3">
                   <select id="pres-categoria" class="form-select form-select-sm">
                     <option value="">-- Categoría --</option>
                     <option value="MANO_OBRA">Mano de Obra</option>
@@ -932,16 +932,16 @@
                     <option value="MATERIALES">Materiales</option>
                   </select>
                 </div>
-                <div class="col-4">
+                <div class="col-12 col-md-4">
                   <input type="text" id="pres-descripcion" class="form-control form-control-sm" placeholder="Descripción (ej: Instalación...)">
                 </div>
-                <div class="col-2">
+                <div class="col-5 col-md-2">
                   <input type="number" id="pres-cantidad" class="form-control form-control-sm" placeholder="Cantidad" min="0.01" step="0.01" value="1">
                 </div>
-                <div class="col-2">
+                <div class="col-5 col-md-2">
                   <input type="number" id="pres-valor-unitario" class="form-control form-control-sm" placeholder="Valor unit." min="0" step="0.01">
                 </div>
-                <div class="col-1">
+                <div class="col-2 col-md-1">
                   <button type="button" id="btn-agregar-presupuesto" class="btn btn-sm btn-outline-primary w-100" title="Agregar ítem">
                     <i class="bi bi-plus"></i>
                   </button>
@@ -974,7 +974,7 @@
                    margen_plan % = utilidad_plan / BASE * 100
               -->
               <div class="row g-2">
-                <div class="col-3">
+                <div class="col-6 col-md-3">
                   <div class="card bg-light border-0">
                     <div class="card-body p-2">
                       <small class="text-muted d-block">Valor Contrato</small>
@@ -982,7 +982,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="col-3">
+                <div class="col-6 col-md-3">
                   <div class="card bg-danger bg-opacity-10 border-0">
                     <div class="card-body p-2">
                       <small class="text-muted d-block">Total Costos</small>
@@ -990,7 +990,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="col-3">
+                <div class="col-6 col-md-3">
                   <div class="card bg-success bg-opacity-10 border-0">
                     <div class="card-body p-2">
                       <small class="text-muted d-block">Utilidad</small>
@@ -998,7 +998,7 @@
                     </div>
                   </div>
                 </div>
-                <div class="col-3">
+                <div class="col-6 col-md-3">
                   <div class="card bg-primary bg-opacity-10 border-0">
                     <div class="card-body p-2">
                       <small class="text-muted d-block">Margen %</small>
