@@ -18,6 +18,12 @@
   .tx-table { font-size: .82rem; border-collapse: collapse; width: 100%; }
   .tx-table th { position: sticky; top: 0; z-index: 1; background: var(--erp-neutral-soft); color: var(--erp-ink-soft); padding: 7px 8px; font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; border-bottom: 1px solid var(--erp-border); }
   .tx-table td { padding: 7px 8px; white-space: nowrap; border-bottom: 1px solid var(--erp-border); vertical-align: middle; }
+  /* En telefono se ocultan Doc. y Saldo para que Valor y Estado entren sin desplazarse */
+  @media (max-width: 575.98px) {
+    .tx-table th:nth-child(3), .tx-table th:nth-child(5),
+    .tx-table .tx-row td:nth-child(3), .tx-table .tx-row td:nth-child(5) { display: none; }
+    .tx-table .tx-row td:nth-child(2) > div:first-child { max-width: 110px !important; }
+  }
   .tx-table tbody tr { cursor: pointer; transition: background .1s; }
   .tx-table tbody tr:hover { background: var(--erp-info-soft); }
   .tx-table tbody tr.tx-activa { background: var(--erp-info-soft); }
