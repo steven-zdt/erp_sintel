@@ -281,6 +281,12 @@ button.erp-kpi.is-active::after {
   border-bottom: 1px solid var(--erp-border);
 }
 
+@media (max-width: 575.98px) {
+  .erp-items { font-size: 0.8rem; }
+  .erp-items th, .erp-items td { padding-left: 0.3rem; padding-right: 0.3rem; }
+  .erp-items td.fw-bold, .erp-items td.text-end { white-space: nowrap; }
+}
+
 .erp-sum { margin: 0; }
 .erp-sum > div { display: flex; justify-content: space-between; padding: 0.3rem 0; font-size: 0.88rem; }
 .erp-sum dt { font-weight: 400; color: var(--erp-ink-soft); }
@@ -459,4 +465,11 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
   background: var(--erp-neutral-soft);
   color: var(--erp-ink);
   border-bottom: 1px solid var(--erp-border);
+}
+
+/* Pestanas del editor de factura: en telefono van en una sola fila desplazable (apiladas se comian la mitad de la altura) */
+@media (max-width: 575.98px) {
+  #factura-editor-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  #factura-editor-tabs::-webkit-scrollbar { display: none; }
+  #factura-editor-tabs .nav-link { white-space: nowrap; }
 }
