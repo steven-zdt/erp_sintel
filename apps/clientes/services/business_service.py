@@ -4,6 +4,7 @@ import re
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from ..models import Cliente, ContactoCliente
@@ -11,6 +12,26 @@ from .crud_service import CarteraCRUDService, ClienteCRUDService, ContactoCRUDSe
 from .selectors import CarteraSelector, ClienteSelector
 
 logger = logging.getLogger(__name__)
+
+# Campos del cliente que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
+AJUSTES_DESDE_RUT = (
+    "tipo_persona",
+    "nombre_comercial",
+    "regimen_tributario",
+    "es_retenedor",
+    "email",
+    "telefono",
+    "direccion",
+    "ciudad",
+)
+
+
+class ClienteExistenteError(Exception):
+    """Ya existe un cliente con el NIT del RUT; el llamador decide si sobrescribe sus datos."""
+
+    def __init__(self, cliente: Cliente) -> None:
+        super().__init__(f"ya existe el cliente {cliente.numero_documento}")
+        self.cliente = cliente
 
 
 class ClienteBusinessService:
@@ -97,6 +118,94 @@ class ClienteBusinessService:
             )
 
         return cliente, True
+
+    @staticmethod
+    def buscar_por_nit(nit: str, dv: int | str | None = None) -> Cliente | None:
+        """Cliente NIT con el mismo numero, guardado sin DV (convencion de las facturas XML) o con el."""
+        candidatos = {nit}
+        if dv is not None:
+            candidatos |= {f"{nit}{dv}", f"{nit}-{dv}"}
+        return Cliente.objects.filter(tipo_documento="NIT", numero_documento__in=candidatos).first()
+
+    @staticmethod
+    def _contacto_representante(datos: dict, payload: dict) -> list | None:
+        """Contacto con el representante legal del RUT. El RUT no trae correo: se usa el de la empresa."""
+        reps = datos.get("representantes") or []
+        rep = next((r for r in reps if (r.get("representacion") or {}).get("codigo") == "18"), None)
+        rep = rep or (reps[0] if reps else None)
+        correo = payload.get("email")
+        if not rep or not correo:
+            return None
+        nombre = " ".join(
+            p
+            for p in (
+                rep.get("primer_nombre"),
+                rep.get("otros_nombres"),
+                rep.get("primer_apellido"),
+                rep.get("segundo_apellido"),
+            )
+            if p
+        ).title()
+        if not nombre:
+            return None
+        return [
+            {
+                "nombre_completo": nombre[:180],
+                "cargo": "Representante legal",
+                "email": correo,
+                "telefono": payload.get("telefono") or "",
+                "is_principal": True,
+                "es_representante_legal": True,
+                "activo": True,
+            }
+        ]
+
+    @transaction.atomic
+    def registrar_desde_rut(
+        self,
+        datos: dict,
+        *,
+        sobrescribir: bool = False,
+        ajustes: dict | None = None,
+        crear_representante: bool = True,
+    ) -> tuple[Cliente, bool]:
+        """
+        Crea (o actualiza, si `sobrescribir`) un cliente a partir del resultado normalizado del RUT, ya revisado
+        por el usuario. `numero_documento` va sin DV (como el NIT de las facturas XML); el DV queda en `datos_rut`.
+        Al crear, agrega el representante legal del RUT como contacto; al actualizar no toca los contactos.
+        """
+        from services.rut_digest import a_cliente, validar
+
+        errores = validar(datos)
+        if errores:
+            raise ValidationError({"rut": errores})
+        ident = datos["identificacion"]
+        payload = a_cliente(datos)
+        payload["numero_documento"] = ident["nit"]
+        for campo, valor in (ajustes or {}).items():
+            if campo not in AJUSTES_DESDE_RUT:
+                raise ValidationError({"ajustes": [f"campo no ajustable: {campo}"]})
+            payload[campo] = valor
+        if payload["regimen_tributario"] not in dict(Cliente.REGIMEN):
+            raise ValidationError({"ajustes": ["regimen_tributario invalido"]})
+        if payload["tipo_persona"] not in dict(Cliente.TIPO_PERSONA):
+            raise ValidationError({"ajustes": ["tipo_persona invalido"]})
+        principal = (datos.get("actividades_economicas") or {}).get("principal") or {}
+        payload.update(
+            datos_rut=datos,
+            ciiu_principal=principal.get("ciiu") or "",
+            rut_verificado_en=timezone.now(),
+        )
+
+        existente = self.buscar_por_nit(ident["nit"], ident.get("dv"))
+        if existente and not sobrescribir:
+            raise ClienteExistenteError(existente)
+        contactos = None
+        if existente is None and crear_representante:
+            contactos = self._contacto_representante(datos, payload)
+        return self.registrar_cliente_completo(
+            payload, contactos_raw=contactos, cliente_instance=existente
+        )
 
     @transaction.atomic
     def registrar_cliente_completo(
@@ -225,7 +334,7 @@ class ClienteBusinessService:
             if c_id not in (None, ""):
                 try:
                     c_id = int(c_id)
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     raise ValidationError(
                         {"contactos": [f"El id de contacto '{c_id}' no es valido."]}
                     ) from None

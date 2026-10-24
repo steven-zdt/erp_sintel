@@ -56,13 +56,13 @@ UNIFICAR = {
     "Conjunto Residencial Primavera": (None, ["Cojunto Residencial Primavera"]),
     "Conjunto Residencial Alcala": (None, ["Conjunto Residencial Alcala", "Alcala C R"]),
     "Hoteles Estelar S.A.": (
-        "890304099-3",
+        "890304099",
         ["Hoteles Estelar Cartagena de Indias- Nit: 890304099-3", "Sr.Area Seguridad"],
     ),
     # Solo mayusculas / texto de referencia fuera del nombre.
     "Administración Edificio Kangjai": (None, ["ADMINISTRACION EDIFICIO KANGJAI"]),
     "Administración Santa Paula": (None, ["ADMINISTRACION SANTA PAULA"]),
-    "JM Security": ("860.067.378-7", ["JM SECURITY"]),
+    "JM Security": ("860067378", ["JM SECURITY"]),
     "Atlas": (None, ["ATLAS PARTE 241173"]),
 }
 
@@ -70,7 +70,7 @@ UNIFICAR = {
 DUDOSOS = ["Seguridad Focus/ INVERSIONES SEQUOIA COLOMBIA S.A.S"]
 
 with transaction.atomic():
-    base = Cliente.objects.filter(observaciones__startswith=MARCA)
+    base = Cliente.objects.filter(observaciones__contains=MARCA)
     reasignadas = borrados = renombrados = 0
     for final, (nit, viejos) in UNIFICAR.items():
         orden = [final] + viejos  # el cliente que se conserva es el primero de esta lista
@@ -94,7 +94,7 @@ with transaction.atomic():
         if nit and principal.numero_documento != nit:
             principal.numero_documento = nit
             cambios.append("numero_documento")
-            principal.observaciones = "NIT tomado de la hoja del Excel; revisar. " + MARCA
+            principal.observaciones = "NIT sin DV tomado de la hoja del Excel; revisar. " + MARCA
             cambios.append("observaciones")
         if cambios:
             principal.save(update_fields=cambios)

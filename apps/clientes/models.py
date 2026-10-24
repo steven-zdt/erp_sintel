@@ -57,6 +57,18 @@ class Cliente(BaseModel):
     activo = models.BooleanField(default=True)
     observaciones = models.TextField(blank=True, help_text="Observaciones adicionales")
 
+    # Datos del RUT (DIAN) leidos con el servicio RUT Digest (PLAN_RUT_DIGEST.md): el resultado
+    # normalizado completo (CIIU, responsabilidades, representantes...), no una columna por casilla.
+    datos_rut = models.JSONField(
+        null=True, blank=True, help_text="Resultado normalizado del RUT (esquema 1.0)"
+    )
+    ciiu_principal = models.CharField(
+        max_length=4, blank=True, db_index=True, help_text="Actividad economica principal (CIIU)"
+    )
+    rut_verificado_en = models.DateTimeField(
+        null=True, blank=True, help_text="Cuando se cargo el RUT"
+    )
+
     class Meta:
         verbose_name = "Cliente"
         verbose_name_plural = "Clientes"

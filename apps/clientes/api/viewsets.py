@@ -6,6 +6,7 @@ import logging
 
 from django.db.models import Prefetch
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -19,6 +20,7 @@ from apps.clientes.api.serializers import (
     ClienteDetailSerializer,
     ClienteListSerializer,
     ContactoClienteSerializer,
+    DesdeRutSerializer,
     FacturaCxCListSerializer,
 )
 from apps.clientes.models import Cartera, Cliente, ContactoCliente
@@ -27,6 +29,7 @@ from apps.clientes.services.api_mixins import (
     ClienteServiceMixin,
     ContactoClienteServiceMixin,
 )
+from apps.clientes.services.business_service import ClienteExistenteError
 from apps.clientes.services.selectors import (
     CarteraSelector,
     ClienteSelector,
@@ -177,6 +180,61 @@ class ClienteViewSet(
             serializer_context=_context,
         )
         return DataTableServer(spec).handle(request)
+
+    @extend_schema(
+        request=DesdeRutSerializer,
+        responses={201: dict, 200: dict, 409: dict, 422: dict},
+    )
+    @action(detail=False, methods=["post"], url_path="desde-rut")
+    def desde_rut(self, request):
+        """
+        POST /api/v1/clientes/desde-rut/ -- crea el cliente con el resultado del RUT (ya revisado por el usuario).
+
+        201 = creado; 200 = actualizado (solo con `sobrescribir`); 409 = ya existe un cliente con ese NIT;
+        422 = el RUT no pasa la validacion tributaria (DV, CIIU, correo...). Requiere rol ADMIN (como crear clientes).
+        """
+        entrada = DesdeRutSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            cliente, creado = self.cliente_service.registrar_desde_rut(
+                entrada.validated_data["datos"],
+                sobrescribir=entrada.validated_data["sobrescribir"],
+                ajustes=entrada.validated_data.get("ajustes"),
+                crear_representante=entrada.validated_data["crear_representante"],
+            )
+        except ClienteExistenteError as exc:
+            return Response(
+                {
+                    "codigo": "cliente_existente",
+                    "mensaje": "Ya existe un cliente con ese NIT; use sobrescribir=true para actualizarlo.",
+                    "uuid": str(exc.cliente.uuid),
+                    "razon_social": exc.cliente.razon_social,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except (
+            ValidationError
+        ) as exc:  # RUT que no pasa la validacion tributaria / ajustes invalidos
+            return Response(
+                {
+                    "codigo": "datos_invalidos",
+                    "mensaje": "El RUT no es valido",
+                    "detalle": exc.detail,
+                },
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        return Response(
+            {
+                "uuid": str(cliente.uuid),
+                "creado": creado,
+                "numero_documento": cliente.numero_documento,
+                "razon_social": cliente.razon_social,
+                "regimen_tributario": cliente.regimen_tributario,
+                "ciiu_principal": cliente.ciiu_principal,
+                "contactos": cliente.contactos.count(),
+            },
+            status=status.HTTP_201_CREATED if creado else status.HTTP_200_OK,
+        )
 
     @action(detail=False, methods=["get"], url_path="kpis")
     def kpis(self, request):

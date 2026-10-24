@@ -6,6 +6,30 @@ from apps.clientes.models import Cartera, Cliente, ContactoCliente
 from apps.core.api.utils import NormalizationMixin
 
 
+class DesdeRutSerializer(serializers.Serializer):
+    """Entrada de POST /clientes/desde-rut/: el resultado del RUT Digest (revisado) y opciones."""
+
+    datos = serializers.JSONField(
+        help_text="Resultado normalizado del RUT (esquema 1.0), ya revisado"
+    )
+    sobrescribir = serializers.BooleanField(
+        default=False,
+        help_text="Si ya existe un cliente con ese NIT, actualizarlo en lugar de responder 409",
+    )
+    crear_representante = serializers.BooleanField(
+        default=True, help_text="Al crear, agregar el representante legal del RUT como contacto"
+    )
+    ajustes = serializers.DictField(
+        required=False,
+        help_text="Correcciones del usuario a campos del cliente (nombre_comercial, regimen_tributario, email...)",
+    )
+
+    def validate_datos(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("datos debe ser el objeto JSON del RUT")
+        return value
+
+
 class ClienteMiniSerializer(serializers.ModelSerializer):
     """
     Lightweight read-only serializer para uso nested en otros modulos.
@@ -214,8 +238,12 @@ class ClienteDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
             "ciudad",
             "activo",
             "observaciones",
+            "ciiu_principal",
+            "rut_verificado_en",
+            "datos_rut",
         ]
-        read_only_fields = ["id", "uuid"]
+        # Los datos del RUT solo se escriben por POST /clientes/desde-rut/ (validados con el esquema 1.0)
+        read_only_fields = ["id", "uuid", "ciiu_principal", "rut_verificado_en", "datos_rut"]
 
     def validate(self, attrs):
         """
