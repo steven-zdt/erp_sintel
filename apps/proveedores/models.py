@@ -151,6 +151,15 @@ class Proveedor(BaseModel):
     activo = models.BooleanField(default=True)
     observaciones = models.TextField(blank=True)
 
+    # --- RUT (DIAN): resultado normalizado del servicio RUT Digest (PLAN_RUT_DIGEST.md) ---
+    # El CIIU y el DV ya tienen su propia columna (actividad_economica_ciiu, digito_verificacion).
+    datos_rut = models.JSONField(
+        null=True, blank=True, help_text="Resultado normalizado del RUT (esquema 1.0)"
+    )
+    rut_verificado_en = models.DateTimeField(
+        null=True, blank=True, help_text="Cuando se cargo el RUT"
+    )
+
     class Meta:
         verbose_name = "Proveedor"
         verbose_name_plural = "Proveedores"

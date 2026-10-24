@@ -7,11 +7,50 @@ from decimal import Decimal
 
 from django.apps import apps
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from ..models import Proveedor, Representante
 from .crud_service import ProveedorCRUDService, RepresentanteCRUDService
 from .selectors import ProveedorSelector, RepresentanteSelector
+
+# Campos del proveedor que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
+AJUSTES_DESDE_RUT = (
+    "tipo_persona",
+    "razon_social",
+    "nombre_comercial",
+    "regimen_tributario",
+    "actividad_economica_ciiu",
+    "responsable_iva",
+    "gran_contribuyente",
+    "autoretenedor",
+    "es_retenedor",
+    "aplica_retefuente",
+    "retefuente_porcentaje",
+    "aplica_reteica",
+    "reteica_porcentaje",
+    "aplica_reteiva",
+    "reteiva_porcentaje",
+    "email_contacto",
+    "telefono_contacto",
+    "direccion",
+    "ciudad",
+    "departamento",
+    "plazo_pago_dias",
+    "banco",
+    "tipo_cuenta",
+    "numero_cuenta",
+    "activo",
+    "observaciones",
+)
+
+
+class ProveedorExistenteError(Exception):
+    """Ya existe un proveedor con el NIT del RUT; el llamador decide si sobrescribe sus datos."""
+
+    def __init__(self, proveedor: Proveedor) -> None:
+        super().__init__(f"ya existe el proveedor {proveedor.numero_documento}")
+        self.proveedor = proveedor
 
 
 class ProveedorBusinessService:
@@ -290,6 +329,60 @@ class ProveedorBusinessService:
         proveedor = self.crud.update(proveedor, data)
         self._sincronizar_retenciones(proveedor, data)
         return proveedor
+
+    @staticmethod
+    def buscar_por_nit(nit: str, dv=None) -> Proveedor | None:
+        """Proveedor NIT con ese numero (guardado sin DV, como exige el modelo, o con el)."""
+        candidatos = {nit}
+        if dv is not None:
+            candidatos |= {f"{nit}{dv}", f"{nit}-{dv}"}
+        return Proveedor.objects.filter(
+            tipo_documento="NIT", numero_documento__in=candidatos
+        ).first()
+
+    @transaction.atomic
+    def registrar_desde_rut(
+        self,
+        datos: dict,
+        *,
+        sobrescribir: bool = False,
+        ajustes: dict | None = None,
+        representante: dict | None = None,
+    ) -> tuple[Proveedor, bool]:
+        """
+        Crea (o actualiza, si `sobrescribir`) un proveedor a partir del resultado normalizado del RUT, ya revisado
+        por el usuario. `numero_documento` va sin DV y el DV en `digito_verificacion`. Al crear, el representante legal
+        sale de `representante` (lo que el usuario dejo en el formulario) o, si no viene, del RUT; una persona juridica
+        sin numero de identificacion del representante se rechaza (Regla de Oro de Proveedores). Al actualizar no se
+        tocan los representantes.
+        """
+        from services.rut_digest import a_proveedor, representante_proveedor, validar
+
+        errores = validar(datos)
+        if errores:
+            raise ValidationError({"rut": errores})
+        ident = datos["identificacion"]
+        payload = a_proveedor(datos)
+        for campo, valor in (ajustes or {}).items():
+            if campo not in AJUSTES_DESDE_RUT:
+                raise ValidationError({"ajustes": [f"campo no ajustable: {campo}"]})
+            payload[campo] = valor
+        if payload["regimen_tributario"] not in dict(Proveedor.REGIMEN):
+            raise ValidationError({"ajustes": ["regimen_tributario invalido"]})
+        if payload["tipo_persona"] not in dict(Proveedor.TIPO_PERSONA):
+            raise ValidationError({"ajustes": ["tipo_persona invalido"]})
+        payload.update(datos_rut=datos, rut_verificado_en=timezone.now())
+
+        existente = self.buscar_por_nit(ident["nit"], ident.get("dv"))
+        if existente and not sobrescribir:
+            raise ProveedorExistenteError(existente)
+        if existente:
+            return self.actualizar_proveedor(existente, payload), False
+        if representante is None:
+            representante = representante_proveedor(
+                datos, payload.get("email_contacto"), payload.get("telefono_contacto")
+            )
+        return self.crear_proveedor(payload, representante_data=representante), True
 
     def inactivar_proveedor(self, proveedor):
         """Cambia el estado del proveedor a inactivo."""

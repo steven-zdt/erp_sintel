@@ -23,6 +23,7 @@ from apps.proveedores.api.serializers import (
     CuentasPagarAbonoSerializer,
     CuentasPagarDetailSerializer,
     CuentasPagarListSerializer,
+    DesdeRutProveedorSerializer,
     FacturaCxPListSerializer,
     ProveedorDetailSerializer,
     ProveedorEntradaSerializer,
@@ -36,6 +37,7 @@ from apps.proveedores.services.api_mixins import (
     ProveedorServiceMixin,
     RepresentanteServiceMixin,
 )
+from apps.proveedores.services.business_service import ProveedorExistenteError
 from apps.proveedores.services.selectors import CuentasPagarSelector, ProveedorSelector
 
 logger = logging.getLogger(__name__)
@@ -208,6 +210,56 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
                 status=status.HTTP_201_CREATED,
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+
+    @extend_schema(
+        request=DesdeRutProveedorSerializer,
+        responses={201: dict, 200: dict, 409: dict, 422: dict},
+    )
+    @action(detail=False, methods=["post"], url_path="desde-rut")
+    def desde_rut(self, request):
+        """
+        POST /api/v1/proveedores/desde-rut/ -- crea el proveedor con el resultado del RUT (ya revisado por el usuario).
+
+        201 = creado; 200 = actualizado (solo con `sobrescribir`); 409 = ya existe un proveedor con ese NIT;
+        422 = el RUT no pasa la validacion tributaria o falta el representante legal. Requiere rol ADMIN.
+        """
+        entrada = DesdeRutProveedorSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            proveedor, creado = self.proveedor_service.registrar_desde_rut(
+                entrada.validated_data["datos"],
+                sobrescribir=entrada.validated_data["sobrescribir"],
+                ajustes=entrada.validated_data.get("ajustes"),
+                representante=entrada.validated_data.get("representante"),
+            )
+        except ProveedorExistenteError as exc:
+            return Response(
+                {
+                    "codigo": "proveedor_existente",
+                    "mensaje": "Ya existe un proveedor con ese NIT; use sobrescribir=true para actualizarlo.",
+                    "uuid": str(exc.proveedor.uuid),
+                    "razon_social": exc.proveedor.razon_social,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except (DRFValidationError, DjangoValidationError) as exc:
+            return Response(
+                {"codigo": "datos_invalidos", "mensaje": "El RUT no es valido", "detalle": _cuerpo_error(exc)},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        return Response(
+            {
+                "uuid": str(proveedor.uuid),
+                "creado": creado,
+                "numero_documento": proveedor.numero_documento,
+                "digito_verificacion": proveedor.digito_verificacion,
+                "razon_social": proveedor.razon_social,
+                "regimen_tributario": proveedor.regimen_tributario,
+                "actividad_economica_ciiu": proveedor.actividad_economica_ciiu,
+                "representantes": proveedor.representantes.count(),
+            },
+            status=status.HTTP_201_CREATED if creado else status.HTTP_200_OK,
+        )
 
     def update(self, request, *args, **kwargs):
         """Actualiza un proveedor delegando al Business Service."""

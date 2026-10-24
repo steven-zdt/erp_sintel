@@ -462,7 +462,12 @@
       if (representante) payload.representante = representante;
     }
 
-    const res = id ? await api.update(id, payload) : await api.create(payload);
+    // Con un RUT cargado (proveedores.rut.js) el alta va por /proveedores/desde-rut/: conserva el RUT completo y valida
+    // NIT/DV; el formulario aporta las correcciones del usuario (ajustes) y el representante.
+    const rut = !id && w.Sintel.Proveedores.Rut && w.Sintel.Proveedores.Rut.activo() ? w.Sintel.Proveedores.Rut : null;
+    let res = id ? await api.update(id, payload)
+      : (rut ? await api.createDesdeRut(rut.construirPeticion(payload)) : await api.create(payload));
+    if (rut && !res.ok) res = rut.traducirError(res);
 
     if (!res.ok) {
       return w.UIManager?.handleError(res, MOD, {

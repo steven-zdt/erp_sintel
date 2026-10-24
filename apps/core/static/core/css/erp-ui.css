@@ -473,3 +473,19 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
   #factura-editor-tabs::-webkit-scrollbar { display: none; }
   #factura-editor-tabs .nav-link { white-space: nowrap; }
 }
+
+/* ── Cargar RUT (formularios de clientes y proveedores; core/partials/_cargar_rut.html) ───────────── */
+.erp-rut { border: 1px dashed var(--erp-border); border-radius: 10px; background: #f8fafc; padding: 0.9rem 1rem; margin-bottom: 1.25rem; }
+.erp-rut__head { display: flex; gap: 0.7rem; align-items: flex-start; margin-bottom: 0.7rem; }
+.erp-rut__icon { font-size: 1.6rem; color: #b91c1c; line-height: 1; }
+.erp-rut__title { font-size: 0.95rem; font-weight: 650; margin: 0; }
+.erp-rut__hint { font-size: 0.82rem; color: var(--erp-ink-soft, #6b7280); margin: 0.1rem 0 0; }
+.erp-rut__acciones { display: flex; gap: 0.5rem; align-items: center; }
+.erp-rut__estado { font-size: 0.85rem; margin-top: 0.6rem; padding: 0.45rem 0.7rem; border-radius: 8px; }
+.erp-rut__estado--progreso { background: #eff6ff; color: #1e40af; }
+.erp-rut__estado--ok { background: #ecfdf5; color: #166534; }
+.erp-rut__estado--error { background: #fef2f2; color: #991b1b; }
+.erp-rut__revision { margin-top: 0.8rem; padding-top: 0.8rem; border-top: 1px solid var(--erp-border); }
+.erp-rut__avisos { padding-left: 1.1rem; margin-top: 0.4rem; color: #92400e; }
+.erp-rut-revisar { outline: 2px solid #f59e0b; outline-offset: 1px; background-color: #fffbeb; }
+@media (max-width: 575.98px) { .erp-rut__acciones { flex-wrap: wrap; } }

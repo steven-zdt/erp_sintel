@@ -160,15 +160,20 @@ class ProveedorDetailSerializer(ProveedorNormalizationMixin, serializers.ModelSe
             "tipo_documento_display",
             "regimen_tributario_display",
             "tipo_cuenta_display",
+            "datos_rut",
+            "rut_verificado_en",
         )
         # Las retenciones se capturan al crear/editar el proveedor (segun su RUT) y
         # ProveedorBusinessService las sincroniza a contabilidad.ConfiguracionRetenciones,
         # que es lo que consumen Gastos y demas modulos (antes eran de solo lectura y el
         # formulario las enviaba sin efecto).
+        # Los datos del RUT solo se escriben por POST /proveedores/desde-rut/ (validados con el esquema 1.0).
         read_only_fields = (
             "id",
             "created_at",
             "updated_at",
+            "datos_rut",
+            "rut_verificado_en",
         )
 
     def validate(self, attrs):
@@ -574,6 +579,28 @@ class RepresentantePrincipalEntradaSerializer(serializers.Serializer):
     email_contacto = serializers.EmailField(required=False)
     telefono_contacto = serializers.CharField(required=False)
     cargo = serializers.CharField(required=False)
+
+
+class DesdeRutProveedorSerializer(serializers.Serializer):
+    """Entrada de POST /proveedores/desde-rut/: el resultado del RUT Digest (revisado) y opciones."""
+
+    datos = serializers.JSONField(help_text="Resultado normalizado del RUT (esquema 1.0), ya revisado")
+    sobrescribir = serializers.BooleanField(
+        default=False, help_text="Si ya existe un proveedor con ese NIT, actualizarlo en lugar de responder 409"
+    )
+    ajustes = serializers.DictField(
+        required=False,
+        help_text="Correcciones del usuario a campos del proveedor (nombre_comercial, regimen_tributario, banco...)",
+    )
+    representante = RepresentantePrincipalEntradaSerializer(
+        required=False,
+        help_text="Representante principal del formulario; si no viene se toma del RUT (obligatorio en personas juridicas)",
+    )
+
+    def validate_datos(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("datos debe ser el objeto JSON del RUT")
+        return value
 
 
 class ProveedorEntradaSerializer(ProveedorDetailSerializer):

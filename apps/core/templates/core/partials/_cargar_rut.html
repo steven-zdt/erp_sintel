@@ -1,5 +1,5 @@
-{# _cargar_rut.html — "Cargar RUT": autocompleta el formulario con la lectura del PDF (solo al crear un cliente). #}
-{# Lo gobierna clientes.rut.js; la lectura sale de POST /api/v1/documentos/rut/digest/ y se guarda con /clientes/desde-rut/. #}
+{# _cargar_rut.html — "Cargar RUT": autocompleta un formulario (clientes, proveedores) con la lectura del PDF. #}
+{# Lo gobierna core/js/common/rut-digest.client.js + el modulo de cada entidad; estilos .erp-rut* en core/css/erp-ui.css. #}
 <section class="erp-rut" id="rut-cargar" aria-labelledby="rut-titulo">
   <div class="erp-rut__head">
     <i class="bi bi-file-earmark-pdf erp-rut__icon" aria-hidden="true"></i>

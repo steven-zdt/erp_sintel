@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .parser_ocr import normalizar_lugar
+
 RESP_RETENEDOR = {"07", "09"}
 RESP_REGIMEN_SIMPLE = "47"
 RESP_IVA = "48"
@@ -103,4 +105,78 @@ def sugerencia_cliente(datos: dict[str, Any]) -> dict[str, Any] | None:
         "ciiu_principal": ((datos.get("actividades_economicas") or {}).get("principal") or {}).get(
             "ciiu"
         ),
+    }
+
+
+# Codigos de tipo de documento DIAN -> tipos que usa el ERP para personas (Proveedor/Representante).
+TIPO_DOC_DIAN_A_ERP = {"13": "CC", "22": "CE", "41": "PA", "31": "NIT"}
+RESP_GRAN_CONTRIBUYENTE = "13"
+RESP_AUTORRETENEDOR = "15"
+
+
+def a_proveedor(datos: dict[str, Any]) -> dict[str, Any]:
+    """Resultado normalizado -> campos de `proveedores.Proveedor` (reglas fiscales propuestas, validar con contabilidad).
+    `numero_documento` va sin DV (el modelo lo exige asi) y el DV en `digito_verificacion`."""
+    base = a_cliente(datos)
+    ident = datos["identificacion"]
+    ubic = datos.get("ubicacion") or {}
+    codigos = {r["codigo"] for r in datos.get("responsabilidades", [])}
+    principal = (datos.get("actividades_economicas") or {}).get("principal") or {}
+    return {
+        "tipo_persona": base["tipo_persona"],
+        "tipo_documento": "NIT",
+        "numero_documento": ident["nit"],
+        "digito_verificacion": str(ident["dv"]),
+        "razon_social": base["razon_social"],
+        "nombre_comercial": base["nombre_comercial"],
+        "regimen_tributario": base["regimen_tributario"],
+        "actividad_economica_ciiu": principal.get("ciiu") or "",
+        "responsable_iva": RESP_IVA in codigos,
+        "gran_contribuyente": RESP_GRAN_CONTRIBUYENTE in codigos,
+        "autoretenedor": RESP_AUTORRETENEDOR in codigos,
+        "es_retenedor": base["es_retenedor"],
+        "email_contacto": base["email"],
+        "telefono_contacto": base["telefono"],
+        "direccion": base["direccion"],
+        "ciudad": base["ciudad"],
+        "departamento": normalizar_lugar((ubic.get("departamento") or {}).get("nombre")) or "",
+    }
+
+
+def representante_proveedor(
+    datos: dict[str, Any], correo: str | None, telefono: str | None = None
+) -> dict[str, Any] | None:
+    """Representante principal del RUT con los campos de `proveedores.Representante`; None si el RUT no trae su
+    numero de identificacion (el Proveedor persona juridica lo exige)."""
+    reps = datos.get("representantes") or []
+    rep = next((r for r in reps if (r.get("representacion") or {}).get("codigo") == "18"), None)
+    rep = rep or (reps[0] if reps else None)
+    contacto = contacto_representante(datos, correo, telefono)
+    numero = (rep or {}).get("numero_identificacion")
+    if not rep or not numero or not contacto:
+        return None
+    tipo = TIPO_DOC_DIAN_A_ERP.get((rep.get("tipo_documento") or {}).get("codigo") or "", "CC")
+    return {
+        "tipo_documento": tipo,
+        "numero_documento": numero,
+        "nombre_completo": contacto["nombre_completo"],
+        "email_contacto": contacto["email"],
+        "telefono_contacto": contacto["telefono"],
+        "cargo": "Representante Legal",
+    }
+
+
+def sugerencia_proveedor(datos: dict[str, Any]) -> dict[str, Any] | None:
+    """Lo que el formulario de proveedores debe precargar (ver `sugerencia_cliente`). None si falta lo minimo."""
+    try:
+        proveedor = a_proveedor(datos)
+    except KeyError, TypeError:
+        return None
+    return {
+        "proveedor": proveedor,
+        "dv": datos["identificacion"].get("dv"),
+        "representante": representante_proveedor(
+            datos, proveedor["email_contacto"], proveedor["telefono_contacto"]
+        ),
+        "ciiu_principal": proveedor["actividad_economica_ciiu"] or None,
     }

@@ -103,6 +103,8 @@
 
   <div class="offcanvas-body flex-grow-1 overflow-y-auto{% if modo_detalle %} tab-content p-0{% endif %}">
     {% if modo_detalle %}<div class="tab-pane fade show active p-3" id="tab-prov-info" role="tabpanel" tabindex="0">{% endif %}
+{# Cargar RUT: autocompleta el formulario con la lectura del PDF (solo al crear; proveedores.rut.js) #}
+{% if not proveedor %}{% include 'core/partials/_cargar_rut.html' %}{% endif %}
     <div id="form-proveedor-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
 
     <form id="form-proveedor" class="erp-steps" method="POST" onsubmit="return false;" novalidate>
