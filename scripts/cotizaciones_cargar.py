@@ -34,6 +34,10 @@ dir_json, mapa_csv = Path(args[0]), Path(args[1])
 solo = set(args[2:])
 excluir_txt = mapa_csv.parent / "excluir.txt"
 excluir = set(excluir_txt.read_text().split()) if excluir_txt.exists() else set()
+lineas_txt = mapa_csv.parent / "modo_lineas.txt"  # codigos cargados con AIU/IVA como lineas
+modo_lineas_codigos = set(lineas_txt.read_text().split()) if lineas_txt.exists() else set()
+if modo_lineas_codigos:
+    excluir -= modo_lineas_codigos  # los autorizados en modo lineas ya no estan excluidos
 
 uuid_por_codigo = {
     r["codigo"]: r["cliente_uuid"] for r in csv.DictReader(mapa_csv.open(encoding="utf-8-sig"))
@@ -54,13 +58,20 @@ for ruta in sorted(dir_json.glob("*.json")):
             cliente = Cliente.objects.get(uuid=uuid_por_codigo[cod])
             h = d["cabecera"]
             fecha = date.fromisoformat(h["fecha_emision"]) if h["fecha_emision"] else date.today()
+            # Modo lineas (decision del usuario 2026-10-24, opcion B): el ERP no puede representar el
+            # regimen de IVA/AIU del Excel; se cargan AIU/IVA de cabecera en 0 y cada concepto del
+            # resumen del Excel como una linea de texto, para que el total coincida con el Excel.
+            modo_lineas = cod in modo_lineas_codigos
+            cero = "0.00"
             datos = {
                 "fecha_emision": fecha,
                 "tipo_cotizacion": h["tipo_cotizacion"],
-                "iva_porcentaje": h["iva_porcentaje"],
-                "porcentaje_aiu_admin": h["porcentaje_aiu_admin"],
-                "porcentaje_aiu_imprevistos": h["porcentaje_aiu_imprevistos"],
-                "porcentaje_aiu_utilidad": h["porcentaje_aiu_utilidad"],
+                "iva_porcentaje": cero if modo_lineas else h["iva_porcentaje"],
+                "porcentaje_aiu_admin": cero if modo_lineas else h["porcentaje_aiu_admin"],
+                "porcentaje_aiu_imprevistos": cero
+                if modo_lineas
+                else h["porcentaje_aiu_imprevistos"],
+                "porcentaje_aiu_utilidad": cero if modo_lineas else h["porcentaje_aiu_utilidad"],
             }
             codigo_unico = CotizacionService.generar_codigo_unico(configuracion.id)
             cot = CotizacionCRUDService.create_cotizacion(
@@ -85,6 +96,21 @@ for ruta in sorted(dir_json.glob("*.json")):
                 }
                 for i in d["items"]
             ]
+            if modo_lineas:
+                for n, lin in enumerate(d["resumen_lineas"], start=len(items) + 1):
+                    items.append(
+                        {
+                            "tipo_item": "SERVICIO",
+                            "descripcion": lin["concepto"],
+                            "marca": "",
+                            "referencia": "",
+                            "unidad": "UND",
+                            "cantidad": Decimal("1"),
+                            "costo_unitario": Decimal(lin["valor"]),
+                            "porcentaje_utilidad": Decimal("0"),
+                            "orden": n,
+                        }
+                    )
             CotizacionService._sync_items(cot, items)
             CotizacionService.calcular_totales(cot.id)
             cot.refresh_from_db()
