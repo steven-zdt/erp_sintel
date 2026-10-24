@@ -386,6 +386,7 @@ CELERY_IMPORTS = (
     "services.document_ingest.tasks",
     "services.integration_events.tasks",
     "services.maildigester.tasks",
+    "services.rut_digest.trabajos",
 )
 CELERY_BEAT_SCHEDULE: dict = {
     # Facturas: limpieza del staging de candidatos de la ingesta por correo.

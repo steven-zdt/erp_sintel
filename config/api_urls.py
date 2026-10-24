@@ -38,4 +38,6 @@ urlpatterns = [
     path("dashboard/aprobaciones/", include("apps.approvals.api.urls")),
     path("dashboard/", include("apps.dashboard.api.urls")),
     path("reporting/", include("services.reporting.api.urls")),
+    # Servicio RUT Digest (lectura del RUT en PDF con OCR); PLAN_RUT_DIGEST.md
+    path("documentos/rut/", include("apps.core.api.rut_urls")),
 ]
