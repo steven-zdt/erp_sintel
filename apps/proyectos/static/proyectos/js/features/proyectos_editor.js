@@ -623,11 +623,56 @@
         if (pctAvanceEl) pctAvanceEl.textContent = `${parseInt(currentProyecto.porcentaje_avance) || 0}%`;
     }
 
+    /** 'aaaa-mm-dd' -> 'dd/mm/aaaa' sin pasar por Date (evita el corrimiento de zona horaria). */
+    function fechaDMA(iso) {
+        return iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '--';
+    }
+
+    function escTxt(valor) {
+        const el = d.createElement('div');
+        el.textContent = valor == null ? '' : String(valor);
+        return el.innerHTML;
+    }
+
+    /**
+     * Control de Tiempo (Fase 3): pinta `ejecucion_tiempo` del serializer, sin recalcular nada.
+     */
+    function populateControlTiempo(t) {
+        if (!t) return;
+        const setText = (id, text) => { const el = d.querySelector(`#${id}`); if (el) el.textContent = text; };
+        const fecha = (iso) => (iso ? iso.split('-').reverse().join('/') : '--');
+        const num = (n) => (n === null || n === undefined ? '--' : String(n));
+        setText('et-fecha-inicio', fecha(t.fecha_inicio));
+        setText('et-fecha-fin', fecha(t.fecha_fin_estimada));
+        setText('et-dias-planificados', num(t.dias_planificados));
+        setText('et-dias-transcurridos', num(t.dias_transcurridos));
+        setText('et-dias-restantes', num(t.dias_restantes));
+        const pct = Math.max(0, Math.min(100, parseInt(t.porcentaje_avance, 10) || 0));
+        setText('et-porcentaje-avance-label', `${pct}%`);
+        const bar = d.querySelector('#et-porcentaje-avance-bar');
+        if (bar) bar.style.width = `${pct}%`;
+        const estados = {
+            EN_FECHA: ['bg-success', 'En fecha'],
+            POR_VENCER: ['bg-warning text-dark', 'Por vencer'],
+            ATRASADO: ['bg-danger', 'Atrasado'],
+            FINALIZADO: ['bg-secondary', 'Finalizado'],
+            SIN_FECHAS: ['bg-light text-muted border', 'Sin fechas'],
+        };
+        const badge = d.querySelector('#et-estado-cronograma');
+        const [clase, texto] = estados[t.estado_cronograma] || estados.SIN_FECHAS;
+        if (badge) {
+            badge.className = `badge ${clase}`;
+            badge.textContent = texto;
+        }
+    }
+
     /**
      * Rellenar todos los componentes dinámicos de las fases unlocked
      */
     function populateStepDetails() {
         if (!currentProyecto) return;
+
+        populateControlTiempo(currentProyecto.ejecucion_tiempo);
 
         // 1. Actualizar badges de archivos
         updateFileBadge('contrato_archivo', 'contrato-archivo-existing', 'contrato-archivo-download');
@@ -2164,9 +2209,7 @@
             // Mostrar período del proyecto
             const periodoEl = d.getElementById('tareas-periodo-display');
             if (periodoEl) {
-                const inicio = proyecto.fecha_inicio ? new Date(proyecto.fecha_inicio).toLocaleDateString('es-CO') : '--';
-                const fin = proyecto.fecha_fin_estimada ? new Date(proyecto.fecha_fin_estimada).toLocaleDateString('es-CO') : '--';
-                periodoEl.textContent = `${inicio} a ${fin}`;
+                periodoEl.textContent = `${fechaDMA(proyecto.fecha_inicio)} a ${fechaDMA(proyecto.fecha_fin_estimada)}`;
             }
 
             // Cargar tareas desde API
@@ -2295,8 +2338,7 @@
             let html = '<div class="timeline">';
             Object.keys(tareasAgrupadas).sort().forEach(fechaInicio => {
                 const tareasDelPeriodo = tareasAgrupadas[fechaInicio];
-                const fechaObj = new Date(fechaInicio);
-                const fechaDisplay = fechaObj.toLocaleDateString('es-CO', { year: 'numeric', month: 'short', day: 'numeric' });
+                const fechaDisplay = fechaDMA(fechaInicio);
 
                 html += `<div class="timeline-day mb-3">
                     <div class="fw-bold text-primary mb-2">${fechaDisplay}</div>`;
@@ -2329,8 +2371,8 @@
                     `;
 
                     const rango = tarea.fecha_fin !== tarea.fecha_inicio
-                        ? `${tarea.fecha_inicio} — ${tarea.fecha_fin}`
-                        : tarea.fecha_inicio;
+                        ? `${fechaDMA(tarea.fecha_inicio)} — ${fechaDMA(tarea.fecha_fin)}`
+                        : fechaDMA(tarea.fecha_inicio);
                     // Seccion 23: `atrasada`/`dias_atraso` vienen calculados del
                     // backend (TareasDiariasBusinessService.esta_atrasada) --
                     // el frontend solo los pinta, nunca recalcula el criterio.
@@ -2345,11 +2387,11 @@
                             <div class="card-body p-2">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     <div class="flex-grow-1">
-                                        <h6 class="mb-1 text-dark">${tarea.titulo}</h6>
+                                        <h6 class="mb-1 text-dark">${escTxt(tarea.titulo)}</h6>
                                         <small class="text-muted d-block"><strong>${rango}</strong></small>
-                                        ${tarea.descripcion ? `<small class="text-muted d-block">${tarea.descripcion}</small>` : ''}
+                                        ${tarea.descripcion ? `<small class="text-muted d-block">${escTxt(tarea.descripcion)}</small>` : ''}
                                         <small class="text-muted d-block mt-1">
-                                            ${tarea.asignado_a ? `Asignado: ${tarea.asignado_a}` : 'Sin asignar'}
+                                            ${tarea.asignado_a ? `Asignado: ${escTxt(tarea.asignado_a)}` : 'Sin asignar'}
                                         </small>
                                         ${badgeAtrasada}
                                     </div>
@@ -2357,7 +2399,7 @@
                                         ${estadoBadge}
                                     </div>
                                 </div>
-                                ${tarea.notas_progreso ? `<small class="text-muted d-block mt-2"><em>${tarea.notas_progreso}</em></small>` : ''}
+                                ${tarea.notas_progreso ? `<small class="text-muted d-block mt-2"><em>${escTxt(tarea.notas_progreso)}</em></small>` : ''}
                                 <div class="gap-1 mt-2">
                                     ${btnCambiarEstado}
                                     ${btnEliminar}
