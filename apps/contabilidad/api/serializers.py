@@ -322,15 +322,33 @@ class AsientoContableDetailSerializer(serializers.ModelSerializer):
         source="tipo_comprobante_ref", read_only=True
     )
     movimientos = MovimientoContableDetailSerializer(many=True, read_only=True)
+    aprobado_por_nombre = serializers.SerializerMethodField()
 
     class Meta:
         model = AsientoContable
         fields = tuple(ASIENTO_DETAIL_FIELDS) + (
+            "aprobado_por_nombre",
             "movimientos",
             "tipo_comprobante_ref",
             "tipo_comprobante_ref_detalle",
         )
-        read_only_fields = ["id", "total_debe", "total_haber", "created_at", "updated_at"]
+        read_only_fields = [
+            "id",
+            "total_debe",
+            "total_haber",
+            "aprobado_por",
+            "fecha_aprobacion",
+            "created_at",
+            "updated_at",
+        ]
+
+    def get_aprobado_por_nombre(self, obj) -> str | None:
+        """Quien aprobo el asiento (None si se aprobo antes del rastro o no esta aprobado)."""
+        perfil = obj.aprobado_por
+        if perfil is None:
+            return None
+        usuario = perfil.user
+        return usuario.get_full_name() or usuario.email
 
     def validate(self, data):
         """
@@ -549,33 +567,6 @@ class ContabilizarManualInputSerializer(serializers.Serializer):
         if len(value) < 2:
             raise serializers.ValidationError("El asiento debe tener al menos 2 lineas.")
         return value
-
-
-# ============================================================================
-# ASISTENTE IA
-# ============================================================================
-
-
-class AsistenteIAInputSerializer(serializers.Serializer):
-    """Payload del POST /asistente-ia/ - datos del documento para sugerir lineas."""
-
-    app_label = serializers.ChoiceField(choices=["facturas", "gastos", "empleados", "inventario"])
-    modelo = serializers.ChoiceField(
-        choices=[
-            "Factura",
-            "DocumentoSoporte",
-            "Devengo",
-            "MovimientoInventario",
-            "HistorialServicio",
-        ]
-    )
-    documento_id = serializers.IntegerField(min_value=1)
-    numero = serializers.CharField(max_length=50, allow_blank=True, default="")
-    subtotal = serializers.DecimalField(max_digits=15, decimal_places=2)
-    impuestos = serializers.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0"))
-    total = serializers.DecimalField(max_digits=15, decimal_places=2)
-    tercero_nit = serializers.CharField(max_length=30, allow_blank=True, default="")
-    tercero_nombre = serializers.CharField(max_length=200, allow_blank=True, default="")
 
 
 # ============================================================================

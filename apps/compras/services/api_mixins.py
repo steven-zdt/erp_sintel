@@ -74,7 +74,14 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
         re-deriva dentro de business_service.py/crud_service.py.
         """
         sede = self._get_sede()
-        return self.business_service_class.crear_orden_compra(data, items_data, sede)
+        ok, resultado, codigo = self.business_service_class.crear_orden_compra(
+            data, items_data, sede
+        )
+        if ok:  # ADMIN: autoaprobada; OPERADOR: a aprobacion del ADMIN (politica de aprobacion)
+            resultado = self.business_service_class.aplicar_politica_de_aprobacion(
+                resultado, self._perfil_actual()
+            )
+        return ok, resultado, codigo
 
     def service_actualizar_orden_compra(self, orden_uuid: str, data: dict, items_data: list = None):
         """

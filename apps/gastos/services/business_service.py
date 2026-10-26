@@ -474,7 +474,11 @@ class GastoBusinessService:
             logger.error(
                 f"[GastoBusinessService:procesar_gasto] Error critico: {str(e)}", exc_info=True
             )
-            return False, {"error": "error_interno", "message": str(e)}, 500
+            return (
+                False,
+                {"error": "error_interno", "message": "Error interno al procesar el gasto."},
+                500,
+            )
 
 
 class ResolucionBusinessService:

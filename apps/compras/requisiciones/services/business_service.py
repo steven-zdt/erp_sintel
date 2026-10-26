@@ -605,6 +605,30 @@ class RequisicionCompraBusinessService:
             )
 
     @staticmethod
+    def aplicar_politica_de_aprobacion(requisicion: RequisicionCompra, perfil) -> RequisicionCompra:
+        """
+        Politica del usuario (2026-10-24, memoria.md): la requisicion que crea un ADMIN queda APROBADA sola (pasa por enviar_a_aprobacion y
+        aprobar_requisicion); la de un OPERADOR se envia a aprobacion y la aprueba un ADMIN con la accion `aprobar`.
+        Un fallo no deshace la creacion: queda en BORRADOR con la advertencia en `requisicion._advertencias`.
+        """
+        rol = getattr(getattr(perfil, "user", None), "rol", None)
+        requisicion._advertencias = []
+        if rol in ("ADMIN", "OPERADOR"):
+            ok, resultado, _codigo = RequisicionCompraBusinessService.enviar_a_aprobacion(
+                str(requisicion.uuid), perfil
+            )
+            if ok and rol == "ADMIN":
+                ok, resultado, _codigo = RequisicionCompraBusinessService.aprobar_requisicion(
+                    str(requisicion.uuid), perfil, "Autoaprobada: creada por un ADMIN"
+                )
+            if not ok:
+                requisicion._advertencias.append(
+                    (resultado or {}).get("message") or "No se pudo enviar a aprobacion."
+                )
+        requisicion.refresh_from_db()
+        return requisicion
+
+    @staticmethod
     @transaction.atomic
     def aprobar_requisicion(
         requisicion_uuid: str, usuario=None, comentario: str = ""

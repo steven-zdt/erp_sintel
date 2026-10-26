@@ -18,6 +18,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.api.pagination import StandardResultsSetPagination
+from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
 from apps.facturas.services.import_batch_business_service import (
     FacturaImportError,
 )
@@ -70,6 +71,7 @@ class FacturaImportListMixin:
         detail=False,
         methods=["post"],
         url_path="import-list/preview",
+        permission_classes=[IsOperadorOrAdminOrReadOnly],
         parser_classes=[MultiPartParser, FormParser],
     )
     def import_list_preview(self, request: Request) -> Response:
@@ -169,6 +171,7 @@ class FacturaImportListMixin:
         detail=False,
         methods=["post"],
         url_path="import-list/validate",
+        permission_classes=[IsOperadorOrAdminOrReadOnly],
         parser_classes=[JSONParser],
     )
     def import_list_validate(self, request: Request) -> Response:
@@ -193,6 +196,7 @@ class FacturaImportListMixin:
         detail=False,
         methods=["post"],
         url_path="import-list/commit",
+        permission_classes=[IsOperadorOrAdminOrReadOnly],
         parser_classes=[JSONParser],
     )
     def import_list_commit(self, request: Request) -> Response:

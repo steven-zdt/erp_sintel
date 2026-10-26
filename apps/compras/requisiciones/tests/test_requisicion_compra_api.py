@@ -50,6 +50,26 @@ class RequisicionCompraApiTests(SintelTestCase):
         data.update(overrides)
         return data
 
+    def _crear_borrador(self, **overrides):
+        """Requisicion en BORRADOR creada por el servicio. Por la API, lo que crea un ADMIN queda APROBADA solo y lo
+        que crea un OPERADOR pasa a aprobacion (politica 2026-10-24): los tests de la maquina de estados parten de
+        un borrador real."""
+        from apps.compras.requisiciones.services.business_service import (
+            RequisicionCompraBusinessService,
+        )
+
+        payload = self._payload_valido(**overrides)
+        items = payload.pop("items")
+        payload.pop("plantilla"), payload.pop("cliente")
+        ok, req, _ = RequisicionCompraBusinessService.crear_requisicion(
+            {**payload, **datos_numeracion_requisicion(), "cotizaciones": [self.cotizacion]},
+            items,
+            self.sede,
+            self.perfil,
+        )
+        self.assertTrue(ok, req)
+        return str(req.uuid)
+
     def test_usuario_sin_perfil_crea_y_envia_requisicion(self):
         """El Perfil es perezoso: un cliente solo-API sin Perfil recibia 422
         `solicitante_requerido` al crear."""
@@ -66,8 +86,8 @@ class RequisicionCompraApiTests(SintelTestCase):
             "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
-        resp = client.post(f"/api/v1/compras/requisiciones/{resp.data['uuid']}/enviar-aprobacion/")
-        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        # Politica de aprobacion (2026-10-24): lo que crea un ADMIN queda APROBADA solo.
+        self.assertEqual(resp.data["estado"], "APROBADA")
         self.assertTrue(hasattr(user, "perfil"))
 
     def test_uuid_invalido_en_url_es_400_no_500(self):
@@ -90,10 +110,12 @@ class RequisicionCompraApiTests(SintelTestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
         created = resp.json()
-        self.assertEqual(created["estado"], "BORRADOR")
+        # Politica de aprobacion (2026-10-24): el ADMIN crea y la requisicion queda APROBADA sola.
+        self.assertEqual(created["estado"], "APROBADA")
         self.assertEqual(created["numero_documento"], numero_requisicion(1))
         self.assertEqual(len(created["items"]), 1)
-        req_uuid = created["uuid"]
+        # El resto del CRUD (editar, eliminar) solo aplica a un BORRADOR: se parte de uno real.
+        req_uuid = self._crear_borrador()
 
         # READ
         resp = self.api_client.get(f"/api/v1/compras/requisiciones/{req_uuid}/")
@@ -108,10 +130,10 @@ class RequisicionCompraApiTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertEqual(resp.json()["observaciones"], "Actualizada via API")
 
-        # LIST refleja la nueva
+        # LIST refleja las dos (la autoaprobada por la API y el borrador del servicio)
         resp = self.api_client.get("/api/v1/compras/requisiciones/")
         items = resp.json().get("results", resp.json())
-        self.assertEqual(len(items), initial_count + 1)
+        self.assertEqual(len(items), initial_count + 2)
 
         # estado NO es editable via PATCH generico
         resp = self.api_client.patch(
@@ -141,10 +163,7 @@ class RequisicionCompraApiTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_404_NOT_FOUND, resp.content)
 
     def test_flujo_estados_via_api(self):
-        resp = self.api_client.post(
-            "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
-        )
-        req_uuid = resp.json()["uuid"]
+        req_uuid = self._crear_borrador()
 
         resp = self.api_client.post(f"/api/v1/compras/requisiciones/{req_uuid}/enviar-aprobacion/")
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
@@ -159,10 +178,7 @@ class RequisicionCompraApiTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
 
     def test_rechazar_sin_motivo_via_api_es_422(self):
-        resp = self.api_client.post(
-            "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
-        )
-        req_uuid = resp.json()["uuid"]
+        req_uuid = self._crear_borrador()
         self.api_client.post(f"/api/v1/compras/requisiciones/{req_uuid}/enviar-aprobacion/")
 
         resp = self.api_client.post(
@@ -171,10 +187,7 @@ class RequisicionCompraApiTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY, resp.content)
 
     def test_rechazar_con_motivo_via_api(self):
-        resp = self.api_client.post(
-            "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
-        )
-        req_uuid = resp.json()["uuid"]
+        req_uuid = self._crear_borrador()
         self.api_client.post(f"/api/v1/compras/requisiciones/{req_uuid}/enviar-aprobacion/")
 
         resp = self.api_client.post(
@@ -186,19 +199,13 @@ class RequisicionCompraApiTests(SintelTestCase):
         self.assertEqual(resp.json()["estado"], "RECHAZADA")
 
     def test_transicion_invalida_via_api_es_400(self):
-        resp = self.api_client.post(
-            "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
-        )
-        req_uuid = resp.json()["uuid"]
+        req_uuid = self._crear_borrador()
         # BORRADOR -> aprobar directo sin pasar por enviar-aprobacion
         resp = self.api_client.post(f"/api/v1/compras/requisiciones/{req_uuid}/aprobar/")
         self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
 
     def test_no_se_puede_generar_orden_sin_aprobar(self):
-        resp = self.api_client.post(
-            "/api/v1/compras/requisiciones/", data=self._payload_valido(), format="json"
-        )
-        req_uuid = resp.json()["uuid"]
+        req_uuid = self._crear_borrador()
         resp = self.api_client.post(
             f"/api/v1/compras/requisiciones/{req_uuid}/crear-orden/",
             data={"orden": {}, "items": []},

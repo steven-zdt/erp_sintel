@@ -29,7 +29,6 @@ from rest_framework.response import Response
 from apps.contabilidad.api.serializers import (
     AsientoContableDetailSerializer,
     AsientoContableListSerializer,
-    AsistenteIAInputSerializer,
     BalancePruebaOutputSerializer,
     CatalogoMaestroNIIFDetailSerializer,
     CatalogoMaestroNIIFListSerializer,
@@ -454,6 +453,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             payload = request.data.copy()
 
             resultado = self.service.crear_asiento(payload)
+            self.service.marcar_aprobador(resultado["id"], PerfilCRUDService.perfil_de(request.user))
 
             asiento = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
@@ -466,6 +466,7 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             asiento_identifier = kwargs.get("uuid") or kwargs.get("pk")
             asiento = get_asiento_by_identifier(asiento_identifier)
             resultado = self.service.actualizar_asiento(asiento.id, request.data)
+            self.service.marcar_aprobador(resultado["id"], PerfilCRUDService.perfil_de(request.user))
             asiento = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(serializer.data)
@@ -492,7 +493,9 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         try:
             asiento_identifier = kwargs.get("uuid") or kwargs.get("pk")
             asiento = get_asiento_by_identifier(asiento_identifier)
-            self.service.aprobar_asiento(asiento.id)
+            self.service.aprobar_asiento(
+                asiento.id, aprobado_por=PerfilCRUDService.perfil_de(request.user)
+            )
             asiento = AsientoContableSelector.get_qs_detail().get(id=asiento.id)
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(serializer.data)
@@ -1431,40 +1434,8 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
                 ],
             )
             resultado = self.service.contabilizar_documento_manual(dto)
+            self.service.marcar_aprobador(resultado["id"], PerfilCRUDService.perfil_de(request.user))
             return Response(resultado, status=status.HTTP_201_CREATED)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    @action(detail=False, methods=["post"], url_path="asistente-ia")
-    def asistente_ia(self, request):
-        """
-        POST /api/v1/contabilidad/pendientes/asistente-ia/
-
-        Recibe datos del documento pendiente y devuelve lineas de asiento
-        sugeridas por el modelo Claude (Anthropic API).
-        El frontend inyecta las lineas en el offcanvas; el contador revisa y confirma.
-        """
-        serializer = AsistenteIAInputSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-        data = serializer.validated_data
-
-        ctx = {
-            "numero": data.get("numero", ""),
-            "subtotal": data["subtotal"],
-            "impuestos": data["impuestos"],
-            "total": data["total"],
-            "tercero_nit": data.get("tercero_nit", ""),
-            "tercero_nombre": data.get("tercero_nombre", ""),
-        }
-
-        try:
-            lineas = self.service.sugerir_lineas_asiento_ia(
-                app_label=data["app_label"],
-                ctx=ctx,
-            )
-            return Response({"lineas": lineas}, status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
 

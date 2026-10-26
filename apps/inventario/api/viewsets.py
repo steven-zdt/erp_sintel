@@ -15,7 +15,12 @@ from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole
+from apps.core.api.permissions import (
+    IsAdminOrReadOnly,
+    IsAdminRole,
+    IsOperadorOrAdminOrReadOnly,
+    get_rol,
+)
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
@@ -60,6 +65,13 @@ class BaseViewSet(BaseModelViewSet):
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
     pagination_class = StandardResultsSetPagination
+    # Acciones que tambien puede hacer un OPERADOR (decision del usuario 2026-10-24); el resto es solo ADMIN.
+    acciones_operador: tuple = ()
+
+    def get_permissions(self):
+        if self.action in self.acciones_operador:
+            return [IsOperadorOrAdminOrReadOnly()]
+        return super().get_permissions()
 
     def _check_enforced_mode(self, request):
         """
@@ -73,6 +85,8 @@ class BaseViewSet(BaseModelViewSet):
             return True, None
 
         if IsAdminRole().has_permission(request, self):
+            return True, None
+        if get_rol(user) == "OPERADOR" and self.action in self.acciones_operador:
             return True, None
 
         return False, "Solo usuarios ADMIN pueden crear/editar/eliminar."
@@ -203,6 +217,7 @@ class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
     """
     WARNING: v2.61: ViewSet para PRODUCTOS con Inyección de Servicio.
     """
+    acciones_operador = ("create", "update", "partial_update")  # el OPERADOR registra y edita productos
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -624,6 +639,7 @@ class MovimientoInventarioViewSet(BaseViewSet, inv_services.MovimientoServiceMix
     """
     v2.61: ViewSet para KARDEX con Inyeccion de Servicio.
     """
+    acciones_operador = ("create",)  # el OPERADOR registra movimientos manuales; editar y borrar: ADMIN
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -813,6 +829,7 @@ class TrasladoInventarioViewSet(BaseViewSet, inv_services.TrasladoInventarioServ
     Solo API — sin renderizado de offcanvas HTMX (misma reduccion de alcance
     que RecepcionCompraViewSet, documentada en F21_TRASLADOS_SEDES.md).
     """
+    acciones_operador = ("create",)  # el OPERADOR solicita; aprobar, enviar, recibir y cancelar: ADMIN
 
     http_method_names = ["get", "post", "head", "options"]
 
@@ -853,6 +870,11 @@ class TrasladoInventarioViewSet(BaseViewSet, inv_services.TrasladoInventarioServ
         serializer.is_valid(raise_exception=True)
         try:
             traslado = self.service_traslado_solicitar(usuario_id, serializer.validated_data)
+            if get_rol(request.user) == "ADMIN":
+                # Politica de aprobacion: lo que crea un ADMIN queda aprobado solo; el de un OPERADOR espera.
+                traslado = self.service_traslado_aprobar(
+                    str(traslado.uuid), usuario_id, autoaprobado=True
+                )
         except ValidationError as e:
             return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
         out = TrasladoInventarioDetailSerializer(traslado)

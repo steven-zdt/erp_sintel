@@ -346,6 +346,19 @@ class AsientoContable(BaseModel):
         verbose_name=_("Asiento Reversado"),
         help_text=_("Asiento original que fue reversado por este"),
     )
+    # Rastro de la aprobacion (auditoria contabilidad #2, 2026-10-24): quien aprobo y cuando.
+    aprobado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="asientos_aprobados",
+        verbose_name=_("Aprobado Por"),
+        help_text=_("Perfil que aprobo el asiento (vacio en los aprobados antes del rastro)"),
+    )
+    fecha_aprobacion = models.DateTimeField(
+        blank=True, null=True, verbose_name=_("Fecha de Aprobacion")
+    )
     periodo_contable = models.ForeignKey(
         "PeriodoContable",
         on_delete=models.PROTECT,
@@ -429,9 +442,16 @@ class AsientoContable(BaseModel):
         return f"{self.numero} - {self.fecha}"
 
     def save(self, *args, **kwargs):
-        """Sync debe_total/haber_total with new fields for compatibility."""
+        """Sync debe_total/haber_total with new fields for compatibility. Todo asiento que queda APROBADO
+        registra cuando (el quien lo pone el servicio que conoce al usuario)."""
         self.total_debe = self.debe_total
         self.total_haber = self.haber_total
+        if self.estado == "APROBADO" and self.fecha_aprobacion is None:
+            from django.utils import timezone
+
+            self.fecha_aprobacion = timezone.now()
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {*kwargs["update_fields"], "fecha_aprobacion"}
         super().save(*args, **kwargs)
 
 

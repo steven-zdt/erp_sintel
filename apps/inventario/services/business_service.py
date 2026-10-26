@@ -419,7 +419,12 @@ class TrasladoInventarioService:
 
     @staticmethod
     @transaction.atomic
-    def aprobar(*, traslado_uuid: str, usuario_id: int):
+    def aprobar(*, traslado_uuid: str, usuario_id: int, autoaprobado: bool = False):
+        """
+        Aprueba un traslado SOLICITADO. Politica de aprobacion del usuario (2026-10-24): lo que crea un ADMIN queda
+        aprobado solo (`autoaprobado=True`, sin segregacion); lo que solicita un OPERADOR lo aprueba un ADMIN, que
+        por definicion es otra persona. La segregacion I-09 sigue vigente para una aprobacion explicita.
+        """
         from apps.inventario.models import TrasladoInventario
 
         traslado = TrasladoInventario.objects.select_for_update().filter(uuid=traslado_uuid).first()
@@ -430,7 +435,7 @@ class TrasladoInventarioService:
                 f"Solo se puede aprobar un traslado en estado SOLICITADO (actual: {traslado.estado})."
             )
         # I-09: segregacion de funciones: quien solicita no aprueba su propio traslado.
-        if traslado.usuario_solicita_id == usuario_id:
+        if traslado.usuario_solicita_id == usuario_id and not autoaprobado:
             raise ValidationError(
                 "El traslado debe aprobarlo otra persona distinta de quien lo solicito."
             )

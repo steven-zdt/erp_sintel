@@ -30,9 +30,14 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
     def service_crear_requisicion(self, data: dict, items_data: list):
         sede = self._get_sede()
         solicitante = self._perfil_actual()
-        return self.business_service_class.crear_requisicion(
+        ok, resultado, codigo = self.business_service_class.crear_requisicion(
             data, items_data, sede, solicitante
         )
+        if ok:  # ADMIN: autoaprobada; OPERADOR: a aprobacion del ADMIN (politica de aprobacion)
+            resultado = self.business_service_class.aplicar_politica_de_aprobacion(
+                resultado, solicitante
+            )
+        return ok, resultado, codigo
 
     def service_actualizar_requisicion(
         self, requisicion_uuid: str, data: dict, items_data: list = None

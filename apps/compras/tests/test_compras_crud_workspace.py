@@ -96,9 +96,7 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
         )
         assert ok, req
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
-        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(
-            str(req.uuid)
-        )
+        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(str(req.uuid))
         assert ok, req
         return req
 
@@ -121,19 +119,32 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
             ],
         }
 
+    def _crear_borrador(self):
+        """Orden en BORRADOR creada por el servicio. Por la API, lo que crea un ADMIN queda APROBADA solo y lo que
+        crea un OPERADOR pasa a aprobacion (politica 2026-10-24): editar y eliminar solo aplican a un borrador real."""
+        from apps.compras.services.business_service import OrdenCompraBusinessService
+
+        payload = self._payload_valido()
+        items = payload.pop("items")
+        payload.pop("sede")
+        ok, orden, _ = OrdenCompraBusinessService.crear_orden_compra(payload, items, self.sede)
+        self.assertTrue(ok, orden)
+        return str(orden.uuid)
+
     def test_orden_compra_crud_completo(self):
         # 1. LIST inicial
         resp = self.api_client.get("/api/v1/compras/")
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         initial_count = len(resp.json().get("results", resp.json()))
 
-        # 2. CREATE
+        # 2. CREATE por la API: lo que crea un ADMIN queda APROBADA solo (politica de aprobacion 2026-10-24)
         resp = self.api_client.post("/api/v1/compras/", data=self._payload_valido(), format="json")
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
         created = resp.json()
-        self.assertEqual(created["estado"], "BORRADOR")
+        self.assertEqual(created["estado"], "APROBADA")
         self.assertEqual(len(created["items"]), 1)
-        orden_uuid = created["uuid"]
+        # El resto del CRUD (editar, eliminar) solo aplica a un BORRADOR: se parte de uno real.
+        orden_uuid = self._crear_borrador()
 
         orden_db = OrdenCompra.objects.get(uuid=orden_uuid)
         self.assertEqual(orden_db.observaciones, "Orden de prueba CRUD")
@@ -152,10 +163,10 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertEqual(resp.json()["observaciones"], "Orden actualizada CRUD")
 
-        # 5. LIST refleja la orden creada
+        # 5. LIST refleja las dos ordenes (la autoaprobada por la API y el borrador del servicio)
         resp = self.api_client.get("/api/v1/compras/")
         items = resp.json().get("results", resp.json())
-        self.assertEqual(len(items), initial_count + 1)
+        self.assertEqual(len(items), initial_count + 2)
 
         # 6. DELETE negativo: transicion invalida antes de cambiar estado
         resp = self.api_client.post(
@@ -193,8 +204,7 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
         self.assertTrue(OrdenCompra.objects.filter(uuid=orden_uuid).exists())
 
     def test_orden_compra_delete_positivo_en_borrador(self):
-        resp = self.api_client.post("/api/v1/compras/", data=self._payload_valido(), format="json")
-        orden_uuid = resp.json()["uuid"]
+        orden_uuid = self._crear_borrador()
 
         resp = self.api_client.delete(f"/api/v1/compras/{orden_uuid}/")
         self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)

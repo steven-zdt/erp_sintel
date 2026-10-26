@@ -134,3 +134,99 @@ class TestVinculoGeneraSalida:
         assert resp.json()["advertencias"]
         venta.refresh_from_db()
         assert venta.factura_asociada_id is not None
+
+
+# --- Auditoria ventas #1 (2026-10-24): eliminar una venta vinculada devuelve el stock que ella saco ---
+
+
+def _eliminar(api, venta):
+    return api.delete(f"{VENTAS}{venta.uuid}/eliminar-sincronizada/")
+
+
+@pytest.mark.django_db
+def test_eliminar_devuelve_el_stock_al_mismo_costo(api, cliente):
+    producto = _producto("10")
+    venta = _venta(api, cliente, producto, cantidad="2")
+    factura = _factura(cliente, venta.total_neto)
+    assert _vincular(api, venta, factura).status_code == 200
+    producto.refresh_from_db()
+    assert producto.stock_actual == Decimal("8")
+
+    resp = _eliminar(api, venta)
+    assert resp.status_code == 200, resp.content
+    assert "devolvio al inventario" in resp.json()["detail"]
+    producto.refresh_from_db()
+    assert producto.stock_actual == Decimal("10")
+    entrada = MovimientoInventario.objects.get(producto=producto, tipo="ENTRADA_DEVOLUCION")
+    assert entrada.cantidad == Decimal("2.000") and entrada.costo_unitario == Decimal("500.00")
+    assert entrada.origen_referencia.startswith("Reversa venta")
+    assert not Venta.objects.filter(uuid=venta.uuid).exists()
+    assert Factura._default_manager.filter(uuid=factura.uuid).exists()  # la Factura no se toca
+
+
+@pytest.mark.django_db
+def test_si_la_eliminacion_falla_no_queda_nada_a_medias(api, cliente, monkeypatch):
+    from apps.ventas.services import business_service as bs
+
+    producto = _producto("10")
+    venta = _venta(api, cliente, producto, cantidad="2")
+    assert _vincular(api, venta, _factura(cliente, venta.total_neto)).status_code == 200
+
+    def roto(_venta):
+        raise RuntimeError("fallo simulado")
+
+    monkeypatch.setattr(bs.VentaRetencionesService, "eliminar", roto)
+    resp = _eliminar(api, venta)
+    assert resp.status_code == 500
+    producto.refresh_from_db()
+    assert producto.stock_actual == Decimal("8")  # la devolucion se deshizo junto con todo lo demas
+    assert not MovimientoInventario.objects.filter(
+        producto=producto, tipo="ENTRADA_DEVOLUCION"
+    ).exists()
+    assert Venta.objects.filter(uuid=venta.uuid).exists()
+
+
+# --- Decision del usuario (auditoria ventas #6, 2026-10-24): OPERADOR crea/edita; borrar es de ADMIN ---
+
+
+@pytest.mark.django_db
+def test_operador_crea_y_edita_ventas_y_resoluciones_pero_no_borra(
+    api_operador, api_visor, api_admin, cliente
+):
+    cuerpo = {
+        "cliente": str(cliente.uuid),
+        "fecha_emision": str(HOY),
+        "items": [
+            {
+                "descripcion": "Servicio",
+                "cantidad": "1",
+                "precio_unitario": "1000",
+                "porcentaje_iva": "0",
+            }
+        ],
+    }
+    assert api_visor.post(VENTAS, cuerpo, format="json").status_code == 403
+    creada = api_operador.post(VENTAS, cuerpo, format="json")
+    assert creada.status_code == 201, creada.content
+    uuid = creada.json()["uuid"]
+    editada = api_operador.patch(f"{VENTAS}{uuid}/", {"observaciones": "editada"}, format="json")
+    assert editada.status_code == 200, editada.content
+
+    res = {
+        "numero_resolucion": "RES-OP-1",
+        "prefijo": "OP",
+        "tipo": "FE",
+        "fecha_resolucion": f"{HOY.year}-01-01",
+        "fecha_desde": f"{HOY.year}-01-01",
+        "fecha_hasta": f"{HOY.year + 2}-12-31",
+        "rango_desde": 1,
+        "rango_hasta": 50,
+    }
+    assert api_visor.post(f"{VENTAS}resoluciones/", res, format="json").status_code == 403
+    r = api_operador.post(f"{VENTAS}resoluciones/", res, format="json")
+    assert r.status_code == 201, r.content
+    ruuid = r.json()["uuid"]
+    assert api_operador.delete(f"{VENTAS}resoluciones/{ruuid}/").status_code == 403
+    assert api_admin.delete(f"{VENTAS}resoluciones/{ruuid}/").status_code in (200, 204)
+    # eliminar-sincronizada tambien es destructiva: el OPERADOR no la ejecuta
+    assert api_operador.delete(f"{VENTAS}{uuid}/eliminar-sincronizada/").status_code == 403

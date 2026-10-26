@@ -82,7 +82,7 @@ class TestFacturaIngestion(SintelTestCase):
             direccion="Calle 123",
             telefono="1234567",
             email_contacto="test@empresa.com",
-            regimen_tributario="NO_RESPONDE",
+            regimen_tributario="NO_RESP",
             moneda="COP",
         )
         usuario_id = user.id

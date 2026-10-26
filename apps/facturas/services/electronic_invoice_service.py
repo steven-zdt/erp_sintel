@@ -39,6 +39,22 @@ from apps.core.dian.attached_document import AttachedDocumentService
 from apps.facturas.models import Factura, TransmisionFactura
 from apps.facturas.services.business_service import FacturaBusinessService
 
+
+def _exigir_emision_autorizada(transport) -> None:
+    """Bloqueo fiscal unico (auditoria facturas #2): un transporte REAL (ni el nulo ni el simulado) solo se usa si la
+    emision fiscal esta autorizada, con el mismo flag que bloquea a Ventas (EMISION_FISCAL_VENTA_AUTORIZADA)."""
+    from apps.core.dian import MockTransportAdapter
+    from apps.ventas.services import business_service as ventas
+
+    if isinstance(transport, (NullTransportAdapter, MockTransportAdapter)):
+        return
+    if not ventas.EMISION_FISCAL_VENTA_AUTORIZADA:
+        raise ValueError(
+            "La emision fiscal esta bloqueada (EMISION_FISCAL_VENTA_AUTORIZADA = False): no se usa un "
+            "transporte real hacia la DIAN."
+        )
+
+
 logger = logging.getLogger(__name__)
 
 # TransmissionResult.status -> Factura.Estado (FISCAL-03). "ENVIADO" no
@@ -150,6 +166,7 @@ class ElectronicInvoiceApplicationService:
             )
 
         transport = transport or NullTransportAdapter()
+        _exigir_emision_autorizada(transport)
 
         # -- Fase 1: idempotencia + marcar ENVIADA + registrar el intento --
         # todo en la MISMA transaccion, confirmada ANTES de llamar
@@ -242,6 +259,7 @@ class ElectronicInvoiceApplicationService:
         `None` si nunca hubo un intento previo para esta Factura.
         """
         transport = transport or NullTransportAdapter()
+        _exigir_emision_autorizada(transport)
         transmision = factura.transmisiones.order_by("-submitted_at").first()
         if transmision is None:
             raise ValueError(

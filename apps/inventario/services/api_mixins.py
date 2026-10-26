@@ -311,10 +311,11 @@ class TrasladoInventarioServiceMixin:
             motivo=data.get("motivo", ""),
         )
 
-    def service_traslado_aprobar(self, traslado_uuid, usuario_id):
+    def service_traslado_aprobar(self, traslado_uuid, usuario_id, autoaprobado=False):
         return TrasladoInventarioService.aprobar(
             traslado_uuid=traslado_uuid,
             usuario_id=usuario_id,
+            autoaprobado=autoaprobado,
         )
 
     def service_traslado_enviar(self, traslado_uuid):

@@ -73,6 +73,8 @@ ASIENTO_DETAIL_FIELDS = (
     "total_haber",
     "tipo_comprobante",
     "numero_comprobante",
+    "aprobado_por",
+    "fecha_aprobacion",
     "created_at",
     "updated_at",
 )

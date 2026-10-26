@@ -340,3 +340,43 @@ class TestPeriodoCierre:
             api_visor.post(f"{PERIODOS}{periodo.uuid}/cerrar/", {}, format="json").status_code
             == 403
         )
+
+
+@pytest.mark.django_db
+class TestRastroDeAprobacion:
+    """Auditoria contabilidad #2 (2026-10-24): un asiento aprobado deja quien lo aprobo y cuando."""
+
+    def test_aprobar_registra_aprobador_y_fecha(self, api_admin, usuario_admin, cuentas, periodo):
+        asiento = _asiento(cuentas)
+        assert asiento.aprobado_por is None and asiento.fecha_aprobacion is None  # BORRADOR
+
+        r = api_admin.post(f"{ASIENTOS}{asiento.uuid}/aprobar/")
+        assert r.status_code == 200, r.content
+        asiento.refresh_from_db()
+        assert asiento.estado == "APROBADO" and asiento.fecha_aprobacion is not None
+        assert asiento.aprobado_por is not None and asiento.aprobado_por.user_id == usuario_admin.id
+        detalle = api_admin.get(f"{ASIENTOS}{asiento.uuid}/").json()
+        assert detalle["aprobado_por_nombre"] and detalle["fecha_aprobacion"]
+
+    def test_patch_a_aprobado_tambien_deja_el_rastro(
+        self, api_admin, usuario_admin, cuentas, periodo
+    ):
+        asiento = _asiento(cuentas, numero="T-2")
+        r = api_admin.patch(f"{ASIENTOS}{asiento.uuid}/", {"estado": "APROBADO"}, format="json")
+        assert r.status_code == 200, r.content
+        asiento.refresh_from_db()
+        assert asiento.aprobado_por.user_id == usuario_admin.id and asiento.fecha_aprobacion
+
+    def test_el_asistente_de_ia_ya_no_existe(self, api_admin):
+        r = api_admin.post(
+            "/api/v1/contabilidad/pendientes/asistente-ia/",
+            {
+                "app_label": "gastos",
+                "modelo": "DocumentoSoporte",
+                "documento_id": 1,
+                "subtotal": "1",
+                "total": "1",
+            },
+            format="json",
+        )
+        assert r.status_code in (404, 405) and "lineas" not in r.content.decode()

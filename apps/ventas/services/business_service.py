@@ -285,21 +285,25 @@ class VentaBusinessService:
         }
 
     @staticmethod
-    def _tax_level_code_emisor(regimen_tributario: str) -> tuple:
+    def _tax_level_code_emisor(
+        regimen_tributario: str, responsable_iva: bool | None = None
+    ) -> tuple:
         """
-        Resuelve (TaxLevelCode, listName, TaxScheme_ID, TaxScheme_Name)
-        para el emisor segun su regimen tributario.
+        Resuelve (TaxLevelCode, listName, TaxScheme_ID, TaxScheme_Name) para el emisor.
 
-        regimen_tributario -> TaxLevelCode DIAN:
-          COMUN / IVA_RESPONSABLE  -> "O-13" (Responsable de IVA) | listName "48"
-          SIMPLIFICADO / PN        -> "R-99-PN" (No responsable)  | listName "49"
-          Gran Contribuyente       -> "O-13"
-          default                  -> "R-99-PN"
+        Con el vocabulario vigente (ORDINARIO/SIMPLE/NO_RESP) manda `responsable_iva`: un contribuyente SIMPLE
+        tambien puede ser responsable de IVA. Sin ese dato (None) queda la lectura historica por palabras clave:
+          responsable de IVA / COMUN / ORDINARIO / IVA / GRAN -> "O-13" | listName "48"
+          resto                                               -> "R-99-PN" (No responsable) | listName "49"
 
         Retorna: (tax_level_code, list_name, tax_scheme_id, tax_scheme_name)
         """
+        if responsable_iva is not None:
+            if responsable_iva:
+                return ("O-13", "48", "01", "IVA")
+            return ("R-99-PN", "49", "ZZ", "No aplica")
         regimen = (regimen_tributario or "").upper().strip()
-        if any(k in regimen for k in ["COMUN", "COMUN", "IVA", "GRAN"]):
+        if any(k in regimen for k in ["COMUN", "ORDINARIO", "IVA", "GRAN"]):
             return ("O-13", "48", "01", "IVA")
         return ("R-99-PN", "49", "ZZ", "No aplica")
 
@@ -380,7 +384,7 @@ class VentaBusinessService:
         empresa = Empresa.get_solo()
         regimen = getattr(empresa, "regimen_tributario", "") or ""
         em_tlc, em_list_name, em_ts_id, em_ts_name = VentaBusinessService._tax_level_code_emisor(
-            regimen
+            regimen, getattr(empresa, "responsable_iva", None)
         )
         nit_empresa = str(getattr(empresa, "nit", "") or "")
         dv_empresa = str(getattr(empresa, "dv", "") or "")
@@ -1281,6 +1285,43 @@ class VentaBusinessService:
                 documento_origen_id=item.id,
             )
 
+    @staticmethod
+    def _revertir_salida_inventario(venta: Venta) -> int:
+        """
+        Devuelve al stock lo que la venta saco al vincularse a su factura (V-10): por cada ItemVenta con una
+        SALIDA_VENTA registrada, una ENTRADA_DEVOLUCION de la misma cantidad, al mismo costo y en la misma sede, para
+        que Kardex y Contabilidad (Pull) queden cuadrados. Idempotente por ('ventas', 'ItemVenta', item.id,
+        ENTRADA_DEVOLUCION). Sin salida registrada no hay nada que devolver. Retorna cuantos items se devolvieron.
+        Auditoria ventas #1 (2026-10-24): borrar la venta dejaba el stock descontado.
+        """
+        from apps.inventario.models import MovimientoInventario as Mov
+        from apps.inventario.services.business_service import KardexService
+
+        devueltos = 0
+        for item in venta.items.filter(producto__isnull=False).only("id", "producto_id"):
+            salida = Mov.objects.filter(
+                documento_origen_app="ventas",
+                documento_origen_modelo="ItemVenta",
+                documento_origen_id=item.id,
+                tipo=Mov.TipoMovimiento.SALIDA_VENTA,
+            ).first()
+            if salida is None:
+                continue
+            KardexService.registrar_movimiento(
+                producto_id=item.producto_id,
+                tipo=Mov.TipoMovimiento.ENTRADA_DEVOLUCION,
+                cantidad=salida.cantidad,
+                costo_unitario=salida.costo_unitario,
+                origen_referencia=f"Reversa venta {venta.uuid}",
+                observaciones="Venta sincronizada eliminada: se devuelve el stock de su salida.",
+                sede_id=salida.sede_id,
+                documento_origen_app="ventas",
+                documento_origen_modelo="ItemVenta",
+                documento_origen_id=item.id,
+            )
+            devueltos += 1
+        return devueltos
+
     # ------------------------------------------------------------------
     # Anular
     # ------------------------------------------------------------------
@@ -1304,6 +1345,7 @@ class VentaBusinessService:
             return False, {"detail": "Error al anular la venta."}, 500
 
     @staticmethod
+    @transaction.atomic
     def eliminar_venta_sincronizada(venta_uuid: str) -> tuple:
         """PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: permite eliminar desde
         Ventas una Venta que fue creada/vinculada por "Sincronizar y validar
@@ -1326,14 +1368,19 @@ class VentaBusinessService:
                     },
                     400,
                 )
+            # Todo o nada (atomic): el stock vuelve, se borran retenciones y venta; si algo falla, nada cambia.
+            devueltos = VentaBusinessService._revertir_salida_inventario(venta)
             VentaRetencionesService.eliminar(venta)
             VentaCRUDService.eliminar_venta_sincronizada(venta)
-            return (
-                True,
-                {"detail": "Venta sincronizada eliminada. La Factura no fue modificada."},
-                200,
-            )
+            detalle = "Venta sincronizada eliminada. La Factura no fue modificada."
+            if devueltos:
+                detalle += f" Se devolvio al inventario el stock de {devueltos} producto(s)."
+            return True, {"detail": detalle}, 200
+        except DjangoValidationError as exc:
+            transaction.set_rollback(True)
+            return False, {"detail": "; ".join(exc.messages)}, 422
         except Exception as exc:
+            transaction.set_rollback(True)
             logger.error("[VentaBS] eliminar_venta_sincronizada error: %s", exc, exc_info=True)
             return False, {"detail": "Error al eliminar la venta sincronizada."}, 500
 

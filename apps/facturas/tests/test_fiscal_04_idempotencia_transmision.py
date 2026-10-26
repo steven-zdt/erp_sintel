@@ -38,6 +38,15 @@ class _TransportQueAcepta:
 class ElectronicInvoiceIdempotenciaTests(SintelTestCase):
     def setUp(self):
         super().setUp()
+        # Estos tests simulan transportes REALES (timeouts, respuestas aceptadas): el bloqueo fiscal unico de la
+        # auditoria (facturas #2) exige la emision autorizada para cualquier transporte distinto del nulo/simulado.
+        from unittest import mock
+
+        patcher = mock.patch(
+            "apps.ventas.services.business_service.EMISION_FISCAL_VENTA_AUTORIZADA", True
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def _factura(
         self, estado=Factura.Estado.BORRADOR, naturaleza=Factura.Naturaleza.VENTA, con_xml=True

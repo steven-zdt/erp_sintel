@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 from apps.ventas.api.serializers import (
@@ -37,7 +37,9 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
     queryset = Venta.objects.none()
     serializer_class = VentaDetailSerializer
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR crea y edita ventas (decision 2026-10-24)
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
@@ -358,7 +360,12 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
             template_name="ventas/offcanvas_sincronizar_facturas.html",
         )
 
-    @action(detail=True, methods=["delete"], url_path="eliminar-sincronizada")
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path="eliminar-sincronizada",
+        permission_classes=[IsAdminOrReadOnly],  # destructivo: solo ADMIN
+    )
     def eliminar_sincronizada(self, request, uuid=None):
         """Elimina (hard delete) una Venta creada/vinculada por "Sincronizar
         y validar facturas" -- la Factura origen (SSoT fiscal) nunca se
@@ -389,7 +396,9 @@ class ResolucionFacturacionViewSet(
     queryset = ResolucionFacturacion.objects.none()
     serializer_class = ResolucionFacturacionSerializer
     pagination_class = StandardResultsSetPagination
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR crea y edita resoluciones; borrar: solo ADMIN
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
     filter_backends = [filters.OrderingFilter]
@@ -439,6 +448,12 @@ class ResolucionFacturacionViewSet(
 
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)
+
+    def get_permissions(self):
+        # Borrar una resolucion de facturacion es destructivo: solo ADMIN (crear/editar: tambien OPERADOR).
+        if self.action == "destroy":
+            return [IsAdminOrReadOnly()]
+        return super().get_permissions()
 
     def destroy(self, request, *args, **kwargs):
         resolucion = self.get_object()

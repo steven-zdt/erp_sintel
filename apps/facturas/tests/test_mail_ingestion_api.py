@@ -171,19 +171,27 @@ def test_anonimo_401(client):
     assert client.get(f"{BASE}runs/").status_code == 401
 
 
-def test_visor_y_operador_leen_pero_no_encolan_ni_importan(api_visor, api_operador, buzon):
+def test_visor_lee_pero_no_encola_ni_importa_y_operador_si_puede(api_visor, api_operador, buzon):
+    """Decision del usuario (auditoria facturas #3, 2026-10-24): OPERADOR y ADMIN ingestan; VISOR solo lee."""
     run = MailIngestionRun.objects.create(task_id="t", mailbox_config=buzon)
     for api in (api_visor, api_operador):
         assert api.get(f"{BASE}runs/").status_code == 200
         assert api.get(f"{BASE}runs/{run.uuid}/").status_code == 200
-        assert (
-            api.post(f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json").status_code
-            == 403
-        )
-        resp = api.post(
-            f"{BASE}runs/{run.uuid}/import-selected/", {"candidate_uuids": [NIL]}, format="json"
-        )
-        assert resp.status_code == 403
+    assert (
+        api_visor.post(f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json").status_code
+        == 403
+    )
+    resp = api_visor.post(
+        f"{BASE}runs/{run.uuid}/import-selected/", {"candidate_uuids": [NIL]}, format="json"
+    )
+    assert resp.status_code == 403
+    # OPERADOR: pasa el permiso (encola el run; el import sin candidatos validos es un error de negocio, no de rol).
+    encolado = api_operador.post(f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json")
+    assert encolado.status_code in (202, 503), encolado.content
+    resp = api_operador.post(
+        f"{BASE}runs/{run.uuid}/import-selected/", {"candidate_uuids": [NIL]}, format="json"
+    )
+    assert resp.status_code != 403, resp.content
 
 
 # --- Lectura ---

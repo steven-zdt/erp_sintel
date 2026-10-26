@@ -9,6 +9,7 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
 from apps.facturas.models import Factura
 from apps.facturas.utils.ubl_parser import fast_get_cufe
 from services.document_ingest.tasks import batch_upload_facturas_task, get_task_status
@@ -68,6 +69,7 @@ class FacturaUBLMixin:
         detail=False,
         methods=["post"],
         url_path="upload-ubl",
+        permission_classes=[IsOperadorOrAdminOrReadOnly],
         parser_classes=[MultiPartParser, FormParser],
     )
     def upload_ubl(self, request: Request) -> Response:
@@ -119,9 +121,7 @@ class FacturaUBLMixin:
             return self._upload_ubl_batch(request, xml_files, rid)
 
         if not single_file:
-            log_up.warning(
-                "upload_ubl missing file", extra={"request_id": rid}
-            )
+            log_up.warning("upload_ubl missing file", extra={"request_id": rid})
             return Response({"error": "missing_xml", "message": "Falta archivo XML."}, status=400)
 
         use_async = request.query_params.get("async", "true").lower() != "false"
@@ -370,7 +370,9 @@ class FacturaUBLMixin:
 
                 if cufe_rapido:
                     factura_existente = (
-                        Factura.objects.filter(cufe=cufe_rapido).only("id", "numero", "cufe").first()
+                        Factura.objects.filter(cufe=cufe_rapido)
+                        .only("id", "numero", "cufe")
+                        .first()
                     )
                     if factura_existente:
                         # Duplicado detectado sin parsing completo
@@ -470,6 +472,7 @@ class FacturaUBLMixin:
         detail=False,
         methods=["post"],
         url_path="upload-document",
+        permission_classes=[IsOperadorOrAdminOrReadOnly],
         parser_classes=[MultiPartParser, FormParser],
     )
     def upload_document(self, request: Request) -> Response:

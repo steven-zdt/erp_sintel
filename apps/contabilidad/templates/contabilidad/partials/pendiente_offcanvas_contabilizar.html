@@ -151,10 +151,6 @@
     <div class="d-flex align-items-center justify-content-between mb-2">
       <h6 class="mb-0 small fw-bold text-primary">LÍNEAS DEL ASIENTO (débito = crédito)</h6>
       <div class="d-flex gap-2">
-        <button type="button" class="btn btn-sm btn-outline-primary" id="btn-ia-sugerir"
-                title="El asistente de IA sugiere las lineas contables. Revisa antes de confirmar.">
-          <i class="bi bi-stars me-1"></i>Diligenciar con IA
-        </button>
         <button type="button" class="btn btn-sm btn-outline-success" id="btn-agregar-linea">
           <i class="bi bi-plus-circle"></i> Agregar línea
         </button>
@@ -306,7 +302,6 @@ inyectar JS arbitrario.
   };
   const API_CUENTAS = '/api/v1/contabilidad/cuentas-contables/';
   const API_CONTABILIZAR = '/api/v1/contabilidad/pendientes/contabilizar-manual/';
-  const API_ASISTENTE_IA = '/api/v1/contabilidad/pendientes/asistente-ia/';
   const CSRF = document.querySelector('meta[name="csrf-token"]')?.content || '';
   // [SEC-A2] Leido desde el <script type="application/json"> renderizado por json_script arriba.
   const SUGERENCIAS = JSON.parse(document.getElementById('sugerencias-puc-data').textContent) || [];
@@ -873,66 +868,6 @@ inyectar JS arbitrario.
     .catch(() => { suggestionsDiv.style.display = 'none'; });
   }
 
-  // ---- ASISTENTE IA ----
-  document.getElementById('btn-ia-sugerir').addEventListener('click', diligenciarConIA);
-
-  function diligenciarConIA() {
-    const btn = document.getElementById('btn-ia-sugerir');
-    const origHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Procesando...';
-    feedback.classList.add('d-none');
-
-    const jwt = window.jwtAuth?.getAccessToken?.() || '';
-    fetch(API_ASISTENTE_IA, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRFToken': CSRF,
-        ...(jwt ? { 'Authorization': `Bearer ${jwt}` } : {}),
-      },
-      credentials: 'same-origin',
-      body: JSON.stringify({
-        app_label: APP_LABEL,
-        modelo: MODELO,
-        documento_id: DOC_ID,
-        numero: DOC_NUM,
-        subtotal: DOC_SUBTOTAL,
-        impuestos: DOC_IMPUESTOS,
-        total: DOC_TOTAL,
-        tercero_nit: DOC_TERCERO_NIT,
-        tercero_nombre: DOC_TERCERO_NOMBRE,
-      }),
-    })
-    .then(async r => {
-      const d = await r.json();
-      if (!r.ok) throw d;
-      return d;
-    })
-    .then(res => {
-      const lineas = res.lineas || [];
-      if (!lineas.length) { mostrarError('La IA no retorno lineas validas.'); return; }
-      // Limpiar lineas actuales e inyectar las sugeridas
-      lineasBody.innerHTML = '';
-      lineas.forEach(l => agregarLinea({
-        codigo: l.cuenta_codigo,
-        nombre: l.cuenta_nombre,
-        debe: l.debe || '',
-        haber: l.haber || '',
-        descripcion: l.descripcion || '',
-      }));
-      if (window.notyf) window.notyf.success('Lineas sugeridas por IA. Revisa y confirma antes de generar.');
-    })
-    .catch(err => {
-      const msg = err?.ia || err?.detail || JSON.stringify(err);
-      mostrarError(Array.isArray(msg) ? msg.join(' ') : String(msg));
-    })
-    .finally(() => {
-      btn.disabled = false;
-      btn.innerHTML = origHtml;
-    });
-  }
-  // ---- FIN ASISTENTE IA ----
 
   function recalcularTotales() {
     let debe = 0, haber = 0;

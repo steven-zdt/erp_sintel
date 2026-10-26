@@ -390,9 +390,7 @@ class CotizacionBridge:
                 "total_con_impuestos": float(cotizacion.total_con_impuestos)
                 if cotizacion.total_con_impuestos
                 else 0.0,
-                "cliente_razon_social": cotizacion.cliente.razon_social
-                if cotizacion.cliente
-                else None,
+                "cliente_razon_social": cotizacion.destinatario_nombre or None,
             }
         except Exception as e:
             from logging import getLogger

@@ -353,9 +353,16 @@ class ContabilidadBusinessService:
         self.crud.eliminar_asiento(asiento_id)
         return {"status": "deleted"}
 
+    def marcar_aprobador(self, asiento_id: int, perfil: Any) -> None:
+        """Deja quien aprobo un asiento que quedo APROBADO sin pasar por `aprobar/` (creado o editado ya
+        aprobado, o contabilizado a mano). No pisa un aprobador que ya exista."""
+        AsientoContable.objects.filter(
+            id=asiento_id, estado="APROBADO", aprobado_por__isnull=True
+        ).update(aprobado_por=perfil)
+
     @transaction.atomic
-    def aprobar_asiento(self, asiento_id: int) -> dict[str, Any]:
-        """Cambia el estado de un asiento a APROBADO validando cuadratura."""
+    def aprobar_asiento(self, asiento_id: int, aprobado_por: Any = None) -> dict[str, Any]:
+        """Cambia el estado de un asiento a APROBADO validando cuadratura y deja quien lo aprobo."""
         asiento = AsientoContable.objects.select_for_update().get(id=asiento_id)
         if asiento.estado == "APROBADO":
             return {"id": asiento.id, "estado": "APROBADO"}  # idempotente (doble clic)
@@ -368,7 +375,8 @@ class ContabilidadBusinessService:
         self._validar_periodo(asiento.fecha)
 
         asiento.estado = "APROBADO"
-        asiento.save(update_fields=["estado"])
+        asiento.aprobado_por = aprobado_por
+        asiento.save(update_fields=["estado", "aprobado_por"])  # save() agrega fecha_aprobacion
         self._recalcular_totales(asiento)
 
         return {"id": asiento.id, "estado": "APROBADO"}
@@ -1453,125 +1461,3 @@ class ContabilidadBusinessService:
                 resumen["extractores"][nombre] = {"error": str(e)}
 
         return resumen
-
-    # ============================================================================
-    # ASISTENTE IA — SUGERENCIA DE LINEAS DE ASIENTO
-    # ============================================================================
-
-    _APP_TIPO_LABEL = {
-        "facturas": "Factura de Venta",
-        "gastos": "Compra/Gasto (Documento Soporte)",
-        "empleados": "Nomina (Devengo de empleado)",
-        "inventario": "Movimiento Reciente de Inventario",
-    }
-
-    def sugerir_lineas_asiento_ia(
-        self, app_label: str, ctx: dict[str, Any]
-    ) -> list[dict[str, Any]]:
-        """
-        Llama al modelo Claude via Anthropic API para sugerir lineas de asiento en partida doble.
-
-        ctx debe contener: numero, subtotal, impuestos, total, tercero_nit, tercero_nombre.
-        Retorna lista de dicts con: cuenta_codigo, cuenta_nombre, debe, haber, descripcion.
-        Las cuentas sugeridas son validadas contra CuentaContable nivel=6.
-        """
-        import json
-        import os
-
-        try:
-            import anthropic
-        except ImportError:
-            raise ValidationError(
-                {"ia": "Paquete anthropic no instalado. Ejecute: pip install anthropic"}
-            ) from None
-
-        api_key = os.environ.get("ANTHROPIC_API_KEY", "")
-        if not api_key:
-            raise ValidationError(
-                {"ia": "ANTHROPIC_API_KEY no configurada en el entorno del servidor."}
-            )
-
-        from apps.contabilidad.services.selectors import filtrar_cuentas_por_app_origen
-
-        qs_cuentas = CuentaContable.objects.filter(activa=True, nivel=6).only(
-            "codigo", "nombre", "tipo"
-        )
-        qs_filtrado = filtrar_cuentas_por_app_origen(qs_cuentas, app_label)
-        cuentas_txt = "\n".join(f"- {c.codigo}: {c.nombre} ({c.tipo})" for c in qs_filtrado[:50])
-        if not cuentas_txt:
-            raise ValidationError(
-                {"ia": "No hay cuentas nivel 6 disponibles para este tipo de documento."}
-            )
-
-        tipo_label = self._APP_TIPO_LABEL.get(app_label, app_label)
-        prompt = (
-            f"Eres un contador experto en NIIF PYMES Colombia con amplio conocimiento del PUC.\n\n"
-            f"Documento a contabilizar:\n"
-            f"- Tipo: {tipo_label}\n"
-            f"- Numero: {ctx.get('numero', 'N/A')}\n"
-            f"- Tercero: {ctx.get('tercero_nombre', 'N/A')} (NIT: {ctx.get('tercero_nit', 'N/A')})\n"
-            f"- Subtotal: $ {ctx.get('subtotal', '0')}\n"
-            f"- Impuestos/Retenciones: $ {ctx.get('impuestos', '0')}\n"
-            f"- Total a pagar/cobrar: $ {ctx.get('total', '0')}\n\n"
-            f"Cuentas PUC nivel 6 disponibles para {tipo_label}:\n{cuentas_txt}\n\n"
-            f"Genera las lineas del asiento contable en partida doble garantizando que "
-            f"la suma del Debe sea exactamente igual a la suma del Haber. "
-            f"Responde UNICAMENTE con un JSON valido (sin markdown, sin texto adicional):\n"
-            f'{{ "lineas": [{{"cuenta_codigo": "string", "debe": 0.00, "haber": 0.00, "descripcion": "string"}}, ...] }}'
-        )
-
-        client = anthropic.Anthropic(api_key=api_key)
-        message = client.messages.create(
-            model="claude-haiku-4-5-20251001",
-            max_tokens=1024,
-            messages=[{"role": "user", "content": prompt}],
-        )
-
-        raw = message.content[0].text.strip()
-        if raw.startswith("```"):
-            raw = raw.split("\n", 1)[1].rsplit("```", 1)[0].strip()
-
-        try:
-            data = json.loads(raw)
-        except json.JSONDecodeError as exc:
-            logger.error("[contabilidad:asistente_ia] JSON invalido de Claude: %s", raw[:200])
-            raise ValidationError({"ia": f"La IA retorno un formato inesperado: {exc}"}) from exc
-
-        lineas_raw = data.get("lineas", [])
-        if not isinstance(lineas_raw, list) or len(lineas_raw) < 2:
-            raise ValidationError({"ia": "La IA no retorno un asiento valido (minimo 2 lineas)."})
-
-        resultado = []
-        for item in lineas_raw:
-            codigo = str(item.get("cuenta_codigo", "")).strip()
-            if not codigo:
-                continue
-            cuenta = (
-                CuentaContable.objects.filter(codigo=codigo, nivel=6, activa=True)
-                .only("codigo", "nombre")
-                .first()
-            )
-            if not cuenta:
-                raise ValidationError(
-                    {"ia": f"La cuenta {codigo} sugerida no existe o no es nivel 6."}
-                )
-            resultado.append(
-                {
-                    "cuenta_codigo": cuenta.codigo,
-                    "cuenta_nombre": cuenta.nombre,
-                    "debe": float(item.get("debe", 0)),
-                    "haber": float(item.get("haber", 0)),
-                    "descripcion": str(item.get("descripcion", "")),
-                }
-            )
-
-        total_debe = sum(r["debe"] for r in resultado)
-        total_haber = sum(r["haber"] for r in resultado)
-        if abs(total_debe - total_haber) >= 0.01:
-            raise ValidationError(
-                {
-                    "ia": f"El asiento sugerido no cuadra: Debe={total_debe:.2f}, Haber={total_haber:.2f}"
-                }
-            )
-
-        return resultado

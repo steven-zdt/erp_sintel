@@ -17,7 +17,7 @@ from apps.compras.requisiciones.services import (
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
@@ -46,7 +46,7 @@ class RequisicionCompraViewSet(RequisicionCompraServiceMixin, ServiceErrorMixin,
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
 
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR crea requisiciones; las aprueba el ADMIN
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["estado", "prioridad", "tipo"]
@@ -146,7 +146,12 @@ class RequisicionCompraViewSet(RequisicionCompraServiceMixin, ServiceErrorMixin,
         except Exception as e:
             return self.handle_service_error(e)
 
-    @action(detail=True, methods=["post"], url_path="aprobar")
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="aprobar",
+        permission_classes=[IsAdminOrReadOnly],  # solo el ADMIN aprueba
+    )
     def aprobar(self, request, uuid=None):
         try:
             comentario = request.data.get("comentario", "")
@@ -158,7 +163,12 @@ class RequisicionCompraViewSet(RequisicionCompraServiceMixin, ServiceErrorMixin,
         except Exception as e:
             return self.handle_service_error(e)
 
-    @action(detail=True, methods=["post"], url_path="rechazar")
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="rechazar",
+        permission_classes=[IsAdminOrReadOnly],  # solo el ADMIN rechaza
+    )
     def rechazar(self, request, uuid=None):
         try:
             motivo = request.data.get("motivo", "")

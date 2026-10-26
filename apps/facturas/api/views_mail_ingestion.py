@@ -27,7 +27,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
 from apps.empresa.models import MailInboxConfig
 from apps.facturas.api.serializers import (
     DocumentProcessingSerializer,
@@ -53,7 +53,9 @@ _CONFIG_NO_ENCONTRADA = {
 
 class _MailIngestionBase:
     authentication_classes = [JWTAuthentication, SessionAuthentication]
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR y ADMIN cargan e ingestan (decision 2026-10-24)
 
     @staticmethod
     def _iso(fecha):

@@ -22,7 +22,7 @@ from rest_framework.response import Response
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 from apps.gastos.models import DocumentoSoporte, ResolucionDIAN
@@ -64,7 +64,7 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
 
     pagination_class = StandardResultsSetPagination
     parser_classes = [JSONParser, FormParser, MultiPartParser]
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR crea y anula gastos (decision 2026-10-24)
     renderer_classes = [JSONRenderer]
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -211,11 +211,15 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
             serializer = self.get_serializer(result)
             return Response(serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
+            # Auditoria gastos #1: el detalle va al log, no al cliente (mapeo central de errores).
             logger.error(f"Error en GastoViewSet.create: {e}", exc_info=True)
-            return Response(
-                {"error": "error_interno", "message": str(e)},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
+            return self.handle_service_error(e)
+
+    def get_permissions(self):
+        # Eliminar fisicamente un gasto es destructivo: solo ADMIN (crear y anular: tambien OPERADOR).
+        if self.action == "destroy":
+            return [IsAdminOrReadOnly()]
+        return super().get_permissions()
 
     def destroy(self, request, *args, **kwargs):
         """

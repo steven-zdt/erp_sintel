@@ -20,7 +20,7 @@ from apps.compras.services import (
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
@@ -55,7 +55,7 @@ class OrdenCompraViewSet(OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelVi
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
 
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR crea ordenes; las aprueba el ADMIN
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["estado", "proveedor__numero_documento"]

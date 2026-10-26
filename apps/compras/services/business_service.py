@@ -680,6 +680,35 @@ class OrdenCompraBusinessService:
             return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
 
     @staticmethod
+    def aplicar_politica_de_aprobacion(orden: OrdenCompra, perfil) -> OrdenCompra:
+        """
+        Politica del usuario (2026-10-24, memoria.md): solo un ADMIN crea una orden y queda APROBADA sola (se registra
+        la autoaprobacion); la orden que crea un OPERADOR pasa a PENDIENTE y espera la aprobacion del ADMIN en el
+        Centro de Aprobaciones. Cualquier otro rol no cambia nada. Un fallo no deshace la creacion: la orden queda
+        en BORRADOR con la advertencia en `orden._advertencias` (p. ej. requisiciones vinculadas sin aprobar).
+        """
+        rol = getattr(getattr(perfil, "user", None), "rol", None)
+        orden._advertencias = []
+        if rol == "ADMIN":
+            ok, resultado, _codigo = OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(
+                str(orden.uuid), usuario=perfil, observacion="Autoaprobada: creada por un ADMIN"
+            )
+            if not ok:
+                orden._advertencias.append(
+                    (resultado or {}).get("message") or "No se pudo autoaprobar la orden."
+                )
+        elif rol == "OPERADOR":
+            ok, resultado, _codigo = OrdenCompraBusinessService.cambiar_estado_orden_compra(
+                str(orden.uuid), "PENDIENTE", usuario=perfil
+            )
+            if not ok:
+                orden._advertencias.append(
+                    (resultado or {}).get("message") or "No se pudo enviar a aprobacion."
+                )
+        orden.refresh_from_db()
+        return orden
+
+    @staticmethod
     def _crear_solicitud_aprobacion(orden: OrdenCompra, usuario) -> tuple[bool, Any]:
         """Crea la SolicitudAprobacion real para esta orden (idempotente --
         si ya hay una PENDIENTE, ApprovalBusinessService.crear_solicitud()
