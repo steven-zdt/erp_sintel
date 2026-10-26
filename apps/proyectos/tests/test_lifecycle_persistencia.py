@@ -150,3 +150,30 @@ class TestLifecyclePersistencia:
         proyecto_en_bd = Proyecto.objects.get(pk=proyecto.pk)
         assert proyecto_en_bd.fase_actual == "INICIO"
         assert HistorialFaseProyecto.objects.filter(proyecto=proyecto).count() == 0
+
+
+class TestHistorialFaseViaPatch:
+    """PATCH con `fase_actual` y `avanzar-fase` dejan el mismo rastro: quien hizo el cambio."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tenant1):
+        self.user = User.objects.create_user(
+            email="lifecycle-patch@test.com", password="test123", rol="ADMIN"
+        )
+
+    def test_patch_de_fase_registra_el_usuario_en_el_historial(self, tenant1):
+        proyecto = Proyecto.objects.create(nombre="Proyecto Patch Fase", fase_actual="BORRADOR")
+        client = APIClient()
+        client.force_authenticate(user=self.user)
+
+        response = client.patch(
+            f"/api/v1/proyectos/{proyecto.uuid}/",
+            {"fase_actual": "INICIO"},
+            format="json",
+        )
+
+        assert response.status_code == status.HTTP_200_OK, response.data
+        historial = HistorialFaseProyecto.objects.get(proyecto=proyecto)
+        assert historial.fase_nueva == "INICIO"
+        assert historial.usuario is not None
+        assert historial.usuario.user_id == self.user.id

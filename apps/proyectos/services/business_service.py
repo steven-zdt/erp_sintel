@@ -609,9 +609,12 @@ def orchestrate_create_proyecto(data):
 
 
 @transaction.atomic
-def orchestrate_update_proyecto(proyecto, data):
+def orchestrate_update_proyecto(proyecto, data, usuario=None):
     """
     Orquestador para la actualizacion de proyectos con logica de negocio.
+
+    `usuario` (Perfil) queda como autor del HistorialFaseProyecto si el PATCH cambia la fase,
+    igual que en `avanzar-fase`.
     """
     if not proyecto:
         raise ValidationError({"proyecto": "Proyecto invalido."})
@@ -680,7 +683,9 @@ def orchestrate_update_proyecto(proyecto, data):
         asignar_snapshot_cliente(proyecto, cliente_id, cliente_nombre)
 
     if nueva_fase and nueva_fase != proyecto.fase_actual:
-        cambiar_fase_proyecto(proyecto, nueva_fase, responsable_id, responsable_nombre)
+        cambiar_fase_proyecto(
+            proyecto, nueva_fase, responsable_id, responsable_nombre, usuario=usuario
+        )
     elif responsable_id is not None or responsable_nombre:
         asignar_snapshot_responsable(proyecto, responsable_id, responsable_nombre)
 

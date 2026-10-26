@@ -341,3 +341,32 @@ class TestGateAprobacionInicio:
         # motivo_rechazo -> comentario_devolucion (#5/#6 del plan).
         assert solicitud.estado == SolicitudAprobacion.Estado.DEVUELTA_CORRECCION
         assert solicitud.comentario_devolucion == "Costos no viables"
+
+
+class TestSinSolicitudPendiente:
+    """Aprobar o devolver un Inicio que no esta pendiente es un estado invalido (422), no un 404."""
+
+    @pytest.fixture(autouse=True)
+    def setup(self, tenant1, usuario_admin):
+        self.usuario, _ = Perfil.objects.get_or_create(user=usuario_admin)
+        self.proyecto = orchestrate_create_proyecto(
+            {"nombre": "Proyecto Sin Solicitud", "tipo_servicio": "PROYECTO_INTEGRAL"}
+        )
+        cambiar_fase_proyecto(self.proyecto, "INICIO")
+        self.proyecto.refresh_from_db()
+
+    def test_aprobar_sin_solicitud_pendiente_es_422(self, tenant1):
+        ok, result, status_code = ProyectoInicioAprobacionService.aprobar(
+            proyecto=self.proyecto, usuario=self.usuario, observacion=""
+        )
+        assert ok is False
+        assert result["error"] == "sin_solicitud_pendiente"
+        assert status_code == 422
+
+    def test_rechazar_sin_solicitud_pendiente_es_422(self, tenant1):
+        ok, result, status_code = ProyectoInicioAprobacionService.rechazar(
+            proyecto=self.proyecto, usuario=self.usuario, motivo="No aplica"
+        )
+        assert ok is False
+        assert result["error"] == "sin_solicitud_pendiente"
+        assert status_code == 422

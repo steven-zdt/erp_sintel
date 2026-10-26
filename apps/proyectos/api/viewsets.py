@@ -211,7 +211,9 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         serializer.is_valid(raise_exception=True)
 
         proyecto = self.proyecto_business_service.orchestrate_update_proyecto(
-            proyecto, serializer.validated_data
+            proyecto,
+            serializer.validated_data,
+            usuario=PerfilCRUDService.perfil_de(request.user),
         )
 
         response_serializer = ProyectoDetailSerializer(proyecto)
@@ -223,7 +225,9 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         serializer.is_valid(raise_exception=True)
 
         proyecto = self.proyecto_business_service.orchestrate_update_proyecto(
-            proyecto, serializer.validated_data
+            proyecto,
+            serializer.validated_data,
+            usuario=PerfilCRUDService.perfil_de(request.user),
         )
 
         response_serializer = ProyectoDetailSerializer(proyecto)

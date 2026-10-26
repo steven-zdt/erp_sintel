@@ -649,7 +649,7 @@ class ProyectoInicioAprobacionService:
                     "error": "sin_solicitud_pendiente",
                     "message": "Este proyecto no tiene una solicitud de aprobacion pendiente.",
                 },
-                404,
+                422,
             )
         return ApprovalBusinessService.aprobar(str(solicitud.uuid), usuario, observacion)
 
@@ -667,7 +667,7 @@ class ProyectoInicioAprobacionService:
                     "error": "sin_solicitud_pendiente",
                     "message": "Este proyecto no tiene una solicitud de aprobacion pendiente.",
                 },
-                404,
+                422,
             )
         # LOOP 2 (PLAN_MARCO_APROBACIONES_EMPRESARIAL_SINTEL_LOOP.md): el
         # motor renombro rechazar() -> devolver_para_correccion() (#5 del
