@@ -18,6 +18,11 @@ from .base import AbstractExtractor, DocumentoEnriquecido, MovimientoResumen
 
 logger = logging.getLogger(__name__)
 
+# Descuadre maximo (en pesos) que se absorbe como ajuste al peso: las facturas
+# electronicas traen subtotal + impuestos que no suman exactamente el total
+# (redondeos del emisor). Un descuadre mayor sigue fallando en el Contabilizador.
+TOLERANCIA_REDONDEO = Decimal("50")
+
 
 class ExtractorFacturas(AbstractExtractor):
     """
@@ -53,6 +58,8 @@ class ExtractorFacturas(AbstractExtractor):
             .exclude(
                 id__in=facturas_contabilizadas,
             )
+            # Factura de cero pesos: no genera movimientos, no hay nada que contabilizar.
+            .exclude(total=0, subtotal=0)
             .only(
                 "id",
                 "numero",
@@ -104,6 +111,30 @@ class ExtractorFacturas(AbstractExtractor):
         dtos = [self._mapear_factura_a_dto(f, cliente_cuentas, proveedor_cuentas) for f in facturas]
         dtos += [self._mapear_nota_a_dto(n) for n in notas]
         return dtos
+
+    @staticmethod
+    def _ajustar_redondeo(lineas: list[LineaTransaccion]) -> None:
+        """
+        Cuadra el asiento con una linea de ajuste al peso si el descuadre es chico.
+
+        Si DEBE < HABER el ajuste va al DEBE (gasto) y viceversa (ingreso). Un
+        descuadre mayor a TOLERANCIA_REDONDEO no se toca: el Contabilizador lo rechaza.
+        """
+        debe = sum((ln.monto for ln in lineas if ln.lado == "DEBE"), Decimal("0"))
+        haber = sum((ln.monto for ln in lineas if ln.lado == "HABER"), Decimal("0"))
+        diferencia = haber - debe
+        if diferencia == 0 or abs(diferencia) > TOLERANCIA_REDONDEO:
+            return
+        if diferencia > 0:
+            lineas.append(
+                LineaTransaccion(concepto="AJUSTE_REDONDEO_GASTO", monto=diferencia, lado="DEBE")
+            )
+        else:
+            lineas.append(
+                LineaTransaccion(
+                    concepto="AJUSTE_REDONDEO_INGRESO", monto=-diferencia, lado="HABER"
+                )
+            )
 
     def _cargar_cuentas_terceros(self, app: str, modelo: str, nits: set) -> dict[str, str | None]:
         """
@@ -183,6 +214,8 @@ class ExtractorFacturas(AbstractExtractor):
             )
             tipo_tx = TipoTransaccion.COMPRA_GASTO
 
+        self._ajustar_redondeo(lineas)
+
         return TransaccionEconomica(
             tipo=tipo_tx,
             fecha=fact.fecha_emision.date()
@@ -254,6 +287,8 @@ class ExtractorFacturas(AbstractExtractor):
             neto = nota.total - retefuente - reteica - reteiva
             lineas.append(LineaTransaccion(concepto="PASIVO_COMPRA_GASTO", monto=neto, lado="DEBE"))
             tipo_tx = TipoTransaccion.COMPRA_NOTA_CREDITO
+
+        self._ajustar_redondeo(lineas)
 
         return TransaccionEconomica(
             tipo=tipo_tx,

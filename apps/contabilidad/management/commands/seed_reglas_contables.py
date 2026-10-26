@@ -36,6 +36,55 @@ COMPROBANTES_DEFECTO = [
 # ============================================================================
 
 REGLAS_DEFECTO = [
+    # AJUSTE AL PESO (ExtractorFacturas._ajustar_redondeo)
+    {
+        "tipo_transaccion": "VENTA_FACTURA",
+        "concepto": "AJUSTE_REDONDEO_GASTO",
+        "cuenta_codigo": "519595",
+        "descripcion": "Ajuste al peso (gasto) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "VENTA_FACTURA",
+        "concepto": "AJUSTE_REDONDEO_INGRESO",
+        "cuenta_codigo": "429505",
+        "descripcion": "Ajuste al peso (ingreso) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "AJUSTE_REDONDEO_GASTO",
+        "cuenta_codigo": "519595",
+        "descripcion": "Ajuste al peso (gasto) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "VENTA_NOTA_CREDITO",
+        "concepto": "AJUSTE_REDONDEO_INGRESO",
+        "cuenta_codigo": "429505",
+        "descripcion": "Ajuste al peso (ingreso) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "COMPRA_GASTO",
+        "concepto": "AJUSTE_REDONDEO_GASTO",
+        "cuenta_codigo": "519595",
+        "descripcion": "Ajuste al peso (gasto) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "COMPRA_GASTO",
+        "concepto": "AJUSTE_REDONDEO_INGRESO",
+        "cuenta_codigo": "429505",
+        "descripcion": "Ajuste al peso (ingreso) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "COMPRA_NOTA_CREDITO",
+        "concepto": "AJUSTE_REDONDEO_GASTO",
+        "cuenta_codigo": "519595",
+        "descripcion": "Ajuste al peso (gasto) por redondeo del documento electronico",
+    },
+    {
+        "tipo_transaccion": "COMPRA_NOTA_CREDITO",
+        "concepto": "AJUSTE_REDONDEO_INGRESO",
+        "cuenta_codigo": "429505",
+        "descripcion": "Ajuste al peso (ingreso) por redondeo del documento electronico",
+    },
     # VENTAS (VENTA_FACTURA)
     {
         "tipo_transaccion": "VENTA_FACTURA",
