@@ -106,7 +106,7 @@ class Factura(BaseModel):
         ),
     )
     prefijo = models.CharField(max_length=10, blank=True, null=True, verbose_name=_("Prefijo"))
-    consecutivo = models.IntegerField(
+    consecutivo = models.BigIntegerField(  # numeros reales de 10 digitos (TV4310310207) no caben en 32 bits
         verbose_name=_("Consecutivo"),
         help_text=_(
             "Consecutivo INTERNO (Origen.INTERNO). Para Origen.EXTERNO vale 0 "
@@ -198,7 +198,11 @@ class Factura(BaseModel):
         max_length=40, blank=True, null=True, verbose_name=_("Teléfono Emisor")
     )
     emisor_actividad_ciiu = models.CharField(
-        max_length=10, blank=True, null=True, verbose_name=_("CIIU Emisor")
+        # Un emisor puede declarar varios codigos CIIU separados por ";" (ej. "3091;4541;4542;4649").
+        max_length=64,
+        blank=True,
+        null=True,
+        verbose_name=_("CIIU Emisor"),
     )
 
     # Snapshot receptor
@@ -325,10 +329,10 @@ class Factura(BaseModel):
     autorizacion_prefijo = models.CharField(
         max_length=10, blank=True, null=True, verbose_name=_("Prefijo autorizado")
     )
-    autorizacion_rango_desde = models.IntegerField(
+    autorizacion_rango_desde = models.BigIntegerField(
         blank=True, null=True, verbose_name=_("Rango desde")
     )
-    autorizacion_rango_hasta = models.IntegerField(
+    autorizacion_rango_hasta = models.BigIntegerField(
         blank=True, null=True, verbose_name=_("Rango hasta")
     )
     autorizacion_vigencia_inicio = models.DateField(
