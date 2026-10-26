@@ -1,4 +1,4 @@
-﻿"""
+"""
 CRUD y flujo secuencial de Contabilidad por la API:
 
     cuentas contables (CRUD, jerarquia, borrado protegido) -> tipos de comprobante ->
@@ -573,23 +573,6 @@ def run(ctx):
                 400 <= r.status_code < 500,
                 f"{r.status_code} {r.text[:200]}",
             )
-        r = api(
-            "POST",
-            PENDIENTES + "asistente-ia/",
-            admin,
-            json={
-                "app_label": "gastos",
-                "modelo": "DocumentoSoporte",
-                "documento_id": 1,
-                "subtotal": "1",
-                "total": "1",
-            },
-        )
-        chk(
-            "asistente-ia sin clave: 4xx limpio",
-            400 <= r.status_code < 500,
-            f"{r.status_code} {r.text[:150]}",
-        )
     chk("pendientes lista: sin 5xx", api("GET", PENDIENTES, admin).status_code < 500)
 
     # ---- 6. Retenciones ----

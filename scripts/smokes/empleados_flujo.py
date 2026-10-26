@@ -150,11 +150,12 @@ def run(ctx):
     if not chk("hay Empresa con NIT (requisito de la nomina electronica)", empresa and empresa.nit):
         return
 
-    # ---- Lectura: anonimo 401, VISOR 200 ----
+    # ---- Lectura: anonimo 401; VISOR solo ve empleados y resoluciones (la nomina trae salarios: 403) ----
     for ruta in (BASE, CON, DEV, RES, LIQ, PER):
         chk(f"GET {ruta} anonimo 401", api("get", ruta, None).status_code == 401)
         r = api("get", ruta, ctx.visor)
-        chk(f"GET {ruta} VISOR 200", r.status_code == 200, r.status_code)
+        esperado = 200 if ruta in (BASE, RES) else 403
+        chk(f"GET {ruta} VISOR {esperado}", r.status_code == esperado, r.status_code)
 
     # =====================================================================
     # 1. Resolucion DIAN (CRUD)
@@ -383,7 +384,7 @@ def run(ctx):
     r = api("post", PER, ctx.admin, json=per_payload)
     chk("periodo duplicado del mismo mes 400", r.status_code == 400, r.text[:200])
     r = api("get", url_per, ctx.visor)
-    chk("periodo GET VISOR 200", r.status_code == 200, r.status_code)
+    chk("periodo GET VISOR 403 (nomina)", r.status_code == 403, r.status_code)
     r = api("patch", url_per, ctx.admin, json={"estado": "PAGADO"})
     chk(
         "PATCH no cambia el estado del periodo",
@@ -511,7 +512,7 @@ def run(ctx):
         f"{r.status_code} {r.text[:150]}",
     )
     r = api("get", url_d1, ctx.visor)
-    chk("nomina GET VISOR 200", r.status_code == 200, r.status_code)
+    chk("nomina GET VISOR 403 (salarios)", r.status_code == 403, r.status_code)
     r = api("get", f"{DEV}?empleado_uuid={e1['uuid']}", ctx.admin)
     chk(
         "historial de nominas del empleado",
@@ -1094,7 +1095,7 @@ def run(ctx):
             r.text[:150],
         )
         r = api("get", url_liq, ctx.visor)
-        chk("liquidacion GET VISOR 200", r.status_code == 200, r.status_code)
+        chk("liquidacion GET VISOR 403 (salarios)", r.status_code == 403, r.status_code)
         r = api("patch", url_liq, ctx.admin, json={"observaciones": f"{TAG} nota"})
         chk("liquidacion PATCH observaciones 200", r.status_code == 200, r.text[:200])
         liq_b = _json(api("get", url_liq, ctx.admin))

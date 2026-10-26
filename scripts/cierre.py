@@ -5,7 +5,7 @@ Uso:
     .venv\\Scripts\\python.exe scripts\\cierre.py              # todo (suite completa)
     .venv\\Scripts\\python.exe scripts\\cierre.py apps\\facturas tests\\test_x.py   # pytest acotado
 
-Corre, en orden: ruff check, manage.py check, makemigrations --check,
+Corre, en orden: ruff check, manage.py check, auditoria de arquitectura (scripts/architecture_audit.py), makemigrations --check,
 spectacular --validate (falla si hay warnings) y pytest. Imprime una linea por
 verificacion y, si algo falla, las ultimas lineas de su salida. Exit 1 si algo falla.
 Los smokes HTTP van aparte: scripts/smoke_http.py scripts/smokes/<app>.py
@@ -40,6 +40,7 @@ def main(rutas_pytest: list[str]) -> int:
     pasos = [
         ("ruff check", [RUFF, "check", "."], 120, None),
         ("manage.py check", [PY, "manage.py", "check"], 120, None),
+        ("architecture audit", [PY, str(RAIZ / "scripts" / "architecture_audit.py")], 120, None),
         (
             "makemigrations --check",
             [PY, "manage.py", "makemigrations", "--check", "--dry-run"],
