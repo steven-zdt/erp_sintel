@@ -43,6 +43,77 @@ def _iso(valor: str) -> date | None:
     return date.fromisoformat(valor) if valor else None
 
 
+ETIQUETAS_EMPRESA = {
+    "grupo_niif": "Grupo NIIF",
+    "tamano_empresarial": "Tamaño empresarial",
+    "matricula_mercantil": "Matrícula mercantil",
+    "fecha_matricula": "Fecha de matrícula",
+    "ultimo_anio_renovado": "Último año renovado",
+    "fecha_renovacion_matricula": "Fecha de renovación",
+    "fecha_inscripcion_rit": "Inscripción en el RIT",
+    "representante_legal_nombre": "Representante legal",
+    "representante_legal_tipo_documento": "Tipo de documento del representante",
+    "representante_legal_documento": "Documento del representante",
+    "representante_legal_desde": "Representante desde",
+}
+# (etiqueta, ruta en `datos`) de lo que se compara entre un certificado y el anterior.
+COMPARABLES = [
+    ("Razón social", "razon_social"),
+    ("Último año renovado", "matricula.ultimo_anio_renovado"),
+    ("Fecha de renovación", "matricula.fecha_renovacion"),
+    ("Grupo NIIF", "grupo_niif"),
+    ("Tamaño empresarial", "tamano_empresarial"),
+    ("Representante legal", "representante_legal.nombre"),
+    ("Documento del representante", "representante_legal.documento"),
+    ("Suplente", "suplente.nombre"),
+    ("Dirección", "ubicacion.direccion"),
+    ("Correo", "ubicacion.email"),
+    ("Teléfonos", "ubicacion.telefonos"),
+    ("Capital autorizado", "capital.autorizado.valor"),
+    ("Capital suscrito", "capital.suscrito.valor"),
+    ("Capital pagado", "capital.pagado.valor"),
+    ("Actividad principal (CIIU)", "actividades.principal"),
+    ("Actividad secundaria (CIIU)", "actividades.secundaria"),
+    ("Otras actividades (CIIU)", "actividades.otras"),
+    ("Objeto social", "objeto_social"),
+    ("Ingresos por actividad ordinaria", "ingresos_actividad_ordinaria"),
+    ("Inscripción en el RIT", "rit.fecha_inscripcion"),
+    ("Sociedad disuelta", "duracion.disuelta"),
+]
+GRUPOS_TEXTO = dict(Empresa.GRUPOS_NIIF)
+TAMANOS_TEXTO = dict(Empresa.TAMANOS)
+
+
+def _en(datos: dict, ruta: str):
+    """Valor de `a.b.c` dentro de `datos` (None si falta algun tramo)."""
+    for tramo in ruta.split("."):
+        if not isinstance(datos, dict):
+            return None
+        datos = datos.get(tramo)
+    return datos
+
+
+def _texto(valor) -> str:
+    if valor in (None, "", []):
+        return "—"
+    if isinstance(valor, bool):
+        return "Sí" if valor else "No"
+    if isinstance(valor, date):
+        return f"{valor:%d/%m/%Y}"
+    if isinstance(valor, list):
+        return ", ".join(str(v) for v in valor)
+    texto = str(valor)
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", texto):
+        return f"{date.fromisoformat(texto):%d/%m/%Y}"
+    texto = str(GRUPOS_TEXTO.get(texto) or TAMANOS_TEXTO.get(texto) or texto)
+    return texto if len(texto) <= 120 else texto[:117] + "…"
+
+
+def _legible(cambio: dict) -> dict[str, str]:
+    """El antes/despues de un cambio como texto para mostrar (fechas dd/mm/aaaa, grupos con su nombre)."""
+    return {"antes": _texto(cambio["antes"]), "despues": _texto(cambio["despues"])}
+
+
 class CertificadoExistenciaService:
     @staticmethod
     def vigente() -> CertificadoExistencia | None:
@@ -102,9 +173,8 @@ class CertificadoExistenciaService:
         return certificado, True
 
     @staticmethod
-    @transaction.atomic
-    def aplicar(certificado: CertificadoExistencia) -> list[dict[str, Any]]:
-        """Copia los datos certificados a la Empresa. Devuelve los cambios [{campo, antes, despues}]."""
+    def _datos_para_empresa(certificado: CertificadoExistencia) -> dict[str, Any]:
+        """Lo que el certificado fija en la Empresa (campo -> valor nuevo)."""
         empresa = certificado.empresa
         d = certificado.datos
         rep = d.get("representante_legal") or {}
@@ -126,14 +196,61 @@ class CertificadoExistenciaService:
                 "representante_legal_desde": _iso(acta.get("fecha_inscripcion", ""))
                 or empresa.representante_legal_desde,
             }
+        return nuevos
+
+    @classmethod
+    def _diferencias(cls, certificado: CertificadoExistencia) -> list[dict[str, Any]]:
+        empresa = certificado.empresa
         cambios = []
-        for campo, valor in nuevos.items():
+        for campo, valor in cls._datos_para_empresa(certificado).items():
             if valor in (None, "") and getattr(empresa, campo) not in (None, ""):
                 continue  # el certificado no trae el dato: no se borra lo que ya hay
             antes = getattr(empresa, campo)
             if antes != valor:
                 cambios.append({"campo": campo, "antes": antes, "despues": valor})
-                setattr(empresa, campo, valor)
+        return cambios
+
+    @classmethod
+    def cambios_propuestos(cls, certificado: CertificadoExistencia) -> list[dict[str, Any]]:
+        """Lo que `aplicar` cambiaria en la Empresa, sin tocarla: [{campo, etiqueta, antes, despues}]."""
+        return [
+            {**c, "etiqueta": ETIQUETAS_EMPRESA.get(c["campo"], c["campo"]), **_legible(c)}
+            for c in cls._diferencias(certificado)
+        ]
+
+    @classmethod
+    def cambios_vs_anterior(cls, certificado: CertificadoExistencia) -> dict[str, Any]:
+        """Diferencias de este certificado frente al anterior (renovaciones, nuevo representante, capital...)."""
+        anterior = (
+            CertificadoExistencia.objects.filter(
+                empresa=certificado.empresa, fecha_expedicion__lt=certificado.fecha_expedicion
+            )
+            .order_by("-fecha_expedicion", "-created_at")
+            .first()
+        )
+        if anterior is None:
+            return {"anterior": None, "cambios": []}
+        cambios = []
+        for etiqueta, ruta in COMPARABLES:
+            antes, despues = _en(anterior.datos, ruta), _en(certificado.datos, ruta)
+            if antes != despues:
+                cambios.append(
+                    {
+                        "campo": ruta,
+                        "etiqueta": etiqueta,
+                        **_legible({"antes": antes, "despues": despues}),
+                    }
+                )
+        return {"anterior": str(anterior.uuid), "cambios": cambios}
+
+    @classmethod
+    @transaction.atomic
+    def aplicar(cls, certificado: CertificadoExistencia) -> list[dict[str, Any]]:
+        """Copia los datos certificados a la Empresa. Devuelve los cambios [{campo, antes, despues}]."""
+        empresa = certificado.empresa
+        cambios = cls._diferencias(certificado)
+        for c in cambios:
+            setattr(empresa, c["campo"], c["despues"])
         if cambios:
             empresa.save()
         certificado.aplicado_en = timezone.now()
@@ -170,7 +287,7 @@ class CertificadoExistenciaService:
                 "No hay empresa.",
                 "Completa los datos de la empresa.",
             )
-            return cls._resumen(items, None)
+            return cls._resumen(items, None, None, hoy)
 
         if cert is None:
             add(
@@ -182,8 +299,9 @@ class CertificadoExistenciaService:
                 "que la matrícula mercantil esté al día. Bancos, DIAN y entidades públicas lo piden.",
                 "Súbelo en Empresa → Existencia y representación legal.",
             )
+            items += cls._rut_vigencia(empresa, hoy)
             items += cls._contabilidad(empresa, None, hoy)
-            return cls._resumen(items, None)
+            return cls._resumen(items, None, empresa, hoy)
 
         d = cert.datos
         dias = (hoy - cert.fecha_expedicion).days
@@ -244,14 +362,16 @@ class CertificadoExistenciaService:
             )
 
         items += cls._matricula(d, hoy)
+        items += cls._sin_aplicar(cert)
+        items += cls._rut_vigencia(empresa, hoy)
         items += cls._representante(empresa, d)
         items += cls._rut(empresa, d)
         items += cls._marco_contable(empresa, d)
         items += cls._contabilidad(empresa, d, hoy)
-        return cls._resumen(items, cert)
+        return cls._resumen(items, cert, empresa, hoy)
 
-    @staticmethod
-    def _resumen(items, cert) -> dict[str, Any]:
+    @classmethod
+    def _resumen(cls, items, cert, empresa, hoy) -> dict[str, Any]:
         peor = max((_GRAVEDAD[i["estado"]] for i in items), default=0)
         return {
             "estado": next(k for k, v in _GRAVEDAD.items() if v == peor),
@@ -259,7 +379,101 @@ class CertificadoExistenciaService:
             "avisos": sum(i["estado"] == AVISO for i in items),
             "items": items,
             "certificado_uuid": str(cert.uuid) if cert else None,
+            "documentos": cls._documentos(empresa, cert, hoy),
         }
+
+    @classmethod
+    def _documentos(cls, empresa, cert, hoy) -> dict[str, Any]:
+        """Estado de los dos documentos que cambian con el tiempo: el RUT (DIAN) y el certificado (matricula)."""
+        if empresa is None:
+            return {"rut": None, "certificado": None}
+        ArchivoRut = django_apps.get_model("core", "ArchivoRut")
+        archivos = ArchivoRut.objects.filter(
+            entidad_tipo="EMPRESA", entidad_ref=str(empresa.pk)
+        ).order_by("-vinculado_en", "-created_at")[:10]
+        rut = {
+            "cargado": empresa.rut_verificado_en is not None,
+            "verificado_en": empresa.rut_verificado_en.isoformat()
+            if empresa.rut_verificado_en
+            else None,
+            "dias": (hoy - timezone.localtime(empresa.rut_verificado_en).date()).days
+            if empresa.rut_verificado_en
+            else None,
+            "numero_formulario": empresa.numero_formulario_rut,
+            "archivos": [
+                {
+                    "uuid": str(a.uuid),
+                    "nombre_original": a.nombre_original,
+                    "fecha": (a.vinculado_en or a.created_at).isoformat(),
+                    "descarga": f"/api/v1/documentos/rut/archivos/{a.uuid}/",
+                }
+                for a in archivos
+            ],
+        }
+        certificado = None
+        if cert is not None:
+            certificado = {
+                "uuid": str(cert.uuid),
+                "fecha_expedicion": cert.fecha_expedicion.isoformat(),
+                "dias": (hoy - cert.fecha_expedicion).days,
+                "aplicado_en": cert.aplicado_en.isoformat() if cert.aplicado_en else None,
+                "cambios_pendientes": len(cls._diferencias(cert)),
+                "ultimo_anio_renovado": empresa.ultimo_anio_renovado,
+            }
+        return {"rut": rut, "certificado": certificado}
+
+    @classmethod
+    def _sin_aplicar(cls, cert) -> list[dict[str, str]]:
+        """El certificado vigente trae datos que la empresa aun no tiene."""
+        pendientes = cls._diferencias(cert)
+        if not pendientes:
+            return []
+        nombres = ", ".join(ETIQUETAS_EMPRESA.get(c["campo"], c["campo"]) for c in pendientes[:4])
+        return [
+            {
+                "codigo": "certificado_sin_aplicar",
+                "area": "Legal",
+                "estado": AVISO,
+                "titulo": f"El certificado vigente trae {len(pendientes)} cambio(s) sin aplicar a la empresa",
+                "detalle": f"Por ejemplo: {nombres}.",
+                "accion": "Revisa los cambios y usa «Aplicar a la empresa».",
+            }
+        ]
+
+    @staticmethod
+    def _rut_vigencia(empresa, hoy) -> list[dict[str, str]]:
+        """El RUT cambia cuando cambian los datos tributarios: se avisa si nunca se cargo o lleva mas de un ano."""
+        base = {"codigo": "rut_actualizado", "area": "Fiscal"}
+        if empresa.rut_verificado_en is None:
+            return [
+                {
+                    **base,
+                    "estado": AVISO,
+                    "titulo": "El RUT de la empresa no se ha cargado",
+                    "detalle": "Sin el RUT no se pueden cruzar las responsabilidades fiscales ni el representante legal.",
+                    "accion": "Cárgalo en «Editar empresa» → Leer RUT.",
+                }
+            ]
+        dias = (hoy - timezone.localtime(empresa.rut_verificado_en).date()).days
+        if dias > 365:
+            return [
+                {
+                    **base,
+                    "estado": AVISO,
+                    "titulo": f"El RUT se cargó hace {dias} días",
+                    "detalle": "El RUT se actualiza cada vez que cambian los datos tributarios (responsabilidades, actividad, dirección, representante).",
+                    "accion": "Descarga el RUT vigente en la DIAN y cárgalo de nuevo si hubo cambios.",
+                }
+            ]
+        return [
+            {
+                **base,
+                "estado": OK,
+                "titulo": f"RUT cargado hace {dias} días",
+                "detalle": "",
+                "accion": "",
+            }
+        ]
 
     @staticmethod
     def _matricula(d, hoy) -> list[dict[str, str]]:

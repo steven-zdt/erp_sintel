@@ -355,3 +355,170 @@ def test_editar_empresa_pide_el_certificado(api_admin, api_visor, sintel):
     assert (
         "data-cert-root" not in api_visor.get("/api/v1/empresas/gestor-offcanvas/").content.decode()
     )
+
+
+# ------------------------------------------------------------------ actualizar: ver que cambia antes de aplicar
+POC = Path(__file__).resolve().parents[3] / "docs" / "rut_digest" / "poc_rut_sintel_2026.json"
+
+
+@pytest.mark.django_db
+def test_cambios_propuestos_antes_de_aplicar(api_admin, sintel):
+    uuid = _subir(api_admin).json()["uuid"]
+    r = api_admin.get(f"{URL}{uuid}/cambios/")
+    assert r.status_code == 200
+    propuestos = {c["campo"]: c for c in r.json()["propuestos"]}
+    assert propuestos["grupo_niif"]["despues"] == "Grupo 2 (NIIF para Pymes)"
+    assert (
+        propuestos["grupo_niif"]["etiqueta"] == "Grupo NIIF"
+        and propuestos["grupo_niif"]["antes"] == "—"
+    )
+    assert propuestos["fecha_matricula"]["despues"] == "28/09/2017"  # fechas legibles
+    sintel.refresh_from_db()
+    assert sintel.grupo_niif == ""  # solo era una vista previa: no se toco la empresa
+    api_admin.post(f"{URL}{uuid}/aplicar/")
+    assert api_admin.get(f"{URL}{uuid}/cambios/").json()["propuestos"] == []
+
+
+@pytest.mark.django_db
+def test_la_carga_trae_los_cambios_propuestos(api_admin, sintel):
+    cuerpo = _subir(api_admin).json()
+    assert {c["campo"] for c in cuerpo["cambios_propuestos"]} >= {
+        "grupo_niif",
+        "matricula_mercantil",
+    }
+    assert cuerpo["cambios_vs_anterior"] == {"anterior": None, "cambios": []}
+
+
+@pytest.mark.django_db
+def test_un_certificado_nuevo_muestra_que_cambio_frente_al_anterior(api_admin, sintel, lectura):
+    _subir(api_admin)
+    nuevo = json.loads(json.dumps(lectura))
+    nuevo["datos"]["fecha_expedicion"] = "2027-04-05"
+    nuevo["datos"]["matricula"]["ultimo_anio_renovado"] = 2027
+    nuevo["datos"]["matricula"]["fecha_renovacion"] = "2027-03-20"
+    nuevo["datos"]["capital"]["pagado"]["valor"] = "25000000.00"
+    nuevo["datos"]["representante_legal"] = {
+        "cargo": "Representante Legal",
+        "nombre": "Ana Perez",
+        "tipo_documento": "CC",
+        "documento": "1000",
+    }
+    certificado_service.leer_certificado = lambda contenido: (
+        nuevo
+    )  # el autouse lo restaura en cada prueba
+    cuerpo = _subir(api_admin, PDF + b"nuevo", nombre="Camara_2027.pdf").json()
+    antes_despues = {
+        c["etiqueta"]: (c["antes"], c["despues"]) for c in cuerpo["cambios_vs_anterior"]["cambios"]
+    }
+    assert antes_despues["Último año renovado"] == ("2026", "2027")
+    assert antes_despues["Fecha de renovación"] == ("31/03/2026", "20/03/2027")
+    assert antes_despues["Capital pagado"] == ("0.00", "25000000.00")
+    assert antes_despues["Representante legal"] == (
+        "Christian Steven Dominguez Torres",
+        "Ana Perez",
+    )
+    assert "Razón social" not in antes_despues  # lo que no cambio no aparece
+    assert cuerpo["cambios_vs_anterior"]["anterior"] is not None
+    assert cuerpo["vigente"] is True
+
+
+@pytest.mark.django_db
+def test_la_alineacion_avisa_del_certificado_sin_aplicar(api_admin, sintel):
+    uuid = _subir(api_admin).json()["uuid"]
+    r = _por_codigo(api_admin.get(f"{URL}alineacion/").json())
+    assert r["certificado_sin_aplicar"]["estado"] == "AVISO"
+    doc = api_admin.get(f"{URL}alineacion/").json()["documentos"]["certificado"]
+    assert doc["uuid"] == uuid and doc["cambios_pendientes"] > 0 and doc["aplicado_en"] is None
+    api_admin.post(f"{URL}{uuid}/aplicar/")
+    r = _por_codigo(api_admin.get(f"{URL}alineacion/").json())
+    assert "certificado_sin_aplicar" not in r
+    assert (
+        api_admin.get(f"{URL}alineacion/").json()["documentos"]["certificado"]["cambios_pendientes"]
+        == 0
+    )
+
+
+@pytest.mark.django_db
+def test_el_estado_del_rut_en_la_alineacion(sintel, usuario_admin):
+    from django.utils import timezone
+
+    from apps.core.models import ArchivoRut
+
+    CertificadoExistenciaService.registrar(PDF, "c.pdf", usuario_admin)
+
+    def codigo(hoy=None):
+        return _por_codigo(CertificadoExistenciaService.alineacion(hoy))["rut_actualizado"]
+
+    assert codigo()["estado"] == "AVISO"  # nunca se cargo el RUT
+    assert CertificadoExistenciaService.alineacion()["documentos"]["rut"]["cargado"] is False
+    sintel.rut_verificado_en = timezone.now()
+    sintel.save()
+    assert codigo()["estado"] == "OK"
+    assert (
+        codigo(timezone.localdate().replace(year=timezone.localdate().year + 2))["estado"]
+        == "AVISO"
+    )  # >1 ano
+    archivo = ArchivoRut.objects.create(
+        nombre_original="RUT.pdf",
+        sha256="a" * 64,
+        tamano=3,
+        entidad_tipo="EMPRESA",
+        entidad_ref=str(sintel.pk),
+    )
+    rut = CertificadoExistenciaService.alineacion()["documentos"]["rut"]
+    assert rut["dias"] == 0 and [a["uuid"] for a in rut["archivos"]] == [str(archivo.uuid)]
+
+
+@pytest.mark.django_db
+def test_vista_previa_de_actualizar_la_empresa_con_un_rut(api_admin, api_visor, sintel):
+    datos = json.loads(POC.read_text(encoding="utf-8"))
+    r = api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json")
+    assert r.status_code == 200, r.content
+    cuerpo = r.json()
+    cambios = {c["campo"]: c for c in cuerpo["cambios"]}
+    assert cuerpo["existe"] is True
+    assert cambios["direccion"] == {
+        "campo": "direccion",
+        "etiqueta": "Dirección",
+        "antes": "Calle 1 # 2-3",
+        "despues": "CL 30 A SUR 68 D 20",
+    }
+    assert cambios["ciiu_principal"]["despues"] == "8020"
+    assert "nit" not in cambios  # el NIT de la empresa ya es el del RUT
+    sintel.refresh_from_db()
+    assert (
+        sintel.direccion == "Calle 1 # 2-3" and sintel.rut_verificado_en is None
+    )  # no guarda nada
+    assert (
+        api_visor.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json").status_code
+        == 403
+    )
+
+
+@pytest.mark.django_db
+def test_la_vista_previa_rechaza_un_rut_invalido_y_ajustes_ajenos(api_admin, sintel):
+    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos["identificacion"]["dv"] = 9  # el DV real es 1
+    assert (
+        api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json").status_code
+        == 422
+    )
+    datos = json.loads(POC.read_text(encoding="utf-8"))
+    r = api_admin.post(
+        "/api/v1/empresas/rut-cambios/",
+        {"datos": datos, "ajustes": {"owner_email": "x@y.co"}},
+        format="json",
+    )
+    assert r.status_code in (400, 422)
+
+
+@pytest.mark.django_db
+def test_sin_cambios_cuando_la_empresa_ya_tiene_ese_rut(api_admin, sintel):
+    datos = json.loads(POC.read_text(encoding="utf-8"))
+    api_admin.post(
+        "/api/v1/empresas/desde-rut/",
+        {"datos": datos, "sobrescribir": True, "sincronizar": False},
+        format="json",
+    )
+    r = api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json")
+    assert r.status_code == 200 and r.json()["cambios"] == []

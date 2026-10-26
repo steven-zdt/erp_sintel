@@ -147,6 +147,30 @@ class EmpresaViewSet(viewsets.ModelViewSet):
 
     @extend_schema(
         request=DesdeRutEmpresaSerializer,
+        responses={200: OpenApiTypes.OBJECT, 422: OpenApiTypes.OBJECT},
+    )
+    @action(detail=False, methods=["post"], url_path="rut-cambios", url_name="rut-cambios")
+    def rut_cambios(self, request: Request) -> Response:
+        """
+        POST /empresas/rut-cambios/ -- vista previa de actualizar la empresa con un RUT ya leido: que campos
+        cambiarian ({campo, etiqueta, antes, despues}). No guarda nada. 422 si el RUT no pasa la validacion tributaria.
+        """
+        entrada = DesdeRutEmpresaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            cambios = EmpresaService.cambios_desde_rut(
+                entrada.validated_data["datos"], ajustes=entrada.validated_data.get("ajustes")
+            )
+        except (DRFValidationError, DjangoValidationError) as exc:
+            detalle = exc.detail if isinstance(exc, DRFValidationError) else exc.message_dict
+            return Response(
+                {"codigo": "datos_invalidos", "mensaje": "El RUT no es valido", "detalle": detalle},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        return Response({"existe": Empresa.get_solo() is not None, "cambios": cambios})
+
+    @extend_schema(
+        request=DesdeRutEmpresaSerializer,
         responses={
             201: OpenApiTypes.OBJECT,
             200: OpenApiTypes.OBJECT,

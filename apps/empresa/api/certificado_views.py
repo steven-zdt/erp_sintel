@@ -6,6 +6,7 @@ Montada en /api/v1/empresas/certificados-existencia/ (config via apps/empresa/ap
   GET    /                    certificados guardados, el mas reciente primero (ADMIN/OPERADOR)
   GET    /<uuid>/             detalle con la lectura completa
   GET    /<uuid>/descargar/   el PDF guardado (storage privado, solo por aqui)
+  GET    /<uuid>/cambios/     vista previa: que cambiaria en la empresa y que cambio frente al certificado anterior
   POST   /<uuid>/aplicar/     copia grupo NIIF, matricula, RIT y representante legal a la empresa (ADMIN)
   GET    /alineacion/         cruce certificado <-> RUT <-> contabilidad (responsabilidades fiscales)
 
@@ -146,6 +147,8 @@ class CertificadoExistenciaViewSet(ServiceErrorMixin, BaseModelViewSet):
             ).data,
             "creado": creado,
             "cambios": cambios,
+            "cambios_propuestos": CertificadoExistenciaService.cambios_propuestos(certificado),
+            "cambios_vs_anterior": CertificadoExistenciaService.cambios_vs_anterior(certificado),
             "alineacion": CertificadoExistenciaService.alineacion(),
         }
         return Response(cuerpo, status=status.HTTP_201_CREATED if creado else status.HTTP_200_OK)
@@ -165,6 +168,19 @@ class CertificadoExistenciaViewSet(ServiceErrorMixin, BaseModelViewSet):
             filename=certificado.nombre_original
             or f"certificado-existencia-{certificado.fecha_expedicion}.pdf",
             content_type="application/pdf",
+        )
+
+    @extend_schema(responses={200: dict})
+    @action(detail=True, methods=["get"], url_path="cambios")
+    def cambios(self, request, uuid=None):
+        """Vista previa, sin guardar: lo que cambiaria en la empresa si se aplica este certificado
+        (`propuestos`) y lo que cambio frente al certificado anterior (`vs_anterior`)."""
+        certificado = self.get_object()
+        return Response(
+            {
+                "propuestos": CertificadoExistenciaService.cambios_propuestos(certificado),
+                "vs_anterior": CertificadoExistenciaService.cambios_vs_anterior(certificado),
+            }
         )
 
     @extend_schema(request=None, responses={200: dict})

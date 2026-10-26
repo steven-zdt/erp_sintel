@@ -105,6 +105,7 @@
     actual = { datos: res.datos, sugerencia: sug, estado: res.estado_digest, archivoRutUuid: res.archivo_rut_uuid || null };
     const avisos = [];
     if (existeEmpresa()) {
+      mostrarCambios(res.datos);
       avisos.push('La empresa ya está registrada: al guardar se actualizará con los datos de este RUT.');
       if (nitAnterior && nitAnterior !== e.nit) {
         avisos.push('El NIT cambia de ' + nitAnterior + ' a ' + e.nit + ': la sincronización revisará la naturaleza de las facturas.');
@@ -112,6 +113,34 @@
     }
     const nit = e.nit + (sug.dv !== null && sug.dv !== undefined ? '-' + sug.dv : '');
     return { titulo: e.razon_social, detalle: 'NIT ' + nit + (sug.ciiu_principal ? ' · CIIU ' + sug.ciiu_principal : ''), avisos };
+  }
+
+  /**
+   * Actualizar el RUT: lista en el panel de revisión que cambiaría en la empresa (POST /empresas/rut-cambios/, no guarda
+   * nada) para que el usuario vea el efecto antes de guardar. Llega después de pintar el panel y se agrega a sus avisos.
+   */
+  function mostrarCambios(datos) {
+    w.Sintel.Core.Http.post('/api/v1/empresas/rut-cambios/', { datos }).then((r) => {
+      const ul = d.querySelector(OFFCANVAS + ' #rut-avisos');
+      if (!r.ok || !ul) return;
+      const cambios = (r.data && r.data.cambios) || [];
+      const cab = d.createElement('li');
+      cab.className = 'fw-semibold';
+      cab.textContent = cambios.length
+        ? 'Cambios respecto a lo registrado (' + cambios.length + '):'
+        : 'No hay cambios respecto a lo registrado.';
+      ul.appendChild(cab);
+      cambios.slice(0, 12).forEach((c) => {
+        const li = d.createElement('li');
+        li.textContent = c.etiqueta + ': ' + c.antes + ' → ' + c.despues;
+        ul.appendChild(li);
+      });
+      if (cambios.length > 12) {
+        const mas = d.createElement('li');
+        mas.textContent = 'y ' + (cambios.length - 12) + ' más.';
+        ul.appendChild(mas);
+      }
+    });
   }
 
   function quitar() {

@@ -151,7 +151,73 @@
     pintarVigente(raiz, detalle);
     pintarHistorial(raiz, filas);
     const al = await Http.get(API + 'alineacion/');
-    if (al.ok) pintarAlineacion(raiz, al.data);
+    if (al.ok) {
+      pintarAlineacion(raiz, al.data);
+      pintarDocumentos(raiz, al.data.documentos);
+    }
+    if (detalle) {
+      const c = await Http.get(API + detalle.uuid + '/cambios/');
+      if (c.ok) pintarCambios(raiz, c.data);
+    }
+  }
+
+  /** Lista "campo: antes → después" (textContent). `vacio` es el texto si no hay cambios. */
+  function pintarLista(ul, cambios) {
+    ul.replaceChildren();
+    cambios.forEach((c) => {
+      const li = el('li');
+      li.appendChild(el('strong', null, c.etiqueta + ': '));
+      li.appendChild(el('span', 'text-muted', c.antes));
+      li.appendChild(el('span', null, ' → '));
+      li.appendChild(el('span', null, c.despues));
+      ul.appendChild(li);
+    });
+  }
+
+  /** Qué cambiaría en la empresa al aplicar el certificado vigente y qué cambió frente al anterior. */
+  function pintarCambios(raiz, data) {
+    const caja = q(raiz, 'cambios');
+    if (!caja) return;
+    const prop = data.propuestos || [];
+    const ant = (data.vs_anterior || {}).cambios || [];
+    q(raiz, 'cambios-titulo').textContent = prop.length
+      ? 'Esto cambiaría en la empresa al aplicar este certificado (' + prop.length + ')'
+      : 'La empresa ya tiene los datos de este certificado.';
+    pintarLista(q(raiz, 'cambios-lista'), prop);
+    const tituloAnt = q(raiz, 'anterior-titulo');
+    tituloAnt.classList.toggle('d-none', !ant.length);
+    pintarLista(q(raiz, 'anterior-lista'), ant);
+    caja.classList.remove('d-none');
+  }
+
+  /** Tarjetas de los dos documentos que cambian: el RUT (DIAN) y el certificado de la matrícula. */
+  function pintarDocumentos(raiz, docs) {
+    const caja = q(raiz, 'docs');
+    if (!caja || !docs) return;
+    caja.classList.remove('d-none');
+    const rut = docs.rut || {};
+    q(raiz, 'rut-estado').textContent = rut.cargado
+      ? 'Cargado el ' + fecha((rut.verificado_en || '').slice(0, 10)) + ' (hace ' + rut.dias + ' días)'
+        + (rut.numero_formulario ? ' · formulario ' + rut.numero_formulario : '')
+      : 'Aún no se ha cargado el RUT.';
+    const ul = q(raiz, 'rut-archivos');
+    ul.replaceChildren();
+    (rut.archivos || []).forEach((a) => {
+      const li = el('li');
+      const enlace = el('a');
+      enlace.href = a.descarga;
+      enlace.target = '_blank';
+      enlace.rel = 'noopener';
+      enlace.textContent = 'RUT del ' + fecha((a.fecha || '').slice(0, 10)) + ' (PDF)';
+      li.appendChild(enlace);
+      ul.appendChild(li);
+    });
+    const cert = docs.certificado;
+    q(raiz, 'matricula-estado').textContent = cert
+      ? 'Certificado del ' + fecha(cert.fecha_expedicion) + ' (' + cert.dias + ' días)'
+        + (cert.ultimo_anio_renovado ? ' · matrícula renovada ' + cert.ultimo_anio_renovado : '')
+        + (cert.cambios_pendientes ? ' · ' + cert.cambios_pendientes + ' cambio(s) sin aplicar' : ' · aplicado a la empresa')
+      : 'Aún no se ha subido el certificado.';
   }
 
   async function subir(raiz) {
@@ -199,6 +265,12 @@
     }
     const ap = q(raiz, 'aplicar');
     if (ap) ap.addEventListener('click', () => aplicar(raiz));
+    // Actualizar el RUT: se abre "Editar empresa", donde "Leer RUT" muestra que cambia antes de guardar.
+    const rutBtn = q(raiz, 'rut-actualizar');
+    if (rutBtn) rutBtn.addEventListener('click', () => { const b = d.getElementById('btn-empresa-editar'); if (b) b.click(); });
+    // Actualizar la matricula: se sube el certificado nuevo (queda como el vigente).
+    const matBtn = q(raiz, 'matricula-actualizar');
+    if (matBtn && input) matBtn.addEventListener('click', () => { if (input.scrollIntoView) input.scrollIntoView({ block: 'center' }); input.click(); });
     refrescar(raiz);
   }
 

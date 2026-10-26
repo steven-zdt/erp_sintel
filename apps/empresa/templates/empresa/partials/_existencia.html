@@ -13,6 +13,34 @@
     </div>
   </div>
 
+  {# Los dos documentos que cambian con el tiempo (RUT: cuando cambian los datos tributarios; certificado: cada renovación #}
+  {# de la matrícula y ante cualquier reforma): estado de cada uno y el botón para actualizarlo. #}
+  {% if modo|default:'tab' == 'tab' %}
+  <div class="erp-cert__docs d-none" data-cert-docs>
+    <div class="erp-cert__doc" data-cert-doc-rut>
+      <div class="erp-cert__doc-titulo"><i class="bi bi-file-earmark-text me-1"></i>RUT (DIAN)</div>
+      <div class="erp-cert__doc-estado" data-cert-rut-estado></div>
+      <ul class="erp-cert__doc-lista" data-cert-rut-archivos></ul>
+      {% if request.user.rol == "ADMIN" %}
+      <button type="button" class="btn btn-sm btn-outline-primary" data-cert-rut-actualizar>
+        <i class="bi bi-arrow-repeat me-1"></i>Actualizar RUT
+      </button>
+      <div class="form-text">Cambia cuando se modifican responsabilidades, actividad, dirección o representante. Se abre «Editar empresa» → Leer RUT, que muestra qué cambia antes de guardar.</div>
+      {% endif %}
+    </div>
+    <div class="erp-cert__doc" data-cert-doc-matricula>
+      <div class="erp-cert__doc-titulo"><i class="bi bi-bank2 me-1"></i>Matrícula mercantil (Cámara de Comercio)</div>
+      <div class="erp-cert__doc-estado" data-cert-matricula-estado></div>
+      {% if request.user.rol == "ADMIN" %}
+      <button type="button" class="btn btn-sm btn-outline-primary" data-cert-matricula-actualizar>
+        <i class="bi bi-arrow-repeat me-1"></i>Subir certificado nuevo
+      </button>
+      <div class="form-text">Se renueva cada año (31 de marzo) y cambia con cualquier reforma. Sube el certificado nuevo: queda como vigente y verás qué cambió.</div>
+      {% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   {# Se muestra mientras no haya certificado: pide subirlo #}
   <div class="erp-cert__pedir d-none" data-cert-pedir role="note">
     <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
@@ -44,6 +72,13 @@
       {% endif %}
     </div>
     <ul class="erp-cert__avisos small mb-0 d-none" data-cert-advertencias></ul>
+    {# Qué cambiaría en la empresa al aplicar este certificado y qué cambió frente al certificado anterior #}
+    <div class="erp-cert__cambios d-none" data-cert-cambios>
+      <div class="erp-cert__subtitle mb-1" data-cert-cambios-titulo></div>
+      <ul class="erp-cert__lista-cambios" data-cert-cambios-lista></ul>
+      <div class="erp-cert__subtitle mb-1 mt-2 d-none" data-cert-anterior-titulo>Cambios frente al certificado anterior</div>
+      <ul class="erp-cert__lista-cambios" data-cert-anterior-lista></ul>
+    </div>
   </div>
 
   {# Alineación fiscal y contable: responsabilidades del RUT vs certificado vs contabilidad #}

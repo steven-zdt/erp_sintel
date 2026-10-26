@@ -28,6 +28,38 @@ from .crud_service import (
 )
 from .mailbox_provider import MailboxCredentialsError, build_mailbox_config
 
+# Nombre legible de los campos que trae el RUT (para mostrar "que cambia" antes de actualizar la empresa).
+ETIQUETAS_RUT = {
+    "razon_social": "Razón social",
+    "nit": "NIT",
+    "dv": "Dígito de verificación",
+    "direccion": "Dirección",
+    "ciudad": "Ciudad",
+    "departamento": "Departamento",
+    "codigo_postal": "Código postal",
+    "email": "Correo",
+    "email_contacto": "Correo de contacto",
+    "telefono": "Teléfono",
+    "telefono_alterno": "Teléfono alterno",
+    "regimen_tributario": "Régimen tributario",
+    "ciiu_principal": "Actividad principal (CIIU)",
+    "ciiu_secundario": "Actividad secundaria (CIIU)",
+    "otras_actividades_ciiu": "Otras actividades (CIIU)",
+    "responsable_iva": "Responsable de IVA",
+    "gran_contribuyente": "Gran contribuyente",
+    "autoretenedor": "Autorretenedor",
+    "es_retenedor": "Agente retenedor",
+    "responsabilidades_rut": "Responsabilidades del RUT",
+    "representante_legal_nombre": "Representante legal",
+    "representante_legal_documento": "Documento del representante",
+    "representante_legal_desde": "Representante desde",
+    "direccion_seccional": "Dirección seccional (DIAN)",
+    "numero_formulario_rut": "N.º de formulario del RUT",
+    "fecha_inicio_actividad": "Inicio de la actividad",
+    "nombre_comercial": "Nombre comercial",
+    "sigla": "Sigla",
+}
+
 # Campos de la empresa que el usuario puede corregir al cargarla desde el RUT (revision en el formulario).
 AJUSTES_DESDE_RUT = (
     "razon_social",
@@ -122,6 +154,47 @@ class EmpresaService:
         if empresa:
             return actualizar_empresa_db(empresa, payload), False
         return crear_empresa_db(payload), True
+
+    @staticmethod
+    def cambios_desde_rut(datos: dict, *, ajustes: dict | None = None) -> list[dict]:
+        """Vista previa de `registrar_desde_rut(sobrescribir=True)`: que campos de la Empresa cambiarian con este RUT,
+        sin guardar nada. [{campo, etiqueta, antes, despues}] con antes/despues ya legibles. Vacio si no hay empresa."""
+        from apps.empresa.services.certificado_service import _legible
+        from services.rut_digest import a_empresa, validar
+
+        errores = validar(datos)
+        if errores:
+            raise ValidationError({"rut": errores})
+        empresa = Empresa.get_solo()
+        if empresa is None:
+            return []
+        payload = a_empresa(datos)
+        for campo, valor in (ajustes or {}).items():
+            if campo not in AJUSTES_DESDE_RUT:
+                raise ValidationError({"ajustes": [f"campo no ajustable: {campo}"]})
+            payload[campo] = valor
+        cambios = []
+        for campo, nuevo in payload.items():
+            actual = getattr(empresa, campo, None)
+            if nuevo in ("", None) and campo in (
+                "fecha_inicio_actividad",
+                "representante_legal_desde",
+            ):
+                nuevo = None
+            if hasattr(actual, "isoformat") and isinstance(nuevo, str):
+                actual = actual.isoformat()
+            if (actual or "") == (nuevo or "") and not isinstance(nuevo, bool):
+                continue
+            if isinstance(nuevo, bool) and bool(actual) == nuevo:
+                continue
+            cambios.append(
+                {
+                    "campo": campo,
+                    "etiqueta": ETIQUETAS_RUT.get(campo, campo),
+                    **_legible({"antes": actual, "despues": nuevo}),
+                }
+            )
+        return cambios
 
     @staticmethod
     @transaction.atomic
