@@ -451,7 +451,7 @@
         tercero_email: (d.getElementById('cot-tercero-email')?.value || '').trim(),
         tercero_telefono: (d.getElementById('cot-tercero-telefono')?.value || '').trim(),
         configuracion: d.getElementById('cot-config-id')?.value || '',
-        fecha_emision: d.getElementById('cot-fecha-emision')?.value || '',
+        fecha_emision: d.getElementById('cot-fecha-emision')?.value || undefined,
         iva_porcentaje: parseFloat(d.getElementById('cot-iva')?.value || 19),
         porcentaje_aiu_admin: parseFloat(d.getElementById('cot-aiu-admin')?.value || 0),
         porcentaje_aiu_imprevistos: parseFloat(d.getElementById('cot-aiu-imprevistos')?.value || 0),
