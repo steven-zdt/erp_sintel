@@ -343,6 +343,13 @@ def run(ctx):
         and r.json()["run_uuid"] == str(run8.uuid),
         r.text[:200],
     )
+    cuerpo_scan = {"config_uuid": str(buzon.uuid), **FECHAS}
+    r = ctx.api("post", BASE + "scan/", ctx.admin, json=cuerpo_scan)
+    ctx.check(
+        "escaneo por periodos con otra busqueda en curso: 409",
+        r.status_code == 409 and r.json()["error"] == "ingesta_en_curso",
+        r.text[:200],
+    )
     MailIngestionRun.objects.filter(pk=run8.pk).update(status="SUCCESS")
     MailIngestionRun.objects.filter(pk=run8.pk).update(
         started_at=timezone.now() - timedelta(minutes=1)
@@ -357,6 +364,75 @@ def run(ctx):
     ctx.check(
         "y no creo ningun run",
         MailIngestionRun.objects.filter(mailbox_config=buzon).count() == runs_antes,
+    )
+
+    # ------------------------------------------------------------------ escaneo por periodos (el motor encadena meses y lotes)
+    ctx.check(
+        "escaneo: VISOR 403",
+        ctx.api("post", BASE + "scan/", ctx.visor, json=cuerpo_scan).status_code == 403,
+    )
+    ctx.check(
+        "escaneo: rango invertido 400",
+        ctx.api(
+            "post", BASE + "scan/", ctx.admin, json={**cuerpo_scan, "date_from": "2026-03-01"}
+        ).status_code
+        == 400,
+    )
+    ctx.check(
+        "escaneo inexistente: 404",
+        ctx.api("get", BASE + "scans/00000000-0000-4000-8000-000000000000/", ctx.admin).status_code
+        == 404,
+    )
+    from datetime import date
+
+    from apps.facturas.services import mail_ingestion_service as svc_mail
+
+    class BuzonConFechas(FakeIMAPClient):
+        def __init__(self, mensajes, fechas):
+            super().__init__(mensajes)
+            self.fechas = fechas
+
+        def search_uids_by_date_range(self, date_from=None, date_to=None):
+            return sorted(
+                u for u, f in self.fechas.items() if date_from <= f.isoformat() <= date_to
+            )
+
+    cliente_scan = BuzonConFechas(
+        {1: [xml(900, emisor=nit)], 2: [xml(901, emisor="901999888", receptor=nit)]},
+        {1: date(2026, 1, 10), 2: date(2026, 2, 12)},
+    )
+
+    def _lote(
+        kwargs, task_id
+    ):  # el apply_async de cada lote corre en el acto, como lo haria el worker
+        search_billing_mail_candidates.apply(kwargs=kwargs, task_id=task_id)
+
+    with (
+        patch(
+            "services.maildigester.tasks.search_billing_mail_candidates.apply_async",
+            side_effect=_lote,
+        ),
+        patch("services.maildigester.pipeline.RealIMAPClient", cliente_scan),
+    ):
+        # autocommit: el on_commit del servicio dispara el primer lote y el motor encadena el resto
+        scan_id, _ = svc_mail.iniciar_escaneo(
+            config_uuid=buzon.uuid, date_from=date(2026, 1, 1), date_to=date(2026, 2, 28)
+        )
+    r = ctx.api("get", f"{BASE}scans/{scan_id}/", ctx.admin)
+    d = r.json() if r.status_code == 200 else {}
+    ctx.check(
+        "escaneo: el motor recorrio los 2 meses y termino",
+        d.get("estado") == "TERMINADO" and d.get("periodos_total") == 2 and d.get("lotes") == 2,
+        r.text[:300],
+    )
+    ctx.check(
+        "escaneo: registro los 2 XML y no marco ni movio correos",
+        d.get("totales", {}).get("files_registered") == 2 and cliente_scan.finalizados == [],
+        r.text[:300],
+    )
+    ctx.check(
+        "escaneo: VISOR no ve el avance",
+        ctx.api("get", f"{BASE}scans/{scan_id}/", ctx.visor).status_code == 403,
     )
 
     # ------------------------------------------------------------------ el XML: contenido, huella y purga
@@ -376,7 +452,9 @@ def run(ctx):
     pagina = admin_s.get(ctx.url("/"), timeout=60).text
     ctx.check(
         "pantalla: boton de buscar y de la bandeja",
-        'id="btn-sync-mail"' in pagina and 'id="btn-bandeja-correo"' in pagina,
+        'id="btn-sync-mail"' in pagina
+        and 'id="btn-bandeja-correo"' in pagina
+        and 'id="btn-escanear-correo"' in pagina,
     )
     ctx.check("pantalla: ya no hay 'Procesar toda la bandeja'", "btn-sync-mail-full" not in pagina)
     js = admin_s.get(ctx.url("/static/facturas/js/facturas_main.js"), timeout=60).text
