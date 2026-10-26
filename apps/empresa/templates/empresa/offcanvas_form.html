@@ -1,3 +1,4 @@
+{% load rut_soporte %}
 {# offcanvas_form.html - Offcanvas del módulo Empresa v2.60 #}
 {# ⚠️ API-First: Sin datos server-side, solo estructura HTML #}
 {# ⚠️ v2.60: Migrado a HTMX + Offcanvas con Zero Trust #}
@@ -21,6 +22,8 @@
 
     {# Cargar RUT: autocompleta el formulario con la lectura del PDF (empresa.rut.js); con la empresa ya creada, la actualiza #}
     {% include 'core/partials/_cargar_rut.html' %}
+    {# PDF del RUT guardado al leerlo (soporte); solo ADMIN/OPERADOR #}
+    {% if empresa %}{% rut_pdf "EMPRESA" empresa.pk as rut %}{% include 'core/partials/_ver_rut.html' %}{% endif %}
     {% include 'empresa/partials/_sync_rut.html' %}
     
     <form id="form-empresa" method="POST" onsubmit="return false;">

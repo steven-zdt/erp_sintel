@@ -1,0 +1,9 @@
+{# _ver_rut.html — enlace al PDF del RUT guardado al leerlo (soporte). Recibe `rut` (rut_pdf) o nada. #}
+{% if rut %}
+<div class="erp-rut-guardado d-flex align-items-center flex-wrap gap-2 mb-3" id="rut-guardado">
+  <a class="btn btn-sm btn-outline-secondary" href="{{ rut.url }}" target="_blank" rel="noopener">
+    <i class="bi bi-file-earmark-pdf me-1"></i>Ver RUT (PDF)
+  </a>
+  <span class="text-muted small">Guardado el {{ rut.fecha|date:"d/m/Y H:i" }} al leer el RUT</span>
+</div>
+{% endif %}

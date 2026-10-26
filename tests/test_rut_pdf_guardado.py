@@ -153,3 +153,57 @@ def test_descarga_y_consulta_por_entidad(api_admin, api_visor, rut):
     assert api_visor.get(f"{ARCHIVOS}{uuid}/").status_code == 403
     assert api_visor.get(ARCHIVOS).status_code == 403
     assert api_admin.get(f"{ARCHIVOS}00000000-0000-4000-8000-000000000000/").status_code == 404
+
+
+# --- Enlace "Ver RUT" en las fichas ----------------------------------------------------------------
+@pytest.fixture
+def con_rut(api_admin, rut):
+    """Cliente, proveedor y empresa dados de alta desde el RUT, cada uno con su PDF vinculado."""
+    rut["representantes"][0]["numero_identificacion"] = "12345678"
+    ids = {}
+    for modulo in ("clientes", "proveedores"):
+        archivo = api_admin.post(DIGEST + "?modo=sync", _pdf(), format="multipart").json()
+        r = api_admin.post(
+            f"/api/v1/{modulo}/desde-rut/",
+            {"datos": rut, "archivo_rut_uuid": archivo["archivo_rut_uuid"]},
+            format="json",
+        )
+        assert r.status_code == 201, r.content
+        ids[modulo] = r.json()["uuid"]
+    archivo = api_admin.post(DIGEST + "?modo=sync", _pdf(), format="multipart").json()
+    Empresa.objects.all().delete()
+    r = api_admin.post(
+        "/api/v1/empresas/desde-rut/",
+        {"datos": rut, "archivo_rut_uuid": archivo["archivo_rut_uuid"], "sincronizar": False},
+        format="json",
+    )
+    assert r.status_code == 201, r.content
+    return ids
+
+
+def _fichas(api, ids):
+    html = {"Accept": "text/html"}
+    return {
+        "cliente": api.get(
+            f"/api/v1/clientes/{ids['clientes']}/render-offcanvas/detalle/", headers=html
+        ),
+        "proveedor": api.get(
+            f"/api/v1/proveedores/render-offcanvas/editar/?id={ids['proveedores']}", headers=html
+        ),
+        "empresa": api.get("/api/v1/empresas/gestor-offcanvas/"),
+    }
+
+
+@pytest.mark.django_db
+def test_las_fichas_muestran_el_enlace_ver_rut(api_admin, con_rut):
+    for nombre, r in _fichas(api_admin, con_rut).items():
+        assert r.status_code == 200, (nombre, r.content[:300])
+        html = r.content.decode()
+        assert "Ver RUT (PDF)" in html and "/api/v1/documentos/rut/archivos/" in html, nombre
+
+
+@pytest.mark.django_db
+def test_visor_no_ve_el_enlace_ver_rut(api_visor, con_rut):
+    for nombre, r in _fichas(api_visor, con_rut).items():
+        if r.status_code == 200:
+            assert "Ver RUT (PDF)" not in r.content.decode(), nombre

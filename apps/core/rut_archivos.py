@@ -38,3 +38,14 @@ def vincular(archivo_uuid, tipo: str, entidad_ref: str) -> ArchivoRut | None:
     registro.vinculado_en = timezone.now()
     registro.save(update_fields=["entidad_tipo", "entidad_ref", "vinculado_en", "updated_at"])
     return registro
+
+
+def ultimo_pdf(tipo: str, entidad_ref) -> ArchivoRut | None:
+    """El PDF de RUT mas reciente vinculado a la entidad (para el enlace "Ver RUT" de las fichas)."""
+    if not entidad_ref:
+        return None
+    return (
+        ArchivoRut.objects.filter(entidad_tipo=tipo, entidad_ref=str(entidad_ref))
+        .order_by("-vinculado_en", "-created_at")
+        .first()
+    )

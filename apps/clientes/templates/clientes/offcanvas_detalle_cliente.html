@@ -1,4 +1,4 @@
-{% load currency_filters %}
+{% load currency_filters rut_soporte %}
 {# offcanvas_detalle_cliente.html - Detalle Cliente v3.10 (con Historial Facturas) #}
 {# Zero JS in HTML — toda la lógica en clientes.list.js #}
 
@@ -68,6 +68,7 @@
             {% if cliente.nombre_comercial %}<div><dt>Nombre comercial</dt><dd>{{ cliente.nombre_comercial }}</dd></div>{% endif %}
             <div><dt>Régimen tributario</dt><dd>{{ cliente.get_regimen_tributario_display }}</dd></div>
           </dl>
+          {% rut_pdf "CLIENTE" cliente.uuid as rut %}{% if rut %}<div class="mt-3">{% include "core/partials/_ver_rut.html" %}</div>{% endif %}
         </div>
       </div>
 
