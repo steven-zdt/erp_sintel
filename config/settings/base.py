@@ -437,6 +437,9 @@ MAILDIGESTER_SEARCH_MAX_MESSAGES = int(os.getenv("MAILDIGESTER_SEARCH_MAX_MESSAG
 # Archivos nuevos que registra un lote de busqueda (nunca mas, aunque haya mas en el buzon: el resto queda para el
 # siguiente lote). Un correo puede traer varios XML y cada uno cuenta.
 MAILDIGESTER_MAX_FILES_PER_BATCH = int(os.getenv("MAILDIGESTER_MAX_FILES_PER_BATCH", "20"))
+# Presupuesto de tiempo de un lote (segundos): al agotarlo se detiene y deja el punto de reanudacion, para no
+# chocar con el limite de la tarea Celery (25 min) en rangos con muchos correos sin XML.
+MAILDIGESTER_BATCH_MAX_SECONDS = int(os.getenv("MAILDIGESTER_BATCH_MAX_SECONDS", "1200"))
 # Un run PENDING/RUNNING/SEARCHING mas viejo que esto se da por muerto (worker caido) y ya no bloquea otra busqueda.
 MAILDIGESTER_RUN_STALE_MINUTES = int(os.getenv("MAILDIGESTER_RUN_STALE_MINUTES", "30"))
 # "Procesar bandeja completa" importa facturas SIN que el usuario las seleccione: apagado por defecto (el flujo es

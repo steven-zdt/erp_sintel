@@ -33,6 +33,7 @@ Diferencias con crm_sintel:
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any
 
 from celery import shared_task
@@ -500,6 +501,8 @@ def search_billing_mail_candidates(
         truncated = len(all_uids) > max_msgs
         all_uids = all_uids[:max_msgs]
         max_files = max(1, int(getattr(settings, "MAILDIGESTER_MAX_FILES_PER_BATCH", 20)))
+        presupuesto = int(getattr(settings, "MAILDIGESTER_BATCH_MAX_SECONDS", 1200))
+        inicio = time.monotonic()
 
         has_more = False
         ultimo_completo: int | None = after_uid
@@ -545,11 +548,19 @@ def search_billing_mail_candidates(
                 _update_run(task_id, status="SEARCHING", counts=counts)
                 if has_more:
                     break
+                # Presupuesto de tiempo agotado: se corta aqui (el correo ya quedo completo) y se continua despues.
+                if time.monotonic() - inicio > presupuesto and posicion + 1 < len(all_uids):
+                    has_more = True
+                    counts["time_budget_hit"] = True
+                    break
                 # Tope alcanzado justo al cerrar un correo: si quedan mensajes por revisar, hay otro lote.
                 if counts["files_registered"] >= max_files and posicion + 1 < len(all_uids):
                     has_more = True
                     break
 
+        if truncated and not has_more:
+            # Tope de mensajes por busqueda: lo que quedo fuera se pide como un lote mas, no se pierde.
+            has_more = True
         summary: dict[str, Any] = {
             "unsupported_events": unsupported_events[:50],
             "max_files_per_batch": max_files,
