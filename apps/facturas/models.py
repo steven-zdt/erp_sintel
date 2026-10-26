@@ -1589,10 +1589,14 @@ class DocumentProcessing(BaseModel):
 
 class MailIngestionCandidate(BaseModel):
     """
-    Factura detectada por una busqueda por rango de fechas, en espera de que el
-    usuario decida importarla (staging). Nunca reemplaza a Factura: la
-    idempotencia fiscal (CUFE/CUDE) sigue en guardar_desde_dto().
-    La retencion la hace la limpieza periodica de candidatos (Celery Beat).
+    REGISTRO DURADERO de cada XML encontrado en el buzon (uno por huella SHA-256 del contenido).
+
+    Es a la vez la bandeja (los pendientes) y la memoria de deduplicacion: lo importado, duplicado,
+    rechazado o IGNORADO por el usuario sigue aqui y una busqueda futura (otro run, otro rango, otro
+    correo, otro nombre de archivo) lo reconoce por su huella y NO lo vuelve a presentar como pendiente.
+    `run` es el run que lo encontro primero; `last_seen_run`, el ultimo que lo volvio a ver.
+    Nunca reemplaza a Factura: la idempotencia fiscal (CUFE/CUDE) sigue en guardar_desde_dto().
+    La limpieza periodica solo purga el contenido (xml_text/dto) de lo ya resuelto: nunca borra la fila.
     """
 
     class Status(models.TextChoices):
@@ -1606,6 +1610,15 @@ class MailIngestionCandidate(BaseModel):
         REJECTED = "REJECTED", "REJECTED"
         FAILED = "FAILED", "FAILED"
         UNSUPPORTED_FORMAT = "UNSUPPORTED_FORMAT", "UNSUPPORTED_FORMAT"  # RAR/7z
+        IGNORED = (
+            "IGNORED",
+            "IGNORED",
+        )  # retirado de la bandeja por el usuario; la huella se conserva
+
+    # Pendientes de accion del usuario (lo que muestra la bandeja). Lo demas esta resuelto.
+    PENDIENTES = ("READY", "REQUIRES_REVIEW", "FAILED", "DETECTED")
+    # Se pueden cargar a Facturas (los de REQUIRES_REVIEW -terceros, NIT ambiguo- no: hay que revisarlos o retirarlos).
+    CARGABLES = ("READY", "FAILED", "DETECTED")
 
     uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     run = models.ForeignKey(
@@ -1614,8 +1627,29 @@ class MailIngestionCandidate(BaseModel):
         related_name="candidates",
         verbose_name=_("Ejecucion de busqueda"),
     )
+    last_seen_run = models.ForeignKey(
+        MailIngestionRun,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="seen_candidates",
+        verbose_name=_("Ultima busqueda que lo vio"),
+    )
+    last_seen_at = models.DateTimeField(null=True, blank=True)
     message_uid = models.BigIntegerField(null=True, blank=True, db_index=True)
-    message_id = models.CharField(max_length=255, null=True, blank=True)
+    message_id = models.CharField(
+        max_length=255, null=True, blank=True
+    )  # historico: aqui se guardaba el UID
+    message_id_header = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        help_text=_("Header Message-ID del correo (RFC 5322)."),
+    )
+    attachment_index = models.PositiveSmallIntegerField(
+        null=True, blank=True, help_text=_("Posicion del adjunto dentro del correo (0 = primero).")
+    )
+    size_bytes = models.PositiveIntegerField(null=True, blank=True)
     received_at = models.DateTimeField(
         null=True,
         blank=True,
@@ -1639,7 +1673,7 @@ class MailIngestionCandidate(BaseModel):
     )
     sha256 = models.CharField(
         max_length=64,
-        help_text=_("Dedup DENTRO de un run; no reemplaza la idempotencia por CUFE."),
+        help_text=_("Huella del contenido; unica: es la memoria de deduplicacion entre runs."),
     )
     numero = models.CharField(max_length=100, null=True, blank=True)
     fecha_emision = models.DateField(null=True, blank=True)
@@ -1664,15 +1698,35 @@ class MailIngestionCandidate(BaseModel):
         related_name="candidates",
         help_text=_("Resultado final una vez importado."),
     )
+    factura = models.ForeignKey(
+        Factura,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mail_candidates",
+        help_text=_("Factura creada (o ya existente) a la que quedo vinculado este archivo."),
+    )
+    acted_by = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="mail_candidate_actions",
+        verbose_name=_("Ultima accion manual por"),
+    )
+    acted_at = models.DateTimeField(
+        null=True, blank=True, verbose_name=_("Fecha de la accion manual")
+    )
 
     class Meta(BaseModel.Meta):
         verbose_name = _("Candidato de ingesta por correo")
         verbose_name_plural = _("Candidatos de ingesta por correo")
         ordering = ("id",)
         constraints = [
-            models.UniqueConstraint(fields=["run", "sha256"], name="mail_candidato_run_sha_unico")
+            # Una sola fila por contenido: el mismo archivo en otro correo, otro run u otro nombre es el mismo registro.
+            models.UniqueConstraint(fields=["sha256"], name="mail_candidato_sha_unico")
         ]
-        indexes = [models.Index(fields=["run", "status"])]
+        indexes = [models.Index(fields=["run", "status"]), models.Index(fields=["status"])]
 
     def __str__(self):
         return (

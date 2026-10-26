@@ -22,8 +22,13 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from apps.facturas.api.views_mail_ingestion import (
+    MailIngestionCandidateIgnoreAPIView,
+    MailIngestionCandidateRevalidateAPIView,
     MailIngestionCandidateXMLAPIView,
     MailIngestionImportSelectedAPIView,
+    MailIngestionPendingAPIView,
+    MailIngestionPendingImportAPIView,
+    MailIngestionPendingSummaryAPIView,
     MailIngestionRunCandidatesAPIView,
     MailIngestionRunCreateAPIView,
     MailIngestionRunDetailAPIView,
@@ -108,6 +113,29 @@ urlpatterns = [
         f"{_INGESTA}runs/<uuid:run_uuid>/import-selected/",
         MailIngestionImportSelectedAPIView.as_view(),
         name="facturas_mail_import_selected",
+    ),
+    path(
+        f"{_INGESTA}pending/", MailIngestionPendingAPIView.as_view(), name="facturas_mail_pending"
+    ),
+    path(
+        f"{_INGESTA}pending/import-selected/",
+        MailIngestionPendingImportAPIView.as_view(),
+        name="facturas_mail_pending_import",
+    ),
+    path(
+        f"{_INGESTA}pending/summary/",
+        MailIngestionPendingSummaryAPIView.as_view(),
+        name="facturas_mail_pending_summary",
+    ),
+    path(
+        f"{_INGESTA}candidates/<uuid:candidate_uuid>/ignore/",
+        MailIngestionCandidateIgnoreAPIView.as_view(),
+        name="facturas_mail_candidate_ignore",
+    ),
+    path(
+        f"{_INGESTA}candidates/<uuid:candidate_uuid>/revalidate/",
+        MailIngestionCandidateRevalidateAPIView.as_view(),
+        name="facturas_mail_candidate_revalidate",
     ),
     path(
         f"{_INGESTA}candidates/<uuid:candidate_uuid>/xml/",

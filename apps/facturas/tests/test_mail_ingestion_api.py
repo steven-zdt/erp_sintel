@@ -28,6 +28,13 @@ FAKE_IMAP = "services.maildigester.pipeline.RealIMAPClient"
 NIL = "00000000-0000-0000-0000-000000000000"
 
 
+@pytest.fixture(autouse=True)
+def _importacion_directa_encendida(settings):
+    """`run/` (Procesar bandeja completa) esta apagado por defecto; estas pruebas ejercen su camino tecnico.
+    Que por defecto este apagado (403) y no importe nada se prueba en test_mail_ingestion_bandeja.py."""
+    settings.MAILDIGESTER_ALLOW_DIRECT_IMPORT = True
+
+
 @pytest.fixture
 def buzon(empresa):
     return MailInboxConfigService.crear(
@@ -75,15 +82,21 @@ def test_run_encola_en_commit_con_task_id_propio(
 
 
 def test_dos_encolados_seguidos_no_chocan(api_admin, buzon, django_capture_on_commit_callbacks):
-    """Regresion del CRM: ambos runs nacian con task_id='PENDING' (columna unica)."""
+    """Regresion del CRM: los runs nacian con task_id='PENDING' (columna unica). Ahora, ademas, un buzon admite
+    un solo run activo: el segundo encolado seguido se rechaza (409) y, terminado el primero, se acepta otro."""
     with patch(APPLY_FETCH), django_capture_on_commit_callbacks(execute=True):
-        for _ in range(2):
-            assert (
-                api_admin.post(
-                    f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json"
-                ).status_code
-                == 202
-            )
+        primero = api_admin.post(f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json")
+        segundo = api_admin.post(f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json")
+        assert primero.status_code == 202 and segundo.status_code == 409
+        assert segundo.json()["error"] == "ingesta_en_curso"
+        assert segundo.json()["run_uuid"] == primero.json()["run_uuid"]
+        MailIngestionRun.objects.update(status="SUCCESS")  # el primero termino
+        assert (
+            api_admin.post(
+                f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json"
+            ).status_code
+            == 202
+        )
     assert MailIngestionRun.objects.values("task_id").distinct().count() == 2
 
 
@@ -171,12 +184,13 @@ def test_anonimo_401(client):
     assert client.get(f"{BASE}runs/").status_code == 401
 
 
-def test_visor_lee_pero_no_encola_ni_importa_y_operador_si_puede(api_visor, api_operador, buzon):
-    """Decision del usuario (auditoria facturas #3, 2026-10-24): OPERADOR y ADMIN ingestan; VISOR solo lee."""
-    run = MailIngestionRun.objects.create(task_id="t", mailbox_config=buzon)
-    for api in (api_visor, api_operador):
-        assert api.get(f"{BASE}runs/").status_code == 200
-        assert api.get(f"{BASE}runs/{run.uuid}/").status_code == 200
+def test_visor_no_ve_ni_opera_y_operador_si_puede(api_visor, api_operador, buzon):
+    """OPERADOR y ADMIN ingestan (decision 2026-10-24). VISOR ni lee: los candidatos traen asunto, remitente y XML
+    de terceros (decision del plan del Mail Digester, 2026-10-26)."""
+    run = MailIngestionRun.objects.create(task_id="t", mailbox_config=buzon, status="SUCCESS")
+    for ruta in ("runs/", f"runs/{run.uuid}/", "pending/", "pending/summary/"):
+        assert api_visor.get(f"{BASE}{ruta}").status_code == 403, ruta
+        assert api_operador.get(f"{BASE}{ruta}").status_code == 200, ruta
     assert (
         api_visor.post(f"{BASE}run/", {"config_uuid": str(buzon.uuid)}, format="json").status_code
         == 403
@@ -267,14 +281,21 @@ def test_busqueda_e_importacion_selectiva(api_admin, buzon, django_capture_on_co
     )
     assert resp.status_code == 200, resp.json()
     data = resp.json()
-    assert (data["imported"], data["errors"], data["skipped"]) == (1, 1, 1)
+    # N1 se importa; A1 (tercero, REQUIRES_REVIEW) NO se carga: se informa omitido con su motivo; NIL no existe.
+    assert (data["imported"], data["errors"], data["skipped"]) == (1, 0, 2)
+    motivos = {r["candidate_uuid"]: r for r in data["results"]}
+    assert motivos[por_numero["A1"]]["status"] == "SKIPPED"
+    assert "Requiere revision" in motivos[por_numero["A1"]]["error"]
     assert Factura.objects.filter(numero="N1").exists()
     assert not Factura.objects.filter(numero__in=["N2", "A1"]).exists()
 
     n1 = MailIngestionCandidate.objects.get(uuid=por_numero["N1"])
     a1 = MailIngestionCandidate.objects.get(uuid=por_numero["A1"])
     assert n1.status == "IMPORTED" and n1.document_processing.status == "SUCCESS"
-    assert a1.status == "REJECTED" and "no coincide" in a1.document_processing.error_message
+    assert (
+        n1.factura == Factura.objects.get(numero="N1") and n1.acted_at is not None
+    )  # vinculo archivo -> factura
+    assert a1.status == "REQUIRES_REVIEW" and a1.document_processing is None
 
     # Doble clic: el ya importado se salta, no se duplica.
     resp = api_admin.post(
@@ -327,6 +348,10 @@ def test_procesar_bandeja_completa_de_punta_a_punta(
 
 def test_modulo_maildigester_muestra_los_botones(client, usuario_admin, settings):
     client.force_login(usuario_admin)
-    assert 'id="btn-sync-mail"' in client.get("/").content.decode()
+    pagina = client.get("/").content.decode()
+    assert 'id="btn-sync-mail"' in pagina and 'id="btn-bandeja-correo"' in pagina
+    # "Procesar toda la bandeja" importaba sin seleccion del usuario: ya no esta en la pantalla.
+    assert "btn-sync-mail-full" not in pagina
     settings.MAILDIGESTER_ENABLED = False
-    assert 'id="btn-sync-mail"' not in client.get("/").content.decode()
+    pagina = client.get("/").content.decode()
+    assert 'id="btn-sync-mail"' not in pagina and 'id="btn-bandeja-correo"' not in pagina

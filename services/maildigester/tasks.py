@@ -332,28 +332,51 @@ def fetch_and_process_billing_mail(
         raise
 
 
-def _crear_candidato_desde_item(
-    item: dict, *, run_id: int, empresa_nit: str | None, counts: dict[str, int]
-) -> None:
+def _sumar(counts: dict[str, Any], clave: str, n: int = 1) -> None:
+    counts[clave] = counts.get(clave, 0) + n
+
+
+def _registrar_item(
+    item: dict,
+    *,
+    run_id: int,
+    empresa_nit: str | None,
+    counts: dict[str, Any],
+    puede_crear: bool = True,
+) -> str:
     """
-    Persiste UN MailIngestionCandidate desde un InvoiceXMLDTO. Nunca despacha ni
-    crea Factura/DocumentProcessing: eso ocurre cuando el usuario importa.
+    Registra UN XML hallado en el registro duradero (MailIngestionCandidate, unico por huella SHA-256).
+
+    - Ya registrado (por esta busqueda, otra anterior, otro correo u otro nombre de archivo): solo se actualiza
+      `last_seen_*`. Si estaba resuelto (importado, duplicado, rechazado, retirado) NO vuelve a ser pendiente.
+    - Nuevo: se evalua (evaluar_xml) y se crea; si `puede_crear` es False (tope de archivos del lote) no se crea.
+    Devuelve "conocido", "nuevo" o "limite". Nunca despacha ni crea Factura: eso ocurre cuando el usuario carga.
     """
     import hashlib
-    from datetime import date
-    from decimal import Decimal, InvalidOperation
     from email.utils import parsedate_to_datetime
 
-    from apps.facturas.models import Factura, MailIngestionCandidate
-    from apps.facturas.services.mail_ingestion_service import construir_metadata_candidato
-    from apps.facturas.utils.ubl_parser import fast_get_cufe
+    from apps.facturas.models import MailIngestionCandidate
+    from apps.facturas.services.mail_ingestion_service import evaluar_xml
 
+    St = MailIngestionCandidate.Status
     xml_text = item.get("xml_text") or ""
     sha256 = hashlib.sha256(xml_text.encode("utf-8")).hexdigest()
+    ahora = timezone.now()
 
-    # Dedup dentro del run (p. ej. reintento de un lote); la unicidad real es el CUFE.
-    if MailIngestionCandidate.objects.filter(run_id=run_id, sha256=sha256).exists():
-        return
+    existente = MailIngestionCandidate.objects.filter(sha256=sha256).first()
+    if existente is not None:
+        MailIngestionCandidate.objects.filter(pk=existente.pk).update(
+            last_seen_run_id=run_id, last_seen_at=ahora, updated_at=ahora
+        )
+        _sumar(
+            counts,
+            "still_pending"
+            if existente.status in MailIngestionCandidate.PENDIENTES
+            else "already_registered",
+        )
+        return "conocido"
+    if not puede_crear:
+        return "limite"
 
     raw_uid = item.get("source_email_id")
     try:
@@ -369,94 +392,38 @@ def _crear_candidato_desde_item(
         except TypeError, ValueError:
             received_at = None
 
-    base = {
-        "message_uid": message_uid,
-        "message_id": str(raw_uid) if raw_uid is not None else None,
-        "received_at": received_at,
-        "asunto": (meta_msg.get("asunto") or "")[:500],
-        "remitente": (meta_msg.get("remitente") or "")[:255],
-        "source_filename": (item.get("source_filename") or "")[:255],
-        "xml_text": xml_text,
-    }
-
-    def _guardar(**campos):
-        MailIngestionCandidate.objects.get_or_create(
-            run_id=run_id, sha256=sha256, defaults={**base, **campos}
-        )
-
-    # Pre-chequeo barato por CUFE: si la factura ya existe no se parsea el XML,
-    # y la fila se enriquece con los datos de la Factura real.
-    cufe_rapido = fast_get_cufe(xml_text.encode("utf-8")) if xml_text else None
-    if cufe_rapido:
-        existente = (
-            Factura.objects.filter(cufe=cufe_rapido)
-            .values(
-                "numero", "fecha_emision", "emisor_razon_social", "receptor_razon_social", "total"
-            )
-            .first()
-        )
-        if existente:
-            fecha = existente["fecha_emision"]
-            _guardar(
-                cufe=cufe_rapido,
-                numero=existente["numero"],
-                fecha_emision=fecha.date() if hasattr(fecha, "date") else fecha,
-                emisor_razon_social=existente["emisor_razon_social"],
-                receptor_razon_social=existente["receptor_razon_social"],
-                total=existente["total"],
-                status=MailIngestionCandidate.Status.ALREADY_IMPORTED,
-                validation_message="Ya existe una factura con este CUFE.",
-            )
-            counts["already_imported"] += 1
-            return
-
+    campos = evaluar_xml(item, empresa_nit=empresa_nit, sha256=sha256)
     try:
-        metadata = construir_metadata_candidato(item, empresa_nit=empresa_nit)
-    except Exception as e:
-        # Un XML corrupto queda como FAILED y nunca bloquea el resto del lote.
-        _guardar(
-            status=MailIngestionCandidate.Status.FAILED,
-            validation_message=f"No se pudo parsear el XML: {e}",
-        )
-        counts["errors"] += 1
-        return
+        with transaction.atomic():
+            MailIngestionCandidate.objects.create(
+                run_id=run_id,
+                last_seen_run_id=run_id,
+                last_seen_at=ahora,
+                sha256=sha256,
+                message_uid=message_uid,
+                message_id=str(raw_uid) if raw_uid is not None else None,
+                message_id_header=(meta_msg.get("message_id") or "")[:255],
+                attachment_index=meta_msg.get("attachment_index"),
+                received_at=received_at,
+                asunto=(meta_msg.get("asunto") or "")[:500],
+                remitente=(meta_msg.get("remitente") or "")[:255],
+                source_filename=(item.get("source_filename") or "")[:255],
+                xml_text=xml_text,
+                **campos,
+            )
+    except IntegrityError:
+        return "conocido"  # otro worker lo registro en el mismo instante (unicidad por huella)
 
-    fecha_emision = None
-    if metadata.get("fecha_emision"):
-        try:
-            fecha_emision = date.fromisoformat(str(metadata["fecha_emision"])[:10])
-        except ValueError:
-            fecha_emision = None
-
-    total = None
-    try:
-        if metadata.get("total") not in (None, ""):
-            total = Decimal(str(metadata["total"]))
-    except InvalidOperation, ValueError:
-        total = None
-
-    # READY solo con pertenencia confirmada; False/None quedan para revision.
-    belongs = metadata.get("belongs_to_tenant")
-    _guardar(
-        dto=metadata.get("dto") or {},
-        numero=metadata.get("numero"),
-        fecha_emision=fecha_emision,
-        emisor_nit=metadata.get("emisor_nit"),
-        emisor_razon_social=metadata.get("emisor_razon_social"),
-        receptor_nit=metadata.get("receptor_nit"),
-        receptor_razon_social=metadata.get("receptor_razon_social"),
-        total=total,
-        moneda=metadata.get("moneda"),
-        cufe=metadata.get("cufe"),
-        belongs_to_tenant=belongs,
-        validation_message=metadata.get("validation_message"),
-        status=(
-            MailIngestionCandidate.Status.READY
-            if belongs is True
-            else MailIngestionCandidate.Status.REQUIRES_REVIEW
-        ),
-    )
-    counts["new_candidates"] += 1
+    estado = campos["status"]
+    if estado == St.ALREADY_IMPORTED:
+        _sumar(counts, "already_imported")
+    elif estado == St.DUPLICATE:
+        _sumar(counts, "duplicates")
+    elif estado == St.FAILED:
+        _sumar(counts, "errors")
+    else:
+        _sumar(counts, "new_candidates")
+    return "nuevo"
 
 
 @shared_task(bind=True, name="services.maildigester.tasks.search_billing_mail_candidates", **_RETRY)
@@ -466,16 +433,20 @@ def search_billing_mail_candidates(
     date_from: str | None,
     date_to: str | None,
     limit_messages: int = 50,
+    after_uid: int | None = None,
 ):
     """
-    Busca facturas en un rango de fechas y deja candidatos (staging) sin
-    persistir nada ni mover el cursor UID.
+    Busqueda por rango de fechas con registro duradero de lo hallado: no importa nada ni mueve el cursor UID.
 
-    Sin truncamiento silencioso: obtiene TODOS los UIDs del rango y los recorre
-    en lotes de `limit_messages`, hasta el tope settings.MAILDIGESTER_SEARCH_MAX_MESSAGES,
-    que si se excede queda reportado en counts/summary. Publica el progreso
-    (status SEARCHING + counts) tras cada lote para el polling del frontend.
+    Recorre los mensajes del rango UNO A UNO y en orden de UID (una sola conexion), registrando cada XML
+    individualmente. Cada busqueda registra como maximo settings.MAILDIGESTER_MAX_FILES_PER_BATCH archivos NUEVOS
+    (20 por defecto): al llegar al tope se detiene y el run queda con summary.has_more y summary.resume_after_uid
+    (ultimo mensaje completado) para que la siguiente busqueda continue con `after_uid`. Lo ya registrado no cuenta
+    para el tope y no vuelve a ser pendiente (ver _registrar_item). `limit_messages` se acepta por compatibilidad.
+    Publica el progreso (status SEARCHING + counts) tras cada mensaje para el polling del frontend.
     """
+    from contextlib import closing
+
     from django.conf import settings
 
     from apps.empresa.models import Empresa
@@ -492,9 +463,7 @@ def search_billing_mail_candidates(
         if not _iniciar_run(task_id):
             return _cancelar(task_id)
 
-        # Busqueda sin persistir: no marcar como leidos ni mover los correos (el CRM
-        # los finalizaba igual que al importar, y un buzon con "mover a Procesados"
-        # perdia de la bandeja correos que nadie habia importado).
+        # Busqueda sin persistir facturas: no marcar como leidos ni mover los correos, nunca.
         mailbox_config = {
             **get_mailbox_config(config_uuid),
             "mark_as_seen": False,
@@ -505,12 +474,16 @@ def search_billing_mail_candidates(
         run_id = MailIngestionRun.objects.only("id").get(task_id=task_id).id
 
         counts: dict[str, Any] = {
-            "processed": 0,
+            "processed": 0,  # mensajes revisados
             "xml_detected": 0,
             "new_candidates": 0,
             "already_imported": 0,
+            "duplicates": 0,
+            "still_pending": 0,
+            "already_registered": 0,
             "unsupported": 0,
             "errors": 0,
+            "files_registered": 0,  # archivos NUEVOS de este lote (el tope se mide aqui)
         }
         unsupported_events: list[dict] = []
 
@@ -521,41 +494,73 @@ def search_billing_mail_candidates(
         all_uids = pipeline.search_uids_by_date_range(
             mailbox_config, date_from=date_from, date_to=date_to
         )
+        if after_uid is not None:
+            all_uids = [u for u in all_uids if u > after_uid]
         max_msgs = getattr(settings, "MAILDIGESTER_SEARCH_MAX_MESSAGES", 2000)
         truncated = len(all_uids) > max_msgs
         all_uids = all_uids[:max_msgs]
+        max_files = max(1, int(getattr(settings, "MAILDIGESTER_MAX_FILES_PER_BATCH", 20)))
 
-        batch_size = max(1, limit_messages)
-        for i in range(0, len(all_uids), batch_size):
-            if _should_abort(task_id):
-                return _cancelar(task_id, counts)
-
-            batch_uids = all_uids[i : i + batch_size]
-            xml_items = pipeline.collect_invoice_xml_for_uid_batch(
+        has_more = False
+        ultimo_completo: int | None = after_uid
+        with closing(
+            pipeline.iter_invoice_xml_by_uid(
                 mailbox_config,
-                uids=batch_uids,
+                uids=all_uids,
                 should_abort=lambda: _should_abort(task_id),
                 on_unsupported_archive=_on_unsupported,
             )
-            counts["processed"] += len(batch_uids)
-            counts["xml_detected"] += len(xml_items)
+        ) as mensajes:
+            for posicion, (uid, xml_items) in enumerate(mensajes):
+                if _should_abort(task_id):
+                    return _cancelar(task_id, counts)
+                completo = True
+                counts["processed"] += 1
+                counts["xml_detected"] += len(xml_items)
+                for item in xml_items:
+                    try:
+                        resultado = _registrar_item(
+                            item,
+                            run_id=run_id,
+                            empresa_nit=empresa_nit,
+                            counts=counts,
+                            puede_crear=counts["files_registered"] < max_files,
+                        )
+                    except Exception as e:
+                        counts["errors"] += 1
+                        logger.warning(
+                            "maildigester.search_item_error",
+                            exc_info=True,
+                            extra={"task_id": task_id, "error": str(e)},
+                        )
+                        continue
+                    if resultado == "nuevo":
+                        counts["files_registered"] += 1
+                    elif resultado == "limite":
+                        completo = False  # este correo se revisara de nuevo en el siguiente lote
+                        has_more = True
+                        break
+                if completo:
+                    ultimo_completo = uid
+                _update_run(task_id, status="SEARCHING", counts=counts)
+                if has_more:
+                    break
+                # Tope alcanzado justo al cerrar un correo: si quedan mensajes por revisar, hay otro lote.
+                if counts["files_registered"] >= max_files and posicion + 1 < len(all_uids):
+                    has_more = True
+                    break
 
-            for item in xml_items:
-                try:
-                    _crear_candidato_desde_item(
-                        item, run_id=run_id, empresa_nit=empresa_nit, counts=counts
-                    )
-                except Exception as e:
-                    counts["errors"] += 1
-                    logger.warning(
-                        "maildigester.search_item_error",
-                        exc_info=True,
-                        extra={"task_id": task_id, "error": str(e)},
-                    )
-
-            _update_run(task_id, status="SEARCHING", counts=counts)
-
-        summary: dict[str, Any] = {"unsupported_events": unsupported_events[:50]}
+        summary: dict[str, Any] = {
+            "unsupported_events": unsupported_events[:50],
+            "max_files_per_batch": max_files,
+            "has_more": has_more,
+            "resume_after_uid": ultimo_completo if has_more else None,
+        }
+        if has_more:
+            summary["batch_notice"] = (
+                f"Se registraron {counts['files_registered']} archivos nuevos (maximo {max_files} por lote). "
+                "Hay mas correos por revisar: busque el siguiente lote."
+            )
         if truncated:
             counts["truncated"] = True
             summary["truncation_notice"] = (

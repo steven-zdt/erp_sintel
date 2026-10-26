@@ -11,7 +11,7 @@ WARNING: UID IMAP: Soporta procesamiento por UIDs para histórico completo + inc
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 from .archives import expand_archive, is_supported_archive
@@ -134,6 +134,11 @@ def _collect_from_messages(
             break
 
         msg_id = message.get("id", "unknown")
+        # Header Message-ID (RFC 5322): identifica el correo aunque cambie de UID/carpeta. `id` es el UID de IMAP.
+        em = message.get("_email_message")
+        msg_message_id = (
+            (em.get("Message-ID") if em is not None else None) or message.get("message_id") or ""
+        ).strip()
         msg_subject = message.get("subject", "")
         msg_from = message.get("from", "")
         msg_date = message.get("date", "")
@@ -146,7 +151,7 @@ def _collect_from_messages(
                 continue  # Mensaje sin adjuntos relevantes
 
             # 5) Procesar cada adjunto
-            for attachment in attachments:
+            for attachment_index, attachment in enumerate(attachments):
                 # Verificar cancelación cooperativa entre archivos
                 if should_abort and should_abort():
                     break
@@ -193,6 +198,8 @@ def _collect_from_messages(
                                 msg_date,
                                 naturaleza,
                                 invoice_xmls,
+                                message_id=msg_message_id,
+                                attachment_index=attachment_index,
                             )
                     except Exception as exc:
                         # WARNING: MD-09: reportar explicitamente en vez de
@@ -226,6 +233,8 @@ def _collect_from_messages(
                         msg_date,
                         naturaleza,
                         invoice_xmls,
+                        message_id=msg_message_id,
+                        attachment_index=attachment_index,
                     )
 
             # 8) Finalizar mensaje (marcar como leído, mover, etc.)
@@ -546,6 +555,52 @@ def collect_invoice_xml_from_mailbox_by_date_range(
         client.disconnect()
 
 
+def iter_invoice_xml_by_uid(
+    config: MailboxConfigDTO,
+    *,
+    uids: list[int],
+    naturaleza: str | None = None,
+    inbox_client: InboxClient | None = None,
+    should_abort: Callable[[], bool] | None = None,
+    on_unsupported_archive: Callable[[str, dict], None] | None = None,
+) -> Iterator[tuple[int, list[InvoiceXMLDTO]]]:
+    """
+    Recorre los mensajes de `uids` UNO A UNO y en el orden dado, con una sola conexion IMAP, y entrega
+    (uid, [InvoiceXMLDTO del mensaje]). Quien itera decide cuando parar (p. ej. al llegar al tope de archivos del lote):
+    el siguiente mensaje no se descarga hasta que se pide, asi que parar a tiempo no baja correos de mas.
+
+    Usar con `contextlib.closing(...)` para que la conexion se cierre si se corta la iteracion.
+    """
+    if not uids:
+        return
+    client = RealIMAPClient() if inbox_client is None else inbox_client
+    try:
+        client.connect(config)
+    except Exception as e:
+        raise MailboxConnectionError(f"No se pudo conectar al buzón: {e}") from e
+    try:
+        for uid in uids:
+            if should_abort and should_abort():
+                return
+            if hasattr(client, "fetch_messages_by_uid_list"):
+                messages = client.fetch_messages_by_uid_list([uid])
+            else:
+                messages = [m for m in client.fetch_messages(limit=len(uids)) if m.get("uid") == uid]
+            yield (
+                uid,
+                _collect_from_messages(
+                    client,
+                    config,
+                    messages,
+                    naturaleza,
+                    should_abort=should_abort,
+                    on_event=on_unsupported_archive,
+                ),
+            )
+    finally:
+        client.disconnect()
+
+
 def _process_file_for_invoice(
     file: dict,
     source_email_id: str,
@@ -555,6 +610,8 @@ def _process_file_for_invoice(
     msg_date: str,
     naturaleza: str | None,
     invoice_xmls: list[InvoiceXMLDTO],
+    message_id: str = "",
+    attachment_index: int | None = None,
 ) -> None:
     """
     Procesa un archivo (XML o extraído) para detectar Invoice UBL.
@@ -611,6 +668,8 @@ def _process_file_for_invoice(
                             "remitente": msg_from,
                             "fecha_recepcion": msg_date,
                             "tipo_origen": "attached_document",
+                            "message_id": message_id,
+                            "attachment_index": attachment_index,
                             "document_type": "creditnote" if is_creditnote else "invoice",
                         },
                     )
@@ -633,6 +692,8 @@ def _process_file_for_invoice(
                         "remitente": msg_from,
                         "fecha_recepcion": msg_date,
                         "tipo_origen": "direct_xml",
+                            "message_id": message_id,
+                            "attachment_index": attachment_index,
                         "document_type": "creditnote" if is_creditnote else "invoice",
                     },
                 )

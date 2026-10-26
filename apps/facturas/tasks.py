@@ -11,33 +11,37 @@ logger = logging.getLogger("facturas.import_batch")
 @shared_task(name="apps.facturas.tasks.limpiar_candidatos_ingesta_antiguos")
 def limpiar_candidatos_ingesta_antiguos(dias: int = 7) -> dict:
     """
-    Borra MailIngestionCandidate de runs terminados hace mas de `dias` dias (Celery Beat).
+    Libera el CONTENIDO (xml_text/dto) de los archivos de correo ya resueltos hace mas de `dias` dias.
 
-    Los candidatos guardan xml_text/dto completos: no deben acumularse una vez
-    revisados. Nunca toca Factura ni MailIngestionRun. En el CRM era una tarea
-    por tenant mas un broadcast; aqui es una sola.
+    MailIngestionCandidate es el registro duradero de deduplicacion: la fila (huella sha256, CUFE, correo de origen,
+    estado, factura vinculada) NUNCA se borra, porque es lo que impide que un archivo importado, duplicado,
+    rechazado o retirado vuelva a aparecer como pendiente. Solo se vacia el XML pesado de lo resuelto; los
+    pendientes no se tocan. Nunca toca Factura ni MailIngestionRun.
     """
     from datetime import timedelta
 
     from django.utils import timezone
 
-    from apps.facturas.models import MailIngestionCandidate, MailIngestionRun
+    from apps.facturas.models import MailIngestionCandidate
 
-    terminales = [
-        MailIngestionRun.Status.READY_FOR_REVIEW,
-        MailIngestionRun.Status.SUCCESS,
-        MailIngestionRun.Status.PARTIAL_SUCCESS,
-        MailIngestionRun.Status.FAILED,
-        MailIngestionRun.Status.CANCELED,
+    St = MailIngestionCandidate.Status
+    resueltos = [
+        St.IMPORTED,
+        St.DUPLICATE,
+        St.ALREADY_IMPORTED,
+        St.IGNORED,
+        St.REJECTED,
+        St.UNSUPPORTED_FORMAT,
     ]
-    eliminados, _ = MailIngestionCandidate.objects.filter(
-        run__status__in=terminales,
-        run__finished_at__lt=timezone.now() - timedelta(days=dias),
-    ).delete()
-    logger.info(
-        "limpiar_candidatos_ingesta_antiguos", extra={"eliminados": eliminados, "dias": dias}
+    purgados = (
+        MailIngestionCandidate.objects.filter(
+            status__in=resueltos, updated_at__lt=timezone.now() - timedelta(days=dias)
+        )
+        .exclude(xml_text="", dto={})
+        .update(xml_text="", dto={})
     )
-    return {"eliminados": eliminados}
+    logger.info("limpiar_candidatos_ingesta_antiguos", extra={"purgados": purgados, "dias": dias})
+    return {"purgados": purgados}
 
 
 @shared_task(bind=True, max_retries=3, default_retry_delay=60)

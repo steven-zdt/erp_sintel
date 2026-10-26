@@ -321,7 +321,11 @@ class MailInboxConfig(BaseModel):
     )
     imap_mailbox = models.CharField(max_length=120, default="INBOX", blank=True)
     imap_mark_as_seen = models.BooleanField(
-        default=True, help_text=_("Marcar mensajes como leidos tras procesarlos")
+        default=False,
+        help_text=_(
+            "Marcar mensajes como leidos tras procesarlos. Por defecto NO: el buzon solo se lee, "
+            "sin marcar ni mover correos, salvo que se active expresamente."
+        ),
     )
     imap_move_processed_to = models.CharField(
         max_length=120,

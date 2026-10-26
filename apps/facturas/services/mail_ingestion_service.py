@@ -6,7 +6,12 @@ services_mail_ingestion.py de crm_sintel.
   encolan la tarea de services/maildigester (solo el uuid del buzon viaja en
   el payload; las credenciales las lee la tarea de BD).
 - list_candidates / import_selected_candidates: staging de la busqueda por fechas.
-- construir_metadata_candidato: metadatos + pertenencia a la empresa de un XML.
+- pendientes / resumen_bandeja / ignorar_candidato / revalidar_candidato: la bandeja de pendientes.
+- construir_metadata_candidato / evaluar_xml: metadatos, pertenencia a la empresa y estado de un XML.
+
+Un buzon admite UN solo run activo a la vez (`IngestaEnCursoError`): dos busquedas simultaneas del mismo buzon
+no se aceptan. El registro de archivos es duradero (ver MailIngestionCandidate): nada de lo resuelto vuelve a
+aparecer como pendiente.
 
 No se porto el preview sincronico (preview_mail_ingestion + endpoint
 update-inbox-state del CRM): su unico consumidor en el frontend
@@ -25,9 +30,12 @@ from __future__ import annotations
 import base64
 import logging
 import uuid as uuid_module
+from datetime import timedelta
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.empresa.models import MailInboxConfig
@@ -39,12 +47,32 @@ from apps.facturas.models import (
 
 logger = logging.getLogger(__name__)
 
-CANDIDATO_IMPORTABLE = (
-    MailIngestionCandidate.Status.READY,
-    MailIngestionCandidate.Status.REQUIRES_REVIEW,
-    MailIngestionCandidate.Status.FAILED,
-    MailIngestionCandidate.Status.DETECTED,
+# Solo se cargan a Facturas los candidatos validos para la empresa (READY) o fallidos por un error recuperable
+# (FAILED, se reintentan). Los que piden revision (tercero, NIT ambiguo) no se cargan: se revisan o se retiran.
+CANDIDATO_IMPORTABLE = tuple(MailIngestionCandidate.CARGABLES)
+CANDIDATO_PENDIENTE = tuple(MailIngestionCandidate.PENDIENTES)
+RUN_ACTIVO = (
+    MailIngestionRun.Status.PENDING,
+    MailIngestionRun.Status.RUNNING,
+    MailIngestionRun.Status.SEARCHING,
+    MailIngestionRun.Status.CANCEL_REQUESTED,
 )
+
+
+class IngestaEnCursoError(Exception):
+    """El buzon ya tiene un run activo: no se admite otro hasta que termine."""
+
+    def __init__(self, run: MailIngestionRun):
+        super().__init__("Ya hay una ingesta en curso para este buzon.")
+        self.run = run
+
+
+class ImportacionDirectaDeshabilitadaError(Exception):
+    """'Procesar bandeja completa' importa sin seleccion del usuario: apagado salvo MAILDIGESTER_ALLOW_DIRECT_IMPORT."""
+
+
+class CandidatoNoElegibleError(Exception):
+    """La accion no aplica al estado actual del candidato."""
 
 
 ERROR_COLA_NO_DISPONIBLE = (
@@ -57,15 +85,40 @@ def get_config_activa(config_uuid) -> MailInboxConfig:
     return MailInboxConfig.objects.only("id", "uuid").get(uuid=config_uuid, is_active=True)
 
 
+def _liberar_runs_muertos(config: MailInboxConfig) -> None:
+    """Un run activo que lleva mas de MAILDIGESTER_RUN_STALE_MINUTES sin terminar se da por muerto (worker caido)."""
+    limite = timezone.now() - timedelta(minutes=settings.MAILDIGESTER_RUN_STALE_MINUTES)
+    MailIngestionRun.objects.filter(
+        mailbox_config=config, status__in=RUN_ACTIVO, started_at__lt=limite
+    ).update(
+        status=MailIngestionRun.Status.FAILED,
+        finished_at=timezone.now(),
+        summary={
+            "error": "El run no respondio a tiempo (worker caido?): se dio por fallido para liberar el buzon."
+        },
+    )
+
+
 def _encolar(tarea, *, config: MailInboxConfig, started_by, search_criteria=None, kwargs):
     task_id = str(uuid_module.uuid4())
-    run = MailIngestionRun.objects.create(
-        task_id=task_id,
-        mailbox_config=config,
-        started_by=started_by,
-        search_criteria=search_criteria or {},
-        counts={"processed": 0, "xml_detected": 0},
-    )
+    with transaction.atomic():
+        # El bloqueo de la fila del buzon serializa los encolados: dos peticiones simultaneas no pasan juntas.
+        MailInboxConfig.objects.select_for_update().get(pk=config.pk)
+        _liberar_runs_muertos(config)
+        activo = (
+            MailIngestionRun.objects.filter(mailbox_config=config, status__in=RUN_ACTIVO)
+            .order_by("-started_at")
+            .first()
+        )
+        if activo is not None:
+            raise IngestaEnCursoError(activo)
+        run = MailIngestionRun.objects.create(
+            task_id=task_id,
+            mailbox_config=config,
+            started_by=started_by,
+            search_criteria=search_criteria or {},
+            counts={"processed": 0, "xml_detected": 0},
+        )
     payload = {"config_uuid": str(config.uuid), **kwargs}
 
     def _despachar():
@@ -94,7 +147,10 @@ def enqueue_mail_ingestion(
     date_from: str | None = None,
     date_to: str | None = None,
 ) -> MailIngestionRun:
-    """ "Procesar Bandeja Completa": importa todo (por UID, o por rango sin mover el cursor)."""
+    """ "Procesar Bandeja Completa": importa todo (por UID, o por rango sin mover el cursor) SIN seleccion del
+    usuario. Apagado por defecto: el flujo operativo es buscar -> revisar -> seleccionar -> Cargar."""
+    if not settings.MAILDIGESTER_ALLOW_DIRECT_IMPORT:
+        raise ImportacionDirectaDeshabilitadaError()
     from services.maildigester.tasks import fetch_and_process_billing_mail
 
     return _encolar(
@@ -112,11 +168,17 @@ def enqueue_mail_search(
     date_to: str,
     limit_messages: int = 50,
     started_by=None,
+    after_uid: int | None = None,
 ) -> MailIngestionRun:
-    """Busqueda por rango de fechas que solo deja candidatos (nunca persiste facturas)."""
+    """Busqueda por rango de fechas que solo deja candidatos (nunca persiste facturas).
+
+    Cada busqueda registra como maximo MAILDIGESTER_MAX_FILES_PER_BATCH archivos NUEVOS; si hay mas, el run
+    queda con summary.has_more y summary.resume_after_uid: la siguiente busqueda se pide con `after_uid`."""
     from services.maildigester.tasks import search_billing_mail_candidates
 
     criterios = {"date_from": date_from, "date_to": date_to, "limit_messages": limit_messages}
+    if after_uid is not None:
+        criterios["after_uid"] = after_uid
     return _encolar(
         search_billing_mail_candidates,
         config=get_config_activa(config_uuid),
@@ -130,41 +192,136 @@ def enqueue_mail_search(
 
 
 def list_candidates(run: MailIngestionRun, status: str | None = None):
-    qs = MailIngestionCandidate.objects.filter(run=run)
+    """Los archivos que esta busqueda encontro (nuevos) o volvio a ver (ya registrados por otra busqueda)."""
+    qs = MailIngestionCandidate.objects.filter(Q(run=run) | Q(last_seen_run=run))
     if status:
         qs = qs.filter(status=status)
     return qs.order_by("id")
 
 
-def import_selected_candidates(*, run: MailIngestionRun, candidate_uuids: list) -> dict[str, Any]:
+def pendientes(config_uuid=None, status: str | None = None):
+    """La bandeja: SOLO lo que espera una accion del usuario (nada importado, duplicado, rechazado ni retirado).
+    `status` filtra DENTRO de los pendientes (un estado resuelto no devuelve nada)."""
+    qs = MailIngestionCandidate.objects.filter(status__in=CANDIDATO_PENDIENTE)
+    if status:
+        qs = qs.filter(status=status)
+    if config_uuid:
+        qs = qs.filter(
+            Q(run__mailbox_config__uuid=config_uuid)
+            | Q(last_seen_run__mailbox_config__uuid=config_uuid)
+        )
+    return qs.select_related("factura").order_by("-received_at", "id")
+
+
+def resumen_bandeja() -> dict[str, Any]:
+    """Contadores reales (sobre el registro duradero) por estado, y los pendientes en total."""
+    por_estado = {
+        fila["status"]: fila["n"]
+        for fila in MailIngestionCandidate.objects.values("status").annotate(n=Count("id"))
+    }
+    return {
+        "pendientes": sum(por_estado.get(e, 0) for e in MailIngestionCandidate.PENDIENTES),
+        "por_estado": por_estado,
+        "total_registrados": sum(por_estado.values()),
+    }
+
+
+def ignorar_candidato(candidate: MailIngestionCandidate, perfil) -> MailIngestionCandidate:
+    """Retira el archivo de la bandeja. La fila (huella) se conserva: una busqueda futura NO lo vuelve a pendiente."""
+    if candidate.status not in MailIngestionCandidate.PENDIENTES:
+        raise CandidatoNoElegibleError(
+            f"Solo se retiran documentos pendientes (estado actual: {candidate.status})."
+        )
+    candidate.status = MailIngestionCandidate.Status.IGNORED
+    candidate.acted_by = perfil
+    candidate.acted_at = timezone.now()
+    candidate.save(update_fields=["status", "acted_by", "acted_at", "updated_at"])
+    return candidate
+
+
+def revalidar_candidato(candidate: MailIngestionCandidate, perfil) -> MailIngestionCandidate:
+    """Vuelve a analizar el XML guardado (misma logica que la busqueda) y actualiza estado y datos."""
+    if candidate.status not in MailIngestionCandidate.PENDIENTES:
+        raise CandidatoNoElegibleError(
+            f"Solo se validan documentos pendientes (estado actual: {candidate.status})."
+        )
+    if not candidate.xml_text:
+        raise CandidatoNoElegibleError(
+            "El contenido del XML ya no esta guardado: no se puede volver a analizar."
+        )
+    from apps.empresa.models import Empresa
+
+    empresa = Empresa.get_solo()
+    campos = evaluar_xml(
+        {"xml_text": candidate.xml_text, "source_filename": candidate.source_filename},
+        empresa_nit=empresa.nit if empresa else None,
+        sha256=candidate.sha256,
+    )
+    for campo, valor in campos.items():
+        setattr(candidate, campo, valor)
+    candidate.acted_by = perfil
+    candidate.acted_at = timezone.now()
+    candidate.save()
+    return candidate
+
+
+def import_selected_candidates(
+    *, run: MailIngestionRun | None, candidate_uuids: list, acted_by=None
+) -> dict[str, Any]:
     """
     Importa solo los candidatos elegidos, re-validando en servidor: del cliente
     solo se aceptan los uuid, nunca XML/DTO/totales.
 
+    - Solo se cargan los CARGABLES (validos para la empresa o fallidos recuperables). Los que piden revision, los
+      ya resueltos (importados, duplicados, rechazados, retirados) y los ajenos a esta busqueda se informan uno a
+      uno como SKIPPED con su motivo; nunca se tratan como exito.
     - select_for_update(skip_locked=True): un doble clic no importa dos veces;
       la segunda peticion salta los candidatos ya tomados.
     - El handler re-parsea el XML (no se le pasa candidate.dto: al pasar por
       JSONField los Decimal quedaron como str y ItemFactura fallaba al multiplicar).
     - La idempotencia fiscal (CUFE) sigue en guardar_desde_dto().
+    - La factura creada (o la ya existente) queda vinculada al candidato en la misma transaccion, junto con quien
+      la cargo y cuando.
     - Un candidato roto no bloquea al resto (cada uno en su transaccion).
+    - `run=None` carga desde la bandeja global (pendientes de cualquier busqueda); con un run, solo los de ese run.
     """
+    from apps.facturas.models import Factura
     from services.document_intake import DocumentSource, ProcessingStatus, ReceivedDocument
     from services.document_intake.dispatcher import dispatcher
 
     counts = {"imported": 0, "duplicates": 0, "errors": 0, "skipped": 0}
     results: list[dict[str, Any]] = []
 
+    def _omitido(candidate_uuid, motivo, status="SKIPPED"):
+        counts["skipped"] += 1
+        results.append({"candidate_uuid": str(candidate_uuid), "status": status, "error": motivo})
+
     for candidate_uuid in candidate_uuids:
         try:
             with transaction.atomic():
-                candidate = (
-                    MailIngestionCandidate.objects.select_for_update(skip_locked=True)
-                    .filter(uuid=candidate_uuid, run=run, status__in=CANDIDATO_IMPORTABLE)
-                    .first()
+                alcance = MailIngestionCandidate.objects.select_for_update(skip_locked=True).filter(
+                    uuid=candidate_uuid
                 )
+                if run is not None:
+                    alcance = alcance.filter(Q(run=run) | Q(last_seen_run=run))
+                candidate = alcance.first()
                 if candidate is None:
-                    # Tomado por otra peticion, ya importado o ajeno a este run.
-                    counts["skipped"] += 1
+                    # Tomado por otra peticion en este momento, o ajeno a esta busqueda.
+                    _omitido(
+                        candidate_uuid,
+                        "No esta disponible: otra solicitud lo esta procesando o no es de esta busqueda.",
+                    )
+                    continue
+                if candidate.status not in CANDIDATO_IMPORTABLE:
+                    motivo = {
+                        MailIngestionCandidate.Status.REQUIRES_REVIEW: (
+                            "Requiere revision (tercero o NIT ambiguo): no se carga automaticamente; retirelo de la bandeja."
+                        ),
+                    }.get(
+                        candidate.status,
+                        f"No se puede cargar un documento en estado {candidate.status}.",
+                    )
+                    _omitido(candidate_uuid, motivo)
                     continue
 
                 dto = candidate.dto or {}
@@ -179,7 +336,7 @@ def import_selected_candidates(*, run: MailIngestionRun, candidate_uuids: list) 
                 result = dispatcher.dispatch(document)
 
                 candidate.document_processing = DocumentProcessing.objects.create(
-                    run=run,
+                    run=run or candidate.last_seen_run or candidate.run,
                     document_id=document.document_id,
                     source=document.source,
                     filename=document.filename,
@@ -203,13 +360,37 @@ def import_selected_candidates(*, run: MailIngestionRun, candidate_uuids: list) 
                         else MailIngestionCandidate.Status.FAILED
                     )
                     counts["errors"] += 1
-                candidate.save(update_fields=["status", "document_processing", "updated_at"])
+                if candidate.status in (
+                    MailIngestionCandidate.Status.IMPORTED,
+                    MailIngestionCandidate.Status.DUPLICATE,
+                ):
+                    # Vinculo verificable archivo -> factura (por CUFE, la clave fiscal).
+                    candidate.factura = (
+                        Factura.objects.filter(cufe=candidate.cufe).first()
+                        if candidate.cufe
+                        else None
+                    )
+                candidate.acted_by = acted_by
+                candidate.acted_at = timezone.now()
+                candidate.save(
+                    update_fields=[
+                        "status",
+                        "document_processing",
+                        "factura",
+                        "acted_by",
+                        "acted_at",
+                        "updated_at",
+                    ]
+                )
 
                 results.append(
                     {
                         "candidate_uuid": str(candidate.uuid),
                         "status": candidate.status,
                         "numero": result.metadata.get("numero"),
+                        "factura_uuid": str(candidate.factura.uuid)
+                        if candidate.factura_id
+                        else None,
                         "error": "; ".join(result.errors) if result.errors else None,
                     }
                 )
@@ -311,4 +492,109 @@ def construir_metadata_candidato(xml_item: dict, *, empresa_nit: str | None) -> 
         "xml_text": xml_text,
         "dto": dto,
         "file_bytes_b64": base64.b64encode(xml_bytes).decode("utf-8"),
+    }
+
+
+def evaluar_xml(item: dict, *, empresa_nit: str | None, sha256: str) -> dict[str, Any]:
+    """
+    Campos y estado con que se registra un XML hallado en el buzon (nuevo o al revalidarlo). Una sola fuente para
+    la busqueda y para "Validar": nadie mas decide el estado.
+
+    - Ya existe una Factura con ese CUFE -> ALREADY_IMPORTED (con el vinculo a la factura): no es pendiente.
+    - Otro archivo ya registrado trae el mismo CUFE (mismo documento con otro contenido o formato) -> DUPLICATE.
+    - XML que no se puede analizar -> FAILED (reintentable con "Validar").
+    - Valido para la empresa (NIT emisor o receptor) -> READY; tercero o NIT ambiguo -> REQUIRES_REVIEW.
+    """
+    from datetime import date
+    from decimal import Decimal, InvalidOperation
+
+    from apps.facturas.models import Factura
+    from apps.facturas.utils.ubl_parser import fast_get_cufe
+
+    St = MailIngestionCandidate.Status
+    xml_text = item.get("xml_text") or ""
+    base = {"size_bytes": len(xml_text.encode("utf-8")) or None}
+
+    def _duplicado_o_existente(cufe: str | None) -> dict[str, Any] | None:
+        if not cufe:
+            return None
+        existente = Factura.objects.filter(cufe=cufe).first()
+        if existente is not None:
+            fecha = existente.fecha_emision
+            return {
+                **base,
+                "cufe": cufe,
+                "numero": existente.numero,
+                "fecha_emision": fecha.date() if hasattr(fecha, "date") else fecha,
+                "emisor_razon_social": existente.emisor_razon_social,
+                "receptor_razon_social": existente.receptor_razon_social,
+                "total": existente.total,
+                "factura": existente,
+                "status": St.ALREADY_IMPORTED,
+                "validation_message": "Ya existe una factura con este CUFE.",
+            }
+        otro = MailIngestionCandidate.objects.filter(cufe=cufe).exclude(sha256=sha256).first()
+        if otro is not None:
+            return {
+                **base,
+                "cufe": cufe,
+                "status": St.DUPLICATE,
+                "validation_message": (
+                    "Mismo CUFE que otro archivo ya registrado "
+                    f"({otro.source_filename or otro.numero or otro.uuid}): no se vuelve a presentar."
+                ),
+            }
+        return None
+
+    # Pre-chequeo barato por CUFE: si la factura ya existe no se parsea el XML.
+    cufe_rapido = fast_get_cufe(xml_text.encode("utf-8")) if xml_text else None
+    previo = _duplicado_o_existente(cufe_rapido)
+    if previo:
+        return previo
+
+    try:
+        metadata = construir_metadata_candidato(item, empresa_nit=empresa_nit)
+    except Exception as e:
+        # Un XML corrupto queda como FAILED y nunca bloquea el resto del lote.
+        return {
+            **base,
+            "status": St.FAILED,
+            "validation_message": f"No se pudo parsear el XML: {e}",
+        }
+
+    # El CUFE del DTO puede no ser el que vio el pre-chequeo rapido (formatos raros): se revisa de nuevo.
+    previo = _duplicado_o_existente(metadata.get("cufe"))
+    if previo:
+        return previo
+
+    fecha_emision = None
+    if metadata.get("fecha_emision"):
+        try:
+            fecha_emision = date.fromisoformat(str(metadata["fecha_emision"])[:10])
+        except ValueError:
+            fecha_emision = None
+    total = None
+    try:
+        if metadata.get("total") not in (None, ""):
+            total = Decimal(str(metadata["total"]))
+    except InvalidOperation, ValueError:
+        total = None
+
+    belongs = metadata.get("belongs_to_tenant")
+    return {
+        **base,
+        "dto": metadata.get("dto") or {},
+        "numero": metadata.get("numero"),
+        "fecha_emision": fecha_emision,
+        "emisor_nit": metadata.get("emisor_nit"),
+        "emisor_razon_social": metadata.get("emisor_razon_social"),
+        "receptor_nit": metadata.get("receptor_nit"),
+        "receptor_razon_social": metadata.get("receptor_razon_social"),
+        "total": total,
+        "moneda": metadata.get("moneda"),
+        "cufe": metadata.get("cufe"),
+        "belongs_to_tenant": belongs,
+        "validation_message": metadata.get("validation_message"),
+        # READY solo con pertenencia confirmada; False/None quedan para revision.
+        "status": St.READY if belongs is True else St.REQUIRES_REVIEW,
     }

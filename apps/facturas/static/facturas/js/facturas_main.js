@@ -295,7 +295,7 @@
      * Resuelve la configuración de buzón a usar: lista las activas y, si hay
      * más de una, deja elegir explícitamente (Swal select -- ya cargado por
      * assets_core.html, mismo componente que usa UIManager.confirm()).
-     * Compartido por sincronizarCorreo() y procesarBandejaCompleta() -- una
+     * Compartido por sincronizarCorreo() y la bandeja de pendientes -- una
      * sola implementación de "cuál buzón uso", no dos copias divergentes.
      *
      * @returns {Promise<{config: Object, configId: number}|null>} null si el
@@ -526,59 +526,11 @@
             }
             const { dateFrom, dateTo } = rango;
 
-            // 3. Encolar la busqueda asincrona
-            const searchRes = await w.facturasAPI.searchMailCandidates(configId, dateFrom, dateTo, 50);
-            if (!searchRes.ok) {
-                if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-                    w.UIManager.handleError(searchRes, MOD);
-                } else if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                    w.SintelFeedback.error(searchRes.data?.message || 'No se pudo iniciar la búsqueda.');
-                }
-                return;
-            }
-            const runId = searchRes.data?.run_uuid;
-
-            if (w.SintelFeedback && typeof w.SintelFeedback.info === 'function') {
-                w.SintelFeedback.info('Buscando facturas en el correo, esto puede tardar unos segundos...');
-            }
-
-            // 4. Sondear progreso -- mismo idioma de polling que procesarBandejaCompleta()
-            const TERMINAL = new Set(['READY_FOR_REVIEW', 'SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'CANCELED', 'ABORTED']);
-            const MAX_INTENTOS = 90; // ~6 minutos a intervalos de 4s
-            for (let intento = 0; intento < MAX_INTENTOS; intento++) {
-                await new Promise((resolve) => setTimeout(resolve, 4000));
-
-                let runRes;
-                try {
-                    runRes = await w.facturasAPI.getMailRunDetail(runId);
-                } catch (pollError) {
-                    console.warn(`${MOD} Error consultando progreso de la búsqueda:`, pollError);
-                    continue;
-                }
-                if (!runRes.ok) continue;
-
-                const run = runRes.data || {};
-                if (!TERMINAL.has(run.status)) continue;
-
-                if (run.status !== 'READY_FOR_REVIEW') {
-                    const msg = run.summary?.error || `La búsqueda terminó con estado ${run.status}.`;
-                    if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                        w.SintelFeedback.error(msg);
-                    }
-                    return;
-                }
-
-                const counts = run.counts || {};
-                let mensaje = `Se encontraron ${counts.xml_detected || 0} factura(s): ` +
-                    `${counts.new_candidates || 0} nueva(s), ${counts.already_imported || 0} ya existente(s).`;
-                if (run.summary?.truncation_notice) {
-                    mensaje += ` ${run.summary.truncation_notice}`;
-                }
-                if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-                    w.SintelFeedback.success(mensaje);
-                }
-
-                await mostrarCandidatosPendientes(runId);
+            // 3 y 4. Encolar la busqueda y sondear su progreso
+            const run = await ejecutarBusqueda(configId, dateFrom, dateTo, null);
+            if (run === null) return;       // error ya informado
+            if (run) {
+                await mostrarBandejaPendientes({ configId, dateFrom, dateTo, run });
                 return;
             }
 
@@ -604,16 +556,75 @@
     }
 
     /**
-     * Offcanvas paginado de candidatos de un run de búsqueda (staging) --
-     * reemplaza, para el flujo de "Sincronizar Buzón", a mostrarListaPendientes()
-     * (que seguía recibiendo TODOS los resultados en un solo array en memoria,
-     * sin paginar). Reusa el MISMO offcanvas estatico
-     * (#offcanvas-facturas-pendientes) y los mismos ids (#sync-container,
-     * #btn-procesar-seleccionadas) -- nunca un segundo offcanvas/modal.
-     *
-     * @param {number} runId - ID de MailIngestionRun ya en estado READY_FOR_REVIEW
+     * Encola una busqueda por rango (opcionalmente continuando un rango despues de `afterUid`) y sondea su
+     * progreso. Cada busqueda registra como maximo 20 archivos NUEVOS; si hay mas, el run trae
+     * summary.has_more y summary.resume_after_uid para pedir el siguiente lote.
+     * @returns {Promise<object|null|undefined>} el run terminado; null si hubo error (ya informado);
+     *          undefined si sigue en curso al agotar el sondeo.
      */
-    async function mostrarCandidatosPendientes(runId) {
+    async function ejecutarBusqueda(configId, dateFrom, dateTo, afterUid) {
+        const searchRes = await w.facturasAPI.searchMailCandidates(configId, dateFrom, dateTo, 50, afterUid);
+        if (!searchRes.ok) {
+            if (searchRes.status === 409) {
+                // Ya hay una busqueda en curso para este buzon: no se acepta otra hasta que termine.
+                if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
+                    w.SintelFeedback.warning(searchRes.data?.message || 'Este buzón ya tiene una búsqueda en curso.');
+                }
+            } else if (w.UIManager && typeof w.UIManager.handleError === 'function') {
+                w.UIManager.handleError(searchRes, MOD);
+            } else if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
+                w.SintelFeedback.error(searchRes.data?.message || 'No se pudo iniciar la búsqueda.');
+            }
+            return null;
+        }
+        const runId = searchRes.data?.run_uuid;
+        if (w.SintelFeedback && typeof w.SintelFeedback.info === 'function') {
+            w.SintelFeedback.info('Buscando facturas en el correo, esto puede tardar unos segundos...');
+        }
+        const TERMINAL = new Set(['READY_FOR_REVIEW', 'SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'CANCELED', 'ABORTED']);
+        const MAX_INTENTOS = 90; // ~6 minutos a intervalos de 4s
+        for (let intento = 0; intento < MAX_INTENTOS; intento++) {
+            await new Promise((resolve) => setTimeout(resolve, 4000));
+            let runRes;
+            try {
+                runRes = await w.facturasAPI.getMailRunDetail(runId);
+            } catch (pollError) {
+                console.warn(`${MOD} Error consultando progreso de la búsqueda:`, pollError);
+                continue;
+            }
+            if (!runRes.ok) continue;
+            const run = runRes.data || {};
+            if (!TERMINAL.has(run.status)) continue;
+            if (run.status !== 'READY_FOR_REVIEW') {
+                const msg = run.summary?.error || `La búsqueda terminó con estado ${run.status}.`;
+                if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
+                    w.SintelFeedback.error(msg);
+                }
+                return null;
+            }
+            const c = run.counts || {};
+            let mensaje = `Se revisaron ${c.processed || 0} correo(s) y ${c.xml_detected || 0} archivo(s) XML: ` +
+                `${c.files_registered || 0} nuevo(s) registrado(s), ${(c.still_pending || 0) + (c.already_registered || 0)} ya conocido(s).`;
+            if (run.summary?.truncation_notice) mensaje += ` ${run.summary.truncation_notice}`;
+            if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
+                w.SintelFeedback.success(mensaje);
+            }
+            return run;
+        }
+        return undefined;
+    }
+
+    /**
+     * LA BANDEJA de facturas del correo (offcanvas #offcanvas-facturas-pendientes): muestra SOLO los
+     * documentos que siguen pendientes de accion, de cualquier busqueda (importados, ya existentes y retirados
+     * no aparecen: su huella queda en el registro y no reaparecen). Acciones por documento: Ver XML, Validar
+     * (el servidor re-analiza el XML) y Retirar de la bandeja. Se seleccionan SOLO los cargables y "Cargar"
+     * los manda a Facturas; el servidor revalida elegibilidad y duplicados y responde documento por documento.
+     *
+     * @param {{configId?: string, dateFrom?: string, dateTo?: string, run?: object}} contexto
+     *        run = ultimo run de busqueda (para avisar si hay otro lote y pedirlo con after_uid).
+     */
+    async function mostrarBandejaPendientes(contexto = {}) {
         const offcanvasEl = d.getElementById('offcanvas-facturas-pendientes');
         if (!offcanvasEl) {
             console.error(`${MOD} Offcanvas de facturas pendientes no encontrado en el DOM`);
@@ -629,278 +640,289 @@
             statusFilter: '',
             seleccionados: new Set(),
             totalCount: 0,
+            resumen: null,
+            run: contexto.run || null,
+            resultados: [],
         };
 
-        function formatearFecha(fechaStr) {
-            if (!fechaStr) return 'N/A';
+        const fecha = (v) => {
+            if (!v) return 'N/A';
             try {
-                return new Date(fechaStr).toLocaleDateString('es-CO', {
-                    year: 'numeric', month: '2-digit', day: '2-digit',
-                });
+                return new Date(v).toLocaleDateString('es-CO', { year: 'numeric', month: '2-digit', day: '2-digit' });
             } catch (e) {
-                return fechaStr;
+                return v;
             }
-        }
-
-        function formatearMoneda(valor, moneda = 'COP') {
-            if (valor === null || valor === undefined || valor === '') return '$ 0,00';
+        };
+        const moneda = (valor, mon = 'COP') => {
             const num = parseFloat(valor);
-            if (isNaN(num)) return '$ 0,00';
-            if (moneda === 'COP' && w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function') {
-                return w.DOMUtils.formatCurrency(num, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-            }
+            if (valor === null || valor === undefined || valor === '' || isNaN(num)) return '$ 0,00';
             return new Intl.NumberFormat('es-CO', {
-                style: 'currency', currency: moneda, minimumFractionDigits: 0, maximumFractionDigits: 2,
+                style: 'currency', currency: mon || 'COP', minimumFractionDigits: 0, maximumFractionDigits: 2,
             }).format(num);
-        }
-
-        function badgeEstado(c) {
-            if (c.status === 'IMPORTED') {
-                return '<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Importada</span>';
-            }
-            if (c.status === 'ALREADY_IMPORTED' || c.status === 'DUPLICATE') {
-                return '<span class="badge bg-info"><i class="bi bi-info-circle me-1"></i>Ya existía</span>';
-            }
-            if (c.status === 'REJECTED' || c.status === 'FAILED') {
-                return `<span class="badge bg-danger" title="${_escapeHtml(c.validation_message || '')}">` +
-                    '<i class="bi bi-x-circle me-1"></i>Error</span>';
-            }
-            if (c.belongs_to_tenant === false) {
-                return `<span class="badge bg-warning text-dark" title="${_escapeHtml(c.validation_message || '')}">` +
-                    '<i class="bi bi-exclamation-triangle me-1"></i>No pertenece</span>';
-            }
+        };
+        const esc = (t) => _escapeHtml(t === null || t === undefined ? '' : String(t));
+        // Tipo de documento: sale del mensaje de validacion del servidor (VENTA/COMPRA); nunca se inventa.
+        const tipoDe = (c) => {
+            const m = String(c.validation_message || '');
+            if (/^VENTA/.test(m)) return 'Venta';
+            if (/^COMPRA/.test(m)) return 'Compra';
+            return '—';
+        };
+        const badgeEstado = (c) => {
             if (c.status === 'READY') {
                 return '<span class="badge bg-success"><i class="bi bi-check-circle me-1"></i>Lista</span>';
             }
-            return `<span class="badge bg-secondary" title="${_escapeHtml(c.validation_message || '')}">` +
-                '<i class="bi bi-question-circle me-1"></i>Revisar</span>';
+            if (c.status === 'FAILED') {
+                return `<span class="badge bg-danger" title="${esc(c.validation_message)}"><i class="bi bi-x-circle me-1"></i>Error</span>`;
+            }
+            return `<span class="badge bg-warning text-dark" title="${esc(c.validation_message)}"><i class="bi bi-exclamation-triangle me-1"></i>Revisar</span>`;
+        };
+
+        function actualizarBotonCargar() {
+            const btn = offcanvasEl.querySelector('#btn-procesar-seleccionadas');
+            if (!btn) return;
+            btn.innerHTML = `<i class="bi bi-check-circle me-2"></i>Cargar seleccionadas (${estado.seleccionados.size})`;
+            btn.disabled = estado.seleccionados.size === 0;
         }
 
-        function puedeSeleccionarse(c) {
-            return c.belongs_to_tenant !== false
-                && !['IMPORTED', 'ALREADY_IMPORTED', 'DUPLICATE'].includes(c.status);
+        function resumenHtml() {
+            const r = estado.resumen;
+            if (!r) return '';
+            const pe = r.por_estado || {};
+            const ya = (pe.ALREADY_IMPORTED || 0) + (pe.DUPLICATE || 0);
+            return `<p class="text-muted small mb-2">
+                <strong>${r.pendientes}</strong> pendiente(s) · ${pe.IMPORTED || 0} importada(s) ·
+                ${ya} ya existían · ${pe.IGNORED || 0} retirada(s) · ${pe.REJECTED || 0} rechazada(s)
+            </p>`;
         }
 
-        function actualizarBotonImportar() {
-            const btnProcesar = offcanvasEl.querySelector('#btn-procesar-seleccionadas');
-            if (!btnProcesar) return;
-            btnProcesar.innerHTML = `<i class="bi bi-check-circle me-2"></i>Importar seleccionadas (${estado.seleccionados.size})`;
-            btnProcesar.disabled = estado.seleccionados.size === 0;
+        function avisoLoteHtml() {
+            const sm = estado.run && estado.run.summary;
+            if (!sm || !sm.has_more) return '';
+            return `<div class="alert alert-info py-2 small d-flex justify-content-between align-items-center gap-2" role="status">
+                <span>${esc(sm.batch_notice || 'Hay más correos en el rango por revisar.')}</span>
+                <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="btn-siguiente-lote">
+                    <i class="bi bi-skip-forward me-1"></i>Buscar siguiente lote
+                </button>
+            </div>`;
+        }
+
+        function resultadosHtml() {
+            if (!estado.resultados.length) return '';
+            const filas = estado.resultados.map((r) => {
+                const ok = r.status === 'IMPORTED';
+                const clase = ok ? 'text-success' : (r.status === 'DUPLICATE' ? 'text-info' : 'text-danger');
+                return `<li class="${clase}"><strong>${esc(r.numero || r.candidate_uuid.slice(0, 8))}</strong>: ${esc(r.status)}${r.error ? ' — ' + esc(r.error) : ''}</li>`;
+            }).join('');
+            return `<div class="alert alert-light border small" role="status"><strong>Resultado de la carga (por documento):</strong>
+                <ul class="mb-0 mt-1">${filas}</ul></div>`;
         }
 
         function renderPagina(results) {
-            const syncContainer = offcanvasEl.querySelector('#sync-container');
-            if (!syncContainer) return;
-
+            const contenedor = offcanvasEl.querySelector('#sync-container');
+            if (!contenedor) return;
             const totalPages = Math.max(1, Math.ceil(estado.totalCount / PAGE_SIZE));
-            const filtros = ['', 'READY', 'REQUIRES_REVIEW', 'ALREADY_IMPORTED', 'FAILED'];
-            const filtrosLabel = {
-                '': 'Todos', READY: 'Listos', REQUIRES_REVIEW: 'Revisión',
-                ALREADY_IMPORTED: 'Ya existen', FAILED: 'Errores',
-            };
-            const filtrosHtml = filtros.map((f) => `
-                <button type="button" class="btn btn-sm ${estado.statusFilter === f ? 'btn-primary' : 'btn-outline-secondary'}" data-filtro="${f}">
-                    ${filtrosLabel[f]}
-                </button>
+            const filtros = { '': 'Todos', READY: 'Listos', REQUIRES_REVIEW: 'En revisión', FAILED: 'Con error' };
+            const filtrosHtml = Object.entries(filtros).map(([f, label]) => `
+                <button type="button" class="btn btn-sm ${estado.statusFilter === f ? 'btn-primary' : 'btn-outline-secondary'}" data-filtro="${f}">${label}</button>
             `).join('');
 
             const filasHtml = results.map((c) => {
-                const puedeSel = puedeSeleccionarse(c);
                 const checked = estado.seleccionados.has(c.uuid) ? 'checked' : '';
+                const motivo = c.motivo_no_cargable ? ` title="${esc(c.motivo_no_cargable)}"` : '';
                 return `
-                    <tr ${c.belongs_to_tenant === false ? 'class="table-warning"' : ''}>
-                        <td><input type="checkbox" class="form-check-input candidato-checkbox" data-uuid="${c.uuid}" ${checked} ${puedeSel ? '' : 'disabled'}></td>
-                        <td>${formatearFecha(c.received_at)}</td>
-                        <td>${_escapeHtml(c.remitente || 'N/A')}</td>
-                        <td>${_escapeHtml(c.numero || 'N/A')}</td>
-                        <td>${formatearFecha(c.fecha_emision)}</td>
-                        <td>${_escapeHtml(c.emisor_razon_social || 'N/A')}</td>
-                        <td class="text-end">${formatearMoneda(c.total, c.moneda)}</td>
-                        <td>${badgeEstado(c)}</td>
-                        <td class="text-center">
-                            <button type="button" class="btn btn-sm btn-outline-secondary btn-ver-xml" data-uuid="${c.uuid}" title="Ver XML">
-                                <i class="bi bi-file-earmark-code"></i>
-                            </button>
+                    <tr ${c.cargable ? '' : 'class="table-warning"'}>
+                        <td><input type="checkbox" class="form-check-input candidato-checkbox" data-uuid="${c.uuid}" ${checked} ${c.cargable ? '' : 'disabled'}${motivo}></td>
+                        <td>${fecha(c.received_at)}</td>
+                        <td>${esc(c.source_filename || 'N/A')}</td>
+                        <td>${esc(c.numero || 'N/A')}</td>
+                        <td>${fecha(c.fecha_emision)}</td>
+                        <td>${esc(c.emisor_razon_social || 'N/A')}<div class="text-muted small">${esc(c.emisor_nit || '')}</div></td>
+                        <td>${tipoDe(c)}</td>
+                        <td class="text-end">${moneda(c.total, c.moneda)}</td>
+                        <td>${badgeEstado(c)}${c.motivo_no_cargable ? `<div class="small text-muted">${esc(c.motivo_no_cargable)}</div>` : ''}</td>
+                        <td class="text-nowrap text-end">
+                            <button type="button" class="btn btn-sm btn-outline-secondary btn-ver-xml" data-uuid="${c.uuid}" title="Ver XML"><i class="bi bi-file-earmark-code"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-primary btn-validar" data-uuid="${c.uuid}" title="Procesar / validar de nuevo"><i class="bi bi-arrow-repeat"></i></button>
+                            <button type="button" class="btn btn-sm btn-outline-danger btn-retirar" data-uuid="${c.uuid}" title="Eliminar de la bandeja (no vuelve a aparecer)"><i class="bi bi-trash"></i></button>
                         </td>
-                    </tr>
-                `;
+                    </tr>`;
             }).join('');
 
-            syncContainer.innerHTML = `
+            contenedor.innerHTML = `
+                ${avisoLoteHtml()}
+                ${resultadosHtml()}
+                ${resumenHtml()}
                 <div class="d-flex flex-wrap gap-2 mb-3">${filtrosHtml}</div>
-                <p class="text-muted small mb-2">
-                    ${estado.totalCount} candidato(s) encontrado(s) en el rango buscado. Seleccione los que desea importar.
-                </p>
-                <div class="table-responsive" style="max-height: 360px;">
-                    <table class="table table-hover table-sm">
+                <div class="table-responsive" style="max-height: 380px;">
+                    <table class="table table-hover table-sm align-middle">
                         <thead class="table-light sticky-top">
                             <tr>
-                                <th width="40"></th>
-                                <th>Recibido</th>
-                                <th>Remitente</th>
-                                <th>Número</th>
-                                <th>Emisión</th>
-                                <th>Emisor</th>
-                                <th class="text-end">Total</th>
-                                <th>Estado</th>
-                                <th width="50"></th>
+                                <th width="40"></th><th>Recibido</th><th>Archivo</th><th>Número</th><th>Emisión</th>
+                                <th>Emisor</th><th>Tipo</th><th class="text-end">Total</th><th>Estado</th><th></th>
                             </tr>
                         </thead>
-                        <tbody>${filasHtml || '<tr><td colspan="9" class="text-center text-muted py-3">Sin candidatos en este filtro.</td></tr>'}</tbody>
+                        <tbody>${filasHtml || '<tr><td colspan="10" class="text-center text-muted py-4"><i class="bi bi-inbox d-block fs-3 mb-1"></i>No hay documentos pendientes.</td></tr>'}</tbody>
                     </table>
                 </div>
                 <div class="d-flex justify-content-between align-items-center mt-2">
                     <small class="text-muted">Página ${estado.page} de ${totalPages}</small>
                     <div class="btn-group">
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-candidatos-prev" ${estado.page <= 1 ? 'disabled' : ''}>
-                            <i class="bi bi-chevron-left"></i> Anterior
-                        </button>
-                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-candidatos-next" ${estado.page >= totalPages ? 'disabled' : ''}>
-                            Siguiente <i class="bi bi-chevron-right"></i>
-                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-candidatos-prev" ${estado.page <= 1 ? 'disabled' : ''}><i class="bi bi-chevron-left"></i> Anterior</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-candidatos-next" ${estado.page >= totalPages ? 'disabled' : ''}>Siguiente <i class="bi bi-chevron-right"></i></button>
                     </div>
-                </div>
-            `;
+                </div>`;
 
-            syncContainer.querySelectorAll('[data-filtro]').forEach((btn) => {
-                btn.addEventListener('click', () => {
-                    estado.statusFilter = btn.getAttribute('data-filtro');
-                    estado.page = 1;
-                    cargarPagina();
-                });
-            });
-
-            syncContainer.querySelectorAll('.candidato-checkbox').forEach((cb) => {
-                cb.addEventListener('change', (e) => {
-                    const id = cb.getAttribute('data-uuid');
-                    if (e.target.checked) {
-                        estado.seleccionados.add(id);
-                    } else {
-                        estado.seleccionados.delete(id);
+            contenedor.querySelectorAll('[data-filtro]').forEach((btn) => btn.addEventListener('click', () => {
+                estado.statusFilter = btn.getAttribute('data-filtro');
+                estado.page = 1;
+                cargarPagina();
+            }));
+            contenedor.querySelectorAll('.candidato-checkbox').forEach((cb) => cb.addEventListener('change', (e) => {
+                const id = cb.getAttribute('data-uuid');
+                if (e.target.checked) estado.seleccionados.add(id); else estado.seleccionados.delete(id);
+                actualizarBotonCargar();
+            }));
+            contenedor.querySelectorAll('.btn-ver-xml').forEach((btn) => btn.addEventListener('click', async () => {
+                const res = await w.facturasAPI.getCandidateXML(btn.getAttribute('data-uuid'));
+                if (!res.ok) {
+                    if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
+                        w.SintelFeedback.error('No se pudo obtener el XML de este documento (puede haberse liberado).');
                     }
-                    actualizarBotonImportar();
-                });
-            });
-
-            syncContainer.querySelectorAll('.btn-ver-xml').forEach((btn) => {
-                btn.addEventListener('click', async () => {
-                    const id = btn.getAttribute('data-uuid');
-                    const res = await w.facturasAPI.getCandidateXML(id);
-                    if (!res.ok) {
-                        if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                            w.SintelFeedback.error('No se pudo obtener el XML de este candidato.');
-                        }
-                        return;
+                    return;
+                }
+                // Blob + Object URL (nunca document.write/innerHTML con XML crudo): contenido derivado de un correo.
+                const url = URL.createObjectURL(new Blob([res.data.xml || ''], { type: 'application/xml' }));
+                window.open(url, '_blank');
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            }));
+            contenedor.querySelectorAll('.btn-validar').forEach((btn) => btn.addEventListener('click', async () => {
+                btn.disabled = true;
+                const res = await w.facturasAPI.revalidateCandidate(btn.getAttribute('data-uuid'));
+                if (!res.ok) {
+                    if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
+                        w.SintelFeedback.warning(res.data?.message || 'No se pudo validar el documento.');
                     }
-                    // ⚠️ Blob + Object URL (nunca document.write/innerHTML con XML crudo) --
-                    // visualizacion segura de contenido derivado de un correo.
-                    const blob = new Blob([res.data.xml || ''], { type: 'application/xml' });
-                    const url = URL.createObjectURL(blob);
-                    window.open(url, '_blank');
-                    setTimeout(() => URL.revokeObjectURL(url), 60000);
-                });
-            });
-
-            const btnPrev = syncContainer.querySelector('#btn-candidatos-prev');
-            const btnNext = syncContainer.querySelector('#btn-candidatos-next');
-            if (btnPrev) {
-                btnPrev.addEventListener('click', () => {
-                    if (estado.page > 1) { estado.page--; cargarPagina(); }
-                });
-            }
-            if (btnNext) {
-                btnNext.addEventListener('click', () => {
-                    if (estado.page < totalPages) { estado.page++; cargarPagina(); }
-                });
-            }
-
-            actualizarBotonImportar();
+                } else if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
+                    w.SintelFeedback.success(`Documento validado: ${res.data.status}.`);
+                }
+                await cargarPagina();
+            }));
+            contenedor.querySelectorAll('.btn-retirar').forEach((btn) => btn.addEventListener('click', async () => {
+                const mensaje = 'Se retirará este documento de la bandeja y no volverá a aparecer en búsquedas futuras. ¿Continuar?';
+                const ok = (w.UIManager && typeof w.UIManager.confirm === 'function')
+                    ? await w.UIManager.confirm(mensaje, 'Eliminar de la bandeja')
+                    : w.confirm(mensaje);
+                if (!ok) return;
+                const id = btn.getAttribute('data-uuid');
+                const res = await w.facturasAPI.ignoreCandidate(id);
+                if (!res.ok) {
+                    if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
+                        w.SintelFeedback.warning(res.data?.message || 'No se pudo retirar el documento.');
+                    }
+                } else {
+                    estado.seleccionados.delete(id);
+                }
+                await cargarPagina();
+            }));
+            const siguiente = contenedor.querySelector('#btn-siguiente-lote');
+            if (siguiente) siguiente.addEventListener('click', buscarSiguienteLote);
+            const btnPrev = contenedor.querySelector('#btn-candidatos-prev');
+            const btnNext = contenedor.querySelector('#btn-candidatos-next');
+            if (btnPrev) btnPrev.addEventListener('click', () => { if (estado.page > 1) { estado.page--; cargarPagina(); } });
+            if (btnNext) btnNext.addEventListener('click', () => { if (estado.page < totalPages) { estado.page++; cargarPagina(); } });
+            actualizarBotonCargar();
         }
 
         async function cargarPagina() {
-            const syncContainer = offcanvasEl.querySelector('#sync-container');
-            if (syncContainer) {
-                syncContainer.innerHTML = '<div class="text-center py-4">' +
-                    '<div class="spinner-border text-primary mb-2"></div>' +
-                    '<p class="text-muted small">Cargando candidatos...</p></div>';
+            const contenedor = offcanvasEl.querySelector('#sync-container');
+            if (contenedor && !contenedor.children.length) {
+                contenedor.innerHTML = '<div class="text-center py-4"><div class="spinner-border text-primary mb-2"></div>' +
+                    '<p class="text-muted small">Cargando la bandeja...</p></div>';
             }
-            const res = await w.facturasAPI.listRunCandidates(runId, {
-                status: estado.statusFilter || undefined,
-                page: estado.page,
-                page_size: PAGE_SIZE,
-            });
+            const [res, resumen] = await Promise.all([
+                w.facturasAPI.listPendingCandidates({
+                    status: estado.statusFilter || undefined, page: estado.page, page_size: PAGE_SIZE,
+                    config_uuid: contexto.configId || undefined,
+                }),
+                w.facturasAPI.getPendingSummary(),
+            ]);
             if (!res.ok) {
-                if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-                    w.UIManager.handleError(res, MOD);
-                }
+                if (w.UIManager && typeof w.UIManager.handleError === 'function') w.UIManager.handleError(res, MOD);
                 return;
             }
+            estado.resumen = resumen.ok ? resumen.data : null;
             const data = res.data || {};
             const results = data.results || [];
             estado.totalCount = typeof data.count === 'number' ? data.count : results.length;
-            const countEl = offcanvasEl.querySelector('#count-xml-detected');
-            if (countEl) countEl.textContent = String(estado.totalCount);
+            const cuenta = offcanvasEl.querySelector('#count-xml-detected');
+            if (cuenta) cuenta.textContent = String(estado.resumen ? estado.resumen.pendientes : estado.totalCount);
+            // Lo ya no pendiente (cargado, retirado) sale de la seleccion.
+            const visibles = new Set(results.map((c) => c.uuid));
+            estado.seleccionados.forEach((id) => { if (!visibles.has(id)) estado.seleccionados.delete(id); });
             renderPagina(results);
         }
 
-        // ⚠️ Botones estaticos (persisten entre aperturas): clonar antes de
-        // reatar evita acumular handlers duplicados (mismo patron ya usado
-        // por mostrarListaPendientes() para #btn-procesar-seleccionadas).
-        let btnProcesar = offcanvasEl.querySelector('#btn-procesar-seleccionadas');
-        if (btnProcesar) {
-            const freshBtn = btnProcesar.cloneNode(true);
-            btnProcesar.replaceWith(freshBtn);
-            btnProcesar = freshBtn;
+        async function buscarSiguienteLote() {
+            const afterUid = estado.run && estado.run.summary ? estado.run.summary.resume_after_uid : null;
+            const run = await ejecutarBusqueda(contexto.configId, contexto.dateFrom, contexto.dateTo, afterUid);
+            if (run) {
+                estado.run = run;
+                estado.page = 1;
+                await cargarPagina();
+            }
+        }
+
+        // Botones estaticos (persisten entre aperturas): clonar antes de reatar evita acumular handlers duplicados.
+        let btnCargar = offcanvasEl.querySelector('#btn-procesar-seleccionadas');
+        if (btnCargar) {
+            const fresco = btnCargar.cloneNode(true);
+            btnCargar.replaceWith(fresco);
+            btnCargar = fresco;
         }
         let btnVolver = offcanvasEl.querySelector('#btn-volver-a-buscar');
         if (btnVolver) {
-            const freshVolver = btnVolver.cloneNode(true);
-            btnVolver.replaceWith(freshVolver);
-            btnVolver = freshVolver;
+            const fresco = btnVolver.cloneNode(true);
+            btnVolver.replaceWith(fresco);
+            btnVolver = fresco;
             btnVolver.classList.remove('d-none');
         }
 
-        if (btnProcesar) {
-            btnProcesar.addEventListener('click', async () => {
+        if (btnCargar) {
+            btnCargar.addEventListener('click', async () => {
                 const ids = Array.from(estado.seleccionados);
                 if (ids.length === 0) return;
-
-                btnProcesar.disabled = true;
-                btnProcesar.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Importando...';
-
+                btnCargar.disabled = true;
+                btnCargar.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span>Cargando...';
                 try {
-                    const res = await w.facturasAPI.importSelectedCandidates(runId, ids);
+                    const res = await w.facturasAPI.importPendingCandidates(ids);
                     if (!res.ok) {
-                        if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-                            w.UIManager.handleError(res, MOD);
-                        }
+                        if (w.UIManager && typeof w.UIManager.handleError === 'function') w.UIManager.handleError(res, MOD);
                         return;
                     }
                     const data = res.data || {};
-                    let mensaje = `Importadas: ${data.imported || 0}`;
-                    if (data.duplicates) mensaje += `, Duplicadas: ${data.duplicates}`;
-                    if (data.errors) mensaje += `, Errores: ${data.errors}`;
+                    let mensaje = `Cargadas: ${data.imported || 0}`;
+                    if (data.duplicates) mensaje += `, Ya existían: ${data.duplicates}`;
+                    if (data.errors) mensaje += `, Con error: ${data.errors}`;
                     if (data.skipped) mensaje += `, Omitidas: ${data.skipped}`;
                     if (w.SintelFeedback) {
-                        const metodo = data.errors ? 'warning' : 'success';
-                        if (typeof w.SintelFeedback[metodo] === 'function') {
-                            w.SintelFeedback[metodo](mensaje);
-                        }
+                        const metodo = (data.errors || data.skipped) ? 'warning' : 'success';
+                        if (typeof w.SintelFeedback[metodo] === 'function') w.SintelFeedback[metodo](mensaje);
                     }
+                    estado.resultados = data.results || [];
                     estado.seleccionados.clear();
                     recargar();
-                    await cargarPagina(); // refrescar estados (IMPORTED/DUPLICATE) en la misma página
+                    await cargarPagina();
                 } catch (error) {
-                    console.error(`${MOD} Error al importar candidatos seleccionados:`, error);
+                    console.error(`${MOD} Error al cargar los documentos seleccionados:`, error);
                     if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                        w.SintelFeedback.error('Error al importar las facturas seleccionadas.');
+                        w.SintelFeedback.error('Error al cargar las facturas seleccionadas.');
                     }
                 } finally {
-                    actualizarBotonImportar();
+                    actualizarBotonCargar();
                 }
             });
         }
-
         if (btnVolver) {
             btnVolver.addEventListener('click', () => {
                 if (w.Sintel && w.Sintel.Core && typeof w.Sintel.Core.mostrarOffcanvasSeguro === 'function') {
@@ -915,140 +937,12 @@
         } else {
             console.error(`${MOD} Sintel.Core.mostrarOffcanvasSeguro no está disponible`);
         }
-
         await cargarPagina();
     }
 
-    /**
-     * Procesa la bandeja COMPLETA de forma asíncrona (Celery, sin límite de
-     * mensajes -- fetch_and_process_billing_mail() recorre la bandeja en
-     * lotes internamente hasta agotarla, actualizando MailInboxState.
-     * last_seen_uid después de cada lote, nunca solo al final).
-     *
-     * Acción DISTINTA y de propósito claro frente a "Sincronizar Buzón"
-     * (preview + selección manual, pensado para revisar antes de persistir):
-     * esta es la vía recomendada para vaciar backlogs grandes (>50 correos)
-     * sin intervención, con progreso visible vía polling corto de
-     * GET /ingesta-correo/runs/ (reutiliza el mismo endpoint de "Historial
-     * de Ingestas", no se crea un segundo canal de estado).
-     */
-    async function procesarBandejaCompleta() {
-        const resolved = await resolverConfigBuzonActivo();
-        if (!resolved) {
-            return;
-        }
-        const { config, configId } = resolved;
-
-        const rango = await preguntarRangoFechas();
-        if (!rango) {
-            return;
-        }
-        const { dateFrom, dateTo } = rango;
-        const descripcionRango = (dateFrom || dateTo)
-            ? ` (rango ${dateFrom || 'sin inicio'} a ${dateTo || 'sin fin'})`
-            : '';
-
-        const confirmMsg = `Se procesará${dateFrom || dateTo ? '' : ' TODA'} la bandeja de "${config.nombre || config.email_address || 'este buzón'}"${descripcionRango} ` +
-            'en segundo plano (puede tardar varios minutos si hay muchos correos pendientes). ' +
-            'Las facturas detectadas se persistirán automáticamente (sin revisión manual previa). ¿Continuar?';
-        let confirmado = true;
-        if (w.UIManager && typeof w.UIManager.confirm === 'function') {
-            confirmado = await w.UIManager.confirm(confirmMsg, 'Procesar bandeja completa');
-        } else {
-            confirmado = w.confirm(confirmMsg);
-        }
-        if (!confirmado) return;
-
-        const btnFull = d.getElementById('btn-sync-mail-full');
-        const statusEl = d.getElementById('sync-full-status');
-        if (btnFull) {
-            if (btnFull.disabled) return; // ⚠️ Protección contra doble click/doble encolado
-            btnFull.disabled = true;
-        }
-
-        try {
-            const runRes = await w.facturasAPI.syncMailbox(configId, 50, dateFrom, dateTo);
-            if (!runRes.ok) {
-                if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-                    w.UIManager.handleError(runRes, MOD);
-                } else if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                    w.SintelFeedback.error(runRes.data?.message || 'Error al encolar la ingesta completa.');
-                }
-                return;
-            }
-
-            const runId = runRes.data?.run_uuid;
-            if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-                w.SintelFeedback.success(`Ingesta completa encolada. Procesando en segundo plano...`);
-            }
-            if (statusEl) {
-                statusEl.textContent = 'En curso...';
-                statusEl.classList.remove('d-none');
-            }
-
-            // ⚠️ Progreso visible: polling corto sobre el mismo endpoint de "Historial
-            // de Ingestas" -- sin esto el usuario no tiene forma de saber que avanzó
-            // sin recargar manualmente esa pantalla. Tope de intentos para no quedar
-            // sondeando para siempre si algo se cuelga; el run sigue visible en el
-            // historial aunque se deje de sondear.
-            const TERMINAL = new Set(['SUCCESS', 'PARTIAL_SUCCESS', 'FAILED', 'CANCELED', 'ABORTED']);
-            const MAX_INTENTOS = 90; // ~6 minutos a intervalos de 4s
-            for (let intento = 0; intento < MAX_INTENTOS; intento++) {
-                await new Promise((resolve) => setTimeout(resolve, 4000));
-
-                // Detalle directo por uuid (antes se buscaba el run en la 1a pagina del historial).
-                let runRes;
-                try {
-                    runRes = await w.facturasAPI.getMailRunDetail(runId);
-                } catch (pollError) {
-                    console.warn(`${MOD} Error consultando progreso de la ingesta:`, pollError);
-                    continue;
-                }
-                if (!runRes.ok) continue;
-
-                const run = runRes.data;
-                if (!run) continue;
-
-                if (statusEl) {
-                    const counts = run.counts || {};
-                    statusEl.textContent = `${run.status} (importadas: ${counts.imported ?? 0}, ` +
-                        `duplicadas: ${counts.duplicates ?? 0}, errores: ${counts.errors ?? 0})`;
-                }
-
-                if (TERMINAL.has(run.status)) {
-                    const counts = run.counts || {};
-                    let resumen = `Ingesta finalizada: ${run.status} -- ` +
-                        `importadas ${counts.imported ?? 0}, duplicadas ${counts.duplicates ?? 0}, errores ${counts.errors ?? 0}.`;
-                    // Sin el motivo el usuario solo veia "FAILED" (p. ej. buzon inalcanzable).
-                    if (run.summary?.error) {
-                        resumen += ` ${run.summary.error}`;
-                    }
-                    if (w.SintelFeedback) {
-                        const metodo = run.status === 'SUCCESS' ? 'success' : (run.status === 'FAILED' ? 'error' : 'warning');
-                        if (typeof w.SintelFeedback[metodo] === 'function') {
-                            w.SintelFeedback[metodo](resumen);
-                        }
-                    }
-                    recargar();
-                    return;
-                }
-            }
-
-            if (statusEl) {
-                statusEl.textContent = 'Sigue en curso -- revise "Historial de Ingestas".';
-            }
-        } catch (error) {
-            console.error(`${MOD} Error al procesar bandeja completa:`, error);
-            if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                w.SintelFeedback.error('Error al procesar la bandeja completa.');
-            } else {
-                alert('Error al procesar la bandeja completa.');
-            }
-        } finally {
-            if (btnFull) {
-                btnFull.disabled = false;
-            }
-        }
+    // Compatibilidad con llamadas anteriores (runId ya no se necesita: la bandeja es global).
+    async function mostrarCandidatosPendientes() {
+        return mostrarBandejaPendientes({});
     }
 
     // mostrarListaPendientes() (preview sincronico + create-from-dto + update-inbox-state)
@@ -1058,7 +952,7 @@
     // ⚠️ CRÍTICO v2.60: Exponer función INMEDIATAMENTE después de definirla
     if (w.AppFacturas) {
         w.AppFacturas.sincronizarCorreo = sincronizarCorreo;
-        w.AppFacturas.procesarBandejaCompleta = procesarBandejaCompleta;
+        w.AppFacturas.mostrarBandejaPendientes = mostrarBandejaPendientes;
     }
 
     /**
@@ -2101,15 +1995,12 @@
             }
 
             // Botón "Procesar Bandeja Completa" (ejecución asíncrona Celery, sin límite)
-            const btnSyncFull = e.target.closest('[data-action="sync-mail-full"], #btn-sync-mail-full');
-            if (btnSyncFull) {
+            // Bandeja de pendientes del correo: documentos hallados que siguen esperando accion (de cualquier busqueda)
+            const btnBandeja = e.target.closest('[data-action="bandeja-correo"], #btn-bandeja-correo');
+            if (btnBandeja) {
                 e.preventDefault();
                 e.stopPropagation();
-                if (btnSyncFull.disabled || btnSyncFull.classList.contains('processing')) {
-                    return;
-                }
-                console.log(`${MOD} Botón "Procesar Bandeja Completa" clickeado`);
-                await procesarBandejaCompleta();
+                await mostrarBandejaPendientes({});
                 return;
             }
 
@@ -2324,7 +2215,7 @@
         recargar,
         refreshGrid,  // Alias para recargar
         sincronizarCorreo,  // Busqueda por fechas + seleccion manual (POST /api/v1/facturas/ingesta-correo/search/)
-        procesarBandejaCompleta,  // Ejecucion asincrona Celery, bandeja completa (POST /api/v1/facturas/ingesta-correo/run/)
+        mostrarBandejaPendientes,  // Bandeja de pendientes del correo (GET .../ingesta-correo/pending/)
 
         // Utilidades
         getOffcanvasInstance: () => offcanvasInstance
@@ -2368,11 +2259,11 @@
     //   - Busqueda (staging): POST /api/v1/facturas/ingesta-correo/search/ (202, run_uuid) + polling
     //   - Candidatos: GET .../runs/{uuid}/candidates/ -> POST .../runs/{uuid}/import-selected/
     //
-    // Botón "Procesar Bandeja Completa" → procesarBandejaCompleta() → ejecución Celery sin límite
-    //   - Mismo selector de config que arriba
-    //   - Encola la tarea: POST /api/v1/facturas/ingesta-correo/run/ (202 Accepted, run_uuid)
-    //   - fetch_and_process_billing_mail() recorre TODA la bandeja en lotes internamente
-    //   - Progreso visible por polling de GET /api/v1/facturas/ingesta-correo/runs/
+    // Botón "Bandeja de pendientes del correo" → mostrarBandejaPendientes()
+    //   - GET /api/v1/facturas/ingesta-correo/pending/ (+ pending/summary/): SOLO lo pendiente, de cualquier busqueda
+    //   - Validar: POST candidates/{uuid}/revalidate/; Retirar: POST candidates/{uuid}/ignore/ (la huella se conserva)
+    //   - Cargar: POST pending/import-selected/ (el servidor revalida y responde documento por documento)
+    //   "Procesar toda la bandeja" (importacion directa sin seleccion) se retiro de la UI y esta apagada en el servidor.
     // ============================================================================
 
     // ⚠️ Inicialización estándar: Cuando el DOM esté listo

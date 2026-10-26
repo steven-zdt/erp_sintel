@@ -9,8 +9,15 @@ Endpoints de ingesta de facturas por correo (Fase 6), bajo /api/v1/facturas/inge
 - GET  runs/{uuid}/candidates/       candidatos de una busqueda (?status=)
 - POST runs/{uuid}/import-selected/  importa los candidatos elegidos
 - GET  candidates/{uuid}/xml/        XML de un candidato
+- GET  pending/                      LA BANDEJA: solo documentos pendientes de accion (?config_uuid=), paginada
+- GET  pending/summary/              contadores reales por estado sobre el registro duradero
+- POST pending/import-selected/      carga los elegidos de la bandeja (de cualquier busqueda)
+- POST candidates/{uuid}/ignore/     retira el documento de la bandeja (la huella se conserva)
+- POST candidates/{uuid}/revalidate/ vuelve a analizar el XML pendiente
 
-Lectura: autenticados; escritura (encolar, importar): ADMIN. Todo por uuid.
+OPERADOR y ADMIN (VISOR no ve ni opera: los candidatos traen asunto, remitente y XML de terceros). Todo por uuid.
+Un buzon admite un solo run activo (409 ingesta_en_curso). "Procesar bandeja completa" (run/) esta apagado por
+defecto (403 direct_import_disabled): el flujo es buscar -> revisar -> seleccionar -> Cargar.
 No se porto el preview sincronico del CRM (preview/ + update-inbox-state/): su
 frontend no tenia llamadores (ver services/mail_ingestion_service.py).
 """
@@ -27,7 +34,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
-from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
+from apps.core.api.permissions import IsOperadorOrAdmin
 from apps.empresa.models import MailInboxConfig
 from apps.facturas.api.serializers import (
     DocumentProcessingSerializer,
@@ -53,14 +60,23 @@ _CONFIG_NO_ENCONTRADA = {
 
 class _MailIngestionBase:
     authentication_classes = [JWTAuthentication, SessionAuthentication]
-    permission_classes = [
-        IsOperadorOrAdminOrReadOnly
-    ]  # OPERADOR y ADMIN cargan e ingestan (decision 2026-10-24)
+    permission_classes = [IsOperadorOrAdmin]  # OPERADOR y ADMIN (decision 2026-10-24); VISOR no
 
     @staticmethod
     def _iso(fecha):
         # DateField entrega date; el payload de Celery es JSON.
         return fecha.isoformat() if fecha else None
+
+    @staticmethod
+    def _en_curso(exc) -> Response:
+        return Response(
+            {
+                "error": "ingesta_en_curso",
+                "message": "Este buzon ya tiene una busqueda en curso. Espere a que termine.",
+                "run_uuid": str(exc.run.uuid),
+            },
+            status=status.HTTP_409_CONFLICT,
+        )
 
     @staticmethod
     def _aceptado(run) -> Response:
@@ -97,6 +113,19 @@ class MailIngestionRunCreateAPIView(_MailIngestionBase, APIView):
             )
         except MailInboxConfig.DoesNotExist:
             return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
+        except mail_ingestion_service.ImportacionDirectaDeshabilitadaError:
+            return Response(
+                {
+                    "error": "direct_import_disabled",
+                    "message": (
+                        "La importacion directa esta deshabilitada: busque por rango de fechas, "
+                        "revise los documentos y seleccione los que quiera Cargar."
+                    ),
+                },
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        except mail_ingestion_service.IngestaEnCursoError as exc:
+            return self._en_curso(exc)
         return self._aceptado(run)
 
 
@@ -115,9 +144,12 @@ class MailIngestionSearchAPIView(_MailIngestionBase, APIView):
                 date_to=self._iso(data["date_to"]),
                 limit_messages=data["limit_messages"],
                 started_by=PerfilCRUDService.perfil_de(request.user),
+                after_uid=data.get("after_uid"),
             )
         except MailInboxConfig.DoesNotExist:
             return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
+        except mail_ingestion_service.IngestaEnCursoError as exc:
+            return self._en_curso(exc)
         return self._aceptado(run)
 
 
@@ -162,15 +194,85 @@ class MailIngestionImportSelectedAPIView(_MailIngestionBase, APIView):
         serializer.is_valid(raise_exception=True)
         run = get_object_or_404(MailIngestionRun, uuid=run_uuid)
         resultado = mail_ingestion_service.import_selected_candidates(
-            run=run, candidate_uuids=serializer.validated_data["candidate_uuids"]
+            run=run,
+            candidate_uuids=serializer.validated_data["candidate_uuids"],
+            acted_by=PerfilCRUDService.perfil_de(request.user),
         )
         return Response(resultado)
+
+
+class MailIngestionPendingAPIView(_MailIngestionBase, generics.ListAPIView):
+    """La bandeja: solo lo que espera una accion del usuario, de cualquier busqueda, paginado."""
+
+    serializer_class = MailIngestionCandidateSerializer
+    queryset = MailIngestionCandidate.objects.none()
+
+    def get_queryset(self):
+        return mail_ingestion_service.pendientes(
+            self.request.query_params.get("config_uuid") or None,
+            self.request.query_params.get("status") or None,
+        )
+
+
+class MailIngestionPendingImportAPIView(_MailIngestionBase, APIView):
+    """Cargar desde la bandeja: los uuid elegidos entre los pendientes de cualquier busqueda."""
+
+    @extend_schema(request=ImportSelectedCandidatesSerializer, responses=OpenApiTypes.OBJECT)
+    def post(self, request):
+        serializer = ImportSelectedCandidatesSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(
+            mail_ingestion_service.import_selected_candidates(
+                run=None,
+                candidate_uuids=serializer.validated_data["candidate_uuids"],
+                acted_by=PerfilCRUDService.perfil_de(request.user),
+            )
+        )
+
+
+class MailIngestionPendingSummaryAPIView(_MailIngestionBase, APIView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        return Response(mail_ingestion_service.resumen_bandeja())
+
+
+class _MailIngestionCandidateActionBase(_MailIngestionBase, APIView):
+    accion = None
+
+    @extend_schema(request=None, responses=MailIngestionCandidateSerializer)
+    def post(self, request, candidate_uuid):
+        candidate = get_object_or_404(MailIngestionCandidate, uuid=candidate_uuid)
+        try:
+            candidate = self.accion(candidate, PerfilCRUDService.perfil_de(request.user))
+        except mail_ingestion_service.CandidatoNoElegibleError as exc:
+            return Response(
+                {"error": "not_eligible", "message": str(exc), "status": candidate.status},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(MailIngestionCandidateSerializer(candidate).data)
+
+
+class MailIngestionCandidateIgnoreAPIView(_MailIngestionCandidateActionBase):
+    """Eliminar de la bandeja: transicion auditable a IGNORED; la huella se conserva (no reaparece)."""
+
+    accion = staticmethod(mail_ingestion_service.ignorar_candidato)
+
+
+class MailIngestionCandidateRevalidateAPIView(_MailIngestionCandidateActionBase):
+    """Procesar/Validar: vuelve a analizar el XML guardado con la misma logica que la busqueda."""
+
+    accion = staticmethod(mail_ingestion_service.revalidar_candidato)
 
 
 class MailIngestionCandidateXMLAPIView(_MailIngestionBase, APIView):
     @extend_schema(responses={(200, "application/xml"): OpenApiTypes.STR})
     def get(self, request, candidate_uuid):
         candidate = get_object_or_404(MailIngestionCandidate, uuid=candidate_uuid)
+        if not candidate.xml_text:
+            return Response(
+                {"error": "xml_purged", "message": "El contenido de este XML ya no esta guardado."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         xml_bytes = candidate.xml_text.encode("utf-8")
         response = HttpResponse(xml_bytes, content_type="application/xml")
         response["X-Content-Type-Options"] = "nosniff"

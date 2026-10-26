@@ -257,18 +257,32 @@ def test_cursor_nunca_retrocede(buzon):
     assert (state.last_seen_uid, state.total_processed) == (10, 3)
 
 
-def test_limpieza_borra_solo_candidatos_de_runs_terminados_y_viejos(buzon):
+def test_limpieza_vacia_el_contenido_de_lo_resuelto_pero_nunca_borra_la_huella(buzon):
+    """El registro es la memoria de deduplicacion: se libera el XML pesado de lo resuelto y viejo; la fila queda."""
+    run = MailIngestionRun.objects.create(task_id="a", status="READY_FOR_REVIEW")
     viejo = timezone.now() - timedelta(days=10)
-    terminado_viejo = MailIngestionRun.objects.create(
-        task_id="a", status="READY_FOR_REVIEW", finished_at=viejo
-    )
-    terminado_reciente = MailIngestionRun.objects.create(
-        task_id="b", status="SUCCESS", finished_at=timezone.now()
-    )
-    en_curso = MailIngestionRun.objects.create(task_id="c", status="SEARCHING")
-    for run in (terminado_viejo, terminado_reciente, en_curso):
-        MailIngestionCandidate.objects.create(run=run, sha256=run.task_id)
+    filas = {}
+    for sha, estado in (
+        ("s-importado", "IMPORTED"),
+        ("s-ignorado", "IGNORED"),
+        ("s-pendiente", "READY"),
+        ("s-revision", "REQUIRES_REVIEW"),
+    ):
+        filas[sha] = MailIngestionCandidate.objects.create(
+            run=run, sha256=sha, status=estado, xml_text="<Invoice/>", dto={"x": 1}
+        )
+    MailIngestionCandidate.objects.filter(sha256="s-importado").update(updated_at=viejo)
+    MailIngestionCandidate.objects.filter(sha256="s-ignorado").update(updated_at=viejo)
+    MailIngestionCandidate.objects.filter(sha256="s-pendiente").update(updated_at=viejo)
 
-    assert limpiar_candidatos_ingesta_antiguos.apply(kwargs={"dias": 7}).get() == {"eliminados": 1}
-    assert set(MailIngestionCandidate.objects.values_list("run__task_id", flat=True)) == {"b", "c"}
-    assert MailIngestionRun.objects.count() == 3
+    assert limpiar_candidatos_ingesta_antiguos.apply(kwargs={"dias": 7}).get() == {"purgados": 2}
+
+    def contenido(sha):
+        c = MailIngestionCandidate.objects.get(sha256=sha)
+        return bool(c.xml_text), c.dto
+
+    assert contenido("s-importado") == (False, {}) and contenido("s-ignorado") == (False, {})
+    assert contenido("s-pendiente") == (True, {"x": 1})  # un pendiente no se toca por viejo que sea
+    assert contenido("s-revision") == (True, {"x": 1})  # reciente
+    assert MailIngestionCandidate.objects.count() == 4  # ninguna fila se borra
+    assert MailIngestionRun.objects.count() == 1

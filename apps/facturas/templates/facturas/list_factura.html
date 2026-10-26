@@ -38,19 +38,19 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
             </button>
           </li>
           {# Ingesta por correo: "maildigester" llega a `modulos` con settings.MAILDIGESTER_ENABLED. #}
-          {% if "maildigester" in modulos %}
+          {% if "maildigester" in modulos and request.user.rol != "VISOR" %}
           <li><hr class="dropdown-divider"></li>
           <li>
             <button type="button" class="dropdown-item" id="btn-sync-mail" data-action="sync-mail"
-                    title="Vista previa del buzón: revise y seleccione qué facturas procesar antes de persistirlas">
+                    title="Busca por rango de fechas (máx. 20 archivos nuevos por lote); luego revise y seleccione qué cargar a Facturas">
               <i class="bi bi-envelope-arrow-down me-2"></i>Buscar facturas en el correo
               <span class="spinner-border spinner-border-sm d-none" id="sync-spinner" role="status"></span>
             </button>
           </li>
           <li>
-            <button type="button" class="dropdown-item" id="btn-sync-mail-full" data-action="sync-mail-full"
-                    title="Procesa TODA la bandeja en segundo plano (Celery), sin límite de mensajes ni revisión manual previa">
-              <i class="bi bi-cloud-arrow-down me-2"></i>Procesar toda la bandeja
+            <button type="button" class="dropdown-item" id="btn-bandeja-correo" data-action="bandeja-correo"
+                    title="Documentos encontrados en el correo que siguen pendientes: validar, retirar de la bandeja o cargar a Facturas">
+              <i class="bi bi-inbox me-2"></i>Bandeja de pendientes del correo
             </button>
           </li>
           <li>

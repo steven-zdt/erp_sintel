@@ -362,13 +362,49 @@
    * @param {number} limitMessages - Tamaño de lote interno (default: 50)
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
    */
-  async function searchMailCandidates(configId, dateFrom, dateTo, limitMessages = 50) {
-    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/search/`, {
+  async function searchMailCandidates(configId, dateFrom, dateTo, limitMessages = 50, afterUid = null) {
+    const body = {
       config_uuid: configId,
       date_from: dateFrom,
       date_to: dateTo,
       limit_messages: limitMessages,
+    };
+    // Siguiente lote de un rango: continua despues del ultimo correo completado (summary.resume_after_uid).
+    if (afterUid !== null && afterUid !== undefined) body.after_uid = afterUid;
+    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/search/`, body);
+  }
+
+  /**
+   * LA BANDEJA: solo documentos PENDIENTES de accion (de cualquier busqueda), paginada.
+   * @param {{status?: string, page?: number, page_size?: number, config_uuid?: string}} params
+   */
+  async function listPendingCandidates(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') qs.set(k, v); });
+    const q = qs.toString();
+    return await Http.request('GET', `${API_BASE}/facturas/ingesta-correo/pending/${q ? '?' + q : ''}`);
+  }
+
+  /** Contadores reales por estado sobre el registro duradero. */
+  async function getPendingSummary() {
+    return await Http.request('GET', `${API_BASE}/facturas/ingesta-correo/pending/summary/`);
+  }
+
+  /** Cargar a Facturas los elegidos de la bandeja (el servidor revalida elegibilidad y duplicados). */
+  async function importPendingCandidates(candidateIds) {
+    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/pending/import-selected/`, {
+      candidate_uuids: candidateIds,
     });
+  }
+
+  /** Eliminar de la bandeja: la huella se conserva, el documento no vuelve a aparecer como pendiente. */
+  async function ignoreCandidate(candidateId) {
+    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/candidates/${candidateId}/ignore/`, {});
+  }
+
+  /** Procesar/Validar: el servidor vuelve a analizar el XML guardado. */
+  async function revalidateCandidate(candidateId) {
+    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/candidates/${candidateId}/revalidate/`, {});
   }
 
   /**
@@ -468,6 +504,12 @@
       listRunCandidates,
       getCandidateXML,
       importSelectedCandidates,
+      // La bandeja de pendientes (registro duradero) y sus acciones
+      listPendingCandidates,
+      getPendingSummary,
+      importPendingCandidates,
+      ignoreCandidate,
+      revalidateCandidate,
       // [LOOP 13] Importar Listado DIAN (CSV/XLS/XLSX) -- flujo propio,
       // separado de uploadDocumento() (XML/PDF)
       importListPreview,

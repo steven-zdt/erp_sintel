@@ -434,6 +434,14 @@ EMPLEADO_IMPORT_MAX_SIZE_MB = int(os.getenv("EMPLEADO_IMPORT_MAX_SIZE_MB", "10")
 # botones de ingesta por correo (agrega "maildigester" a `modulos`).
 MAILDIGESTER_ENABLED = env_bool("MAILDIGESTER_ENABLED", True)
 MAILDIGESTER_SEARCH_MAX_MESSAGES = int(os.getenv("MAILDIGESTER_SEARCH_MAX_MESSAGES", "2000"))
+# Archivos nuevos que registra un lote de busqueda (nunca mas, aunque haya mas en el buzon: el resto queda para el
+# siguiente lote). Un correo puede traer varios XML y cada uno cuenta.
+MAILDIGESTER_MAX_FILES_PER_BATCH = int(os.getenv("MAILDIGESTER_MAX_FILES_PER_BATCH", "20"))
+# Un run PENDING/RUNNING/SEARCHING mas viejo que esto se da por muerto (worker caido) y ya no bloquea otra busqueda.
+MAILDIGESTER_RUN_STALE_MINUTES = int(os.getenv("MAILDIGESTER_RUN_STALE_MINUTES", "30"))
+# "Procesar bandeja completa" importa facturas SIN que el usuario las seleccione: apagado por defecto (el flujo es
+# buscar -> revisar -> seleccionar -> Cargar). Solo para uso excepcional y consciente.
+MAILDIGESTER_ALLOW_DIRECT_IMPORT = env_bool("MAILDIGESTER_ALLOW_DIRECT_IMPORT", False)
 # Clave Fernet de las contrasenas IMAP/SMTP (services/security/crypto.py).
 # Obligatoria en produccion; en DEBUG sin ella se usa una clave local en .cache/.
 MAILCFG_FERNET_KEY = os.getenv("MAILCFG_FERNET_KEY", "")

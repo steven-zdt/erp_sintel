@@ -592,7 +592,14 @@ class MailIngestionSearchCreateSerializer(_RangoFechasMixin, serializers.Seriali
         min_value=1,
         max_value=500,
         default=50,
-        help_text="Tamano de lote interno (el tope real es MAILDIGESTER_SEARCH_MAX_MESSAGES).",
+        help_text="Compatibilidad: el tope real es de ARCHIVOS por lote (MAILDIGESTER_MAX_FILES_PER_BATCH, 20).",
+    )
+    after_uid = serializers.IntegerField(
+        required=False,
+        min_value=0,
+        default=None,
+        allow_null=True,
+        help_text="Continuar un rango despues de este UID (summary.resume_after_uid del lote anterior).",
     )
 
 
@@ -640,13 +647,40 @@ class DocumentProcessingSerializer(serializers.ModelSerializer):
 
 
 class MailIngestionCandidateSerializer(serializers.ModelSerializer):
-    """Candidato en staging. Nunca expone xml_text ni dto (el XML tiene endpoint propio)."""
+    """Archivo registrado (bandeja o historial). Nunca expone xml_text ni dto (el XML tiene endpoint propio)."""
+
+    cargable = serializers.SerializerMethodField(
+        help_text="Se puede seleccionar y cargar a Facturas"
+    )
+    motivo_no_cargable = serializers.SerializerMethodField()
+    factura_uuid = serializers.SerializerMethodField()
+
+    def get_cargable(self, obj) -> bool:
+        return obj.status in MailIngestionCandidate.CARGABLES
+
+    def get_motivo_no_cargable(self, obj) -> str | None:
+        if obj.status in MailIngestionCandidate.CARGABLES:
+            return None
+        if obj.status == MailIngestionCandidate.Status.REQUIRES_REVIEW:
+            return "Requiere revisión (tercero o NIT ambiguo): revíselo o retírelo de la bandeja."
+        return f"No se puede cargar un documento en estado {obj.status}."
+
+    def get_factura_uuid(self, obj) -> str | None:
+        return str(obj.factura.uuid) if obj.factura_id else None
 
     class Meta:
         model = MailIngestionCandidate
         fields = (
             "uuid",
             "message_uid",
+            "message_id_header",
+            "attachment_index",
+            "size_bytes",
+            "last_seen_at",
+            "acted_at",
+            "cargable",
+            "motivo_no_cargable",
+            "factura_uuid",
             "received_at",
             "asunto",
             "remitente",
