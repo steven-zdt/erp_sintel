@@ -21,6 +21,8 @@
   </div>
 
   {# Resumen del equipo: lo llena empleado_list.js::loadSummary() por id #}
+  {# VISOR no ve costos de nomina (salarios) #}
+  {% if request.user.rol != "VISOR" %}
   <div class="erp-kpi-grid erp-kpi-grid--compact" id="panel-resumen-empleados" style="--erp-kpi-min: 190px;">
     <div class="erp-kpi erp-kpi--info" role="group" aria-label="Colaboradores">
       <span class="erp-kpi__icon"><i class="bi bi-people"></i></span>
@@ -55,6 +57,7 @@
       </div>
     </div>
   </div>
+  {% endif %}
 
   <div class="flex-grow-1 d-flex flex-column" data-module="empleados">
     <div class="mb-0">
@@ -69,7 +72,7 @@
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link" id="tab-empleados-btn" data-bs-toggle="tab" data-bs-target="#tab-pane-empleados"
+          <button class="nav-link{% if request.user.rol == "VISOR" %} active{% endif %}" id="tab-empleados-btn" data-bs-toggle="tab" data-bs-target="#tab-pane-empleados"
             type="button" role="tab" aria-controls="tab-pane-empleados" aria-selected="false">
             <i class="bi bi-people me-2"></i>Colaboradores
             <span data-module="empleados" data-loading-icon class="ms-2 d-none">
@@ -77,6 +80,7 @@
             </span>
           </button>
         </li>
+        {% if request.user.rol != "VISOR" %}
         <li class="nav-item" role="presentation">
           <button class="nav-link" id="tab-contratos" data-bs-toggle="tab" data-bs-target="#tab-pane-contratos"
             type="button" role="tab" aria-controls="tab-pane-contratos" aria-selected="false">
@@ -86,12 +90,14 @@
             </span>
           </button>
         </li>
+        {% endif %}
         {% comment %}
         mision auditoria UI nomina (2026-09-10), FASE 2/3: orden por
         dependencia de proceso empresarial -- Periodos (contenedor
         administrativo) va ANTES de Nominas (liquidacion individual),
         que a su vez va antes de Liquidaciones (prestaciones/retiro).
         {% endcomment %}
+        {% if request.user.rol != "VISOR" %}
         <li class="nav-item" role="presentation">
           <button class="nav-link active" id="tab-periodos" data-bs-toggle="tab" data-bs-target="#tab-pane-periodos"
             type="button" role="tab" aria-controls="tab-pane-periodos" aria-selected="true">
@@ -101,6 +107,8 @@
             </span>
           </button>
         </li>
+        {% endif %}
+        {% if request.user.rol != "VISOR" %}
         <li class="nav-item" role="presentation">
           <button class="nav-link" id="tab-nominas" data-bs-toggle="tab" data-bs-target="#tab-pane-nominas"
             type="button" role="tab" aria-controls="tab-pane-nominas" aria-selected="false">
@@ -110,6 +118,8 @@
             </span>
           </button>
         </li>
+        {% endif %}
+        {% if request.user.rol != "VISOR" %}
         <li class="nav-item" role="presentation">
           <button class="nav-link" id="tab-liquidaciones" data-bs-toggle="tab" data-bs-target="#tab-pane-liquidaciones"
             type="button" role="tab" aria-controls="tab-pane-liquidaciones" aria-selected="false">
@@ -119,6 +129,7 @@
             </span>
           </button>
         </li>
+        {% endif %}
       </ul>
     </div>
 
@@ -126,7 +137,7 @@
       <div class="tab-content flex-grow-1" id="empleados-tab-content">
 
         {# TAB 2: EMPLEADOS #}
-        <div class="tab-pane fade" id="tab-pane-empleados" role="tabpanel" aria-labelledby="tab-empleados-btn"
+        <div class="tab-pane fade{% if request.user.rol == "VISOR" %} show active{% endif %}" id="tab-pane-empleados" role="tabpanel" aria-labelledby="tab-empleados-btn"
           tabindex="0">
 
           <div class="erp-page-header" data-module="empleados">
@@ -164,6 +175,7 @@
           </div>
         </div>
 
+        {% if request.user.rol != "VISOR" %}
         {# TAB 3: CONTRATOS #}
         <div class="tab-pane fade" id="tab-pane-contratos" role="tabpanel" aria-labelledby="tab-contratos" tabindex="0">
 
@@ -185,7 +197,9 @@
             {% include 'empleados/partials/tabla_contratos.html' %}
           </div>
         </div>
+        {% endif %}
 
+        {% if request.user.rol != "VISOR" %}
         {# TAB 5: NOMINAS — Master-Detail (Fase 5-BIS: django-tables2 + HTMX) #}
         <div class="tab-pane fade" id="tab-pane-nominas" role="tabpanel" aria-labelledby="tab-nominas" tabindex="0">
 
@@ -229,6 +243,7 @@
           </div>{# /split-pane #}
 
         </div>{# /tab-pane-nominas #}
+        {% endif %}
 
         {# TAB 1: RESOLUCIONES DIAN #}
         <div class="tab-pane fade" id="empleados-tab-pane-resoluciones" role="tabpanel" aria-labelledby="empleados-tab-resoluciones"
@@ -253,6 +268,7 @@
           </div>
         </div>
 
+        {% if request.user.rol != "VISOR" %}
         {# TAB 6: LIQUIDACIONES — Master-Detail (Fase 5-BIS: django-tables2 + HTMX) #}
         <div class="tab-pane fade" id="tab-pane-liquidaciones" role="tabpanel" aria-labelledby="tab-liquidaciones"
           tabindex="0">
@@ -332,6 +348,8 @@
           </div>{# /liq-master-detail #}
         </div>
 
+        {% endif %}
+        {% if request.user.rol != "VISOR" %}
         {# TAB 4: PERIODOS DE NOMINA #}
         <div class="tab-pane fade show active" id="tab-pane-periodos" role="tabpanel" aria-labelledby="tab-periodos" tabindex="0">
 
@@ -365,6 +383,7 @@
             {% include 'empleados/partials/tabla_periodos.html' %}
           </div>
         </div>
+        {% endif %}
       </div>
     </div>
   </div>

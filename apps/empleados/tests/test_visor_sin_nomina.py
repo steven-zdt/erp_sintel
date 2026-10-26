@@ -86,3 +86,21 @@ def test_contrato_inexistente_es_404_y_no_oculta_otros_errores(api_admin):
 
     r = api_admin.get(f"{BASE}contratos/{uuid.uuid4()}/render-offcanvas/detalle/")
     assert r.status_code == 404
+
+
+def test_workspace_oculta_pestanas_de_nomina_a_visor(client, usuario_visor, usuario_admin):
+    client.force_login(usuario_visor)
+    visor = client.get("/").content.decode()
+    client.force_login(usuario_admin)
+    admin = client.get("/").content.decode()
+    for panel in (
+        "tab-pane-contratos",
+        "tab-pane-periodos",
+        "tab-pane-nominas",
+        "tab-pane-liquidaciones",
+    ):
+        assert panel in admin
+        assert panel not in visor
+    assert "panel-resumen-empleados" in admin
+    assert "panel-resumen-empleados" not in visor
+    assert "tab-pane-empleados" in visor
