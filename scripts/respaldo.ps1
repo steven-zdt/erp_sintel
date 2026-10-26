@@ -10,7 +10,8 @@
   .\scripts\respaldo.ps1 -Destino 'E:\respaldos_erp' -Dias 30
 #>
 param(
-    [string]$Destino = 'I:\respaldos_erp',
+    # Provisional: G:\ por ahora; se cambiara a futuro (editar aqui o pasar -Destino).
+    [string]$Destino = 'G:\respaldos_erp',
     [int]$Dias = 14,
     [switch]$ProbarRestauracion
 )
