@@ -17,6 +17,7 @@ from apps.bancos.api.serializers import (
     ExtractoBancarioListSerializer,
     MovimientoBancarioAplicacionSerializer,
     MovimientoBancarioSugerenciaSerializer,
+    SincronizacionBancariaSerializer,
     TransaccionBancariaConciliarSerializer,
     TransaccionBancariaDetailSerializer,
     TransaccionBancariaListSerializer,
@@ -25,6 +26,7 @@ from apps.bancos.models import (
     CuentaBancaria,
     ExtractoBancario,
     MovimientoBancarioAplicacion,
+    SincronizacionBancaria,
     TransaccionBancaria,
 )
 from apps.bancos.services.api_mixins import (
@@ -35,6 +37,7 @@ from apps.bancos.services.api_mixins import (
 )
 from apps.bancos.services.export_service import ExtractoBancarioExportService
 from apps.bancos.services.matching_service import BankTransactionMatchingService
+from apps.bancos.services.payment_application_service import PaymentApplicationService
 from apps.bancos.services.selectors import (
     CuentaBancariaSelector,
     MovimientoBancarioAplicacionSelector,
@@ -234,7 +237,7 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
     search_fields = ["cuenta__nombre", "cuenta__numero"]
     ordering_fields = ["mes", "anio", "procesado", "created_at"]
     ordering = ["-anio", "-mes"]
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR sube y procesa extractos; borrarlos: ADMIN
 
     def get_queryset(self):
         if not hasattr(self, "action") or self.action is None:
@@ -290,6 +293,12 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
             return self.handle_service_error(e)
+
+    def get_permissions(self):
+        # Borrar un extracto es destructivo: solo ADMIN (subirlo y procesarlo: tambien OPERADOR).
+        if self.action == "destroy":
+            return [IsAdminOrReadOnly()]
+        return super().get_permissions()
 
     def destroy(self, request, *args, **kwargs):
         try:
@@ -842,5 +851,59 @@ class MovimientoBancarioAplicacionViewSet(
             instance = self.get_object()
             self.service_eliminar_aplicacion(instance)
             return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+
+class SincronizacionBancariaViewSet(ServiceErrorMixin, BaseModelViewSet):
+    """
+    Abonos y reversas de movimientos bancarios que no se pudieron reflejar en Cartera/CxP (auditoria bancos #1).
+    GET /sincronizaciones/?estado=PENDIENTE lista los pendientes (la UI muestra el aviso con su conteo);
+    POST /sincronizaciones/{uuid}/reintentar/ y POST /sincronizaciones/reintentar-todas/ los reintentan.
+    """
+
+    queryset = SincronizacionBancaria.objects.all()
+    serializer_class = SincronizacionBancariaSerializer
+    http_method_names = ["get", "post", "head", "options"]
+    pagination_class = StandardResultsSetPagination
+    renderer_classes = [JSONRenderer]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]
+
+    def get_queryset(self):
+        qs = SincronizacionBancaria.objects.all()
+        estado = self.request.query_params.get("estado")
+        if estado:
+            qs = qs.filter(estado=estado.upper())
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed("POST")  # solo las crea el sistema al fallar una sincronizacion
+
+    @action(detail=True, methods=["post"], url_path="reintentar")
+    def reintentar(self, request, uuid=None):
+        try:
+            sincronizacion = self.get_object()
+            resuelta = PaymentApplicationService.reintentar(sincronizacion)
+            sincronizacion.refresh_from_db()
+            return Response(
+                {"resuelta": resuelta, **self.get_serializer(sincronizacion).data},
+                status=status.HTTP_200_OK,
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @action(detail=False, methods=["post"], url_path="reintentar-todas")
+    def reintentar_todas(self, request):
+        try:
+            pendientes = list(SincronizacionBancaria.objects.filter(estado="PENDIENTE"))
+            resueltas = sum(1 for p in pendientes if PaymentApplicationService.reintentar(p))
+            return Response(
+                {
+                    "intentadas": len(pendientes),
+                    "resueltas": resueltas,
+                    "pendientes": len(pendientes) - resueltas,
+                },
+                status=status.HTTP_200_OK,
+            )
         except Exception as e:
             return self.handle_service_error(e)

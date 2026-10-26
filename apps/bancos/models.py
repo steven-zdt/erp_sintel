@@ -289,3 +289,42 @@ class MovimientoBancarioAplicacion(BaseModel):
 
     def __str__(self):
         return f"{self.tipo_referencia} - {self.monto_aplicado} ({self.transaccion_id})"
+
+
+class SincronizacionBancaria(BaseModel):
+    """
+    Abono (o reversa) de un movimiento bancario que NO se pudo reflejar en Cartera/CxP.
+
+    La conciliacion/aplicacion bancaria nunca se revierte por un problema de Cartera o CxP (decision DEUDA-C03), pero
+    antes ese fallo solo quedaba en un log y los saldos podian divergir sin senal. Ahora cada fallo queda aqui como
+    PENDIENTE, se ve en la UI de Bancos y se puede reintentar; al lograrlo pasa a RESUELTA.
+    Auditoria bancos #1 (2026-10-24).
+    """
+
+    class Operacion(models.TextChoices):
+        ABONO = "ABONO", _("Abono")
+        REVERSA = "REVERSA", _("Reversa de abono")
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", _("Pendiente")
+        RESUELTA = "RESUELTA", _("Resuelta")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, db_index=True, editable=False)
+    operacion = models.CharField(max_length=10, choices=Operacion.choices)
+    factura_uuid = models.UUIDField(db_index=True)
+    monto = models.DecimalField(max_digits=15, decimal_places=2)
+    fecha = models.DateField(null=True, blank=True)
+    motivo = models.CharField(max_length=255, blank=True, default="")
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.PENDIENTE)
+    intentos = models.PositiveIntegerField(default=1)
+    ultimo_error = models.CharField(max_length=500, blank=True, default="")
+    resuelta_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = _("Sincronizacion bancaria")
+        verbose_name_plural = _("Sincronizaciones bancarias")
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["estado", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.operacion} {self.monto} factura {self.factura_uuid} ({self.estado})"

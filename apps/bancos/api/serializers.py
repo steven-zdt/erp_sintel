@@ -7,6 +7,7 @@ from apps.bancos.models import (
     CuentaBancaria,
     ExtractoBancario,
     MovimientoBancarioAplicacion,
+    SincronizacionBancaria,
     TransaccionBancaria,
 )
 from apps.empresa.models import Sede
@@ -448,3 +449,34 @@ class MovimientoBancarioSugerenciaSerializer(serializers.Serializer):
     monto = serializers.CharField(allow_null=True)
     score = serializers.FloatField()
     reason = serializers.ListField(child=serializers.CharField())
+
+
+class SincronizacionBancariaSerializer(serializers.ModelSerializer):
+    """Abono/reversa de un movimiento bancario que no se pudo reflejar en Cartera/CxP (solo lectura)."""
+
+    factura_numero = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SincronizacionBancaria
+        fields = (
+            "uuid",
+            "operacion",
+            "factura_uuid",
+            "factura_numero",
+            "monto",
+            "fecha",
+            "motivo",
+            "estado",
+            "intentos",
+            "ultimo_error",
+            "resuelta_en",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    def get_factura_numero(self, obj) -> str | None:
+        from apps.facturas.models import Factura
+
+        return (
+            Factura.objects.filter(uuid=obj.factura_uuid).values_list("numero", flat=True).first()
+        )

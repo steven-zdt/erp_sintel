@@ -2,6 +2,22 @@
 {# Zero inline JS - logic delegated to modular JavaScript feature controllers #}
 
 <div class="ui-module" data-module="bancos">
+  {# Aviso de abonos que no se reflejaron en Cartera/CxP (auditoria bancos #1; sync_pendiente.js) #}
+  <div id="bancos-sync-aviso" class="alert alert-warning d-none mb-3" role="alert">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex align-items-start gap-2">
+        <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+        <span id="bancos-sync-resumen"></span>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-dark btn-sm" id="bancos-sync-ver">Ver detalle</button>
+        <button type="button" class="btn btn-warning btn-sm" id="bancos-sync-reintentar">
+          <i class="bi bi-arrow-repeat me-1"></i>Reintentar todos
+        </button>
+      </div>
+    </div>
+    <ul id="bancos-sync-detalle" class="list-unstyled small mb-0 mt-2 d-none"></ul>
+  </div>
   <div class="mb-3">
     <ul class="nav nav-tabs" id="bancos-tabs" role="tablist">
       <li class="nav-item" role="presentation">
