@@ -8,6 +8,7 @@ de la ruta vacia.
 from django.urls import path
 from rest_framework.routers import DefaultRouter
 
+from apps.empresa.api.certificado_views import CertificadoExistenciaViewSet
 from apps.empresa.api.viewsets import (
     AreaViewSet,
     EmpresaViewSet,
@@ -21,6 +22,9 @@ router = DefaultRouter()
 router.register(r"sedes", SedeViewSet, basename="sedes")
 router.register(r"areas", AreaViewSet, basename="areas")
 router.register(r"mail-inbox-config", MailInboxConfigViewSet, basename="mail-inbox-config")
+router.register(
+    r"certificados-existencia", CertificadoExistenciaViewSet, basename="certificados-existencia"
+)
 router.register(r"", EmpresaViewSet, basename="empresas")
 
 urlpatterns = [

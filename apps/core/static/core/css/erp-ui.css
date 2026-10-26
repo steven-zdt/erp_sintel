@@ -507,3 +507,41 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-sync__giro { display: inline-block; animation: erp-sync-giro 1s linear infinite; }
 @keyframes erp-sync-giro { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .erp-sync__giro { animation: none; } }
+
+/* --- Existencia y representacion legal (certificado de la Camara de Comercio): empresa/partials/_existencia.html --- */
+.erp-cert { border: 1px solid var(--erp-border); border-radius: 10px; background: #fff; padding: 1rem 1.1rem; margin-bottom: 1.25rem; }
+.erp-cert__head { display: flex; gap: 0.7rem; align-items: flex-start; margin-bottom: 0.8rem; }
+.erp-cert__icon { font-size: 1.6rem; color: #1d4ed8; line-height: 1; }
+.erp-cert__title { font-size: 0.95rem; font-weight: 650; margin: 0; }
+.erp-cert__subtitle { font-size: 0.88rem; font-weight: 650; margin: 1rem 0 0.5rem; }
+.erp-cert__hint { font-size: 0.82rem; color: var(--erp-ink-soft, #6b7280); margin: 0.1rem 0 0; }
+.erp-cert__pedir { font-size: 0.85rem; padding: 0.55rem 0.8rem; border-radius: 8px; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; margin-bottom: 0.7rem; }
+.erp-cert__acciones { display: flex; gap: 0.5rem; align-items: center; }
+.erp-cert__estado { font-size: 0.85rem; margin-top: 0.6rem; padding: 0.45rem 0.7rem; border-radius: 8px; }
+.erp-cert__estado--progreso { background: #eff6ff; color: #1e40af; }
+.erp-cert__estado--ok { background: #ecfdf5; color: #166534; }
+.erp-cert__estado--error { background: #fef2f2; color: #991b1b; }
+.erp-cert__vigente { margin-top: 0.9rem; padding-top: 0.9rem; border-top: 1px solid var(--erp-border); }
+.erp-cert__datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.55rem 1.25rem; margin: 0; }
+.erp-cert__datos dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--erp-ink-soft, #6b7280); font-weight: 600; }
+.erp-cert__datos dd { margin: 0; font-size: 0.88rem; overflow-wrap: anywhere; }
+.erp-cert__avisos { padding-left: 1.1rem; margin-top: 0.6rem; color: #92400e; }
+.erp-cert__alineacion { margin-top: 1rem; padding-top: 0.9rem; border-top: 1px solid var(--erp-border); }
+.erp-cert__item { display: flex; gap: 0.6rem; padding: 0.55rem 0.75rem; border-radius: 8px; margin-bottom: 0.4rem; border-left: 4px solid transparent; }
+.erp-cert__item--ok { background: #f0fdf4; border-left-color: #22c55e; }
+.erp-cert__item--ok .erp-cert__item-icono { color: #16a34a; }
+.erp-cert__item--aviso { background: #fffbeb; border-left-color: #f59e0b; }
+.erp-cert__item--aviso .erp-cert__item-icono { color: #d97706; }
+.erp-cert__item--alerta { background: #fef2f2; border-left-color: #ef4444; }
+.erp-cert__item--alerta .erp-cert__item-icono { color: #dc2626; }
+.erp-cert__item-icono { margin-top: 0.1rem; }
+.erp-cert__item-cuerpo { min-width: 0; }
+.erp-cert__item-titulo { font-size: 0.87rem; font-weight: 600; }
+.erp-cert__item-area { font-size: 0.68rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--erp-ink-soft, #6b7280); margin-left: 0.5rem; }
+.erp-cert__item-detalle { font-size: 0.8rem; color: #374151; }
+.erp-cert__item-accion { font-size: 0.8rem; color: #1d4ed8; margin-top: 0.1rem; }
+.erp-cert__historial { margin-top: 0.5rem; }
+.erp-cert__guia { margin-top: 1rem; font-size: 0.85rem; }
+.erp-cert__guia summary { cursor: pointer; font-weight: 600; color: #1d4ed8; margin-bottom: 0.4rem; }
+.erp-cert__guia ul { padding-left: 1.1rem; }
+@media (max-width: 575.98px) { .erp-cert__acciones { flex-wrap: wrap; } }

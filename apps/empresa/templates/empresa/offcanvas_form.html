@@ -25,6 +25,8 @@
     {# PDF del RUT guardado al leerlo (soporte); solo ADMIN/OPERADOR #}
     {% if empresa %}{% rut_pdf "EMPRESA" empresa.pk as rut %}{% include 'core/partials/_ver_rut.html' %}{% endif %}
     {% include 'empresa/partials/_sync_rut.html' %}
+    {# Certificado de existencia y representación legal: se pide subirlo al editar la empresa #}
+    {% if empresa %}{% include 'empresa/partials/_existencia.html' with modo='form' %}{% endif %}
     
     <form id="form-empresa" method="POST" onsubmit="return false;">
       <input type="hidden" id="empresa-id" name="id" value="{% if empresa %}{{ empresa.id }}{% endif %}">

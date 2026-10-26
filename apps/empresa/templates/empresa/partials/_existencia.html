@@ -1,0 +1,82 @@
+{# _existencia.html — Certificado de existencia y representación legal (Cámara de Comercio). #}
+{# Lo pinta empresa/js/features/certificado_existencia.js por [data-cert-*] (sin ids: el partial se usa en la pestaña #}
+{# "Existencia y representación legal" y dentro de "Editar empresa", que viven en la misma página). Estilos .erp-cert* #}
+{# en core/css/erp-ui.css. `modo`: "tab" (completo, con historial y guía) o "form" (compacto). Solo ADMIN sube y aplica. #}
+{% if request.user.rol != "VISOR" %}
+<section class="erp-cert" data-cert-root data-cert-modo="{{ modo|default:'tab' }}" data-cert-admin="{% if request.user.rol == 'ADMIN' %}1{% endif %}"
+         aria-label="Existencia y representación legal">
+  <div class="erp-cert__head">
+    <i class="bi bi-bank2 erp-cert__icon" aria-hidden="true"></i>
+    <div>
+      <h6 class="erp-cert__title">Existencia y representación legal</h6>
+      <p class="erp-cert__hint">El certificado de la Cámara de Comercio dice quién representa legalmente a la empresa, su marco contable (grupo NIIF) y si la matrícula está al día.</p>
+    </div>
+  </div>
+
+  {# Se muestra mientras no haya certificado: pide subirlo #}
+  <div class="erp-cert__pedir d-none" data-cert-pedir role="note">
+    <i class="bi bi-exclamation-triangle-fill me-2" aria-hidden="true"></i>
+    <span>Aún no has subido el certificado. Descárgalo en la sede virtual de la Cámara de Comercio (ccb.org.co) y súbelo aquí: con él el ERP verifica la empresa contra el RUT y la contabilidad.</span>
+  </div>
+
+  {% if request.user.rol == "ADMIN" %}
+  <div class="erp-cert__acciones" data-cert-subida>
+    <input type="file" class="form-control form-control-sm" accept="application/pdf,.pdf"
+           data-cert-archivo aria-label="PDF del certificado de existencia y representación legal" />
+    <button type="button" class="btn btn-outline-primary btn-sm flex-shrink-0" data-cert-subir disabled>
+      <i class="bi bi-upload me-1"></i><span data-cert-subir-texto>Subir certificado</span>
+    </button>
+  </div>
+  {% endif %}
+  <div class="erp-cert__estado d-none" data-cert-estado role="status" aria-live="polite"></div>
+
+  {# Certificado vigente: lo llena el JS con textContent #}
+  <div class="erp-cert__vigente d-none" data-cert-vigente>
+    <dl class="erp-cert__datos" data-cert-datos></dl>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+      <a class="btn btn-sm btn-outline-secondary" target="_blank" rel="noopener" data-cert-pdf>
+        <i class="bi bi-file-earmark-pdf me-1"></i>Ver certificado (PDF)
+      </a>
+      {% if request.user.rol == "ADMIN" %}
+      <button type="button" class="btn btn-sm btn-primary d-none" data-cert-aplicar>
+        <i class="bi bi-check2-circle me-1"></i>Aplicar a la empresa
+      </button>
+      {% endif %}
+    </div>
+    <ul class="erp-cert__avisos small mb-0 d-none" data-cert-advertencias></ul>
+  </div>
+
+  {# Alineación fiscal y contable: responsabilidades del RUT vs certificado vs contabilidad #}
+  <div class="erp-cert__alineacion d-none" data-cert-alineacion>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+      <h6 class="erp-cert__subtitle mb-0"><i class="bi bi-diagram-3 me-1"></i>Alineación fiscal y contable</h6>
+      <span class="badge" data-cert-resumen-badge></span>
+    </div>
+    <div data-cert-items></div>
+  </div>
+
+  {% if modo|default:'tab' == 'tab' %}
+  <div class="erp-cert__historial d-none" data-cert-historial>
+    <h6 class="erp-cert__subtitle"><i class="bi bi-clock-history me-1"></i>Certificados guardados</h6>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Expedido</th><th>Código</th><th>Representante</th><th>Grupo NIIF</th><th>Aplicado</th><th></th></tr></thead>
+        <tbody data-cert-filas></tbody>
+      </table>
+    </div>
+  </div>
+
+  <details class="erp-cert__guia">
+    <summary>¿Por qué importa este documento?</summary>
+    <ul class="small mb-0">
+      <li><strong>Prueba de existencia y de quién representa a la empresa.</strong> Bancos, entidades públicas y clientes grandes lo piden; es un trámite de la Cámara, no un permiso de funcionamiento.</li>
+      <li><strong>Debe ser reciente.</strong> Su código se puede verificar en ccb.org.co/certificadoselectronicos durante 60 días, y las entidades suelen exigirlo con máximo 30 días de expedido.</li>
+      <li><strong>Matrícula mercantil.</strong> Se renueva cada año a más tardar el 31 de marzo; con 5 años sin renovar la Cámara depura el registro y la sociedad queda disuelta (Ley 1727 de 2014).</li>
+      <li><strong>Marco contable.</strong> El grupo NIIF (Decreto 2420 de 2015) define cómo se lleva la contabilidad: el ERP trae el PUC para Pymes (Grupo 2).</li>
+      <li><strong>Bogotá.</strong> Los contribuyentes del ICA deben estar en el RIT (Secretaría de Hacienda); la Cámara informa la fecha de inscripción.</li>
+      <li><strong>DIAN.</strong> El RUT debe coincidir con la Cámara (representante, actividad, dirección, correo): la facturación electrónica y las responsabilidades fiscales dependen de ello.</li>
+    </ul>
+  </details>
+  {% endif %}
+</section>
+{% endif %}

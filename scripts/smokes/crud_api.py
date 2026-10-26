@@ -42,6 +42,7 @@ PASADAS = 4
 
 # Recursos que no se crean por esta via (motivo visible en el reporte).
 OMITIR = {
+    "/api/v1/empresas/certificados-existencia/": "se crea subiendo el PDF del certificado de la Camara de Comercio (multipart; lo cubren sus tests)",
     "/api/v1/bancos/sincronizaciones/": "las crea el sistema al aplicar un pago bancario; nadie las crea a mano (decidido en bancos)",
     "/api/v1/empresas/": "empresa singleton: crear otra rompe el modelo single-tenant",
     "/api/v1/perfil/perfiles/": "el Perfil nace del User (OneToOne perezoso), no por POST",

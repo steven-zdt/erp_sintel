@@ -119,6 +119,15 @@
         <i class="bi bi-diagram-3 me-2"></i>Áreas
       </button>
     </li>
+    {# Certificado de existencia y representación legal: VISOR no lo ve (trae documentos personales) #}
+    {% if request.user.rol != "VISOR" %}
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="empresa-existencia-tab" data-bs-toggle="tab" data-bs-target="#subtab-existencia"
+              type="button" role="tab" aria-controls="subtab-existencia" aria-selected="false">
+        <i class="bi bi-bank2 me-2"></i>Existencia y representación legal
+      </button>
+    </li>
+    {% endif %}
   </ul>
 
   <div class="tab-content flex-grow-1" id="empresa-tab-content">
@@ -219,6 +228,13 @@
         </div>
       </div>
     </div>
+
+    <!-- Tab 4: Existencia y representación legal (certificado de la Cámara de Comercio) -->
+    {% if request.user.rol != "VISOR" %}
+    <div class="tab-pane fade" id="subtab-existencia" role="tabpanel" aria-labelledby="empresa-existencia-tab">
+      {% include 'empresa/partials/_existencia.html' with modo='tab' %}
+    </div>
+    {% endif %}
 
   </div>
 </div>

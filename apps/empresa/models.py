@@ -6,14 +6,25 @@ Modelos de la empresa (single-tenant).
   sin alcance organizacional por usuario).
 
 - MailInboxConfig: buzones de correo para la ingesta de facturas (Fase 6).
+- CertificadoExistencia: certificado de existencia y representacion legal (Camara de Comercio), con su PDF.
 """
 
 import uuid as uuid_module
 
+from django.conf import settings
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
-from apps.core.models import BaseModel
+from apps.core.models import BaseModel, rut_storage
+
+
+def _certificados_storage():
+    """Storage privado (el mismo de los PDF del RUT): nunca MEDIA_ROOT, que se sirve sin autenticacion."""
+    return rut_storage
+
+
+def _ruta_certificado(instance, filename):
+    return f"certificados_existencia/{instance.uuid}.pdf"
 
 
 class Empresa(BaseModel):
@@ -114,6 +125,38 @@ class Empresa(BaseModel):
     )
     rut_verificado_en = models.DateTimeField(
         null=True, blank=True, help_text=_("Cuando se cargo el RUT")
+    )
+
+    # --- Existencia y representacion legal (certificado de la Camara de Comercio) ---
+    GRUPOS_NIIF = [
+        ("GRUPO_1", _("Grupo 1 (NIIF plenas)")),
+        ("GRUPO_2", _("Grupo 2 (NIIF para Pymes)")),
+        ("GRUPO_3", _("Grupo 3 (microempresas)")),
+    ]
+    TAMANOS = [
+        ("MICRO", _("Microempresa")),
+        ("PEQUENA", _("Pequeña empresa")),
+        ("MEDIANA", _("Mediana empresa")),
+        ("GRANDE", _("Gran empresa")),
+    ]
+    grupo_niif = models.CharField(
+        max_length=10,
+        choices=GRUPOS_NIIF,
+        default="",
+        blank=True,
+        help_text=_(
+            "Marco contable (Decreto 2420 de 2015) segun el certificado de la Camara de Comercio"
+        ),
+    )
+    tamano_empresarial = models.CharField(max_length=10, choices=TAMANOS, default="", blank=True)
+    matricula_mercantil = models.CharField(max_length=20, default="", blank=True)
+    fecha_matricula = models.DateField(null=True, blank=True)
+    ultimo_anio_renovado = models.PositiveSmallIntegerField(null=True, blank=True)
+    fecha_renovacion_matricula = models.DateField(null=True, blank=True)
+    fecha_inscripcion_rit = models.DateField(
+        null=True,
+        blank=True,
+        help_text=_("Inscripcion en el RIT (ICA Bogota) segun la Camara de Comercio"),
     )
 
     class Meta:
@@ -321,3 +364,49 @@ class MailInboxConfig(BaseModel):
         if self.provider == self.PROVIDER_GMAIL:
             return f"{self.nombre} (Gmail: {self.email_address or self.imap_username})"
         return f"{self.nombre} ({self.imap_username}@{self.imap_host}:{self.imap_port})"
+
+
+class CertificadoExistencia(BaseModel):
+    """Certificado de Existencia y Representacion Legal de la Camara de Comercio, una fila por documento.
+
+    El PDF se guarda en storage privado y `datos` conserva la lectura completa (esquema de
+    `services.camara_comercio.leer_certificado`). Los certificados no se borran: son el rastro para soporte y
+    auditoria; el vigente es el de fecha de expedicion mas reciente. `aplicado_en` marca cuando sus datos se
+    copiaron a la Empresa (grupo NIIF, matricula, representante legal...).
+    """
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    empresa = models.ForeignKey(
+        Empresa, on_delete=models.CASCADE, related_name="certificados_existencia"
+    )
+    archivo = models.FileField(
+        storage=_certificados_storage, upload_to=_ruta_certificado, max_length=200
+    )
+    nombre_original = models.CharField(max_length=255, blank=True, default="")
+    sha256 = models.CharField(max_length=64, db_index=True)
+    tamano = models.PositiveIntegerField(default=0)
+    subido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    fecha_expedicion = models.DateField(db_index=True)
+    codigo_verificacion = models.CharField(max_length=40, blank=True, default="")
+    camara = models.CharField(max_length=100, blank=True, default="")
+    grupo_niif = models.CharField(max_length=10, blank=True, default="")
+    representante_legal_nombre = models.CharField(max_length=180, blank=True, default="")
+    representante_legal_documento = models.CharField(max_length=20, blank=True, default="")
+    datos = models.JSONField(help_text=_("Lectura completa del certificado"))
+    advertencias = models.JSONField(default=list, blank=True)
+    aplicado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Certificado de existencia y representacion legal")
+        verbose_name_plural = _("Certificados de existencia y representacion legal")
+        ordering = ["-fecha_expedicion", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "sha256"], name="unique_certificado_existencia_sha256"
+            ),
+        ]
+
+    def __str__(self):
+        return f"Certificado {self.fecha_expedicion} ({self.codigo_verificacion})"
