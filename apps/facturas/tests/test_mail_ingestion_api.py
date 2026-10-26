@@ -349,7 +349,7 @@ def test_procesar_bandeja_completa_de_punta_a_punta(
 def test_modulo_maildigester_muestra_los_botones(client, usuario_admin, settings):
     client.force_login(usuario_admin)
     pagina = client.get("/").content.decode()
-    assert 'id="btn-sync-mail"' in pagina and 'id="btn-bandeja-correo"' in pagina
+    assert 'id="btn-sync-mail"' in pagina and 'id="btn-bandeja-correo"' in pagina and 'id="btn-escanear-correo"' in pagina
     # "Procesar toda la bandeja" importaba sin seleccion del usuario: ya no esta en la pantalla.
     assert "btn-sync-mail-full" not in pagina
     settings.MAILDIGESTER_ENABLED = False

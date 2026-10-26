@@ -603,6 +603,15 @@ class MailIngestionSearchCreateSerializer(_RangoFechasMixin, serializers.Seriali
     )
 
 
+class MailIngestionScanCreateSerializer(_RangoFechasMixin, serializers.Serializer):
+    """Escaneo completo por periodos: el motor parte el rango en meses y encadena los lotes."""
+
+    config_uuid = serializers.UUIDField(help_text="uuid de MailInboxConfig (activa)")
+    date_from = serializers.DateField()
+    date_to = serializers.DateField()
+    tipo = serializers.ChoiceField(choices=["mes", "semana"], required=False, default="mes")
+
+
 class MailIngestionRunListSerializer(serializers.ModelSerializer):
     class Meta:
         model = MailIngestionRun

@@ -10,6 +10,8 @@ Endpoints de ingesta de facturas por correo (Fase 6), bajo /api/v1/facturas/inge
 - POST runs/{uuid}/import-selected/  importa los candidatos elegidos
 - GET  candidates/{uuid}/xml/        XML de un candidato
 - GET  pending/                      LA BANDEJA: solo documentos pendientes de accion (?config_uuid=), paginada
+- POST scan/                        escaneo completo por periodos (meses): el motor encadena lotes y periodos
+- GET  scans/{scan_id}/              progreso agregado del escaneo
 - GET  pending/summary/              contadores reales por estado sobre el registro duradero
 - POST pending/import-selected/      carga los elegidos de la bandeja (de cualquier busqueda)
 - POST candidates/{uuid}/ignore/     retira el documento de la bandeja (la huella se conserva)
@@ -43,6 +45,7 @@ from apps.facturas.api.serializers import (
     MailIngestionRunCreateSerializer,
     MailIngestionRunDetailSerializer,
     MailIngestionRunListSerializer,
+    MailIngestionScanCreateSerializer,
     MailIngestionSearchCreateSerializer,
 )
 from apps.facturas.models import DocumentProcessing, MailIngestionCandidate, MailIngestionRun
@@ -151,6 +154,48 @@ class MailIngestionSearchAPIView(_MailIngestionBase, APIView):
         except mail_ingestion_service.IngestaEnCursoError as exc:
             return self._en_curso(exc)
         return self._aceptado(run)
+
+
+class MailIngestionScanAPIView(_MailIngestionBase, APIView):
+    """Escaneo completo por periodos: el motor encadena los lotes y los meses (202 con scan_id)."""
+
+    @extend_schema(request=MailIngestionScanCreateSerializer, responses={202: OpenApiTypes.OBJECT})
+    def post(self, request):
+        serializer = MailIngestionScanCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        try:
+            scan_id, run = mail_ingestion_service.iniciar_escaneo(
+                config_uuid=data["config_uuid"],
+                date_from=data["date_from"],
+                date_to=data["date_to"],
+                tipo=data["tipo"],
+                started_by=PerfilCRUDService.perfil_de(request.user),
+            )
+        except MailInboxConfig.DoesNotExist:
+            return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
+        except mail_ingestion_service.IngestaEnCursoError as exc:
+            return self._en_curso(exc)
+        except ValueError as exc:
+            return Response(
+                {"error": "rango_invalido", "message": str(exc)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        respuesta = self._aceptado(run)
+        if respuesta.status_code == status.HTTP_202_ACCEPTED:
+            respuesta.data["scan_id"] = scan_id
+        return respuesta
+
+
+class MailIngestionScanDetailAPIView(_MailIngestionBase, APIView):
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request, scan_id):
+        resumen = mail_ingestion_service.resumen_escaneo(scan_id)
+        if resumen is None:
+            return Response(
+                {"error": "scan_not_found", "message": "El escaneo no existe."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(resumen)
 
 
 class MailIngestionRunsListAPIView(_MailIngestionBase, generics.ListAPIView):

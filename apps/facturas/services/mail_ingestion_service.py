@@ -169,6 +169,7 @@ def enqueue_mail_search(
     limit_messages: int = 50,
     started_by=None,
     after_uid: int | None = None,
+    scan: dict | None = None,
 ) -> MailIngestionRun:
     """Busqueda por rango de fechas que solo deja candidatos (nunca persiste facturas).
 
@@ -179,6 +180,10 @@ def enqueue_mail_search(
     criterios = {"date_from": date_from, "date_to": date_to, "limit_messages": limit_messages}
     if after_uid is not None:
         criterios["after_uid"] = after_uid
+    if scan:
+        criterios["scan"] = (
+            scan  # escaneo por periodos: el motor encadena el siguiente lote/periodo al terminar
+        )
     return _encolar(
         search_billing_mail_candidates,
         config=get_config_activa(config_uuid),
@@ -186,6 +191,101 @@ def enqueue_mail_search(
         search_criteria=criterios,
         kwargs=criterios,
     )
+
+
+def iniciar_escaneo(
+    *, config_uuid, date_from, date_to, started_by=None, tipo: str = "mes"
+) -> tuple[str, MailIngestionRun]:
+    """Escaneo completo de un buzon por periodos (meses por defecto): el MOTOR recorre cada periodo en lotes
+    (tope de 20 archivos nuevos y presupuesto de tiempo por lote) y encadena solo el siguiente lote o periodo.
+    Solo lectura: no marca ni mueve correos y no carga nada a Facturas (deja los hallazgos en la bandeja).
+    Devuelve (scan_id, run del primer lote). Progreso: resumen_escaneo(scan_id)."""
+    from services.maildigester.periodos import dividir_en_periodos
+
+    periodos = dividir_en_periodos(date_from, date_to, tipo)
+    primero, *resto = periodos
+    scan_id = str(uuid_module.uuid4())
+    run = enqueue_mail_search(
+        config_uuid=config_uuid,
+        date_from=primero[0].isoformat(),
+        date_to=primero[1].isoformat(),
+        started_by=started_by,
+        scan={
+            "scan_id": scan_id,
+            "tipo": tipo,
+            "total_periodos": len(periodos),
+            "lotes": 0,
+            "pendientes": [[d.isoformat(), h.isoformat()] for d, h in resto],
+        },
+    )
+    return scan_id, run
+
+
+_SUMAR = (
+    "processed",
+    "xml_detected",
+    "files_registered",
+    "new_candidates",
+    "still_pending",
+    "already_registered",
+    "already_imported",
+    "duplicates",
+    "unsupported",
+    "errors",
+)
+_TERMINALES = ("READY_FOR_REVIEW", "SUCCESS", "PARTIAL_SUCCESS", "FAILED", "CANCELED")
+
+
+def resumen_escaneo(scan_id) -> dict[str, Any] | None:
+    """Progreso agregado de un escaneo por periodos (suma de todos sus lotes). None si no existe."""
+    runs = list(
+        MailIngestionRun.objects.filter(search_criteria__scan__scan_id=str(scan_id)).order_by(
+            "started_at", "id"
+        )
+    )
+    if not runs:
+        return None
+    ultimo = runs[-1]
+    scan = ultimo.search_criteria.get("scan", {})
+    pendientes = len(scan.get("pendientes") or [])
+    total = int(scan.get("total_periodos") or 0)
+    terminal = ultimo.status in _TERMINALES
+    sin_mas = terminal and not ultimo.summary.get("has_more") and not pendientes
+    if ultimo.status in ("FAILED", "CANCELED"):
+        estado = "DETENIDO"
+    elif sin_mas:
+        estado = "TERMINADO"
+    elif (
+        terminal
+        and ultimo.summary.get("has_more")
+        and ultimo.summary.get("resume_after_uid") is None
+        and not (ultimo.counts or {}).get("files_registered")
+    ):
+        estado = "DETENIDO"  # sin progreso: el motor no encadena para evitar un bucle
+    else:
+        estado = "EN_CURSO"
+    periodo_actual_completo = ultimo.status in (
+        "READY_FOR_REVIEW",
+        "SUCCESS",
+        "PARTIAL_SUCCESS",
+    ) and not ultimo.summary.get("has_more")
+    totales = {k: sum(int((r.counts or {}).get(k, 0) or 0) for r in runs) for k in _SUMAR}
+    actual = [ultimo.search_criteria.get("date_from"), ultimo.search_criteria.get("date_to")]
+    return {
+        "scan_id": str(scan_id),
+        "estado": estado,
+        "periodos_total": total,
+        "periodos_completados": max(0, total - pendientes - (0 if periodo_actual_completo else 1)),
+        "periodo_actual": actual,
+        "lotes": len(runs),
+        "totales": totales,
+        "ultimo_run": {
+            "uuid": str(ultimo.uuid),
+            "status": ultimo.status,
+            "error": ultimo.summary.get("error"),
+        },
+        "terminado": estado != "EN_CURSO",
+    }
 
 
 # --- Staging de candidatos ---

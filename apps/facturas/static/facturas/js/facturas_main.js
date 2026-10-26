@@ -615,6 +615,67 @@
     }
 
     /**
+     * Escaneo completo del buzon POR PERIODOS (meses) con el motor del Mail Digester: el servidor encadena los lotes
+     * (tope de 20 archivos nuevos por lote) y los meses; aqui solo se pide el rango, se muestra el avance agregado y,
+     * al terminar, se abre la bandeja. Solo lectura: no marca ni mueve correos y no carga nada a Facturas.
+     */
+    async function escanearPorPeriodos() {
+        const resolved = await resolverConfigBuzonActivo();
+        if (!resolved) return;
+        const rango = await preguntarRangoFechasObligatorio();
+        if (!rango) return;
+        const { configId } = resolved;
+        const { dateFrom, dateTo } = rango;
+        const inicio = await w.facturasAPI.startMailScan(configId, dateFrom, dateTo);
+        if (!inicio.ok) {
+            if (inicio.status === 409) {
+                if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
+                    w.SintelFeedback.warning(inicio.data?.message || 'Este buzón ya tiene una ingesta en curso.');
+                }
+            } else if (w.UIManager && typeof w.UIManager.handleError === 'function') {
+                w.UIManager.handleError(inicio, MOD);
+            }
+            return;
+        }
+        const scanId = inicio.data?.scan_id;
+        if (w.SintelFeedback && typeof w.SintelFeedback.info === 'function') {
+            w.SintelFeedback.info('Escaneo iniciado: el motor recorre el buzón mes por mes. Puede tardar varios minutos.');
+        }
+        const MAX_INTENTOS = 720; // ~1 hora a intervalos de 5 s
+        for (let intento = 0; intento < MAX_INTENTOS; intento++) {
+            await new Promise((resolve) => setTimeout(resolve, 5000));
+            const res = await w.facturasAPI.getMailScan(scanId);
+            if (!res.ok) continue;
+            const e = res.data || {};
+            const t = e.totales || {};
+            if (e.estado === 'EN_CURSO') {
+                if (intento % 6 === 0 && w.SintelFeedback && typeof w.SintelFeedback.info === 'function') {
+                    w.SintelFeedback.info(
+                        `Escaneando ${(e.periodo_actual || [])[0] || ''}: periodo ${Math.min(e.periodos_completados + 1, e.periodos_total)} de ${e.periodos_total}, ` +
+                        `${t.processed || 0} correos revisados, ${t.files_registered || 0} XML registrados.`
+                    );
+                }
+                continue;
+            }
+            const resumen = `${t.processed || 0} correos revisados, ${t.files_registered || 0} XML nuevos registrados en ${e.lotes} lote(s).`;
+            if (e.estado === 'TERMINADO') {
+                if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
+                    w.SintelFeedback.success(`Escaneo terminado: ${resumen}`);
+                }
+                await mostrarBandejaPendientes({ configId, dateFrom, dateTo });
+            } else if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
+                w.SintelFeedback.error(
+                    `El escaneo se detuvo en el periodo ${(e.periodo_actual || []).join(' a ')}: ${e.ultimo_run?.error || 'sin detalle'}. ${resumen}`
+                );
+            }
+            return;
+        }
+        if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
+            w.SintelFeedback.warning('El escaneo sigue en curso: revise la bandeja o el historial de ingestas en un momento.');
+        }
+    }
+
+    /**
      * LA BANDEJA de facturas del correo (offcanvas #offcanvas-facturas-pendientes): muestra SOLO los
      * documentos que siguen pendientes de accion, de cualquier busqueda (importados, ya existentes y retirados
      * no aparecen: su huella queda en el registro y no reaparecen). Acciones por documento: Ver XML, Validar
@@ -953,6 +1014,7 @@
     if (w.AppFacturas) {
         w.AppFacturas.sincronizarCorreo = sincronizarCorreo;
         w.AppFacturas.mostrarBandejaPendientes = mostrarBandejaPendientes;
+        w.AppFacturas.escanearPorPeriodos = escanearPorPeriodos;
     }
 
     /**
@@ -1995,6 +2057,15 @@
             }
 
             // Botón "Procesar Bandeja Completa" (ejecución asíncrona Celery, sin límite)
+            // Escaneo completo del buzon por periodos (el motor encadena lotes y meses)
+            const btnEscanear = e.target.closest('[data-action="escanear-correo"], #btn-escanear-correo');
+            if (btnEscanear) {
+                e.preventDefault();
+                e.stopPropagation();
+                await escanearPorPeriodos();
+                return;
+            }
+
             // Bandeja de pendientes del correo: documentos hallados que siguen esperando accion (de cualquier busqueda)
             const btnBandeja = e.target.closest('[data-action="bandeja-correo"], #btn-bandeja-correo');
             if (btnBandeja) {

@@ -427,6 +427,56 @@ def _registrar_item(
     return "nuevo"
 
 
+def _continuar_escaneo(task_id, config_uuid, date_from, date_to, counts, summary, scan) -> None:
+    """Encadena el siguiente lote (mismo periodo, `after_uid`) o el siguiente periodo de un escaneo por periodos.
+
+    Se llama con el run ya cerrado (READY_FOR_REVIEW), asi que el buzon esta libre para el encolado. Un fallo
+    aqui no invalida el lote ya registrado: el escaneo queda detenido y se ve en su resumen.
+    """
+    if not scan:
+        return
+    from django.conf import settings
+
+    from apps.facturas.models import MailIngestionRun
+    from apps.facturas.services import mail_ingestion_service as svc
+
+    pendientes = list(scan.get("pendientes") or [])
+    lotes = int(scan.get("lotes", 0)) + 1
+    if summary.get("has_more"):
+        siguiente = (date_from, date_to, summary.get("resume_after_uid"), pendientes)
+        if siguiente[2] is None and not counts.get("files_registered"):
+            logger.error(
+                "maildigester.scan_sin_progreso",
+                extra={"task_id": task_id, "scan_id": scan.get("scan_id")},
+            )
+            return  # mismo punto y 0 archivos nuevos: reintentar seria un bucle
+    elif pendientes:
+        (desde, hasta), *resto = pendientes
+        siguiente = (desde, hasta, None, resto)
+    else:
+        return  # escaneo completo
+    if lotes > int(getattr(settings, "MAILDIGESTER_SCAN_MAX_BATCHES", 500)):
+        logger.error(
+            "maildigester.scan_tope_de_lotes",
+            extra={"task_id": task_id, "scan_id": scan.get("scan_id")},
+        )
+        return
+    try:
+        run = MailIngestionRun.objects.select_related("started_by").get(task_id=task_id)
+        svc.enqueue_mail_search(
+            config_uuid=config_uuid,
+            date_from=siguiente[0],
+            date_to=siguiente[1],
+            after_uid=siguiente[2],
+            started_by=run.started_by,
+            scan={**scan, "pendientes": siguiente[3], "lotes": lotes},
+        )
+    except svc.IngestaEnCursoError:
+        pass  # un reintento de esta tarea: el siguiente lote ya fue encolado
+    except Exception:
+        logger.exception("maildigester.scan_encadenado_fallo", extra={"task_id": task_id})
+
+
 @shared_task(bind=True, name="services.maildigester.tasks.search_billing_mail_candidates", **_RETRY)
 def search_billing_mail_candidates(
     self,
@@ -435,6 +485,7 @@ def search_billing_mail_candidates(
     date_to: str | None,
     limit_messages: int = 50,
     after_uid: int | None = None,
+    scan: dict | None = None,
 ):
     """
     Busqueda por rango de fechas con registro duradero de lo hallado: no importa nada ni mueve el cursor UID.
@@ -445,6 +496,8 @@ def search_billing_mail_candidates(
     (ultimo mensaje completado) para que la siguiente busqueda continue con `after_uid`. Lo ya registrado no cuenta
     para el tope y no vuelve a ser pendiente (ver _registrar_item). `limit_messages` se acepta por compatibilidad.
     Publica el progreso (status SEARCHING + counts) tras cada mensaje para el polling del frontend.
+    `scan` (escaneo por periodos): {scan_id, pendientes: [[desde, hasta], ...], lotes, total_periodos}. Al terminar
+    el lote el propio motor encadena el siguiente (mismo periodo con after_uid, o el periodo que sigue).
     """
     from contextlib import closing
 
@@ -587,6 +640,7 @@ def search_billing_mail_candidates(
             finished_at=timezone.now(),
         )
         logger.info("maildigester.search_end", extra={"task_id": task_id, "counts": counts})
+        _continuar_escaneo(task_id, config_uuid, date_from, date_to, counts, summary, scan)
         return {"ok": True, "status": "READY_FOR_REVIEW", "counts": counts}
 
     except Exception as e:

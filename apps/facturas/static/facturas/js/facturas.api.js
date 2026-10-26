@@ -375,6 +375,24 @@
   }
 
   /**
+   * Escaneo completo por periodos (meses): el MOTOR del Mail Digester parte el rango, recorre cada mes en lotes de
+   * hasta 20 archivos nuevos y encadena solo el siguiente lote/periodo. Responde 202 con scan_id.
+   */
+  async function startMailScan(configId, dateFrom, dateTo, tipo = 'mes') {
+    return await Http.request('POST', `${API_BASE}/facturas/ingesta-correo/scan/`, {
+      config_uuid: configId,
+      date_from: dateFrom,
+      date_to: dateTo,
+      tipo,
+    });
+  }
+
+  /** Progreso agregado de un escaneo: estado, periodos completados/total, periodo actual, lotes y totales. */
+  async function getMailScan(scanId) {
+    return await Http.request('GET', `${API_BASE}/facturas/ingesta-correo/scans/${scanId}/`);
+  }
+
+  /**
    * LA BANDEJA: solo documentos PENDIENTES de accion (de cualquier busqueda), paginada.
    * @param {{status?: string, page?: number, page_size?: number, config_uuid?: string}} params
    */
@@ -505,6 +523,8 @@
       getCandidateXML,
       importSelectedCandidates,
       // La bandeja de pendientes (registro duradero) y sus acciones
+      startMailScan,
+      getMailScan,
       listPendingCandidates,
       getPendingSummary,
       importPendingCandidates,
