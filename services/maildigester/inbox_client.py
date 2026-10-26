@@ -183,14 +183,14 @@ class RealIMAPClient:
             self._connected = True
 
         except imaplib.IMAP4.error as e:
-            raise MailboxConnectionError(self._mensaje_autenticacion(host, e)) from e
+            raise MailboxConnectionError(self._mensaje_autenticacion(host, e, username)) from e
         except (ConnectionError, OSError, ssl.SSLError) as e:
             raise MailboxConnectionError(f"Error de conexión a {host}:{port}: {e}") from e
         except Exception as e:
             raise MailboxConnectionError(f"Error inesperado al conectar: {e}") from e
 
     @staticmethod
-    def _mensaje_autenticacion(host: str, error: Exception) -> str:
+    def _mensaje_autenticacion(host: str, error: Exception, username: str = "") -> str:
         """
         Traduce el error crudo de autenticacion IMAP (a menudo un bytestring
         poco legible, ej. b'[AUTHENTICATIONFAILED] Invalid credentials') a un
@@ -215,17 +215,18 @@ class RealIMAPClient:
                 "application-specific password",
             )
         )
+        # El usuario no es un secreto y es la causa mas frecuente de un rechazo "inexplicable": un correo
+        # truncado o con un error de digitacion (p. ej. sin el .com). Se muestra para que se vea a simple vista.
+        usado = f" Usuario con el que se intentó: «{username}»." if username else ""
         if es_gmail and parece_auth_fallida:
             return (
-                "Gmail rechazó la autenticación. Si tiene la verificación en 2 "
-                "pasos activada (lo normal hoy en día), Gmail exige una "
-                "'Contraseña de aplicación' en vez de la contraseña habitual de "
-                "la cuenta -- genere una en "
-                "https://myaccount.google.com/apppasswords e ingrésela en el "
-                "campo 'Contraseña IMAP'. "
+                "Gmail rechazó la autenticación." + usado + " Revise que el usuario sea la dirección "
+                "completa (nombre@gmail.com) y que la 'Contraseña de aplicación' de 16 caracteres sea la "
+                "de ESA cuenta (la contraseña habitual no sirve con la verificación en 2 pasos; genere una en "
+                "https://myaccount.google.com/apppasswords). "
                 f"(Detalle técnico: {detalle})"
             )
-        return f"Error de autenticación IMAP: {detalle}"
+        return f"Error de autenticación IMAP: {detalle}" + usado
 
     def fetch_messages(self, limit: int = 50) -> list[dict[str, Any]]:
         """

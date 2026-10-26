@@ -325,6 +325,10 @@ class MailInboxConfigService:
         data = dict(data)
         if provider == MailInboxConfig.PROVIDER_GMAIL:
             cls._aplicar_preset_gmail(data)
+            # La contrasena de aplicacion de Google se muestra en 4 grupos con espacios: se guarda sin ellos.
+            for campo in ("imap_password", "smtp_password"):
+                if isinstance(data.get(campo), str):
+                    data[campo] = "".join(data[campo].split())
         cls._cifrar_contrasenas(data)
         return data
 

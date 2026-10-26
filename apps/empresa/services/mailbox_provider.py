@@ -53,6 +53,10 @@ def build_mailbox_config(cfg: MailInboxConfig) -> MailboxConfigDTO:
     username = cfg.imap_username or cfg.email_address or ""
     password = _descifrar(cfg.imap_password, "IMAP")
     smtp_password = _descifrar(cfg.smtp_password, "SMTP") or password
+    if cfg.provider == MailInboxConfig.PROVIDER_GMAIL:
+        # Google muestra la contrasena de aplicacion en 4 grupos separados por espacios; no los lleva.
+        password = "".join(password.split())
+        smtp_password = "".join(smtp_password.split())
 
     return {
         "provider": cfg.provider,

@@ -7,6 +7,8 @@ o via apps.empresa.services (get_empresa_emisor_data).
 
 import re
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import validate_email
 from rest_framework import serializers
 
 from apps.core.api.utils import NormalizationMixin, UUIDOrPKRelatedField
@@ -431,6 +433,25 @@ class MailInboxConfigUpsertSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"imap_password": "La contrasena IMAP es obligatoria al crear una configuracion."}
             )
+        # Un usuario/correo truncado (p. ej. "nombre@gmail" sin .com) nunca autentica y Gmail solo responde
+        # "credenciales invalidas": se rechaza al guardar. Gmail exige la direccion completa; en otros
+        # proveedores el usuario puede no ser un correo, pero si lleva "@" debe ser uno valido.
+        provider = attrs.get("provider") or (self.instance.provider if self.instance else "custom")
+        errores = {}
+        for campo in ("imap_username", "smtp_username", "email_address"):
+            valor = (attrs.get(campo) or "").strip()
+            if not valor:
+                continue
+            if provider == MailInboxConfig.PROVIDER_GMAIL or "@" in valor:
+                try:
+                    validate_email(valor)
+                except DjangoValidationError:
+                    errores[campo] = (
+                        f"«{valor}» no es una direccion de correo valida. Escribala completa "
+                        "(por ejemplo nombre@gmail.com)."
+                    )
+        if errores:
+            raise serializers.ValidationError(errores)
         return attrs
 
 
