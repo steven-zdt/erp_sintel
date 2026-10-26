@@ -54,6 +54,20 @@ class Cliente(BaseModel):
     telefono = models.CharField(max_length=32, blank=True)
     direccion = models.CharField(max_length=255, blank=True)
     ciudad = models.CharField(max_length=80, blank=True)
+    # Datos que trae el RUT (DIAN) y que el formulario captura igual que el de proveedores.
+    digito_verificacion = models.CharField(max_length=1, blank=True, help_text="DV del NIT")
+    departamento = models.CharField(max_length=100, blank=True)
+    codigo_postal = models.CharField(max_length=10, blank=True)
+    telefono_alterno = models.CharField(max_length=32, blank=True, help_text="Segundo telefono")
+    ciiu_secundario = models.CharField(
+        max_length=4, blank=True, help_text="Actividad secundaria (CIIU)"
+    )
+    otras_actividades_ciiu = models.CharField(
+        max_length=64, blank=True, help_text="Otras actividades (CIIU separados por coma)"
+    )
+    responsable_iva = models.BooleanField(default=False, help_text="Responsabilidad 48 del RUT")
+    gran_contribuyente = models.BooleanField(default=False, help_text="Responsabilidad 13 del RUT")
+    autoretenedor = models.BooleanField(default=False, help_text="Responsabilidad 15 del RUT")
     activo = models.BooleanField(default=True)
     observaciones = models.TextField(blank=True, help_text="Observaciones adicionales")
 
@@ -153,7 +167,9 @@ class ClienteCuentaBancaria(BaseModel):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.banco} ****{self.numero_cuenta_normalizado[-4:]} ({self.cliente.razon_social})"
+        return (
+            f"{self.banco} ****{self.numero_cuenta_normalizado[-4:]} ({self.cliente.razon_social})"
+        )
 
 
 class ContactoCliente(BaseModel):

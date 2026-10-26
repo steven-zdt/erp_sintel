@@ -5,7 +5,9 @@ En crm_sintel cada metodo recibia `empresa_id` para el DSV anti-IDOR; en
 single-tenant se conserva la validacion de existencia del objeto.
 """
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 from services.maildigester import maildigester_test_connection
@@ -26,6 +28,51 @@ from .crud_service import (
 )
 from .mailbox_provider import MailboxCredentialsError, build_mailbox_config
 
+# Campos de la empresa que el usuario puede corregir al cargarla desde el RUT (revision en el formulario).
+AJUSTES_DESDE_RUT = (
+    "razon_social",
+    "direccion",
+    "ciudad",
+    "departamento",
+    "nombre_comercial",
+    "sigla",
+    "tipo_persona",
+    "pais",
+    "codigo_municipio",
+    "direccion_seccional",
+    "fecha_inicio_actividad",
+    "responsabilidades_rut",
+    "representante_legal_nombre",
+    "representante_legal_tipo_documento",
+    "representante_legal_documento",
+    "representante_legal_desde",
+    "numero_formulario_rut",
+    "codigo_postal",
+    "email",
+    "email_contacto",
+    "telefono",
+    "telefono_alterno",
+    "regimen_tributario",
+    "ciiu_principal",
+    "ciiu_secundario",
+    "otras_actividades_ciiu",
+    "responsable_iva",
+    "gran_contribuyente",
+    "autoretenedor",
+    "es_retenedor",
+    "website",
+    "moneda",
+    "activa",
+)
+
+
+class EmpresaExistenteError(Exception):
+    """La empresa central ya esta configurada; el llamador decide si la sobrescribe con el RUT."""
+
+    def __init__(self, empresa: Empresa) -> None:
+        super().__init__(f"ya existe la empresa {empresa.nit}")
+        self.empresa = empresa
+
 
 class EmpresaService:
     @staticmethod
@@ -43,6 +90,38 @@ class EmpresaService:
         if not empresa:
             raise Empresa.DoesNotExist("No existe empresa configurada.")
         return actualizar_empresa_db(empresa, data)
+
+    @staticmethod
+    @transaction.atomic
+    def registrar_desde_rut(
+        datos: dict, *, sobrescribir: bool = False, ajustes: dict | None = None
+    ) -> tuple[Empresa, bool]:
+        """
+        Crea (o actualiza, si `sobrescribir`) la empresa central con el resultado normalizado del RUT, ya revisado
+        por el usuario. `nit` va sin DV (el DV en `dv`). No toca logo, moneda, website ni owner_email de una empresa
+        existente salvo que lleguen como ajustes. Retorna (empresa, creada).
+        """
+        from services.rut_digest import a_empresa, validar
+
+        errores = validar(datos)
+        if errores:
+            raise ValidationError({"rut": errores})
+        payload = a_empresa(datos)
+        for campo, valor in (ajustes or {}).items():
+            if campo not in AJUSTES_DESDE_RUT:
+                raise ValidationError({"ajustes": [f"campo no ajustable: {campo}"]})
+            payload[campo] = valor
+        for campo_fecha in ("fecha_inicio_actividad", "representante_legal_desde"):
+            if payload.get(campo_fecha) == "":  # casilla de fecha vacia del formulario
+                payload[campo_fecha] = None
+        payload.update(datos_rut=datos, rut_verificado_en=timezone.now())
+
+        empresa = Empresa.get_solo()
+        if empresa and not sobrescribir:
+            raise EmpresaExistenteError(empresa)
+        if empresa:
+            return actualizar_empresa_db(empresa, payload), False
+        return crear_empresa_db(payload), True
 
     @staticmethod
     @transaction.atomic

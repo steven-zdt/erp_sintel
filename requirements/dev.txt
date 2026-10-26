@@ -8,3 +8,7 @@ responses>=0.26,<1.0
 
 # Calidad
 ruff>=0.17,<1.0
+
+# Seguridad (escaneo periodico: scripts/seguridad.ps1 / skill analisis-estatico)
+bandit>=1.9,<2.0
+pip-audit>=2.10,<3.0

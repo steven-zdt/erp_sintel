@@ -16,13 +16,18 @@
     }
 
     const OFFCANVAS = '#offcanvas-cliente';
-    const CAMPOS_TEXTO = ['razon_social', 'nombre_comercial', 'email', 'telefono', 'direccion', 'ciudad'];
+    const CAMPOS_TEXTO = [
+        'razon_social', 'nombre_comercial', 'email', 'telefono', 'telefono_alterno', 'direccion', 'ciudad', 'departamento',
+        'codigo_postal', 'digito_verificacion', 'ciiu_principal', 'ciiu_secundario', 'otras_actividades_ciiu',
+    ];
+    const BOOLEANOS = ['responsable_iva', 'gran_contribuyente', 'autoretenedor'];
     // Campos del cliente que viajan como "ajustes" al guardar (el NIT sale del RUT, no del formulario).
     const AJUSTES = [
         'tipo_persona', 'razon_social', 'nombre_comercial', 'regimen_tributario', 'es_retenedor',
         'aplica_retefuente', 'retefuente_porcentaje', 'aplica_reteica', 'reteica_porcentaje',
-        'aplica_reteiva', 'reteiva_porcentaje', 'email', 'telefono', 'direccion', 'ciudad',
-        'observaciones', 'activo',
+        'aplica_reteiva', 'reteiva_porcentaje', 'email', 'telefono', 'telefono_alterno', 'direccion', 'ciudad',
+        'departamento', 'codigo_postal', 'ciiu_principal', 'ciiu_secundario', 'otras_actividades_ciiu',
+        'responsable_iva', 'gran_contribuyente', 'autoretenedor', 'observaciones', 'activo',
     ];
     // Ruta del dato en el resultado -> campo del formulario (para resaltar lo que requiere revision).
     const RUTA_A_CAMPO = {
@@ -33,6 +38,9 @@
         'ubicacion.telefono_1': 'telefono',
         'ubicacion.direccion_principal': 'direccion',
         'ubicacion.ciudad': 'ciudad',
+        'ubicacion.telefono_2': 'telefono_alterno',
+        'ubicacion.codigo_postal': 'codigo_postal',
+        'actividades_economicas.principal.ciiu': 'ciiu_principal',
     };
 
     const q = (sel) => d.querySelector(sel);
@@ -60,7 +68,7 @@
     }
 
     function bloquearIdentificacion(bloquear) {
-        ['numero_documento', 'tipo_documento'].forEach((n) => {
+        ['numero_documento', 'digito_verificacion', 'tipo_documento'].forEach((n) => {
             const el = campo(n);
             if (!el) return;
             if (el.tagName === 'SELECT') el.disabled = bloquear;
@@ -96,6 +104,9 @@
         poner('numero_documento', c.numero_documento);
         poner('regimen_tributario', c.regimen_tributario);
         CAMPOS_TEXTO.forEach((n) => poner(n, c[n]));
+        BOOLEANOS.forEach((n) => { const el = campo(n); if (el) el.checked = !!c[n]; });
+        const actividad = q('#cliente-actividad'); // la seccion de actividad queda abierta con lo leido
+        if (actividad && w.bootstrap && w.bootstrap.Collapse) w.bootstrap.Collapse.getOrCreateInstance(actividad, { toggle: false }).show();
         const retenedor = campo('es_retenedor');
         if (retenedor) {
             retenedor.checked = !!c.es_retenedor;

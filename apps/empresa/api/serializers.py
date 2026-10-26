@@ -10,6 +10,10 @@ import re
 from rest_framework import serializers
 
 from apps.core.api.utils import NormalizationMixin, UUIDOrPKRelatedField
+from apps.core.api.validadores_rut import (
+    CamposRutValidacionMixin,
+    ResponsabilidadesRutValidacionMixin,
+)
 from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 
 EMPRESA_FIELDS = (
@@ -26,6 +30,33 @@ EMPRESA_FIELDS = (
     "activa",
     "regimen_tributario",
     "moneda",
+)
+
+
+# Datos sueltos que trae el RUT y que el formulario de la empresa captura (datos_rut solo se escribe por desde-rut).
+CAMPOS_RUT = (
+    "nombre_comercial",
+    "sigla",
+    "tipo_persona",
+    "pais",
+    "codigo_municipio",
+    "direccion_seccional",
+    "fecha_inicio_actividad",
+    "responsabilidades_rut",
+    "representante_legal_nombre",
+    "representante_legal_tipo_documento",
+    "representante_legal_documento",
+    "representante_legal_desde",
+    "numero_formulario_rut",
+    "codigo_postal",
+    "telefono_alterno",
+    "ciiu_principal",
+    "ciiu_secundario",
+    "otras_actividades_ciiu",
+    "responsable_iva",
+    "gran_contribuyente",
+    "autoretenedor",
+    "es_retenedor",
 )
 
 
@@ -60,11 +91,50 @@ class EmpresaDetailSerializer(_LogoUrlMixin, serializers.ModelSerializer):
 
     class Meta:
         model = Empresa
-        fields = (*EMPRESA_FIELDS, "logo", "website", "created_at", "updated_at")
-        read_only_fields = ("id", "created_at", "updated_at")
+        fields = (
+            *EMPRESA_FIELDS,
+            "logo",
+            "website",
+            *CAMPOS_RUT,
+            "datos_rut",
+            "rut_verificado_en",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at", "datos_rut", "rut_verificado_en")
 
 
-class EmpresaUpsertSerializer(NormalizationMixin, serializers.ModelSerializer):
+class DesdeRutEmpresaSerializer(serializers.Serializer):
+    """Entrada de POST /empresas/desde-rut/: el resultado del RUT Digest (revisado) y opciones."""
+
+    datos = serializers.JSONField(
+        help_text="Resultado normalizado del RUT (esquema 1.0), ya revisado"
+    )
+    sobrescribir = serializers.BooleanField(
+        default=False,
+        help_text="Si la empresa ya esta configurada, actualizarla en lugar de responder 409",
+    )
+    ajustes = serializers.DictField(
+        required=False,
+        help_text="Correcciones del usuario a campos de la empresa (direccion, email, regimen_tributario...)",
+    )
+    sincronizar = serializers.BooleanField(
+        default=True,
+        help_text="Lanzar la sincronizacion posterior (sede principal, catalogos contables, auditoria de facturas)",
+    )
+
+    def validate_datos(self, value):
+        if not isinstance(value, dict):
+            raise serializers.ValidationError("datos debe ser el objeto JSON del RUT")
+        return value
+
+
+class EmpresaUpsertSerializer(
+    ResponsabilidadesRutValidacionMixin,
+    CamposRutValidacionMixin,
+    NormalizationMixin,
+    serializers.ModelSerializer,
+):
     """Entrada para crear/actualizar la empresa singleton."""
 
     class Meta:
@@ -84,6 +154,7 @@ class EmpresaUpsertSerializer(NormalizationMixin, serializers.ModelSerializer):
             "logo",
             "website",
             "moneda",
+            *CAMPOS_RUT,
         )
         extra_kwargs = {
             "razon_social": {"required": True},
@@ -100,7 +171,18 @@ class EmpresaUpsertSerializer(NormalizationMixin, serializers.ModelSerializer):
             "logo": {"required": False, "allow_null": True},
             "website": {"required": False, "allow_blank": True},
             "moneda": {"required": False, "allow_blank": True},
+            **{
+                c: {"required": False}
+                for c in CAMPOS_RUT
+                if c
+                not in ("responsable_iva", "gran_contribuyente", "autoretenedor", "es_retenedor")
+            },
         }
+
+    def validate_tipo_persona(self, value):
+        if value and value not in ("JURIDICA", "NATURAL"):
+            raise serializers.ValidationError("El tipo de persona es JURIDICA o NATURAL.")
+        return value
 
     def validate_nit(self, value):
         nit_limpio = re.sub(r"[\s.\-]", "", str(value or ""))

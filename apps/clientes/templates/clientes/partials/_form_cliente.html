@@ -32,10 +32,16 @@
       </select>
       <div class="invalid-feedback"></div>
     </div>
-    <div class="col-sm-6">
+    <div class="col-sm-4">
       <label for="cliente-numero_documento" class="form-label">Número de documento <span class="text-danger" title="Obligatorio">*</span></label>
       <input type="text" class="form-control" id="cliente-numero_documento" name="numero_documento"
-             value="{{ cliente.numero_documento|default:'' }}" required placeholder="Ej: 900123456-7" />
+             value="{{ cliente.numero_documento|default:'' }}" required placeholder="Ej: 900123456 (sin DV)" />
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-2">
+      <label for="cliente-digito_verificacion" class="form-label">Díg. verif.</label>
+      <input type="text" class="form-control text-center" id="cliente-digito_verificacion" name="digito_verificacion"
+             value="{{ cliente.digito_verificacion|default:'' }}" maxlength="1" inputmode="numeric" placeholder="-" />
       <div class="invalid-feedback"></div>
     </div>
     <div class="col-sm-6">
@@ -78,12 +84,17 @@
       <input type="email" class="form-control" id="cliente-email" name="email"
              value="{{ cliente.email|default:'' }}" placeholder="correo@ejemplo.com" />
     </div>
-    <div class="col-sm-6">
+    <div class="col-sm-3">
       <label for="cliente-telefono" class="form-label">Teléfono</label>
       <input type="text" class="form-control" id="cliente-telefono" name="telefono"
              value="{{ cliente.telefono|default:'' }}" placeholder="Ej: 601 555 0101" />
     </div>
-    <div class="col-sm-8">
+    <div class="col-sm-3">
+      <label for="cliente-telefono_alterno" class="form-label">Teléfono 2</label>
+      <input type="text" class="form-control" id="cliente-telefono_alterno" name="telefono_alterno"
+             value="{{ cliente.telefono_alterno|default:'' }}" placeholder="Opcional" />
+    </div>
+    <div class="col-12">
       <label for="cliente-direccion" class="form-label">Dirección</label>
       <input type="text" class="form-control" id="cliente-direccion" name="direccion"
              value="{{ cliente.direccion|default:'' }}" placeholder="Calle, número, barrio" />
@@ -92,6 +103,16 @@
       <label for="cliente-ciudad" class="form-label">Ciudad</label>
       <input type="text" class="form-control" id="cliente-ciudad" name="ciudad"
              value="{{ cliente.ciudad|default:'' }}" placeholder="Ej: Bogotá" />
+    </div>
+    <div class="col-sm-4">
+      <label for="cliente-departamento" class="form-label">Departamento</label>
+      <input type="text" class="form-control" id="cliente-departamento" name="departamento"
+             value="{{ cliente.departamento|default:'' }}" placeholder="Departamento" />
+    </div>
+    <div class="col-sm-4">
+      <label for="cliente-codigo_postal" class="form-label">Código postal</label>
+      <input type="text" class="form-control" id="cliente-codigo_postal" name="codigo_postal"
+             value="{{ cliente.codigo_postal|default:'' }}" maxlength="10" inputmode="numeric" placeholder="Ej: 111611" />
     </div>
     <div class="col-12">
       <div class="form-check form-switch">
@@ -104,10 +125,68 @@
   </div>
 </section>
 
-{# ── Paso 3: personas de contacto ─────────────────────────────────────── #}
+{# ── Paso 3: actividad económica y responsabilidades (datos del RUT) ───── #}
+<section class="erp-step">
+  <button class="erp-step__head erp-step__toggle" type="button"
+          data-bs-toggle="collapse" data-bs-target="#cliente-actividad"
+          aria-expanded="{% if cliente.ciiu_principal or cliente.responsable_iva or cliente.gran_contribuyente or cliente.autoretenedor %}true{% else %}false{% endif %}"
+          aria-controls="cliente-actividad">
+    <span class="erp-step__num">3</span>
+    <span class="flex-grow-1 text-start">
+      <span class="erp-step__title d-block">Actividad económica y responsabilidades <span class="badge text-bg-light fw-normal">Opcional</span></span>
+      <span class="erp-step__hint d-block">Se llena sola al cargar el RUT; también puedes escribirla.</span>
+    </span>
+    <i class="bi bi-chevron-down erp-step__chev" aria-hidden="true"></i>
+  </button>
+  <div class="collapse {% if cliente.ciiu_principal or cliente.responsable_iva or cliente.gran_contribuyente or cliente.autoretenedor %}show{% endif %}" id="cliente-actividad">
+    <div class="row g-3 pt-2">
+      <div class="col-sm-3">
+        <label for="cliente-ciiu_principal" class="form-label">CIIU principal</label>
+        <input type="text" class="form-control" id="cliente-ciiu_principal" name="ciiu_principal"
+               value="{{ cliente.ciiu_principal|default:'' }}" maxlength="4" inputmode="numeric" placeholder="Ej: 8020" />
+        <div class="invalid-feedback"></div>
+      </div>
+      <div class="col-sm-3">
+        <label for="cliente-ciiu_secundario" class="form-label">CIIU secundario</label>
+        <input type="text" class="form-control" id="cliente-ciiu_secundario" name="ciiu_secundario"
+               value="{{ cliente.ciiu_secundario|default:'' }}" maxlength="4" inputmode="numeric" placeholder="Ej: 5820" />
+        <div class="invalid-feedback"></div>
+      </div>
+      <div class="col-sm-6">
+        <label for="cliente-otras_actividades_ciiu" class="form-label">Otras actividades (CIIU)</label>
+        <input type="text" class="form-control" id="cliente-otras_actividades_ciiu" name="otras_actividades_ciiu"
+               value="{{ cliente.otras_actividades_ciiu|default:'' }}" maxlength="64" placeholder="Separados por coma. Ej: 4321,4330" />
+        <div class="invalid-feedback"></div>
+      </div>
+      <div class="col-sm-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="cliente-responsable_iva" name="responsable_iva"
+                 {% if cliente.responsable_iva %}checked{% endif %} />
+          <label class="form-check-label small fw-semibold" for="cliente-responsable_iva">Responsable de IVA</label>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="cliente-gran_contribuyente" name="gran_contribuyente"
+                 {% if cliente.gran_contribuyente %}checked{% endif %} />
+          <label class="form-check-label small fw-semibold" for="cliente-gran_contribuyente">Gran contribuyente</label>
+        </div>
+      </div>
+      <div class="col-sm-4">
+        <div class="form-check form-switch">
+          <input class="form-check-input" type="checkbox" role="switch" id="cliente-autoretenedor" name="autoretenedor"
+                 {% if cliente.autoretenedor %}checked{% endif %} />
+          <label class="form-check-label small fw-semibold" for="cliente-autoretenedor">Autorretenedor</label>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+{# ── Paso 4: personas de contacto ─────────────────────────────────────── #}
 <section class="erp-step">
   <div class="erp-step__head">
-    <span class="erp-step__num">3</span>
+    <span class="erp-step__num">4</span>
     <div class="flex-grow-1">
       <h6 class="erp-step__title">Personas de contacto</h6>
       <p class="erp-step__hint" id="cliente-contactos-hint">
@@ -173,13 +252,13 @@
   </div>
 </section>
 
-{# ── Paso 4: retenciones y notas (opcional) ───────────────────────────── #}
+{# ── Paso 5: retenciones y notas (opcional) ───────────────────────────── #}
 <section class="erp-step">
   <button class="erp-step__head erp-step__toggle" type="button"
           data-bs-toggle="collapse" data-bs-target="#cliente-opcionales"
           aria-expanded="{% if cliente.es_retenedor or cliente.observaciones %}true{% else %}false{% endif %}"
           aria-controls="cliente-opcionales">
-    <span class="erp-step__num">4</span>
+    <span class="erp-step__num">5</span>
     <span class="flex-grow-1 text-start">
       <span class="erp-step__title d-block">Retenciones y notas <span class="badge text-bg-light fw-normal">Opcional</span></span>
       <span class="erp-step__hint d-block">Si el cliente te descuenta impuestos al pagarte, indícalo aquí para que tus ventas calculen «A cobrar».</span>

@@ -489,3 +489,21 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-rut__avisos { padding-left: 1.1rem; margin-top: 0.4rem; color: #92400e; }
 .erp-rut-revisar { outline: 2px solid #f59e0b; outline-offset: 1px; background-color: #fffbeb; }
 @media (max-width: 575.98px) { .erp-rut__acciones { flex-wrap: wrap; } }
+
+/* ── Sincronizacion posterior al RUT de la empresa (empresa/partials/_sync_rut.html; empresa.rut.js) ─────────── */
+.erp-sync { border: 1px solid var(--erp-border); border-radius: 10px; background: #f8fafc; padding: 0.9rem 1rem; margin-bottom: 1.25rem; }
+.erp-sync__head { display: flex; gap: 0.7rem; align-items: flex-start; margin-bottom: 0.7rem; }
+.erp-sync__head > .bi { font-size: 1.3rem; line-height: 1; }
+.erp-sync__title { font-size: 0.95rem; font-weight: 650; }
+.erp-sync__hint { font-size: 0.82rem; color: var(--erp-ink-soft, #6b7280); }
+.erp-sync__pasos { display: grid; gap: 0.5rem; }
+.erp-sync__paso { background: #fff; border: 1px solid var(--erp-border); border-radius: 8px; padding: 0.5rem 0.7rem; font-size: 0.85rem; }
+.erp-sync__paso--ok { border-color: #bbf7d0; }
+.erp-sync__paso--aviso { border-color: #fde68a; background: #fffbeb; }
+.erp-sync__paso--error { border-color: #fecaca; background: #fef2f2; }
+.erp-sync__linea { display: flex; gap: 0.5rem; align-items: center; }
+.erp-sync__detalle { color: var(--erp-ink-soft, #6b7280); margin: 0.2rem 0 0 1.5rem; }
+.erp-sync__items { margin: 0.35rem 0 0 1.5rem; display: grid; gap: 0.15rem; font-size: 0.82rem; }
+.erp-sync__giro { display: inline-block; animation: erp-sync-giro 1s linear infinite; }
+@keyframes erp-sync-giro { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .erp-sync__giro { animation: none; } }

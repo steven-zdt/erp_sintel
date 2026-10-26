@@ -28,6 +28,9 @@ x-app: &app
     DATABASE_USER: ${DATABASE_USER:-erp_sintel}
     REDIS_URL: redis://redis:6379/0
     REDIS_CACHE_URL: redis://redis:6379/1
+    # Lectura del RUT (PDF): el OCR corre en el servicio `ocr` (Python 3.12), solo por la red interna.
+    RUT_OCR_URL: http://ocr:8100
+    RUT_OCR_TOKEN: ${RUT_OCR_TOKEN:-}
   volumes:
     - media:/app/media
     - media_private:/app/media_private
@@ -66,6 +69,31 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    restart: unless-stopped
+
+  # OCR del RUT (RapidOCR): imagen aparte con Python 3.12 (onnxruntime no tiene ruedas para 3.15). Sin puertos
+  # publicados: solo web y worker lo alcanzan por la red interna. RUT_OCR_TOKEN (opcional, en .env) lo protege.
+  ocr:
+    build:
+      context: .
+      dockerfile: docker/ocr/Dockerfile
+    image: erp-sintel-ocr:latest
+    environment:
+      RUT_OCR_TOKEN: ${RUT_OCR_TOKEN:-}
+      RUT_OCR_TTL: "600"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8100/health', timeout=3).status == 200 else 1)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    mem_limit: 3g
     restart: unless-stopped
 
   # Una sola vez por despliegue, antes de web/worker/beat.

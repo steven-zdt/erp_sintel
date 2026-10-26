@@ -7,16 +7,12 @@ def get_responsabilidad_rut_choices():
     """
     Retorna lista de tuplas (value, label) para responsabilidades RUT.
 
-    Returns:
-        List[Tuple[str, str]]: Lista de opciones (código, nombre)
+    Una sola fuente: el catalogo de `services.rut_digest.catalogos` (codigos tal como los imprime la DIAN en el RUT:
+    47 = Regimen Simple, 48 = IVA, 52 = Facturador electronico...). El catalogo heredado del CRM los tenia cruzados.
     """
-    return [
-        ("47", "Responsable de IVA como agente de retención"),
-        ("48", "Responsable de IVA"),
-        ("49", "No responsable de IVA"),
-        ("52", "Gran contribuyente"),
-        ("13", "Facturador electrónico"),
-    ]
+    from services.rut_digest.catalogos import RESPONSABILIDADES
+
+    return list(RESPONSABILIDADES.items())
 
 
 def get_responsabilidad_rut_by_codigo(codigo: str):

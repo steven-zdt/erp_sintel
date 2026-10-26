@@ -123,7 +123,7 @@ def test_solo_admin_crea(api_operador, api_visor, rut):
 
 
 @pytest.mark.django_db
-def test_el_detalle_expone_los_datos_del_rut_en_solo_lectura(api_admin, rut):
+def test_el_detalle_expone_el_rut_y_los_campos_sueltos_se_corrigen(api_admin, rut):
     uuid = _post(api_admin, rut).json()["uuid"]
     detalle = api_admin.get(f"/api/v1/clientes/{uuid}/").json()
     assert (
@@ -134,7 +134,63 @@ def test_el_detalle_expone_los_datos_del_rut_en_solo_lectura(api_admin, rut):
         f"/api/v1/clientes/{uuid}/", {"ciiu_principal": "1111", "datos_rut": {}}, format="json"
     )
     assert r.status_code == 200
-    assert Cliente.objects.get(uuid=uuid).ciiu_principal == "8020"  # PATCH no puede escribirlos
+    c = Cliente.objects.get(uuid=uuid)
+    assert c.ciiu_principal == "1111"  # campo suelto del formulario: se corrige
+    assert (
+        c.datos_rut["identificacion"]["nit"] == "901123299"
+    )  # el RUT completo no se escribe por PATCH
+
+
+@pytest.mark.django_db
+def test_crea_cliente_con_todos_los_campos_del_rut(api_admin, rut):
+    c = Cliente.objects.get(uuid=_post(api_admin, rut).json()["uuid"])
+    assert c.digito_verificacion == "1" and c.departamento == "Bogota D.C."
+    assert c.codigo_postal == "057" and c.telefono_alterno == ""
+    assert (c.ciiu_principal, c.ciiu_secundario, c.otras_actividades_ciiu) == (
+        "8020",
+        "5820",
+        "4321,4330",
+    )
+    assert c.responsable_iva is True and c.gran_contribuyente is False and c.autoretenedor is False
+
+
+@pytest.mark.django_db
+def test_ajustes_del_formulario_pisan_los_campos_del_rut(api_admin, rut):
+    ajustes = {
+        "ciiu_principal": "4321",
+        "departamento": "Cundinamarca",
+        "telefono_alterno": "6015550101",
+    }
+    c = Cliente.objects.get(uuid=_post(api_admin, rut, ajustes=ajustes).json()["uuid"])
+    assert (c.ciiu_principal, c.departamento, c.telefono_alterno) == (
+        "4321",
+        "Cundinamarca",
+        "6015550101",
+    )
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "campo,valor",
+    [
+        ("ciiu_principal", "80"),
+        ("ciiu_secundario", "abcd"),
+        ("otras_actividades_ciiu", "4321,99"),
+        ("digito_verificacion", "12"),
+        ("codigo_postal", "11A"),
+    ],
+)
+def test_campos_del_rut_se_validan_en_el_formulario_manual(api_admin, campo, valor):
+    cuerpo = {
+        "tipo_persona": "JURIDICA",
+        "tipo_documento": "NIT",
+        "numero_documento": "800123456",
+        "razon_social": "CTRL VALIDA SAS",
+        "regimen_tributario": "ORDINARIO",
+        campo: valor,
+    }
+    r = api_admin.post("/api/v1/clientes/", cuerpo, format="json")
+    assert r.status_code in (400, 422) and campo in str(r.json()), r.content
 
 
 @pytest.mark.django_db
@@ -214,3 +270,72 @@ def test_el_resultado_del_digest_incluye_la_sugerencia_para_el_formulario(api_ad
     assert sug["cliente"]["regimen_tributario"] == "SIMPLE" and sug["ciiu_principal"] == "8020"
     assert sug["contacto_representante"]["nombre_completo"] == "Christian Steven Dominguez Torres"
     assert sug["contacto_representante"]["es_representante_legal"] is True
+
+
+@pytest.mark.django_db
+def test_el_dv_del_nit_no_se_pega_al_numero(api_admin):
+    """Auditoria clientes #1: `900123456-8` guardaba el NIT 9001234568 (DV pegado); ahora se separa y se valida."""
+    base = {
+        "tipo_persona": "NATURAL",  # JURIDICA exigiria un representante legal: no es lo que se prueba aqui
+        "tipo_documento": "NIT",
+        "razon_social": "DV PRUEBA SAS",
+        "regimen_tributario": "ORDINARIO",
+    }
+    r = api_admin.post(
+        "/api/v1/clientes/", {**base, "numero_documento": "900.123.456-8"}, format="json"
+    )
+    assert r.status_code == 201, r.content
+    c = Cliente.objects.get(uuid=r.json()["uuid"])
+    assert (c.numero_documento, c.digito_verificacion) == ("900123456", "8")
+
+    # DV escrito aparte: se acepta si coincide y se rechaza si no.
+    ok = api_admin.post(
+        "/api/v1/clientes/",
+        {
+            **base,
+            "razon_social": "OTRO SAS",
+            "numero_documento": "901123299",
+            "digito_verificacion": "1",
+        },
+        format="json",
+    )
+    assert ok.status_code == 201, ok.content
+    mal = api_admin.post(
+        "/api/v1/clientes/",
+        {
+            **base,
+            "razon_social": "MAL SAS",
+            "numero_documento": "800197268",
+            "digito_verificacion": "9",
+        },
+        format="json",
+    )
+    assert mal.status_code in (400, 422) and "digito_verificacion" in str(mal.json())
+    # DV distinto al del guion: tambien se rechaza.
+    choque = api_admin.post(
+        "/api/v1/clientes/",
+        {
+            **base,
+            "razon_social": "CHOQUE SAS",
+            "numero_documento": "800197268-4",
+            "digito_verificacion": "9",
+        },
+        format="json",
+    )
+    assert choque.status_code in (400, 422) and "digito_verificacion" in str(choque.json())
+    # Un documento que no es NIT no se toca.
+    cc = api_admin.post(
+        "/api/v1/clientes/",
+        {
+            **base,
+            "tipo_persona": "NATURAL",
+            "tipo_documento": "CC",
+            "razon_social": "PERSONA",
+            "numero_documento": "123-456",
+        },
+        format="json",
+    )
+    assert (
+        cc.status_code == 201
+        and Cliente.objects.get(uuid=cc.json()["uuid"]).numero_documento == "123456"
+    )

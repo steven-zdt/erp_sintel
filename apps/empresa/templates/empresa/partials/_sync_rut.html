@@ -1,0 +1,16 @@
+{# _sync_rut.html — panel de avance de la sincronizacion posterior al RUT de la empresa (lo pinta empresa.rut.js). #}
+{# Cada paso corre en paralelo en el servidor; aqui se ve su estado en tiempo real. Estilos .erp-sync* en core/css/erp-ui.css. #}
+<section class="erp-sync d-none" id="empresa-sync" aria-labelledby="empresa-sync-titulo" aria-live="polite">
+  <div class="erp-sync__head">
+    <span class="spinner-border spinner-border-sm" id="empresa-sync-spinner" aria-hidden="true"></span>
+    <i class="bi bi-check-circle-fill d-none" id="empresa-sync-icono" aria-hidden="true"></i>
+    <div>
+      <h6 class="erp-sync__title mb-0" id="empresa-sync-titulo">Sincronizando los módulos con la empresa…</h6>
+      <p class="erp-sync__hint mb-0" id="empresa-sync-resumen">Los pasos corren en paralelo; puedes seguir su avance aquí.</p>
+    </div>
+  </div>
+  <ul class="erp-sync__pasos list-unstyled mb-0" id="empresa-sync-pasos"></ul>
+  <div class="d-flex justify-content-end mt-2 d-none" id="empresa-sync-acciones">
+    <button type="button" class="btn btn-primary btn-sm" id="btn-empresa-sync-cerrar" data-bs-dismiss="offcanvas">Cerrar</button>
+  </div>
+</section>

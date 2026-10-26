@@ -49,6 +49,11 @@
             // ⚠️ Campos vacíos se omiten automáticamente
         }
 
+        // Un interruptor desmarcado no viaja en el FormData: se envia explicito para poder apagarlo en un PATCH.
+        form.querySelectorAll('input[type="checkbox"][name]').forEach((cb) => {
+            cleanFormData.set(cb.name, cb.checked ? 'true' : 'false');
+        });
+
         // ⚠️ v2.60: Verificar si hay un archivo de logo específicamente
         const logoFile = form.querySelector('#empresa-logo')?.files[0];
         if (logoFile) {
@@ -86,8 +91,21 @@
         // ⚠️ v2.60: Aislamiento Gradual - Capa de Datos retorna {ok, status, data}
         // ⚠️ v2.60: Usar Core API (PATCH /api/v1/empresas/mi-empresa/) para crear/actualizar (singleton)
         // ⚠️ IMPORTANTE: data es FormData nativo, se enviará como multipart/form-data
+        // Con un RUT cargado (empresa.rut.js) el guardado va por /empresas/desde-rut/: conserva el RUT completo, valida
+        // NIT/DV y lanza la sincronizacion de los modulos en paralelo; el formulario aporta las correcciones (ajustes).
+        const rut = w.Sintel.Empresa && w.Sintel.Empresa.Rut && w.Sintel.Empresa.Rut.activo() ? w.Sintel.Empresa.Rut : null;
+        const logo = d.querySelector('#empresa-logo')?.files[0];
         let res;
-        if (id) {
+        if (rut) {
+            res = await rut.enviar();
+            if (!res.ok) res = rut.traducirError(res);
+            if (res.ok && logo) {
+                // El logo es un archivo: no viaja en el JSON del RUT, se sube aparte a la empresa ya creada.
+                const fd = new FormData();
+                fd.append('logo', logo);
+                await w.Sintel.Core.Http.upload('PATCH', '/api/v1/empresas/mi-empresa/', fd);
+            }
+        } else if (id) {
             // Actualizar empresa existente (Core API)
             res = await w.Sintel.Core.Http.request('PATCH', '/api/v1/empresas/mi-empresa/', data);
         } else {
@@ -116,6 +134,38 @@
                     errorContainer.textContent = res.data?.detail || 'Error al guardar la empresa';
                 }
             }
+            return;
+        }
+
+        // Guardado por RUT: el grid se refresca ya, y el offcanvas queda abierto mostrando el avance de la
+        // sincronizacion (se cierra con su boton "Cerrar").
+        if (rut) {
+            d.dispatchEvent(new Event('empresaGuardada'));
+            if (btnGuardar) btnGuardar.disabled = true; // evita guardar dos veces mientras se sincroniza
+            const sync = res.data && res.data.sincronizacion;
+            if (sync) {
+                await rut.seguirSincronizacion(sync);
+            } else if (w.SintelFeedback?.success) {
+                w.SintelFeedback.success('Empresa guardada con los datos del RUT');
+            }
+            // La empresa ya existe: los guardados siguientes del mismo formulario son ediciones normales (PATCH).
+            const idNuevo = res.data && res.data.empresa && res.data.empresa.id;
+            const campoId = d.querySelector('#empresa-id');
+            if (idNuevo && campoId) campoId.value = idNuevo;
+            rut.quitar();
+            if (btnGuardar) btnGuardar.disabled = btnOriginalDisabled;
+            return;
+        }
+
+        // Guardado manual que creo la empresa o cambio su NIT: el servidor tambien alinea los modulos en paralelo.
+        const syncManual = res.data && res.data.sincronizacion;
+        if (syncManual && w.Sintel.Empresa && w.Sintel.Empresa.Rut) {
+            d.dispatchEvent(new Event('empresaGuardada'));
+            if (btnGuardar) btnGuardar.disabled = true;
+            await w.Sintel.Empresa.Rut.seguirSincronizacion(syncManual);
+            const campoId = d.querySelector('#empresa-id');
+            if (res.data.id && campoId) campoId.value = res.data.id;
+            if (btnGuardar) btnGuardar.disabled = btnOriginalDisabled;
             return;
         }
 

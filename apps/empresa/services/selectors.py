@@ -24,7 +24,35 @@ LIST_FIELDS = (
     "updated_at",
 )
 
-DETAIL_FIELDS = (*LIST_FIELDS, "logo", "website")
+DETAIL_FIELDS = (
+    *LIST_FIELDS,
+    "logo",
+    "website",
+    "nombre_comercial",
+    "sigla",
+    "tipo_persona",
+    "pais",
+    "codigo_municipio",
+    "direccion_seccional",
+    "fecha_inicio_actividad",
+    "responsabilidades_rut",
+    "representante_legal_nombre",
+    "representante_legal_tipo_documento",
+    "representante_legal_documento",
+    "representante_legal_desde",
+    "numero_formulario_rut",
+    "codigo_postal",
+    "telefono_alterno",
+    "ciiu_principal",
+    "ciiu_secundario",
+    "otras_actividades_ciiu",
+    "responsable_iva",
+    "gran_contribuyente",
+    "autoretenedor",
+    "es_retenedor",
+    "datos_rut",
+    "rut_verificado_en",
+)
 
 SEDE_LIST_FIELDS = (
     "id",

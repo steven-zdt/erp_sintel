@@ -9,10 +9,12 @@ from .contracts import ESQUEMA_VERSION, EstadoDigest, ResultadoRut, RutDigestErr
 from .esquema import JSON_SCHEMA, validar
 from .mapeo import (
     a_cliente,
+    a_empresa,
     a_proveedor,
     contacto_representante,
     representante_proveedor,
     sugerencia_cliente,
+    sugerencia_empresa,
     sugerencia_proveedor,
 )
 from .serializadores import serializar
@@ -25,11 +27,13 @@ __all__ = [
     "ResultadoRut",
     "RutDigestError",
     "a_cliente",
+    "a_empresa",
     "a_proveedor",
     "representante_proveedor",
     "sugerencia_proveedor",
     "contacto_representante",
     "sugerencia_cliente",
+    "sugerencia_empresa",
     "calcular_dv",
     "dv_coincide",
     "serializar",

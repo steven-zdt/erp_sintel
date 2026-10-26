@@ -14,6 +14,25 @@ from .parser_ocr import normalizar_lugar
 RESP_RETENEDOR = {"07", "09"}
 RESP_REGIMEN_SIMPLE = "47"
 RESP_IVA = "48"
+RESP_GRAN_CONTRIBUYENTE = "13"
+RESP_AUTORRETENEDOR = "15"
+
+
+def actividades(datos: dict[str, Any]) -> dict[str, str]:
+    """CIIU del RUT como texto de formulario: principal, secundaria y las otras (separadas por coma, sin repetir)."""
+    act = datos.get("actividades_economicas") or {}
+    principal = (act.get("principal") or {}).get("ciiu") or ""
+    secundaria = (act.get("secundaria") or {}).get("ciiu") or ""
+    otras: list[str] = []
+    for item in act.get("otras") or []:
+        codigo = item.get("ciiu") or ""
+        if codigo and codigo not in (principal, secundaria) and codigo not in otras:
+            otras.append(codigo)
+    return {
+        "ciiu_principal": principal,
+        "ciiu_secundario": secundaria,
+        "otras_actividades_ciiu": ",".join(otras),
+    }
 
 
 def regimen_tributario(codigos: set[str]) -> str:
@@ -52,6 +71,14 @@ def a_cliente(datos: dict[str, Any]) -> dict[str, Any]:
         "telefono": ubic.get("telefono_1") or "",
         "direccion": ubic.get("direccion_principal") or "",
         "ciudad": ubic.get("ciudad") or "",
+        "departamento": normalizar_lugar((ubic.get("departamento") or {}).get("nombre")) or "",
+        "codigo_postal": ubic.get("codigo_postal") or "",
+        "telefono_alterno": ubic.get("telefono_2") or "",
+        "digito_verificacion": str(ident["dv"]),
+        **actividades(datos),
+        "responsable_iva": RESP_IVA in codigos,
+        "gran_contribuyente": RESP_GRAN_CONTRIBUYENTE in codigos,
+        "autoretenedor": RESP_AUTORRETENEDOR in codigos,
     }
 
 
@@ -110,36 +137,34 @@ def sugerencia_cliente(datos: dict[str, Any]) -> dict[str, Any] | None:
 
 # Codigos de tipo de documento DIAN -> tipos que usa el ERP para personas (Proveedor/Representante).
 TIPO_DOC_DIAN_A_ERP = {"13": "CC", "22": "CE", "41": "PA", "31": "NIT"}
-RESP_GRAN_CONTRIBUYENTE = "13"
-RESP_AUTORRETENEDOR = "15"
 
 
 def a_proveedor(datos: dict[str, Any]) -> dict[str, Any]:
     """Resultado normalizado -> campos de `proveedores.Proveedor` (reglas fiscales propuestas, validar con contabilidad).
     `numero_documento` va sin DV (el modelo lo exige asi) y el DV en `digito_verificacion`."""
     base = a_cliente(datos)
-    ident = datos["identificacion"]
-    ubic = datos.get("ubicacion") or {}
-    codigos = {r["codigo"] for r in datos.get("responsabilidades", [])}
-    principal = (datos.get("actividades_economicas") or {}).get("principal") or {}
     return {
         "tipo_persona": base["tipo_persona"],
         "tipo_documento": "NIT",
-        "numero_documento": ident["nit"],
-        "digito_verificacion": str(ident["dv"]),
+        "numero_documento": datos["identificacion"]["nit"],
+        "digito_verificacion": base["digito_verificacion"],
         "razon_social": base["razon_social"],
         "nombre_comercial": base["nombre_comercial"],
         "regimen_tributario": base["regimen_tributario"],
-        "actividad_economica_ciiu": principal.get("ciiu") or "",
-        "responsable_iva": RESP_IVA in codigos,
-        "gran_contribuyente": RESP_GRAN_CONTRIBUYENTE in codigos,
-        "autoretenedor": RESP_AUTORRETENEDOR in codigos,
+        "actividad_economica_ciiu": base["ciiu_principal"],
+        "ciiu_secundario": base["ciiu_secundario"],
+        "otras_actividades_ciiu": base["otras_actividades_ciiu"],
+        "responsable_iva": base["responsable_iva"],
+        "gran_contribuyente": base["gran_contribuyente"],
+        "autoretenedor": base["autoretenedor"],
         "es_retenedor": base["es_retenedor"],
         "email_contacto": base["email"],
         "telefono_contacto": base["telefono"],
+        "telefono_alterno": base["telefono_alterno"],
         "direccion": base["direccion"],
         "ciudad": base["ciudad"],
-        "departamento": normalizar_lugar((ubic.get("departamento") or {}).get("nombre")) or "",
+        "departamento": base["departamento"],
+        "codigo_postal": base["codigo_postal"],
     }
 
 
@@ -179,4 +204,89 @@ def sugerencia_proveedor(datos: dict[str, Any]) -> dict[str, Any] | None:
             datos, proveedor["email_contacto"], proveedor["telefono_contacto"]
         ),
         "ciiu_principal": proveedor["actividad_economica_ciiu"] or None,
+    }
+
+
+def a_empresa(datos: dict[str, Any]) -> dict[str, Any]:
+    """Resultado normalizado -> campos de `empresa.Empresa` (la empresa central). `nit` va sin DV.
+    `regimen_tributario` usa el vocabulario de Cliente y Proveedor (ORDINARIO/SIMPLE/NO_RESP, decision del usuario);
+    la responsabilidad de IVA va aparte en `responsable_iva` y es la que decide el nivel tributario del emisor."""
+    base = a_cliente(datos)
+    return {
+        "razon_social": base["razon_social"],
+        "nit": datos["identificacion"]["nit"],
+        "dv": base["digito_verificacion"],
+        "direccion": base["direccion"],
+        "ciudad": base["ciudad"],
+        "departamento": base["departamento"],
+        "codigo_postal": base["codigo_postal"],
+        "email": base["email"],
+        "email_contacto": base["email"],
+        "telefono": base["telefono"][:20],
+        "telefono_alterno": base["telefono_alterno"][:20],
+        "regimen_tributario": base["regimen_tributario"],
+        "ciiu_principal": base["ciiu_principal"],
+        "ciiu_secundario": base["ciiu_secundario"],
+        "otras_actividades_ciiu": base["otras_actividades_ciiu"],
+        "responsable_iva": base["responsable_iva"],
+        "gran_contribuyente": base["gran_contribuyente"],
+        "autoretenedor": base["autoretenedor"],
+        "es_retenedor": base["es_retenedor"],
+        **_identificacion_rut(datos),
+    }
+
+
+def _identificacion_rut(datos: dict[str, Any]) -> dict[str, Any]:
+    """Datos de identificacion del RUT que la empresa guarda como campos propios (no solo en `datos_rut`)."""
+    ident = datos["identificacion"]
+    ubic = datos.get("ubicacion") or {}
+    origen = datos.get("origen") or {}
+    principal = (datos.get("actividades_economicas") or {}).get("principal") or {}
+    reps = datos.get("representantes") or []
+    rep = next((r for r in reps if (r.get("representacion") or {}).get("codigo") == "18"), None)
+    rep = rep or (reps[0] if reps else {})
+    nombre_rep = nombre_completo(
+        {
+            "primer_nombre": rep.get("primer_nombre"),
+            "otros_nombres": rep.get("otros_nombres"),
+            "primer_apellido": rep.get("primer_apellido"),
+            "segundo_apellido": rep.get("segundo_apellido"),
+        }
+    ).title()
+    return {
+        "nombre_comercial": ident.get("nombre_comercial") or "",
+        "sigla": ident.get("sigla") or "",
+        "tipo_persona": "JURIDICA"
+        if ident.get("tipo_contribuyente") == "PERSONA_JURIDICA"
+        else "NATURAL",
+        "pais": (normalizar_lugar((ubic.get("pais") or {}).get("nombre")) or "Colombia").title(),
+        "codigo_municipio": ubic.get("codigo_municipio") or "",
+        "direccion_seccional": (ident.get("direccion_seccional") or {}).get("nombre") or "",
+        "fecha_inicio_actividad": principal.get("fecha_inicio") or None,
+        "responsabilidades_rut": ",".join(
+            r["codigo"] for r in datos.get("responsabilidades") or [] if r.get("codigo")
+        ),
+        "representante_legal_nombre": nombre_rep,
+        "representante_legal_tipo_documento": TIPO_DOC_DIAN_A_ERP.get(
+            (rep.get("tipo_documento") or {}).get("codigo") or "", ""
+        ),
+        "representante_legal_documento": rep.get("numero_identificacion") or "",
+        "representante_legal_desde": rep.get("fecha_inicio") or None,
+        "numero_formulario_rut": origen.get("numero_formulario") or "",
+    }
+
+
+def sugerencia_empresa(datos: dict[str, Any]) -> dict[str, Any] | None:
+    """Lo que el formulario de la empresa central debe precargar. None si falta lo minimo."""
+    try:
+        empresa = a_empresa(datos)
+    except KeyError, TypeError:
+        return None
+    return {
+        "empresa": empresa,
+        "dv": datos["identificacion"].get("dv"),
+        "tipo_persona": "JURIDICA"
+        if datos["identificacion"].get("tipo_contribuyente") == "PERSONA_JURIDICA"
+        else "NATURAL",
+        "ciiu_principal": empresa["ciiu_principal"] or None,
     }

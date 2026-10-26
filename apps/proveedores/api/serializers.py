@@ -15,6 +15,7 @@ from django.core.validators import EmailValidator
 from rest_framework import serializers
 
 from apps.core.api.utils import NormalizationMixin
+from apps.core.api.validadores_rut import CamposRutValidacionMixin, DvDelNitMixin
 
 from ..models import (
     CuentasPagar,
@@ -134,7 +135,12 @@ class ProveedorListSerializer(serializers.ModelSerializer):
         }
 
 
-class ProveedorDetailSerializer(ProveedorNormalizationMixin, serializers.ModelSerializer):
+class ProveedorDetailSerializer(
+    DvDelNitMixin,
+    CamposRutValidacionMixin,
+    ProveedorNormalizationMixin,
+    serializers.ModelSerializer,
+):
     """
     Serializer completo para DETALLE/EDICIÓN de Proveedores.
     Campos alineados con DETAIL_FIELDS de services.py.
@@ -185,6 +191,7 @@ class ProveedorDetailSerializer(ProveedorNormalizationMixin, serializers.ModelSe
           UPDATE (instance!=None) → rechaza si existe en OTRO registro.
         """
         attrs = self.normalize_data(attrs)
+        attrs = self.resolver_dv_del_nit(attrs)
 
         numero_documento = attrs.get("numero_documento")
         tipo_documento = attrs.get("tipo_documento")
@@ -410,7 +417,9 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
             and self.instance.valor_pagado > 0
         ):
             raise serializers.ValidationError(
-                {"valor_total": "No se puede cambiar el valor de una obligacion con pagos registrados."}
+                {
+                    "valor_total": "No se puede cambiar el valor de una obligacion con pagos registrados."
+                }
             )
 
         fecha_emision = attrs.get("fecha_emision") or (
@@ -584,9 +593,12 @@ class RepresentantePrincipalEntradaSerializer(serializers.Serializer):
 class DesdeRutProveedorSerializer(serializers.Serializer):
     """Entrada de POST /proveedores/desde-rut/: el resultado del RUT Digest (revisado) y opciones."""
 
-    datos = serializers.JSONField(help_text="Resultado normalizado del RUT (esquema 1.0), ya revisado")
+    datos = serializers.JSONField(
+        help_text="Resultado normalizado del RUT (esquema 1.0), ya revisado"
+    )
     sobrescribir = serializers.BooleanField(
-        default=False, help_text="Si ya existe un proveedor con ese NIT, actualizarlo en lugar de responder 409"
+        default=False,
+        help_text="Si ya existe un proveedor con ese NIT, actualizarlo en lugar de responder 409",
     )
     ajustes = serializers.DictField(
         required=False,

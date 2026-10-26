@@ -2,6 +2,11 @@
 {# ⚠️ API-First: Sin datos server-side, solo estructura HTML #}
 {# ⚠️ v2.60: Migrado a HTMX + Offcanvas con Zero Trust #}
 
+{# Formulario largo (datos del RUT): mismo ancho que el de proveedores para que fechas y selects no se corten #}
+<style>
+  #offcanvas-empresa { width: 720px !important; max-width: 100vw; }
+</style>
+
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-empresa" aria-labelledby="offcanvas-empresa-label">
   <div class="offcanvas-header border-bottom">
     <h5 class="offcanvas-title" id="offcanvas-empresa-label">
@@ -13,6 +18,10 @@
   <div class="offcanvas-body">
     {# ⚠️ v2.60: Contenedor de errores para Error Boundary Pattern #}
     <div id="form-empresa-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+
+    {# Cargar RUT: autocompleta el formulario con la lectura del PDF (empresa.rut.js); con la empresa ya creada, la actualiza #}
+    {% include 'core/partials/_cargar_rut.html' %}
+    {% include 'empresa/partials/_sync_rut.html' %}
     
     <form id="form-empresa" method="POST" onsubmit="return false;">
       <input type="hidden" id="empresa-id" name="id" value="{% if empresa %}{{ empresa.id }}{% endif %}">
@@ -28,6 +37,23 @@
             <input type="text" class="form-control" id="empresa-razon_social" name="razon_social" 
                    value="{% if empresa %}{{ empresa.razon_social }}{% endif %}" 
                    required placeholder="Nombre legal de la empresa" />
+          </div>
+          <div class="col-md-5">
+            <label for="empresa-nombre_comercial" class="form-label">Nombre comercial</label>
+            <input type="text" class="form-control" id="empresa-nombre_comercial" name="nombre_comercial"
+                   value="{% if empresa %}{{ empresa.nombre_comercial }}{% endif %}" placeholder="Opcional" />
+          </div>
+          <div class="col-md-3">
+            <label for="empresa-sigla" class="form-label">Sigla</label>
+            <input type="text" class="form-control" id="empresa-sigla" name="sigla" maxlength="50"
+                   value="{% if empresa %}{{ empresa.sigla }}{% endif %}" placeholder="Opcional" />
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-tipo_persona" class="form-label">Tipo de persona</label>
+            <select class="form-select" id="empresa-tipo_persona" name="tipo_persona">
+              <option value="JURIDICA" {% if not empresa or empresa.tipo_persona != 'NATURAL' %}selected{% endif %}>Persona jurídica</option>
+              <option value="NATURAL" {% if empresa and empresa.tipo_persona == 'NATURAL' %}selected{% endif %}>Persona natural</option>
+            </select>
           </div>
         </div>
       </div>
@@ -50,13 +76,126 @@
                    value="{% if empresa %}{{ empresa.dv }}{% endif %}" 
                    placeholder="DV" maxlength="2" />
           </div>
-          <div class="col-md-12">
+          <div class="col-md-6">
             <label for="empresa-regimen_tributario" class="form-label">Régimen Tributario</label>
             <select class="form-select" id="empresa-regimen_tributario" name="regimen_tributario">
-              <option value="NO_RESPONDE" {% if empresa and empresa.regimen_tributario == 'NO_RESPONDE' %}selected{% endif %}>No Responde</option>
-              <option value="SIMPLIFICADO" {% if empresa and empresa.regimen_tributario == 'SIMPLIFICADO' %}selected{% endif %}>Simplificado</option>
-              <option value="COMUN" {% if empresa and empresa.regimen_tributario == 'COMUN' %}selected{% endif %}>Común</option>
+              <option value="ORDINARIO" {% if empresa and empresa.regimen_tributario == 'ORDINARIO' %}selected{% endif %}>Régimen ordinario</option>
+              <option value="SIMPLE" {% if empresa and empresa.regimen_tributario == 'SIMPLE' %}selected{% endif %}>Régimen simple</option>
+              <option value="NO_RESP" {% if not empresa or not empresa.regimen_tributario or empresa.regimen_tributario == 'NO_RESP' %}selected{% endif %}>No responsable de IVA</option>
             </select>
+          </div>
+          <div class="col-md-6 d-flex align-items-end">
+            <div class="form-check form-switch mb-2">
+              <input class="form-check-input" type="checkbox" role="switch" id="empresa-es_retenedor" name="es_retenedor"
+                     {% if empresa and empresa.es_retenedor %}checked{% endif %} />
+              <label class="form-check-label small fw-semibold" for="empresa-es_retenedor">Agente retenedor</label>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-direccion_seccional" class="form-label">Dirección seccional (DIAN)</label>
+            <input type="text" class="form-control" id="empresa-direccion_seccional" name="direccion_seccional" maxlength="100"
+                   value="{% if empresa %}{{ empresa.direccion_seccional }}{% endif %}" placeholder="Ej: Impuestos de Bogotá" />
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-numero_formulario_rut" class="form-label">N.º de formulario del RUT</label>
+            <input type="text" class="form-control" id="empresa-numero_formulario_rut" name="numero_formulario_rut" maxlength="20"
+                   value="{% if empresa %}{{ empresa.numero_formulario_rut }}{% endif %}" placeholder="Del encabezado del RUT" />
+          </div>
+        </div>
+      </div>
+
+      {# Sección: Actividad económica y responsabilidades (datos del RUT) #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-briefcase me-2"></i>Actividad económica y responsabilidades
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-3">
+            <label for="empresa-ciiu_principal" class="form-label">CIIU principal</label>
+            <input type="text" class="form-control" id="empresa-ciiu_principal" name="ciiu_principal"
+                   value="{% if empresa %}{{ empresa.ciiu_principal }}{% endif %}" maxlength="4" inputmode="numeric" placeholder="Ej: 8020" />
+          </div>
+          <div class="col-md-3">
+            <label for="empresa-ciiu_secundario" class="form-label">CIIU secundario</label>
+            <input type="text" class="form-control" id="empresa-ciiu_secundario" name="ciiu_secundario"
+                   value="{% if empresa %}{{ empresa.ciiu_secundario }}{% endif %}" maxlength="4" inputmode="numeric" placeholder="Ej: 5820" />
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-otras_actividades_ciiu" class="form-label">Otras actividades (CIIU)</label>
+            <input type="text" class="form-control" id="empresa-otras_actividades_ciiu" name="otras_actividades_ciiu"
+                   value="{% if empresa %}{{ empresa.otras_actividades_ciiu }}{% endif %}" maxlength="64" placeholder="Separados por coma. Ej: 4321,4330" />
+          </div>
+          <div class="col-md-4">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="empresa-responsable_iva" name="responsable_iva"
+                     {% if empresa and empresa.responsable_iva %}checked{% endif %} />
+              <label class="form-check-label small fw-semibold" for="empresa-responsable_iva">Responsable de IVA</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="empresa-gran_contribuyente" name="gran_contribuyente"
+                     {% if empresa and empresa.gran_contribuyente %}checked{% endif %} />
+              <label class="form-check-label small fw-semibold" for="empresa-gran_contribuyente">Gran contribuyente</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="empresa-autoretenedor" name="autoretenedor"
+                     {% if empresa and empresa.autoretenedor %}checked{% endif %} />
+              <label class="form-check-label small fw-semibold" for="empresa-autoretenedor">Autorretenedor</label>
+            </div>
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-fecha_inicio_actividad" class="form-label">Inicio de la actividad principal</label>
+            <input type="date" class="form-control" id="empresa-fecha_inicio_actividad" name="fecha_inicio_actividad"
+                   value="{% if empresa and empresa.fecha_inicio_actividad %}{{ empresa.fecha_inicio_actividad|date:'Y-m-d' }}{% endif %}" />
+          </div>
+          <div class="col-md-8">
+            <label for="empresa-responsabilidades_rut" class="form-label">Responsabilidades del RUT (códigos)</label>
+            <input type="text" class="form-control" id="empresa-responsabilidades_rut" name="responsabilidades_rut" maxlength="120"
+                   value="{% if empresa %}{{ empresa.responsabilidades_rut }}{% endif %}" placeholder="Separados por coma. Ej: 07,09,48,52" />
+            {% if empresa and empresa.datos_rut.responsabilidades %}
+            <div class="d-flex flex-wrap gap-1 mt-2" id="empresa-responsabilidades-detalle">
+              {% for r in empresa.datos_rut.responsabilidades %}
+              <span class="badge text-bg-light border fw-normal">{{ r.codigo }} · {{ r.descripcion }}</span>
+              {% endfor %}
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      {# Sección: Representante legal (datos del RUT) #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-person-badge me-2"></i>Representante legal
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-12">
+            <label for="empresa-representante_legal_nombre" class="form-label">Nombre completo</label>
+            <input type="text" class="form-control" id="empresa-representante_legal_nombre" name="representante_legal_nombre" maxlength="180"
+                   value="{% if empresa %}{{ empresa.representante_legal_nombre }}{% endif %}" placeholder="Como figura en el RUT" />
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-representante_legal_tipo_documento" class="form-label">Tipo de documento</label>
+            <select class="form-select" id="empresa-representante_legal_tipo_documento" name="representante_legal_tipo_documento">
+              <option value="">—</option>
+              <option value="CC" {% if empresa and empresa.representante_legal_tipo_documento == 'CC' %}selected{% endif %}>Cédula de ciudadanía</option>
+              <option value="CE" {% if empresa and empresa.representante_legal_tipo_documento == 'CE' %}selected{% endif %}>Cédula de extranjería</option>
+              <option value="PA" {% if empresa and empresa.representante_legal_tipo_documento == 'PA' %}selected{% endif %}>Pasaporte</option>
+              <option value="NIT" {% if empresa and empresa.representante_legal_tipo_documento == 'NIT' %}selected{% endif %}>NIT</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-representante_legal_documento" class="form-label">Número de documento</label>
+            <input type="text" class="form-control" id="empresa-representante_legal_documento" name="representante_legal_documento" maxlength="20"
+                   value="{% if empresa %}{{ empresa.representante_legal_documento }}{% endif %}" />
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-representante_legal_desde" class="form-label">Representante desde</label>
+            <input type="date" class="form-control" id="empresa-representante_legal_desde" name="representante_legal_desde"
+                   value="{% if empresa and empresa.representante_legal_desde %}{{ empresa.representante_legal_desde|date:'Y-m-d' }}{% endif %}" />
           </div>
         </div>
       </div>
@@ -73,11 +212,46 @@
                    value="{% if empresa %}{{ empresa.direccion }}{% endif %}" 
                    placeholder="Dirección completa" />
           </div>
+          <div class="col-md-4">
+            <label for="empresa-ciudad" class="form-label">Ciudad</label>
+            <input type="text" class="form-control" id="empresa-ciudad" name="ciudad"
+                   value="{% if empresa %}{{ empresa.ciudad }}{% endif %}" placeholder="Ciudad" />
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-departamento" class="form-label">Departamento</label>
+            <input type="text" class="form-control" id="empresa-departamento" name="departamento"
+                   value="{% if empresa %}{{ empresa.departamento }}{% endif %}" placeholder="Departamento" />
+          </div>
+          <div class="col-md-4">
+            <label for="empresa-codigo_postal" class="form-label">Código postal</label>
+            <input type="text" class="form-control" id="empresa-codigo_postal" name="codigo_postal"
+                   value="{% if empresa %}{{ empresa.codigo_postal }}{% endif %}" maxlength="10" inputmode="numeric" placeholder="Ej: 111611" />
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-pais" class="form-label">País</label>
+            <input type="text" class="form-control" id="empresa-pais" name="pais" maxlength="60"
+                   value="{% if empresa %}{{ empresa.pais }}{% else %}Colombia{% endif %}" />
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-codigo_municipio" class="form-label">Código de municipio</label>
+            <input type="text" class="form-control" id="empresa-codigo_municipio" name="codigo_municipio" maxlength="5" inputmode="numeric"
+                   value="{% if empresa %}{{ empresa.codigo_municipio }}{% endif %}" placeholder="Ej: 001" />
+          </div>
           <div class="col-md-6">
             <label for="empresa-telefono" class="form-label">Teléfono</label>
             <input type="text" class="form-control" id="empresa-telefono" name="telefono" 
                    value="{% if empresa %}{{ empresa.telefono }}{% endif %}" 
                    placeholder="Teléfono de contacto" />
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-telefono_alterno" class="form-label">Teléfono 2</label>
+            <input type="text" class="form-control" id="empresa-telefono_alterno" name="telefono_alterno"
+                   value="{% if empresa %}{{ empresa.telefono_alterno }}{% endif %}" placeholder="Opcional" />
+          </div>
+          <div class="col-md-6">
+            <label for="empresa-email" class="form-label">Correo de la empresa</label>
+            <input type="email" class="form-control" id="empresa-email" name="email"
+                   value="{% if empresa %}{{ empresa.email }}{% endif %}" placeholder="correo@empresa.com" />
           </div>
           <div class="col-md-6">
             <label for="empresa-email_contacto" class="form-label">Email de Contacto</label>

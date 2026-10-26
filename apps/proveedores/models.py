@@ -85,6 +85,12 @@ class Proveedor(BaseModel):
         blank=True,
         help_text="Codigo CIIU Principal",
     )
+    ciiu_secundario = models.CharField(
+        max_length=4, blank=True, help_text="Actividad secundaria (CIIU)"
+    )
+    otras_actividades_ciiu = models.CharField(
+        max_length=64, blank=True, help_text="Otras actividades (CIIU separados por coma)"
+    )
     responsable_iva = models.BooleanField(default=True)
     gran_contribuyente = models.BooleanField(default=False)
     autoretenedor = models.BooleanField(default=False)
@@ -131,6 +137,8 @@ class Proveedor(BaseModel):
     direccion = models.CharField(max_length=255, blank=True)
     ciudad = models.CharField(max_length=100, blank=True)
     departamento = models.CharField(max_length=100, blank=True)
+    codigo_postal = models.CharField(max_length=10, blank=True)
+    telefono_alterno = models.CharField(max_length=50, blank=True, help_text="Segundo telefono")
 
     # --- Informacion Comercial ---
     plazo_pago_dias = models.PositiveIntegerField(

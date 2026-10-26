@@ -1,24 +1,38 @@
 """
-Proceso de OCR del RUT. SE EJECUTA CON EL PYTHON DE `.venv-ocr` (Python 3.12), NO con el del ERP.
+Motor de OCR del RUT (RapidOCR). SE EJECUTA CON EL PYTHON DE `.venv-ocr` / DEL CONTENEDOR `ocr` (Python 3.12), NO con
+el del ERP (onnxruntime no publica ruedas para Python 3.15).
 
-  # Pasada 1: paginas completas
+Como programa (subproceso del ERP en Windows, ver motor_rapidocr.py):
   .\\.venv-ocr\\Scripts\\python.exe services\\rut_digest\\ocr_worker.py paginas <rut.pdf> [--paginas 1,2,4] [--dpi 300]
-  # Pasada 2: zonas (casillas de digitos) ya localizadas por el parser; lee el JSON de zonas por stdin
   .\\.venv-ocr\\Scripts\\python.exe services\\rut_digest\\ocr_worker.py zonas <rut.pdf> [--dpi 300] < zonas.json
 
-Salida (stdout, JSON):
+Como libreria (servidor HTTP del contenedor `ocr`, ver ocr_server.py): `paginas()` y `zonas()`.
+
+Salida (JSON):
   paginas -> {"motor", "paginas": [{"numero", "ancho", "alto", "fragmentos": [{texto, conf, caja, chars}]}]}
   zonas   -> {"motor", "zonas": {"<id>": [{"c": "7", "conf": 0.99, "x0": 10, "x1": 22}, ...]}}  (ordenado por x)
-Solo importa rapidocr/pypdfium2/numpy: no depende de Django ni del resto del paquete.
+Las librerias pesadas se importan al primer uso: el modulo se puede importar (y probar) sin rapidocr instalado.
 """
 
 import argparse
 import json
 import sys
+import threading
 
-import numpy as np
-import pypdfium2 as pdfium
-from rapidocr_onnxruntime import RapidOCR
+_motor = None
+_carga = threading.Lock()  # creacion del motor
+_uso = threading.Lock()  # RapidOCR no es reentrante: un reconocimiento a la vez
+
+
+def _ocr():
+    """Una sola instancia de RapidOCR por proceso (cargar los modelos tarda ~2 s)."""
+    global _motor
+    with _carga:
+        if _motor is None:
+            from rapidocr_onnxruntime import RapidOCR
+
+            _motor = RapidOCR()
+        return _motor
 
 
 def _caja(puntos):
@@ -32,15 +46,18 @@ def _render(pdf, indice: int, dpi: int):
 
 
 def paginas(ruta_pdf: str, nums: list[int] | None, dpi: int) -> dict:
+    import numpy as np
+    import pypdfium2 as pdfium
+
     pdf = pdfium.PdfDocument(ruta_pdf)
-    ocr = RapidOCR()
     salida = []
     for i in range(len(pdf)):
         numero = i + 1
         if nums and numero not in nums:
             continue
         img = _render(pdf, i, dpi)
-        res, _ = ocr(np.array(img), return_word_box=True)
+        with _uso:
+            res, _ = _ocr()(np.array(img), return_word_box=True)
         fragmentos = []
         for r in res or []:
             cajas = r[3] if len(r) > 3 else []
@@ -64,8 +81,10 @@ def paginas(ruta_pdf: str, nums: list[int] | None, dpi: int) -> dict:
 
 def zonas(ruta_pdf: str, pedidas: list[dict], dpi: int) -> dict:
     """Recorta cada zona {id, pagina, caja:[x0,y0,x1,y1]} y la reconoce caracter por caracter."""
+    import numpy as np
+    import pypdfium2 as pdfium
+
     pdf = pdfium.PdfDocument(ruta_pdf)
-    ocr = RapidOCR()
     cache: dict[int, np.ndarray] = {}
     salida: dict[str, list[dict]] = {}
     for z in pedidas:
@@ -73,7 +92,8 @@ def zonas(ruta_pdf: str, pedidas: list[dict], dpi: int) -> dict:
         if n not in cache:
             cache[n] = np.array(_render(pdf, n - 1, dpi))
         x0, y0, x1, y1 = (int(v) for v in z["caja"])
-        res, _ = ocr(cache[n][y0:y1, x0:x1], return_word_box=True)
+        with _uso:
+            res, _ = _ocr()(cache[n][y0:y1, x0:x1], return_word_box=True)
         letras = []
         for r in res or []:
             cajas = r[3] if len(r) > 3 else []

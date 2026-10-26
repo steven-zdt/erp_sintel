@@ -310,12 +310,24 @@
                 {% endfor %}
               </select>
             </div>
-            <div class="col-6">
-              <label for="proveedor-actividad_economica_ciiu" class="form-label">Código CIIU</label>
+            <div class="col-3">
+              <label for="proveedor-actividad_economica_ciiu" class="form-label">CIIU principal</label>
               <input type="text" class="form-control" id="proveedor-actividad_economica_ciiu"
                      name="actividad_economica_ciiu"
                      value="{% if proveedor %}{{ proveedor.actividad_economica_ciiu|default:'' }}{% endif %}"
                      maxlength="10" placeholder="Ej. 4669">
+            </div>
+            <div class="col-3">
+              <label for="proveedor-ciiu_secundario" class="form-label">CIIU secundario</label>
+              <input type="text" class="form-control" id="proveedor-ciiu_secundario" name="ciiu_secundario"
+                     value="{% if proveedor %}{{ proveedor.ciiu_secundario|default:'' }}{% endif %}"
+                     maxlength="4" inputmode="numeric" placeholder="Ej. 5820">
+            </div>
+            <div class="col-12">
+              <label for="proveedor-otras_actividades_ciiu" class="form-label">Otras actividades (CIIU)</label>
+              <input type="text" class="form-control" id="proveedor-otras_actividades_ciiu" name="otras_actividades_ciiu"
+                     value="{% if proveedor %}{{ proveedor.otras_actividades_ciiu|default:'' }}{% endif %}"
+                     maxlength="64" placeholder="Separados por coma. Ej. 4321,4330">
             </div>
 
             {# Switches tributarios — 2 por fila #}
@@ -435,29 +447,41 @@
                      value="{% if proveedor %}{{ proveedor.email_contacto|default:'' }}{% endif %}"
                      placeholder="correo@empresa.com">
             </div>
-            <div class="col-6">
+            <div class="col-3">
               <label for="proveedor-telefono_contacto" class="form-label">Teléfono</label>
               <input type="text" class="form-control" id="proveedor-telefono_contacto" name="telefono_contacto"
                      value="{% if proveedor %}{{ proveedor.telefono_contacto|default:'' }}{% endif %}"
                      placeholder="+57 300 000 0000">
             </div>
-            <div class="col-7">
+            <div class="col-3">
+              <label for="proveedor-telefono_alterno" class="form-label">Teléfono 2</label>
+              <input type="text" class="form-control" id="proveedor-telefono_alterno" name="telefono_alterno"
+                     value="{% if proveedor %}{{ proveedor.telefono_alterno|default:'' }}{% endif %}"
+                     placeholder="Opcional">
+            </div>
+            <div class="col-12">
               <label for="proveedor-direccion" class="form-label">Dirección</label>
               <input type="text" class="form-control" id="proveedor-direccion" name="direccion"
                      value="{% if proveedor %}{{ proveedor.direccion|default:'' }}{% endif %}"
                      placeholder="Calle, carrera, número, barrio">
             </div>
-            <div class="col-3">
+            <div class="col-4">
               <label for="proveedor-ciudad" class="form-label">Ciudad</label>
               <input type="text" class="form-control" id="proveedor-ciudad" name="ciudad"
                      value="{% if proveedor %}{{ proveedor.ciudad|default:'' }}{% endif %}"
                      placeholder="Ciudad">
             </div>
-            <div class="col-2">
-              <label for="proveedor-departamento" class="form-label">Dpto.</label>
+            <div class="col-4">
+              <label for="proveedor-departamento" class="form-label">Departamento</label>
               <input type="text" class="form-control" id="proveedor-departamento" name="departamento"
                      value="{% if proveedor %}{{ proveedor.departamento|default:'' }}{% endif %}"
-                     placeholder="Depto.">
+                     placeholder="Departamento">
+            </div>
+            <div class="col-4">
+              <label for="proveedor-codigo_postal" class="form-label">Código postal</label>
+              <input type="text" class="form-control" id="proveedor-codigo_postal" name="codigo_postal"
+                     value="{% if proveedor %}{{ proveedor.codigo_postal|default:'' }}{% endif %}"
+                     maxlength="10" inputmode="numeric" placeholder="Ej. 111611">
             </div>
             <div class="col-12 pt-1">
               <label class="form-label d-block">Estado</label>

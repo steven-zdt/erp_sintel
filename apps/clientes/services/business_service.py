@@ -30,6 +30,15 @@ AJUSTES_DESDE_RUT = (
     "telefono",
     "direccion",
     "ciudad",
+    "departamento",
+    "codigo_postal",
+    "telefono_alterno",
+    "ciiu_principal",
+    "ciiu_secundario",
+    "otras_actividades_ciiu",
+    "responsable_iva",
+    "gran_contribuyente",
+    "autoretenedor",
     "observaciones",
     "activo",
 )
@@ -177,12 +186,7 @@ class ClienteBusinessService:
             raise ValidationError({"ajustes": ["regimen_tributario invalido"]})
         if payload["tipo_persona"] not in dict(Cliente.TIPO_PERSONA):
             raise ValidationError({"ajustes": ["tipo_persona invalido"]})
-        principal = (datos.get("actividades_economicas") or {}).get("principal") or {}
-        payload.update(
-            datos_rut=datos,
-            ciiu_principal=principal.get("ciiu") or "",
-            rut_verificado_en=timezone.now(),
-        )
+        payload.update(datos_rut=datos, rut_verificado_en=timezone.now())
 
         existente = self.buscar_por_nit(ident["nit"], ident.get("dv"))
         if existente and not sobrescribir:

@@ -98,6 +98,25 @@ class IsAdminOrReadOnly(permissions.BasePermission):
         return rol == ROL_ADMIN
 
 
+class IsAdminOrOperadorReadOnly(permissions.BasePermission):
+    """Datos sensibles (nomina, salarios): VISOR no accede ni para leer.
+
+    OPERADOR solo lee (y usa las acciones de calculo sin escritura: `dt`,
+    `preview_calculo`); ADMIN escribe.
+    """
+
+    message = "Se requiere rol OPERADOR o ADMIN para consultar informacion de nomina."
+    ACCIONES_DE_CALCULO = ("dt", "preview_calculo")
+
+    def has_permission(self, request, view) -> bool:
+        rol = get_rol(request.user)
+        if rol == ROL_ADMIN:
+            return True
+        if rol != ROL_OPERADOR:
+            return False
+        return request.method in SAFE_METHODS or getattr(view, "action", None) in self.ACCIONES_DE_CALCULO
+
+
 class RequiresHTTPSForWrites(permissions.BasePermission):
     """Fuera de DEBUG, toda escritura exige HTTPS (formularios con credenciales).
 

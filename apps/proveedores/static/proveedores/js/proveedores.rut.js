@@ -18,8 +18,8 @@
 
   const OFFCANVAS = '#offcanvas-proveedor';
   const TEXTO = [
-    'razon_social', 'nombre_comercial', 'actividad_economica_ciiu', 'email_contacto', 'telefono_contacto',
-    'direccion', 'ciudad', 'departamento',
+    'razon_social', 'nombre_comercial', 'actividad_economica_ciiu', 'ciiu_secundario', 'otras_actividades_ciiu',
+    'email_contacto', 'telefono_contacto', 'telefono_alterno', 'direccion', 'ciudad', 'departamento', 'codigo_postal',
   ];
   const BOOLEANOS = ['responsable_iva', 'gran_contribuyente', 'autoretenedor', 'es_retenedor'];
   // Campos del proveedor que viajan como "ajustes" al guardar (NIT y DV salen del RUT, no del formulario).
@@ -27,7 +27,8 @@
     'tipo_persona', 'razon_social', 'nombre_comercial', 'regimen_tributario', 'actividad_economica_ciiu',
     'responsable_iva', 'gran_contribuyente', 'autoretenedor', 'es_retenedor', 'aplica_retefuente',
     'retefuente_porcentaje', 'aplica_reteica', 'reteica_porcentaje', 'aplica_reteiva', 'reteiva_porcentaje',
-    'email_contacto', 'telefono_contacto', 'direccion', 'ciudad', 'departamento', 'plazo_pago_dias', 'banco',
+    'ciiu_secundario', 'otras_actividades_ciiu', 'email_contacto', 'telefono_contacto', 'telefono_alterno', 'direccion',
+    'ciudad', 'departamento', 'codigo_postal', 'plazo_pago_dias', 'banco',
     'tipo_cuenta', 'numero_cuenta', 'activo', 'observaciones',
   ];
   const RUTA_A_CAMPO = {
@@ -38,7 +39,10 @@
     'ubicacion.telefono_1': 'telefono_contacto',
     'ubicacion.direccion_principal': 'direccion',
     'ubicacion.ciudad': 'ciudad',
+    'ubicacion.telefono_2': 'telefono_alterno',
+    'ubicacion.codigo_postal': 'codigo_postal',
     'actividades_economicas.principal.ciiu': 'actividad_economica_ciiu',
+    'actividades_economicas.secundaria.ciiu': 'ciiu_secundario',
   };
 
   let actual = null; // {datos, sugerencia, estado} mientras haya un RUT cargado

@@ -10,6 +10,7 @@ ViewSets de la app empresa.
 
 import logging
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.http import HttpResponse
 from django.template.loader import render_to_string
@@ -18,6 +19,7 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.renderers import JSONRenderer
 from rest_framework.request import Request
@@ -30,6 +32,7 @@ from apps.empresa.api.serializers import (
     AreaDetailSerializer,
     AreaListSerializer,
     AreaUpsertSerializer,
+    DesdeRutEmpresaSerializer,
     EmpresaDetailSerializer,
     EmpresaHeaderSerializer,
     EmpresaListSerializer,
@@ -46,8 +49,10 @@ from apps.empresa.choices.regimen import get_regimen_choices
 from apps.empresa.choices.responsabilidad_rut import get_responsabilidad_rut_choices
 from apps.empresa.choices.segmento_dian import get_segmento_dian_choices
 from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
+from apps.empresa.services import sincronizacion
 from apps.empresa.services.business_service import (
     AreaService,
+    EmpresaExistenteError,
     EmpresaService,
     MailInboxConfigService,
     SedeService,
@@ -103,11 +108,17 @@ class EmpresaViewSet(viewsets.ModelViewSet):
         data = self.get_serializer(queryset, many=True).data
         return Response({"count": len(data), "results": data, "next": None, "previous": None})
 
-    def _detail(self, empresa, status_code=status.HTTP_200_OK) -> Response:
-        return Response(
-            EmpresaDetailSerializer(empresa, context=self.get_serializer_context()).data,
-            status=status_code,
-        )
+    def _detail(self, empresa, status_code=status.HTTP_200_OK, sincronizacion=None) -> Response:
+        datos = EmpresaDetailSerializer(empresa, context=self.get_serializer_context()).data
+        if sincronizacion is not None:
+            datos = {**datos, "sincronizacion": sincronizacion}
+        return Response(datos, status=status_code)
+
+    @staticmethod
+    def _lanzar_sincronizacion(request) -> dict:
+        estado = sincronizacion.iniciar(request.user.pk)
+        transaction.on_commit(lambda: sincronizacion.lanzar(estado["id"]))
+        return estado
 
     @action(detail=False, methods=["get", "patch"], url_path="mi-empresa", url_name="mi-empresa")
     def mi_empresa(self, request: Request) -> Response:
@@ -120,8 +131,92 @@ class EmpresaViewSet(viewsets.ModelViewSet):
 
         serializer = self.get_serializer(empresa, data=request.data, partial=empresa is not None)
         serializer.is_valid(raise_exception=True)
-        empresa, creada = EmpresaService.upsert_empresa(serializer.validated_data)
-        return self._detail(empresa, status.HTTP_201_CREATED if creada else status.HTTP_200_OK)
+        nit_anterior = empresa.nit if empresa else None
+        with transaction.atomic():
+            empresa, creada = EmpresaService.upsert_empresa(serializer.validated_data)
+            # Crear la empresa o cambiarle el NIT obliga a alinear los modulos (sede, catalogos, facturas...).
+            sync = (
+                self._lanzar_sincronizacion(request)
+                if creada or empresa.nit != nit_anterior
+                else None
+            )
+        return self._detail(
+            empresa, status.HTTP_201_CREATED if creada else status.HTTP_200_OK, sync
+        )
+
+    @extend_schema(
+        request=DesdeRutEmpresaSerializer,
+        responses={
+            201: OpenApiTypes.OBJECT,
+            200: OpenApiTypes.OBJECT,
+            409: OpenApiTypes.OBJECT,
+            422: OpenApiTypes.OBJECT,
+        },
+    )
+    @action(detail=False, methods=["post"], url_path="desde-rut", url_name="desde-rut")
+    def desde_rut(self, request: Request) -> Response:
+        """
+        POST /empresas/desde-rut/ -- crea (o actualiza con `sobrescribir`) la empresa central con el resultado del RUT
+        ya revisado, y lanza la sincronizacion posterior en paralelo (consultar en GET sincronizacion/<id>/).
+
+        201 = creada; 200 = actualizada; 409 = ya existe y no se pidio sobrescribir; 422 = el RUT no pasa la
+        validacion tributaria (DV, CIIU, correo...). Requiere rol ADMIN.
+        """
+        entrada = DesdeRutEmpresaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            with transaction.atomic():
+                empresa, creada = EmpresaService.registrar_desde_rut(
+                    entrada.validated_data["datos"],
+                    sobrescribir=entrada.validated_data["sobrescribir"],
+                    ajustes=entrada.validated_data.get("ajustes"),
+                )
+        except EmpresaExistenteError as exc:
+            return Response(
+                {
+                    "codigo": "empresa_existente",
+                    "mensaje": "La empresa ya esta configurada; confirma para actualizarla con este RUT.",
+                    "nit": exc.empresa.nit,
+                    "razon_social": exc.empresa.razon_social,
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+        except (DRFValidationError, DjangoValidationError) as exc:
+            detalle = exc.detail if isinstance(exc, DRFValidationError) else exc.message_dict
+            return Response(
+                {"codigo": "datos_invalidos", "mensaje": "El RUT no es valido", "detalle": detalle},
+                status=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            )
+        cuerpo = {
+            "empresa": EmpresaDetailSerializer(empresa, context=self.get_serializer_context()).data,
+            "creada": creada,
+            "sincronizacion": None,
+        }
+        if entrada.validated_data["sincronizar"]:
+            estado = sincronizacion.iniciar(request.user.pk)
+            transaction.on_commit(lambda: sincronizacion.lanzar(estado["id"]))
+            cuerpo["sincronizacion"] = estado
+        return Response(cuerpo, status=status.HTTP_201_CREATED if creada else status.HTTP_200_OK)
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT, 404: OpenApiTypes.OBJECT})
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"sincronizacion/(?P<sync_id>[0-9a-fA-F-]{36})",
+        url_name="sincronizacion",
+    )
+    def sincronizacion_estado(self, request: Request, sync_id: str) -> Response:
+        """GET /empresas/sincronizacion/<id>/ -- avance de cada paso de la sincronizacion (solo para quien la inicio)."""
+        estado = sincronizacion.leer(sync_id, request.user.pk)
+        if estado is None:
+            return Response(
+                {
+                    "codigo": "sincronizacion_no_encontrada",
+                    "mensaje": "La sincronizacion no existe o expiro.",
+                },
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(estado)
 
     @action(detail=False, methods=["get"], url_path="current-header", url_name="current-header")
     def current_header(self, request: Request) -> Response:
@@ -149,7 +244,8 @@ class EmpresaViewSet(viewsets.ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         empresa, _ = EmpresaService.upsert_empresa(serializer.validated_data)
-        return self._detail(empresa, status.HTTP_201_CREATED)
+        # Igual que mi-empresa: crear la empresa obliga a alinear los modulos, por cualquier endpoint.
+        return self._detail(empresa, status.HTTP_201_CREATED, self._lanzar_sincronizacion(request))
 
     @action(detail=False, methods=["get"], url_path="gestor-offcanvas")
     def gestor_offcanvas(self, request: Request) -> HttpResponse:
@@ -167,8 +263,11 @@ class EmpresaViewSet(viewsets.ModelViewSet):
         empresa = self.get_object()
         serializer = self.get_serializer(empresa, data=request.data, partial=partial)
         serializer.is_valid(raise_exception=True)
+        nit_anterior = empresa.nit
         empresa = EmpresaService.update_empresa(serializer.validated_data)
-        return self._detail(empresa)
+        # Igual que mi-empresa: un cambio de NIT obliga a alinear los modulos, por cualquier endpoint.
+        sync = self._lanzar_sincronizacion(request) if empresa.nit != nit_anterior else None
+        return self._detail(empresa, sincronizacion=sync)
 
     def destroy(self, request: Request, *args, **kwargs) -> Response:
         return Response(

@@ -4,6 +4,7 @@ from rest_framework import serializers
 
 from apps.clientes.models import Cartera, Cliente, ContactoCliente
 from apps.core.api.utils import NormalizationMixin
+from apps.core.api.validadores_rut import CamposRutValidacionMixin, DvDelNitMixin
 
 
 class DesdeRutSerializer(serializers.Serializer):
@@ -210,7 +211,9 @@ class ContactoClienteSerializer(NormalizationMixin, serializers.ModelSerializer)
         return attrs
 
 
-class ClienteDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
+class ClienteDetailSerializer(
+    DvDelNitMixin, CamposRutValidacionMixin, NormalizationMixin, serializers.ModelSerializer
+):
     """
     Serializer completo para detalle/edicion de Clientes.
     Contactos se gestionan de forma independiente via ContactoClienteViewSet.
@@ -241,25 +244,37 @@ class ClienteDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
             "telefono",
             "direccion",
             "ciudad",
+            "departamento",
+            "codigo_postal",
+            "telefono_alterno",
+            "digito_verificacion",
+            "ciiu_principal",
+            "ciiu_secundario",
+            "otras_actividades_ciiu",
+            "responsable_iva",
+            "gran_contribuyente",
+            "autoretenedor",
             "activo",
             "observaciones",
-            "ciiu_principal",
             "rut_verificado_en",
             "datos_rut",
         ]
-        # Los datos del RUT solo se escriben por POST /clientes/desde-rut/ (validados con el esquema 1.0)
-        read_only_fields = ["id", "uuid", "ciiu_principal", "rut_verificado_en", "datos_rut"]
+        # El RUT completo solo se escribe por POST /clientes/desde-rut/ (validado con el esquema 1.0); los campos
+        # sueltos que trae (DV, CIIU, ubicacion, responsabilidades) si se corrigen en el formulario.
+        read_only_fields = ["id", "uuid", "rut_verificado_en", "datos_rut"]
 
     def validate(self, attrs):
         """
         Validacion completa (Zero Trust) — FASE 4 anti-duplicidad.
         1. Normalizar strings, numeros, booleanos.
-        2. Normalizar documento (sin guiones/espacios/DV) para comparacion exacta.
+        2. Separar el DV de un NIT escrito como `900123456-7` (numero + digito_verificacion, que debe coincidir con
+           el calculado) y normalizar el documento (sin guiones/espacios) para comparacion exacta.
         3. Validar unicidad (tipo_documento, numero_documento):
            - CREATE (instance=None): rechaza si el documento ya existe.
            - UPDATE (instance!=None): rechaza si existe en OTRO registro (exclude pk actual).
         """
         attrs = self.normalize_data(attrs)
+        attrs = self.resolver_dv_del_nit(attrs)
 
         numero_documento = attrs.get("numero_documento")
         tipo_documento = attrs.get("tipo_documento")

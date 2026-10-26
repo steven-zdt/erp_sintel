@@ -17,6 +17,9 @@
 
 {# Feature 2: Editor y Offcanvas #}
 <script src="{% static 'empresa/js/features/empresa_editor.js' %}"></script>
+{# "Cargar RUT" de la empresa central + avance de la sincronizacion (cliente compartido primero) #}
+<script src="{% static 'core/js/common/rut-digest.client.js' %}"></script>
+<script src="{% static 'empresa/js/features/empresa.rut.js' %}"></script>
 
 {# Feature 3: Sede #}
 <script src="{% static 'empresa/js/features/sede_list.js' %}"></script>

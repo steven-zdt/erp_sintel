@@ -38,6 +38,16 @@
             telefono:           '#cliente-telefono',
             direccion:          '#cliente-direccion',
             ciudad:             '#cliente-ciudad',
+            departamento:       '#cliente-departamento',
+            codigo_postal:      '#cliente-codigo_postal',
+            telefono_alterno:   '#cliente-telefono_alterno',
+            digito_verificacion: '#cliente-digito_verificacion',
+            ciiu_principal:     '#cliente-ciiu_principal',
+            ciiu_secundario:    '#cliente-ciiu_secundario',
+            otras_actividades_ciiu: '#cliente-otras_actividades_ciiu',
+            responsable_iva:    '#cliente-responsable_iva',
+            gran_contribuyente: '#cliente-gran_contribuyente',
+            autoretenedor:      '#cliente-autoretenedor',
             observaciones:      '#cliente-observaciones',
             activo:             '#cliente-activo',
             // [v3.5.0] Retenciones
@@ -78,6 +88,16 @@
             telefono:           getText(DOM.fields.telefono),
             direccion:          getText(DOM.fields.direccion),
             ciudad:             getText(DOM.fields.ciudad),
+            departamento:       getText(DOM.fields.departamento),
+            codigo_postal:      getText(DOM.fields.codigo_postal),
+            telefono_alterno:   getText(DOM.fields.telefono_alterno),
+            digito_verificacion: getText(DOM.fields.digito_verificacion),
+            ciiu_principal:     getText(DOM.fields.ciiu_principal),
+            ciiu_secundario:    getText(DOM.fields.ciiu_secundario),
+            otras_actividades_ciiu: getText(DOM.fields.otras_actividades_ciiu),
+            responsable_iva:    getBool(DOM.fields.responsable_iva),
+            gran_contribuyente: getBool(DOM.fields.gran_contribuyente),
+            autoretenedor:      getBool(DOM.fields.autoretenedor),
             observaciones:      getText(DOM.fields.observaciones),
             activo:             getBool(DOM.fields.activo),
             // [v3.5.0] Retenciones
@@ -91,7 +111,7 @@
         };
 
         // Remover campos de texto opcionales vacios
-        ['nombre_comercial', 'email', 'telefono', 'direccion', 'ciudad', 'observaciones'].forEach(key => {
+        ['nombre_comercial', 'email', 'telefono', 'telefono_alterno', 'direccion', 'ciudad', 'departamento', 'codigo_postal', 'digito_verificacion', 'ciiu_principal', 'ciiu_secundario', 'otras_actividades_ciiu', 'observaciones'].forEach(key => {
             if (!data[key]) delete data[key];
         });
 

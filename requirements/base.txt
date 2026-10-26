@@ -30,7 +30,7 @@ gunicorn>=26.2,<27.0
 whitenoise>=6.12,<7.0
 
 # Archivos e imagenes
-Pillow>=12.3,<13.0
+Pillow>=13.0,<14.0
 
 # Ingesta de documentos (facturas XML UBL, extractos, importadores Excel/CSV)
 lxml>=6.1,<7.0

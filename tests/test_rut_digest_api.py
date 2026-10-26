@@ -123,3 +123,27 @@ def test_el_pdf_temporal_se_borra(api_admin, monkeypatch):
     monkeypatch.setattr(trabajos, "digest_ruta", _espia)
     api_admin.post(URL + "?modo=sync", _pdf(), format="multipart")
     assert vistos and not vistos[0].exists()
+
+
+def test_el_worker_procesa_solo_con_lo_que_hay_en_la_cache(api_admin):
+    """En Docker web y worker no comparten disco: el PDF viaja por la cache, no por una ruta de archivo."""
+    from django.core.cache import cache
+
+    job_id = trabajos.crear_trabajo(1, PDF)
+    assert cache.get(f"rut_digest:pdf:{job_id}") == PDF
+    trabajos.digest_rut_task(job_id)  # lo que ejecutaria el contenedor worker
+    estado = cache.get(f"rut_digest:{job_id}")
+    assert (
+        estado["estado"] == "LISTO"
+        and estado["resultado"]["datos"]["identificacion"]["nit"] == "901123299"
+    )
+    assert cache.get(f"rut_digest:pdf:{job_id}") is None  # el PDF no se conserva una vez leido
+
+
+def test_si_el_pdf_expiro_el_trabajo_falla_con_404():
+    from django.core.cache import cache
+
+    job_id = trabajos.crear_trabajo(1, PDF)
+    cache.delete(f"rut_digest:pdf:{job_id}")
+    estado = trabajos.ejecutar(job_id)
+    assert estado["estado"] == "FALLIDO" and estado["error"]["http"] == 404

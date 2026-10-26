@@ -60,9 +60,16 @@ class Empresa(BaseModel):
         verbose_name=_("Email del Propietario"),
         help_text=_("Email del administrador principal. No exponer en la UI."),
     )
+    # Mismo vocabulario que Cliente y Proveedor (decision del usuario, 2026-10-24).
+    REGIMEN = [
+        ("ORDINARIO", "Régimen Ordinario"),
+        ("SIMPLE", "Régimen Simple"),
+        ("NO_RESP", "No responsable de IVA"),
+    ]
     regimen_tributario = models.CharField(
         max_length=50,
-        default="NO_RESPONDE",
+        choices=REGIMEN,
+        default="NO_RESP",
         blank=True,
         verbose_name=_("Regimen Tributario"),
     )
@@ -71,6 +78,43 @@ class Empresa(BaseModel):
     )
     logo = models.ImageField(upload_to="logos/", blank=True, null=True, verbose_name=_("Logo"))
     website = models.URLField(blank=True, default="", verbose_name=_("Sitio Web"))
+
+    # --- Datos del RUT (DIAN): mismas columnas que Cliente y Proveedor (PLAN_RUT_DIGEST.md) ---
+    nombre_comercial = models.CharField(max_length=255, default="", blank=True)
+    sigla = models.CharField(max_length=50, default="", blank=True)
+    tipo_persona = models.CharField(max_length=10, default="JURIDICA", blank=True)
+    pais = models.CharField(max_length=60, default="Colombia", blank=True)
+    codigo_municipio = models.CharField(max_length=5, default="", blank=True)
+    direccion_seccional = models.CharField(
+        max_length=100, default="", blank=True, help_text=_("Direccion seccional de la DIAN")
+    )
+    fecha_inicio_actividad = models.DateField(null=True, blank=True)
+    responsabilidades_rut = models.CharField(
+        max_length=120,
+        default="",
+        blank=True,
+        help_text=_("Codigos de responsabilidad del RUT, separados por coma"),
+    )
+    representante_legal_nombre = models.CharField(max_length=180, default="", blank=True)
+    representante_legal_tipo_documento = models.CharField(max_length=5, default="", blank=True)
+    representante_legal_documento = models.CharField(max_length=20, default="", blank=True)
+    representante_legal_desde = models.DateField(null=True, blank=True)
+    numero_formulario_rut = models.CharField(max_length=20, default="", blank=True)
+    codigo_postal = models.CharField(max_length=10, default="", blank=True)
+    telefono_alterno = models.CharField(max_length=20, default="", blank=True)
+    ciiu_principal = models.CharField(max_length=4, default="", blank=True, db_index=True)
+    ciiu_secundario = models.CharField(max_length=4, default="", blank=True)
+    otras_actividades_ciiu = models.CharField(max_length=64, default="", blank=True)
+    responsable_iva = models.BooleanField(default=False)
+    gran_contribuyente = models.BooleanField(default=False)
+    autoretenedor = models.BooleanField(default=False)
+    es_retenedor = models.BooleanField(default=False, verbose_name=_("Es agente retenedor"))
+    datos_rut = models.JSONField(
+        null=True, blank=True, help_text=_("Resultado normalizado del RUT (esquema 1.0)")
+    )
+    rut_verificado_en = models.DateTimeField(
+        null=True, blank=True, help_text=_("Cuando se cargo el RUT")
+    )
 
     class Meta:
         verbose_name = _("Empresa")

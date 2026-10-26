@@ -17,13 +17,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from services.rut_digest.contracts import PdfInvalidoError, RutDigestError
-from services.rut_digest.motor_rapidocr import guardar_temporal
 from services.rut_digest.serializadores import FORMATOS, serializar
 from services.rut_digest.servicio import validar_pdf
 from services.rut_digest.trabajos import (
     FALLIDO,
     LISTO,
     crear_trabajo,
+    descartar_trabajo,
     digest_rut_task,
     ejecutar,
     leer_trabajo,
@@ -89,14 +89,13 @@ class RutDigestView(APIView):
         except PdfInvalidoError as exc:
             return _error(exc.codigo, str(exc), exc.http_status)
 
-        ruta = guardar_temporal(contenido)
-        job_id = crear_trabajo(request.user.pk)
+        job_id = crear_trabajo(request.user.pk, contenido)
         if request.query_params.get("modo") == "sync":
-            return _respuesta_trabajo(job_id, ejecutar(job_id, str(ruta)), formato)
+            return _respuesta_trabajo(job_id, ejecutar(job_id), formato)
         try:
-            digest_rut_task.delay(job_id, str(ruta))
+            digest_rut_task.delay(job_id)
         except Exception as exc:  # noqa: BLE001 - sin broker la cola no acepta trabajos
-            ruta.unlink(missing_ok=True)
+            descartar_trabajo(job_id)
             return _error(
                 "cola_no_disponible",
                 "no hay cola de trabajos disponible; use modo=sync",
