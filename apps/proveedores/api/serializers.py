@@ -596,6 +596,11 @@ class DesdeRutProveedorSerializer(serializers.Serializer):
     datos = serializers.JSONField(
         help_text="Resultado normalizado del RUT (esquema 1.0), ya revisado"
     )
+    archivo_rut_uuid = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+        help_text="PDF del RUT guardado al leerlo (respuesta del digest); se vincula al registro para soporte",
+    )
     sobrescribir = serializers.BooleanField(
         default=False,
         help_text="Si ya existe un proveedor con ese NIT, actualizarlo en lugar de responder 409",

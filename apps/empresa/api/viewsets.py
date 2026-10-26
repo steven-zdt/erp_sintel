@@ -28,6 +28,7 @@ from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.permissions import IsAdminOrReadOnly, RequiresHTTPSForWrites
+from apps.core.rut_archivos import vincular as vincular_rut
 from apps.empresa.api.serializers import (
     AreaDetailSerializer,
     AreaListSerializer,
@@ -187,6 +188,7 @@ class EmpresaViewSet(viewsets.ModelViewSet):
                 {"codigo": "datos_invalidos", "mensaje": "El RUT no es valido", "detalle": detalle},
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
+        vincular_rut(entrada.validated_data.get("archivo_rut_uuid"), "EMPRESA", empresa.pk)
         cuerpo = {
             "empresa": EmpresaDetailSerializer(empresa, context=self.get_serializer_context()).data,
             "creada": creada,

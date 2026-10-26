@@ -13,6 +13,10 @@ Ejemplo:
             indexes = [models.Index(fields=["nombre"])]
 """
 
+import uuid as uuid_module
+
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -80,3 +84,52 @@ class SedeAwareModel(BaseModel):
 
 
 __all__ = ["BaseModel", "SedeAwareModel"]
+
+
+# --- Soporte documental del RUT ------------------------------------------------------------------
+# El PDF del RUT se guarda al momento de la lectura (antes de procesarlo) para control y soporte, en el
+# storage privado: nunca en MEDIA_ROOT (nginx lo sirve sin autenticacion). Solo se descarga por el endpoint
+# autenticado /api/v1/documentos/rut/archivos/<uuid>/.
+rut_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
+
+
+def _rut_storage() -> FileSystemStorage:
+    """Callable para el FileField: la migracion guarda esta referencia, no la ruta absoluta."""
+    return rut_storage
+
+
+def _ruta_rut(instance: ArchivoRut, filename: str) -> str:
+    return f"rut/{instance.uuid}.pdf"
+
+
+class ArchivoRut(BaseModel):
+    """PDF de un RUT leido por el RUT Digest, con su huella y la entidad a la que quedo vinculado."""
+
+    class Entidad(models.TextChoices):
+        EMPRESA = "EMPRESA", _("Empresa")
+        CLIENTE = "CLIENTE", _("Cliente")
+        PROVEEDOR = "PROVEEDOR", _("Proveedor")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    archivo = models.FileField(storage=_rut_storage, upload_to=_ruta_rut, max_length=200)
+    nombre_original = models.CharField(max_length=255, blank=True, default="")
+    sha256 = models.CharField(max_length=64, db_index=True)
+    tamano = models.PositiveIntegerField(default=0)
+    subido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    entidad_tipo = models.CharField(max_length=10, choices=Entidad.choices, blank=True, default="")
+    entidad_ref = models.CharField(
+        max_length=64,
+        blank=True,
+        default="",
+        help_text=_("uuid del cliente/proveedor; pk de la empresa"),
+    )
+    vinculado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "core_archivo_rut"
+        indexes = [models.Index(fields=["entidad_tipo", "entidad_ref"])]
+
+    def __str__(self):
+        return f"RUT {self.nombre_original or self.uuid} ({self.sha256[:8]})"

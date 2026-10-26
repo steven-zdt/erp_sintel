@@ -15,11 +15,12 @@ def _media_root_temporal(settings, tmp_path, monkeypatch):
     Los storages privados fijan su ruta al importarse (no siguen el setting):
     se les cambia la ubicacion directamente."""
     from apps.compras.requisiciones.models import requisiciones_storage
+    from apps.core.models import rut_storage
     from apps.proyectos.models import documentos_storage
 
     settings.MEDIA_ROOT = tmp_path / "media"
     settings.PRIVATE_MEDIA_ROOT = tmp_path / "media_private"
-    for storage in (documentos_storage, requisiciones_storage):
+    for storage in (documentos_storage, requisiciones_storage, rut_storage):
         privado = str(settings.PRIVATE_MEDIA_ROOT)
         monkeypatch.setattr(storage, "base_location", privado, raising=False)
         monkeypatch.setattr(storage, "location", privado, raising=False)

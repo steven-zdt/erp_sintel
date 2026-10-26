@@ -40,6 +40,7 @@ from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.api.utils import render_template_safe
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.core.rut_archivos import vincular as vincular_rut
 from apps.perfil.services.crud_service import PerfilCRUDService
 
 logger = logging.getLogger(__name__)
@@ -224,6 +225,7 @@ class ClienteViewSet(
                 },
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
+        vincular_rut(entrada.validated_data.get("archivo_rut_uuid"), "CLIENTE", cliente.uuid)
         return Response(
             {
                 "uuid": str(cliente.uuid),

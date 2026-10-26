@@ -5,6 +5,6 @@
  "R2": [],
  "R3": [],
  "R4": [
-  "apps/empresa/api/viewsets.py:72: EmpresaViewSet usa ModelViewSet"
+  "apps/empresa/api/viewsets.py:73: EmpresaViewSet usa ModelViewSet"
  ]
 }

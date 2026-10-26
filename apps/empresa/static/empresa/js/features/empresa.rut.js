@@ -102,7 +102,7 @@
     const baja = ((res.datos.validaciones || {}).campos_con_confianza_baja) || [];
     baja.forEach((ruta) => RUTA_A_CAMPO[ruta] && marcarRevisar(RUTA_A_CAMPO[ruta]));
 
-    actual = { datos: res.datos, sugerencia: sug, estado: res.estado_digest };
+    actual = { datos: res.datos, sugerencia: sug, estado: res.estado_digest, archivoRutUuid: res.archivo_rut_uuid || null };
     const avisos = [];
     if (existeEmpresa()) {
       avisos.push('La empresa ya está registrada: al guardar se actualizará con los datos de este RUT.');
@@ -133,7 +133,13 @@
 
   /** Cuerpo de POST /empresas/desde-rut/ con el RUT completo y las correcciones del usuario. */
   function construirPeticion() {
-    return { datos: actual.datos, sobrescribir: existeEmpresa(), ajustes: valoresFormulario(), sincronizar: true };
+    return {
+      datos: actual.datos,
+      archivo_rut_uuid: actual.archivoRutUuid,
+      sobrescribir: existeEmpresa(),
+      ajustes: valoresFormulario(),
+      sincronizar: true,
+    };
   }
 
   async function enviar() {

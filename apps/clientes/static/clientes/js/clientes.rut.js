@@ -117,7 +117,7 @@
         const baja = ((res.datos.validaciones || {}).campos_con_confianza_baja) || [];
         baja.forEach((ruta) => RUTA_A_CAMPO[ruta] && marcarRevisar(RUTA_A_CAMPO[ruta]));
 
-        w.AppCliente.rutDigest = { datos: res.datos, sugerencia: sug, estado: res.estado_digest };
+        w.AppCliente.rutDigest = { datos: res.datos, sugerencia: sug, estado: res.estado_digest, archivoRutUuid: res.archivo_rut_uuid || null };
         const nit = c.numero_documento + (sug.dv !== null && sug.dv !== undefined ? '-' + sug.dv : '');
         const avisos = representante ? ['Se agregó el representante legal como contacto: confirma su correo.'] : [];
         return { titulo: c.razon_social, detalle: 'NIT ' + nit + (sug.ciiu_principal ? ' · CIIU ' + sug.ciiu_principal : ''), avisos };
@@ -136,7 +136,13 @@
     function construirPeticion(payload) {
         const ajustes = {};
         AJUSTES.forEach((k) => { if (payload[k] !== undefined) ajustes[k] = payload[k]; });
-        return { datos: w.AppCliente.rutDigest.datos, sobrescribir: false, ajustes, contactos: payload.contactos || [] };
+        return {
+            datos: w.AppCliente.rutDigest.datos,
+            archivo_rut_uuid: w.AppCliente.rutDigest.archivoRutUuid,
+            sobrescribir: false,
+            ajustes,
+            contactos: payload.contactos || [],
+        };
     }
 
     w.AppCliente.rutDigest = null;

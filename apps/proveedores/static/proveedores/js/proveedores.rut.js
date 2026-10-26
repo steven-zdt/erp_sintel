@@ -119,7 +119,7 @@
     const baja = ((res.datos.validaciones || {}).campos_con_confianza_baja) || [];
     baja.forEach((ruta) => RUTA_A_CAMPO[ruta] && marcarRevisar(RUTA_A_CAMPO[ruta]));
 
-    actual = { datos: res.datos, sugerencia: sug, estado: res.estado_digest };
+    actual = { datos: res.datos, sugerencia: sug, estado: res.estado_digest, archivoRutUuid: res.archivo_rut_uuid || null };
     const avisos = [];
     if (p.tipo_persona === 'JURIDICA' && !conRepresentante) {
       avisos.push('El RUT no trae el número de documento del representante legal: complétalo en la sección «Representante legal».');
@@ -143,7 +143,7 @@
   function construirPeticion(payload) {
     const ajustes = {};
     AJUSTES.forEach((k) => { if (payload[k] !== undefined) ajustes[k] = payload[k]; });
-    const cuerpo = { datos: actual.datos, sobrescribir: false, ajustes };
+    const cuerpo = { datos: actual.datos, archivo_rut_uuid: actual.archivoRutUuid, sobrescribir: false, ajustes };
     if (payload.representante) cuerpo.representante = payload.representante;
     return cuerpo;
   }

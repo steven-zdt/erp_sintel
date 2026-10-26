@@ -1,7 +1,7 @@
 """
 API del servicio RUT Digest (POST /api/v1/documentos/rut/digest/).
 
-No guarda nada: recibe el PDF, devuelve el resultado normalizado para que el formulario se autocomplete y
+Guarda el PDF (soporte) y devuelve el resultado normalizado para que el formulario se autocomplete y
 el usuario lo revise. Crear el cliente es otro paso (con confirmacion). El OCR tarda ~2 minutos: por defecto
 el trabajo va a Celery y se consulta con GET; `modo=sync` procesa en la misma peticion (dev/pruebas).
 """
@@ -9,13 +9,15 @@ el trabajo va a Celery y se consulta con GET; `modo=sync` procesa en la misma pe
 from __future__ import annotations
 
 from django.conf import settings
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.models import ArchivoRut
+from apps.core.rut_archivos import guardar_pdf
 from services.rut_digest.contracts import PdfInvalidoError, RutDigestError
 from services.rut_digest.serializadores import FORMATOS, serializar
 from services.rut_digest.servicio import validar_pdf
@@ -40,7 +42,11 @@ def _respuesta_trabajo(job_id: str, trabajo: dict, formato: str) -> Response:
     if trabajo["estado"] == FALLIDO:
         e = trabajo["error"]
         return _error(e["codigo"], e["mensaje"], e["http"])
-    cuerpo = {"id": job_id, "estado": trabajo["estado"]}
+    cuerpo = {
+        "id": job_id,
+        "estado": trabajo["estado"],
+        "archivo_rut_uuid": trabajo.get("archivo_rut_uuid", ""),
+    }
     if trabajo["estado"] != LISTO:
         return Response(cuerpo, status=status.HTTP_202_ACCEPTED)
     resultado = trabajo["resultado"]
@@ -89,7 +95,9 @@ class RutDigestView(APIView):
         except PdfInvalidoError as exc:
             return _error(exc.codigo, str(exc), exc.http_status)
 
-        job_id = crear_trabajo(request.user.pk, contenido)
+        # El PDF queda guardado ya (antes del OCR, aunque la lectura falle) para control y soporte.
+        archivo_rut = guardar_pdf(contenido, getattr(archivo, "name", ""), request.user)
+        job_id = crear_trabajo(request.user.pk, contenido, str(archivo_rut.uuid))
         if request.query_params.get("modo") == "sync":
             return _respuesta_trabajo(job_id, ejecutar(job_id), formato)
         try:
@@ -102,7 +110,10 @@ class RutDigestView(APIView):
                 503,
                 str(exc)[:200] if settings.DEBUG else None,
             )
-        return Response({"id": job_id, "estado": "PENDIENTE"}, status=status.HTTP_202_ACCEPTED)
+        return Response(
+            {"id": job_id, "estado": "PENDIENTE", "archivo_rut_uuid": str(archivo_rut.uuid)},
+            status=status.HTTP_202_ACCEPTED,
+        )
 
 
 class RutDigestEstadoView(APIView):
@@ -125,3 +136,62 @@ class RutDigestEstadoView(APIView):
 
 
 __all__ = ["RutDigestError", "RutDigestEstadoView", "RutDigestView"]
+
+
+def _meta(a: ArchivoRut) -> dict:
+    return {
+        "uuid": str(a.uuid),
+        "nombre_original": a.nombre_original,
+        "sha256": a.sha256,
+        "tamano": a.tamano,
+        "subido_por": a.subido_por.email if a.subido_por_id else None,
+        "subido_en": a.created_at,
+        "entidad_tipo": a.entidad_tipo,
+        "entidad_ref": a.entidad_ref,
+        "vinculado_en": a.vinculado_en,
+    }
+
+
+class RutArchivoListView(APIView):
+    """Soporte: PDFs de RUT guardados, filtrables por `entidad` (EMPRESA/CLIENTE/PROVEEDOR) y `ref`."""
+
+    permission_classes = [IsOperadorOrAdmin]
+
+    @extend_schema(
+        operation_id="documentos_rut_archivos_listar",
+        parameters=[
+            OpenApiParameter("entidad", str, enum=[e.value for e in ArchivoRut.Entidad]),
+            OpenApiParameter(
+                "ref", str, description="uuid del cliente/proveedor; pk de la empresa"
+            ),
+        ],
+        responses={200: dict},
+    )
+    def get(self, request):
+        qs = ArchivoRut.objects.select_related("subido_por")
+        if entidad := request.query_params.get("entidad"):
+            qs = qs.filter(entidad_tipo=entidad)
+        if ref := request.query_params.get("ref"):
+            qs = qs.filter(entidad_ref=ref)
+        return Response([_meta(a) for a in qs[:200]])
+
+
+class RutArchivoDescargaView(APIView):
+    """Descarga autenticada del PDF guardado (vive en storage privado, nunca en MEDIA_ROOT)."""
+
+    permission_classes = [IsOperadorOrAdmin]
+
+    @extend_schema(
+        operation_id="documentos_rut_archivos_descargar",
+        responses={(200, "application/pdf"): bytes, 404: dict},
+    )
+    def get(self, request, archivo_uuid):
+        registro = ArchivoRut.objects.filter(uuid=archivo_uuid).first()
+        if registro is None or not registro.archivo.storage.exists(registro.archivo.name):
+            return _error("archivo_no_encontrado", "el archivo del RUT no existe", 404)
+        return FileResponse(
+            registro.archivo.open("rb"),
+            as_attachment=True,
+            filename=registro.nombre_original or f"RUT-{registro.uuid}.pdf",
+            content_type="application/pdf",
+        )

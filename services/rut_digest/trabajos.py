@@ -34,11 +34,18 @@ def _clave_pdf(job_id: str) -> str:
     return f"rut_digest:pdf:{job_id}"
 
 
-def crear_trabajo(usuario_id: int, contenido: bytes) -> str:
-    """Registra el trabajo y deja el PDF en la cache para quien lo procese (web en modo sync o el worker)."""
+def crear_trabajo(usuario_id: int, contenido: bytes, archivo_rut_uuid: str = "") -> str:
+    """Registra el trabajo y deja el PDF en la cache para quien lo procese (web en modo sync o el worker).
+
+    `archivo_rut_uuid` es el registro del PDF guardado para soporte (lo crea quien llama); se devuelve tal cual
+    en cada respuesta del trabajo para que el formulario lo envie al guardar."""
     job_id = str(uuid.uuid4())
     cache.set(_clave_pdf(job_id), contenido, TTL)
-    cache.set(_clave(job_id), {"estado": PENDIENTE, "usuario_id": usuario_id}, TTL)
+    cache.set(
+        _clave(job_id),
+        {"estado": PENDIENTE, "usuario_id": usuario_id, "archivo_rut_uuid": archivo_rut_uuid},
+        TTL,
+    )
     return job_id
 
 

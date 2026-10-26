@@ -114,7 +114,10 @@ class IsAdminOrOperadorReadOnly(permissions.BasePermission):
             return True
         if rol != ROL_OPERADOR:
             return False
-        return request.method in SAFE_METHODS or getattr(view, "action", None) in self.ACCIONES_DE_CALCULO
+        return (
+            request.method in SAFE_METHODS
+            or getattr(view, "action", None) in self.ACCIONES_DE_CALCULO
+        )
 
 
 class RequiresHTTPSForWrites(permissions.BasePermission):

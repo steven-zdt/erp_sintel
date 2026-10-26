@@ -10,14 +10,16 @@ from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
-# PROVEEDORES_NIIF_CHOICES eliminado — AGENTS.md: ninguna app de negocio
-# debe tener referencias contables. Contabilidad es la unica propietaria.
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.api.utils import render_template_safe
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+
+# PROVEEDORES_NIIF_CHOICES eliminado — AGENTS.md: ninguna app de negocio
+# debe tener referencias contables. Contabilidad es la unica propietaria.
+from apps.core.rut_archivos import vincular as vincular_rut
 from apps.proveedores.api.import_mixin import ProveedorImportMixin
 from apps.proveedores.api.serializers import (
     CuentasPagarAbonoSerializer,
@@ -244,9 +246,14 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
             )
         except (DRFValidationError, DjangoValidationError) as exc:
             return Response(
-                {"codigo": "datos_invalidos", "mensaje": "El RUT no es valido", "detalle": _cuerpo_error(exc)},
+                {
+                    "codigo": "datos_invalidos",
+                    "mensaje": "El RUT no es valido",
+                    "detalle": _cuerpo_error(exc),
+                },
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
+        vincular_rut(entrada.validated_data.get("archivo_rut_uuid"), "PROVEEDOR", proveedor.uuid)
         return Response(
             {
                 "uuid": str(proveedor.uuid),
