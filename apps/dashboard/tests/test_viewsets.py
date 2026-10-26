@@ -117,3 +117,13 @@ class TestSnapshotTasks:
             "apps.dashboard.tasks.crear_snapshot_metricas_diarias"
         )
         assert beat["dashboard-limpiar-snapshots-antiguos"]["kwargs"] == {"dias": 90}
+
+
+@pytest.mark.django_db
+def test_visor_no_recibe_el_total_de_nomina(empresa, api_visor, api_operador):
+    """El total de nomina agrega salarios: VISOR recibe None; OPERADOR el valor."""
+    visor = api_visor.get(URL).json()["empleados"]
+    assert visor["total_nómina_mes"] is None
+    cache.clear()
+    operador = api_operador.get(URL).json()["empleados"]
+    assert operador["total_nómina_mes"] is not None

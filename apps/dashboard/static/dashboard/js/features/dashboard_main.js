@@ -160,6 +160,8 @@
         const el = d.getElementById('dashboard-mes');
         if (!el || !_metricas) return;
         const emp = _metricas.empleados || {};
+        // VISOR no recibe el total de nómina (salarios): sin él el resultado del mes sería falso.
+        if ((emp.total_nomina_mes ?? emp["total_nómina_mes"]) == null) { el.hidden = true; return; }
         const ingresos = parseFloat(_metricas.facturas?.ingresos_mes) || 0;
         const gastos = parseFloat(_metricas.gastos?.total_gastos_mes) || 0;
         const nomina = parseFloat(emp.total_nomina_mes ?? emp['total_nómina_mes']) || 0;
@@ -265,10 +267,10 @@
         if (!el) return;
         const emp = _metricas?.empleados;
         if (!emp) { el.outerHTML = sinDatos('empleados', 'bi-people-fill', '', 'Equipo'); return; }
-        const nominaMes = emp.total_nomina_mes ?? emp['total_nómina_mes'] ?? 0;
+        const nominaRaw = emp.total_nomina_mes ?? emp["total_nómina_mes"];
         el.outerHTML = areaCard('empleados', 'bi-people-fill', '', 'Equipo', 'Colaboradores activos', num(emp.empleados_activos), [
             ['En total', num(emp.total_empleados), ''],
-            ['Nómina del mes', COP(nominaMes), ''],
+            ["Nómina del mes", nominaRaw == null ? "—" : COP(nominaRaw), ""],
             ['Nóminas pendientes', num(emp.nominas_pendientes), nivelSi(emp.nominas_pendientes, 'warn')],
         ]);
     }

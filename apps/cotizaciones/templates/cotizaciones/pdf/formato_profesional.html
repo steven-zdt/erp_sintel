@@ -339,13 +339,13 @@
     <table class="info-grid">
         <tr>
             <td class="info-label">CLIENTE</td>
-            <td class="info-value fw-bold">{{ cotizacion.cliente.razon_social|upper }}</td>
+            <td class="info-value fw-bold">{{ cotizacion.destinatario_nombre|upper }}</td>
             <td class="info-label">FECHA EMISIÓN</td>
             <td class="info-value">{{ cotizacion.fecha_emision|date:"d/m/Y" }}</td>
         </tr>
         <tr>
             <td class="info-label">NIT/CC</td>
-            <td class="info-value">{{ cotizacion.cliente.numero_documento }}</td>
+            <td class="info-value">{% if cotizacion.cliente_id %}{{ cotizacion.cliente.numero_documento }}{% else %}{{ cotizacion.tercero_documento }}{% endif %}</td>
             <td class="info-label">VALIDEZ HASTA</td>
             <td class="info-value fw-bold accent">{{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}</td>
         </tr>

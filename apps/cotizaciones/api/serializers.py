@@ -114,7 +114,11 @@ class CotizacionItemSerializer(RangosItemMixin, serializers.ModelSerializer):
 
 class CotizacionListSerializer(serializers.ModelSerializer):
     cliente_nombre = serializers.ReadOnlyField(source="cliente.nombre_comercial")
-    cliente_razon_social = serializers.ReadOnlyField(source="cliente.razon_social")
+    cliente_razon_social = serializers.CharField(
+        source="destinatario_nombre",
+        read_only=True,
+        help_text="Cliente o, si no esta registrado, el tercero",
+    )
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
 
     # DT-SEDE-04: sede para KPIs por sede
@@ -147,7 +151,9 @@ class CotizacionSerializer(serializers.ModelSerializer):
     cliente_nombre = serializers.ReadOnlyField(source="cliente.nombre_comercial")
     configuracion_nombre = serializers.ReadOnlyField(source="configuracion.nombre_configuracion")
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
-    cliente = UUIDOrPKRelatedField(queryset=Cliente.objects.filter(activo=True))
+    cliente = UUIDOrPKRelatedField(
+        queryset=Cliente.objects.filter(activo=True), required=False, allow_null=True
+    )
     configuracion = UUIDOrPKRelatedField(queryset=ConfiguracionCotizacion.objects.all())
 
     # DT-SEDE-04: sede para KPIs por sede
@@ -167,6 +173,10 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "codigo_unico",
             "cliente",
             "cliente_nombre",
+            "tercero_nombre",
+            "tercero_documento",
+            "tercero_email",
+            "tercero_telefono",
             "configuracion",
             "configuracion_nombre",
             "tipo_cotizacion",
@@ -196,6 +206,24 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "fecha_vencimiento",
             "sede_nombre",
         ]
+
+    def validate(self, attrs):
+        """Debe haber un cliente registrado o un tercero con nombre.
+
+        En un PATCH se toma lo que no vino de la instancia (un PATCH parcial no
+        debe fallar ni borrar el destinatario existente).
+        """
+        inst = self.instance
+        cliente = attrs["cliente"] if "cliente" in attrs else getattr(inst, "cliente", None)
+        if "tercero_nombre" in attrs:
+            tercero = (attrs["tercero_nombre"] or "").strip()
+        else:
+            tercero = getattr(inst, "tercero_nombre", "")
+        if not cliente and not tercero:
+            raise serializers.ValidationError(
+                {"cliente": "Elige un cliente o escribe el nombre del tercero."}
+            )
+        return attrs
 
     @staticmethod
     def _porcentaje(value, nombre):

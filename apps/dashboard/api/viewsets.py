@@ -18,7 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.core.api.mixins import ServiceErrorMixin
-from apps.core.api.permissions import IsAdminRole
+from apps.core.api.permissions import IsAdminRole, get_rol
 from apps.dashboard.api.serializers import DashboardMetricasSerializer, KpiSedeSerializer
 from apps.dashboard.services import DashboardServiceMixin
 
@@ -34,7 +34,11 @@ class DashboardViewSet(DashboardServiceMixin, ServiceErrorMixin, viewsets.ViewSe
     def list(self, request, *args, **kwargs):
         try:
             metricas = self.service_obtener_metricas()
-            return Response(DashboardMetricasSerializer(metricas).data, status=status.HTTP_200_OK)
+            data = DashboardMetricasSerializer(metricas).data
+            # El total de nomina agrega salarios: VISOR no lo recibe (la cache es global).
+            if get_rol(request.user) not in ("ADMIN", "OPERADOR") and data.get("empleados"):
+                data["empleados"]["total_nómina_mes"] = None
+            return Response(data, status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
 

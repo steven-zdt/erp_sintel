@@ -445,7 +445,11 @@
 
       var utils = w.Sintel.Cotizaciones.utils;
       var payload = {
-        cliente: d.getElementById('cot-cliente-id')?.value || '',
+        cliente: d.getElementById('cot-cliente-id')?.value || null,
+        tercero_nombre: (d.getElementById('cot-tercero-nombre')?.value || '').trim(),
+        tercero_documento: (d.getElementById('cot-tercero-documento')?.value || '').trim(),
+        tercero_email: (d.getElementById('cot-tercero-email')?.value || '').trim(),
+        tercero_telefono: (d.getElementById('cot-tercero-telefono')?.value || '').trim(),
         configuracion: d.getElementById('cot-config-id')?.value || '',
         fecha_emision: d.getElementById('cot-fecha-emision')?.value || '',
         iva_porcentaje: parseFloat(d.getElementById('cot-iva')?.value || 19),
@@ -461,8 +465,8 @@
         items: []
       };
 
-      if (!payload.cliente || !payload.configuracion) {
-          if (w.UIManager) w.UIManager.notifyError('Cliente y Plantilla son obligatorios');
+      if ((!payload.cliente && !payload.tercero_nombre) || !payload.configuracion) {
+          if (w.UIManager) w.UIManager.notifyError('Elige un cliente (o escribe el tercero) y la plantilla');
           if (spinner) spinner.classList.add('d-none');
           return;
       }

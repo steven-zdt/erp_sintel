@@ -250,7 +250,7 @@ def _snapshot_cotizacion(cotizacion) -> dict:
         "tipo": "COTIZACION",
         "documento_origen": "COTIZACION",
         "cliente_id": cotizacion.cliente_id,
-        "cliente_nombre": cotizacion.cliente.razon_social if cotizacion.cliente_id else None,
+        "cliente_nombre": cotizacion.destinatario_nombre or None,
         "fecha_emision": cotizacion.fecha_emision.isoformat() if cotizacion.fecha_emision else None,
         "cantidad_lineas": cotizacion.items.count(),
     }

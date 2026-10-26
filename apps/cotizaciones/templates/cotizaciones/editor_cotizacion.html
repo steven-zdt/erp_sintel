@@ -91,12 +91,33 @@
       <div class="col-md-4">
         <label class="cot-lbl d-block" for="cot-cliente-select">Cliente <span class="text-danger">*</span></label>
         <select class="form-select form-select-sm" id="cot-cliente-select">
-          <option value="">Elige el cliente…</option>
+          <option value="">Tercero no registrado (escribe sus datos abajo)</option>
           {% for c in clientes %}
           <option value="{{ c.uuid }}" {% if cotizacion.cliente.uuid == c.uuid %}selected{% endif %}>{{ c.razon_social }}</option>
           {% endfor %}
         </select>
         <input type="hidden" id="cot-cliente-id" value="{{ cotizacion.cliente.uuid|default:'' }}">
+      </div>
+      <div class="col-12" id="cot-tercero-box">
+        <div class="row g-2">
+          <div class="col-md-4">
+            <label class="cot-lbl d-block" for="cot-tercero-nombre">Tercero: nombre o razón social</label>
+            <input type="text" class="form-control form-control-sm" id="cot-tercero-nombre" maxlength="200" value="{{ cotizacion.tercero_nombre }}">
+          </div>
+          <div class="col-md-2 col-6">
+            <label class="cot-lbl d-block" for="cot-tercero-documento">NIT/CC</label>
+            <input type="text" class="form-control form-control-sm" id="cot-tercero-documento" maxlength="30" value="{{ cotizacion.tercero_documento }}">
+          </div>
+          <div class="col-md-3 col-6">
+            <label class="cot-lbl d-block" for="cot-tercero-email">Correo</label>
+            <input type="email" class="form-control form-control-sm" id="cot-tercero-email" value="{{ cotizacion.tercero_email }}">
+          </div>
+          <div class="col-md-3 col-6">
+            <label class="cot-lbl d-block" for="cot-tercero-telefono">Teléfono</label>
+            <input type="text" class="form-control form-control-sm" id="cot-tercero-telefono" maxlength="30" value="{{ cotizacion.tercero_telefono }}">
+          </div>
+        </div>
+        <div class="form-text">Solo si el cliente no está registrado. Para convertir la cotización en venta hay que registrarlo antes como cliente.</div>
       </div>
       <div class="col-md-2 col-6">
         <label class="cot-lbl d-block" for="cot-fecha-emision">Fecha de emisión</label>

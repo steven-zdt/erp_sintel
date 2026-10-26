@@ -34,6 +34,9 @@ class CotizacionService:
     MONEY_Q = Decimal("0.01")
     HUNDRED = Decimal("100")
 
+    # Datos del destinatario cuando no esta registrado como Cliente.
+    CAMPOS_TERCERO = ("tercero_nombre", "tercero_documento", "tercero_email", "tercero_telefono")
+
     # COTIZACIONES-02: unica fuente de verdad de transiciones validas.
     # Reemplaza el mapa de 4 estados de COTIZACIONES-01 (mismo dia) --
     # ACEPTADA->APROBADA, CANCELADA->RECHAZADA, + ARCHIVADA nuevo (cierre
@@ -215,6 +218,7 @@ class CotizacionService:
 
         cotizacion = CotizacionCRUDService.create_cotizacion(
             cliente=cliente,
+            **{c: (datos.get(c) or "") for c in cls.CAMPOS_TERCERO},
             configuracion=configuracion,
             numero_cotizacion=str(configuracion.ultimo_numero),
             codigo_unico=codigo_unico,
@@ -332,6 +336,7 @@ class CotizacionService:
         # modulo, nunca cerrada hasta ahora).
         allowed_fields = [
             "cliente",
+            *cls.CAMPOS_TERCERO,
             "configuracion",
             "tipo_cotizacion",
             "fecha_emision",

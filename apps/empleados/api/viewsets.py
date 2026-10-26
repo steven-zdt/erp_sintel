@@ -4,10 +4,12 @@ import logging
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.deletion import ProtectedError
+from django.http import Http404
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
@@ -21,7 +23,7 @@ from rest_framework.response import Response
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import HasRole, IsAdminOrReadOnly
+from apps.core.api.permissions import HasRole, IsAdminOrOperadorReadOnly, IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 from apps.core.formatting import formatear_cop
@@ -71,6 +73,9 @@ from apps.perfil.services.crud_service import PerfilCRUDService
 
 logger = logging.getLogger(__name__)
 
+# Mensaje para el cliente cuando algo inesperado falla: el detalle real queda solo en el log.
+DETALLE_EN_LOG = "Revise el registro del servidor para ver el detalle."
+
 
 class EmpleadoViewSet(
     ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMixin, BaseModelViewSet
@@ -85,6 +90,20 @@ class EmpleadoViewSet(
     pagination_class = StandardResultsSetPagination
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     search_fields = ["numero_documento", "primer_nombre", "primer_apellido"]
+
+    # Acciones que muestran nomina/salarios: VISOR no las ve.
+    _ACCIONES_DE_NOMINA = (
+        "con_nominas_dt",
+        "con_liquidaciones_dt",
+        "summary",
+        "historial_nominas",
+        "contrato_disponible",
+    )
+
+    def get_permissions(self):
+        if getattr(self, "action", None) in self._ACCIONES_DE_NOMINA:
+            return [IsAdminOrOperadorReadOnly()]
+        return super().get_permissions()
 
     def get_queryset(self):
         """
@@ -255,7 +274,7 @@ class EmpleadoViewSet(
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             return Response(
-                {"error": "Error de integridad de datos", "detail": str(e)},
+                {"error": "Error de integridad de datos", "detail": DETALLE_EN_LOG},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except Exception as e:
@@ -265,7 +284,7 @@ class EmpleadoViewSet(
                 stack_info=True,
             )
             return Response(
-                {"error": "Error interno del servidor", "detail": str(e)},
+                {"error": "Error interno del servidor", "detail": DETALLE_EN_LOG},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -612,7 +631,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
     queryset = Contrato.objects.none()
     serializer_class = ContratoNestedSerializer
     # WARNING: v2.40: Permitir subida de archivos PDF (opcional)
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsAdminOrOperadorReadOnly]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["empleado", "estado", "activo"]
@@ -746,7 +765,10 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
         except Exception as e:
             logger.error(f"[ContratoViewSet] Error inesperado en create: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al procesar el contrato.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al procesar el contrato.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -807,7 +829,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
             raise ve
         except Exception as e:
             logger.error(f"[ContratoViewSet] Error en perform_create: {str(e)}", exc_info=True)
-            raise DRFValidationError({"detail": [f"Error al crear contrato: {str(e)}"]}) from e
+            raise DRFValidationError({"detail": ["Error al crear el contrato."]}) from e
 
     def update(self, request, *args, **kwargs):
         """
@@ -870,7 +892,10 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
         except Exception as e:
             logger.error(f"[ContratoViewSet] Error inesperado en update: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al procesar el contrato.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al procesar el contrato.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -902,7 +927,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
             raise ve
         except Exception as e:
             logger.error(f"[ContratoViewSet] Error en perform_update: {str(e)}", exc_info=True)
-            raise DRFValidationError({"detail": [f"Error al actualizar contrato: {str(e)}"]}) from e
+            raise DRFValidationError({"detail": ["Error al actualizar el contrato."]}) from e
 
     @action(
         detail=False,
@@ -1011,7 +1036,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
         """
         try:
             contrato = self.get_object()
-        except Exception:
+        except Http404, NotFound, ObjectDoesNotExist:
             return Response({"error": "No encontrado"}, status=status.HTTP_404_NOT_FOUND)
 
         context = {"contrato": contrato, "empleado": contrato.empleado}
@@ -1045,7 +1070,10 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
         except Exception as e:
             logger.error(f"[ContratoViewSet] Error al cancelar contrato: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al cancelar el contrato.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al cancelar el contrato.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -1114,11 +1142,18 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
                 }
 
             return Response(resultados, status=status.HTTP_200_OK)
+        except (DRFValidationError, DjangoValidationError, ValueError) as e:
+            # Reglas de negocio (p. ej. sin nominas registradas): el mensaje es para el usuario.
+            detalle = e.detail if hasattr(e, "detail") else str(e)
+            return Response(
+                {"error": "Ocurrio un error al simular la liquidacion.", "detail": detalle},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         except Exception as e:
             logger.error(f"[ContratoViewSet] Error al simular liquidacion: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error al simular la liquidacion.", "detail": str(e)},
-                status=status.HTTP_400_BAD_REQUEST,
+                {"error": "Ocurrio un error al simular la liquidacion.", "detail": DETALLE_EN_LOG},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
 
@@ -1130,7 +1165,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
 
     queryset = Devengo.objects.none()
     serializer_class = DevengoSerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsAdminOrOperadorReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["empleado", "anulado"]
     ordering_fields = ["fecha_pago", "periodo_mes", "id"]
@@ -1302,7 +1337,10 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         except Exception as e:
             logger.error(f"[DevengoViewSet] Error inesperado en create: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al procesar la nomina.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al procesar la nomina.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -1377,7 +1415,10 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         except Exception as e:
             logger.error(f"[DevengoViewSet] Error inesperado en update: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al actualizar la nomina.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al actualizar la nomina.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -1405,7 +1446,10 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         except Exception as e:
             logger.error(f"[DevengoViewSet] Error al eliminar nomina: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al eliminar la nomina.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al eliminar la nomina.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
 
@@ -1468,7 +1512,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         methods=["post"],
         renderer_classes=[SafeTemplateHTMLRenderer, JSONRenderer],
         url_path="preview-calculo",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def preview_calculo(self, request):
         """
@@ -1592,10 +1636,8 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
             # WARNING: v2.60: Calcular usando NominaCalculationService.calcular_liquidacion (SSoT - Normativa Colombiana)
             def _get_decimal(key, default=0):
                 val = request.data.get(key) or request.POST.get(key) or default
-                try:
-                    return Decimal(str(val))
-                except Exception:
-                    return Decimal("0")
+                # Un valor no numerico levanta InvalidOperation: el except externo responde 400.
+                return Decimal(str(val))
 
             calculo = NominaCalculationService.calcular_liquidacion(
                 contrato=contrato,
@@ -1639,7 +1681,10 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         except Exception as e:
             logger.error(f"[DevengoViewSet] Error en preview_calculo: {str(e)}", exc_info=True)
             return Response(
-                {"error": "Ocurrio un error inesperado al calcular la nomina.", "detail": str(e)},
+                {
+                    "error": "Ocurrio un error inesperado al calcular la nomina.",
+                    "detail": DETALLE_EN_LOG,
+                },
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 template_name=ERROR_TEMPLATE,
             )
@@ -1648,7 +1693,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         detail=False,
         methods=["get"],
         url_path="empleados-disponibles",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def empleados_disponibles(self, request):
         """
@@ -1703,7 +1748,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         detail=False,
         methods=["get"],
         url_path="ultimo-periodo",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def ultimo_periodo(self, request):
         """
@@ -1763,7 +1808,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         detail=False,
         methods=["get"],
         url_path="verificar-periodo",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def verificar_periodo(self, request):
         """
@@ -1844,7 +1889,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         detail=False,
         methods=["get"],
         url_path="empleados-con-nominas",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def empleados_con_nominas(self, request):
         """
@@ -1908,7 +1953,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         detail=False,
         methods=["get"],
         url_path="info-empleado",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def info_empleado(self, request):
         """
@@ -1986,7 +2031,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="render-offcanvas/crear",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def render_offcanvas_crear(self, request):
         """
@@ -2050,7 +2095,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="render-offcanvas/editar",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def render_offcanvas_editar(self, request, uuid=None):
         """
@@ -2073,7 +2118,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="render-offcanvas/detalle",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def render_offcanvas_detalle(self, request, uuid=None):
         """
@@ -2109,7 +2154,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="pdf",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def pdf(self, request, uuid=None):
         """
@@ -2260,7 +2305,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
     """
 
     serializer_class = LiquidacionPrestacionSerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsAdminOrOperadorReadOnly]
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     search_fields = [
         "empleado__primer_nombre",
@@ -2456,7 +2501,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         detail=False,
         methods=["get"],
         url_path="empleados-con-liquidaciones",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def empleados_con_liquidaciones(self, request):
         """
@@ -2501,7 +2546,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="render-offcanvas/crear",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def render_offcanvas_crear(self, request):
         """
@@ -2563,7 +2608,12 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
 
         return Response(context, template_name="empleados/offcanvas_crear_liquidacion.html")
 
-    @action(detail=False, methods=["get"], url_path="simular", permission_classes=[IsAuthenticated])
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="simular",
+        permission_classes=[IsAdminOrOperadorReadOnly],
+    )
     def simular(self, request):
         """
         GET /api/v1/empleados/liquidaciones-prestaciones/simular/
@@ -2693,7 +2743,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer, JSONRenderer],
         url_path="render-offcanvas/detalle",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def render_offcanvas_detalle(self, request, **kwargs):
         """
@@ -2702,7 +2752,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         """
         try:
             liquidacion = self.get_object()
-        except Exception:
+        except Http404, NotFound, ObjectDoesNotExist:
             return Response(
                 {"error": "Liquidacion no encontrada"}, status=status.HTTP_404_NOT_FOUND
             )
@@ -2720,7 +2770,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="pdf",
-        permission_classes=[IsAuthenticated],
+        permission_classes=[IsAdminOrOperadorReadOnly],
     )
     def pdf(self, request, **kwargs):
         """
@@ -2779,7 +2829,8 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
     }
 
     def get_permissions(self):
-        self.required_roles = self._ROLES_POR_ACCION.get(self.action, [])
+        # VISOR no ve la nomina (salarios): lo no listado exige ADMIN u OPERADOR.
+        self.required_roles = self._ROLES_POR_ACCION.get(self.action, ["ADMIN", "OPERADOR"])
         return [HasRole()]
 
     def get_queryset(self):

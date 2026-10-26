@@ -98,6 +98,19 @@ class Cotizacion(BaseModel):
     cliente = models.ForeignKey(
         "clientes.Cliente", on_delete=models.SET_NULL, null=True, blank=True
     )
+    # Tercero NO registrado como cliente: la cotizacion se puede emitir a
+    # alguien que aun no esta en el sistema. Convertir a venta/proyecto
+    # exige registrarlo antes como Cliente.
+    tercero_nombre = models.CharField(
+        max_length=200, blank=True, default="", verbose_name=_("Tercero (nombre o razon social)")
+    )
+    tercero_documento = models.CharField(
+        max_length=30, blank=True, default="", verbose_name=_("Tercero (NIT/Documento)")
+    )
+    tercero_email = models.EmailField(blank=True, default="", verbose_name=_("Tercero (correo)"))
+    tercero_telefono = models.CharField(
+        max_length=30, blank=True, default="", verbose_name=_("Tercero (telefono)")
+    )
 
     configuracion = models.ForeignKey(
         "cotizaciones.ConfiguracionCotizacion",
@@ -149,8 +162,15 @@ class Cotizacion(BaseModel):
         db_index=True,
     )
 
+    @property
+    def destinatario_nombre(self) -> str:
+        """Nombre del destinatario: el cliente registrado o, si no hay, el tercero."""
+        if self.cliente_id:
+            return self.cliente.razon_social
+        return self.tercero_nombre
+
     def __str__(self):
-        return f"{self.numero_cotizacion} - {self.cliente or 'Sin cliente'}"
+        return f"{self.numero_cotizacion} - {self.destinatario_nombre or 'Sin cliente'}"
 
     class Meta(BaseModel.Meta):
         db_table = "cotizaciones_documento"

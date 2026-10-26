@@ -15,6 +15,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
 from rest_framework import serializers
 
+from apps.core.api.permissions import get_rol
 from apps.core.api.utils import NormalizationMixin as BaseMixin
 from apps.empleados.models import (
     Contrato,
@@ -103,13 +104,17 @@ class NormalizationMixin(BaseMixin):
         for key, value in attrs.items():
             if isinstance(value, str):
                 # Capitalizar nombres (primer letra mayuscula, resto minusculas)
-                if key in [
-                    "primer_nombre",
-                    "segundo_nombre",
-                    "primer_apellido",
-                    "segundo_apellido",
-                    "cargo",
-                ] and value:
+                if (
+                    key
+                    in [
+                        "primer_nombre",
+                        "segundo_nombre",
+                        "primer_apellido",
+                        "segundo_apellido",
+                        "cargo",
+                    ]
+                    and value
+                ):
                     attrs[key] = value.title()
 
                 # Validar formato de email (redundante con validate_email, pero mantenido para seguridad)
@@ -125,7 +130,7 @@ class NormalizationMixin(BaseMixin):
             if key in ["dias_laborados"] and value is not None:
                 try:
                     attrs[key] = Decimal(str(value))
-                except (ValueError, InvalidOperation, TypeError):
+                except ValueError, InvalidOperation, TypeError:
                     raise serializers.ValidationError(
                         {
                             key: [
@@ -135,7 +140,6 @@ class NormalizationMixin(BaseMixin):
                     ) from None
 
         return attrs
-
 
 
 class EmpleadoListSerializer(serializers.ModelSerializer):
@@ -509,7 +513,9 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
         """WARNING: v2.60: Inicializar querysets dinamicamente para validacion Zero Trust."""
         super().__init__(*args, **kwargs)
         if "empleado" in self.fields:
-            self.fields["empleado"].queryset = Empleado.objects.filter().only("id", "uuid", "estado", "primer_nombre", "primer_apellido")
+            self.fields["empleado"].queryset = Empleado.objects.filter().only(
+                "id", "uuid", "estado", "primer_nombre", "primer_apellido"
+            )
         if "contrato" in self.fields:
             # Solo contratos ACTIVOS son válidos para registrar nómina.
             # Esto rechaza el FK antes de llegar a validate_contrato.
@@ -534,8 +540,9 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
                 )
             )
         if "periodo" in self.fields:
-            self.fields["periodo"].queryset = PeriodoNomina.objects.filter(
-            ).only("id", "uuid", "estado", "periodo_mes")
+            self.fields["periodo"].queryset = PeriodoNomina.objects.filter().only(
+                "id", "uuid", "estado", "periodo_mes"
+            )
 
     class Meta:
         model = Devengo
@@ -750,9 +757,7 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
             elif isinstance(empleado, str):
                 # Buscar por UUID si se envio como UUID
                 empleado_id = (
-                    Empleado.objects.filter(uuid=empleado)
-                    .values_list("id", flat=True)
-                    .first()
+                    Empleado.objects.filter(uuid=empleado).values_list("id", flat=True).first()
                 )
 
             if empleado_id and value.empleado_id != empleado_id:
@@ -845,9 +850,7 @@ class EmpleadoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
         """WARNING: v2.60: Inicializar querysets dinamicamente para validacion Zero Trust."""
         super().__init__(*args, **kwargs)
         if "sede" in self.fields:
-            self.fields["sede"].queryset = Sede.objects.all().only(
-                "id", "uuid", "nombre"
-            )
+            self.fields["sede"].queryset = Sede.objects.all().only("id", "uuid", "nombre")
         if "area" in self.fields:
             self.fields["area"].queryset = (
                 Area.objects.all()
@@ -911,6 +914,14 @@ class EmpleadoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
             "resolucion_dian_info",
         )
 
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        # Los contratos traen el salario: VISOR no los ve.
+        if request is not None and get_rol(request.user) not in ("ADMIN", "OPERADOR"):
+            data.pop("contratos", None)
+        return data
+
     def validate(self, attrs):
         """Zero Trust — normaliza y verifica unicidad antes de persistir."""
         attrs = self.normalize_data(attrs)
@@ -919,9 +930,9 @@ class EmpleadoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
         numero = attrs.get("numero_documento")
 
         if tipo and numero:
-            qs = Empleado.objects.filter(
-                tipo_documento=tipo, numero_documento=numero
-            ).only("id", "primer_nombre", "primer_apellido", "estado")
+            qs = Empleado.objects.filter(tipo_documento=tipo, numero_documento=numero).only(
+                "id", "primer_nombre", "primer_apellido", "estado"
+            )
             if self.instance:
                 qs = qs.exclude(pk=self.instance.pk)
 

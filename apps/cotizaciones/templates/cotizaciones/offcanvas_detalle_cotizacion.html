@@ -60,8 +60,15 @@
     {# ── Cliente ───────────────────────────────────────────────── #}
     <p class="erp-section"><i class="bi bi-person-badge"></i>Cliente</p>
     <div class="mb-4">
-        <div class="fw-semibold">{{ cotizacion.cliente.razon_social|default:"Sin cliente" }}</div>
+        <div class="fw-semibold">{{ cotizacion.destinatario_nombre|default:"Sin cliente" }}</div>
+        {% if cotizacion.cliente_id %}
         {% if cotizacion.cliente.numero_documento %}<div class="text-muted small">NIT {{ cotizacion.cliente.numero_documento }}</div>{% endif %}
+        {% else %}
+        <span class="badge text-bg-secondary">Tercero no registrado</span>
+        {% if cotizacion.tercero_documento %}<div class="text-muted small">NIT {{ cotizacion.tercero_documento }}</div>{% endif %}
+        {% if cotizacion.tercero_email %}<div class="text-muted small">{{ cotizacion.tercero_email }}</div>{% endif %}
+        {% if cotizacion.tercero_telefono %}<div class="text-muted small">{{ cotizacion.tercero_telefono }}</div>{% endif %}
+        {% endif %}
     </div>
 
     {# ── Detalle por módulo ────────────────────────────────────── #}

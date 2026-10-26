@@ -383,7 +383,7 @@ class ApprovalTraceService:
 
         dto["financial_summary"] = {
             "valor_cotizacion": str(cotizacion.total_con_impuestos),
-            "cliente_nombre": cotizacion.cliente.razon_social if cotizacion.cliente_id else None,
+            "cliente_nombre": cotizacion.destinatario_nombre or None,
             "cantidad_lineas": cotizacion.items.count(),
         }
         dto["alerts"] = []
