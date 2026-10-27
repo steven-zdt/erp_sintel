@@ -1098,6 +1098,7 @@ class PlantillaContableSelector:
 
 
 # Cuenta del PUC donde se causa cada retencion que SINTEL practica (F-350) y ley de su saldo (haber - debe).
+SIN_CONCEPTO = "SIN_CLASIFICAR"
 CUENTA_RETENCION_PRACTICADA = {"RETEFUENTE": "2365", "RETEIVA": "2367", "RETEICA": "2368"}
 
 
@@ -1137,10 +1138,30 @@ def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[
                 }
                 for f in filas
             ]
+            filas_concepto = (
+                base.filter(naturaleza=naturaleza, tipo=tipo)
+                .values("concepto")
+                .annotate(documentos=Count("id"), base_total=Sum("base"), monto_total=Sum("monto"))
+                .order_by("concepto")
+            )
+            por_concepto = [
+                {
+                    "concepto": f["concepto"] or SIN_CONCEPTO,
+                    "documentos": f["documentos"],
+                    "base": f["base_total"] or cero,
+                    "monto": f["monto_total"] or cero,
+                }
+                for f in filas_concepto
+                if tipo == "RETEFUENTE"
+            ]
             salida[tipo] = {
                 "base": sum((t["base"] for t in por_tarifa), cero),
                 "monto": sum((t["monto"] for t in por_tarifa), cero),
                 "por_tarifa": por_tarifa,
+                "por_concepto": por_concepto,
+                "sin_clasificar": sum(
+                    (c["documentos"] for c in por_concepto if c["concepto"] == SIN_CONCEPTO), 0
+                ),
             }
         return salida
 

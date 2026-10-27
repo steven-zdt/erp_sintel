@@ -13,6 +13,10 @@
 
   const API = '/api/v1/empresas/obligaciones-dian/';
   const API_RETENCIONES = '/api/v1/contabilidad/asientos-contables/reporte-retenciones/';
+  const CONCEPTOS = {
+    HONORARIOS: 'Honorarios', COMISIONES: 'Comisiones', SERVICIOS: 'Servicios',
+    ARRENDAMIENTOS: 'Arrendamientos', COMPRAS: 'Compras', OTROS: 'Otros pagos',
+  };
   const PERIODICIDAD = {
     MENSUAL: 'Mensual', BIMESTRAL: 'Bimestral', ANUAL: 'Anual', EVENTO: 'Por evento', CONTINUA: 'Permanente',
   };
@@ -71,6 +75,18 @@
     fila('Retefuente', cop(((datos.practicadas || {}).RETEFUENTE || {}).monto));
     fila('ReteIVA', cop(((datos.practicadas || {}).RETEIVA || {}).monto));
     caja.appendChild(grilla);
+    const rtf = (datos.practicadas || {}).RETEFUENTE || {};
+    const conceptos = (rtf.por_concepto || []).filter((c) => c.concepto !== 'SIN_CLASIFICAR');
+    if (conceptos.length) {
+      const g = el('dl', 'erp-dian__datos erp-dian__datos--compacto');
+      conceptos.forEach((c) => { const x = el('div'); x.append(el('dt', null, CONCEPTOS[c.concepto] || c.concepto), el('dd', 'text-tabular', cop(c.monto))); g.appendChild(x); });
+      caja.appendChild(g);
+    }
+    if (rtf.sin_clasificar) {
+      const f = el('div', 'erp-dian__chips');
+      f.appendChild(chip(rtf.sin_clasificar + ' retenciones sin concepto: el F-350 las pide por concepto', 'erp-dian__chip--aviso', 'bi-exclamation-circle-fill'));
+      caja.appendChild(f);
+    }
     const descuadres = (datos.cuadre || []).filter((c) => Number(c.diferencia) !== 0);
     if (descuadres.length) {
       const fila2 = el('div', 'erp-dian__chips');

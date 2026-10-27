@@ -235,6 +235,7 @@ class RetencionesService:
         configuracion: ConfiguracionRetenciones | None = None,
         naturaleza: str = "VENTA",
         notas: str = "",
+        concepto: str = "",
         **kwargs,
     ) -> Retencion:
         """
@@ -250,6 +251,7 @@ class RetencionesService:
             configuracion: ConfiguracionRetenciones usada (opcional)
             naturaleza: 'VENTA' (cliente retiene) o 'COMPRA' (empresa retiene al proveedor)
             notas: Notas de auditoría
+            concepto: concepto de la retención en la fuente (solo RETEFUENTE); vacío = sin clasificar
 
         Returns:
             Retencion creada (sin guardar si quieres hacer cambios)
@@ -271,6 +273,7 @@ class RetencionesService:
             configuracion=configuracion,
             naturaleza=naturaleza,
             notas=notas,
+            concepto=concepto if tipo == "RETEFUENTE" else "",
         )
 
         # REM P0-03 (docs/remediation/REM-P0-03.md): idempotencia real --
@@ -393,6 +396,39 @@ class RetencionesService:
                 retenciones.append(retencion)
 
         return retenciones
+
+    @staticmethod
+    @transaction.atomic
+    def clasificar_retenciones(
+        concepto: str,
+        *,
+        uuids: list[str] | None = None,
+        porcentaje: Decimal | None = None,
+        naturaleza: str = "COMPRA",
+        fecha_inicio=None,
+        fecha_fin=None,
+        solo_sin_clasificar: bool = True,
+    ) -> int:
+        """
+        Asigna el concepto de la retención en la fuente a un lote de retenciones (solo RETEFUENTE) y devuelve
+        cuántas cambió. El lote se elige por `uuids` o por tarifa (`porcentaje`) con rango opcional de fecha del
+        asiento. Solo toca `concepto`: montos, bases y asientos no se modifican. Concepto vacío = desclasificar.
+        """
+        validos = {c for c, _etiqueta in Retencion.CONCEPTO_RETENCION_CHOICES}
+        if concepto and concepto not in validos:
+            raise ValueError(f"Concepto no válido: {concepto}")
+        if not uuids and porcentaje is None:
+            raise ValueError("Indique `uuids` o `porcentaje` para elegir las retenciones.")
+        qs = Retencion.objects.filter(tipo="RETEFUENTE", reversada=False)
+        if uuids:
+            qs = qs.filter(uuid__in=uuids)
+        else:
+            qs = qs.filter(naturaleza=naturaleza, porcentaje=porcentaje)
+            if fecha_inicio and fecha_fin:
+                qs = qs.filter(asiento_contable__fecha__range=(fecha_inicio, fecha_fin))
+        if solo_sin_clasificar and concepto:
+            qs = qs.filter(concepto="")
+        return qs.update(concepto=concepto)
 
     @staticmethod
     def listar_retenciones_por_documento(

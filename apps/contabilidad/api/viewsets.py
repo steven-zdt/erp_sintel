@@ -33,6 +33,8 @@ from apps.contabilidad.api.serializers import (
     BalancePruebaOutputSerializer,
     CatalogoMaestroNIIFDetailSerializer,
     CatalogoMaestroNIIFListSerializer,
+    ClasificarRetencionesInputSerializer,
+    ClasificarRetencionesOutputSerializer,
     ConfiguracionRetencionesDetailSerializer,
     ConfiguracionRetencionesListSerializer,
     ContabilizarManualInputSerializer,
@@ -96,7 +98,7 @@ from apps.contabilidad.services.selectors import (
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin, SintelServiceMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 from apps.perfil.services.crud_service import PerfilCRUDService
@@ -1668,6 +1670,31 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
     @extend_schema(exclude=True)
     def destroy(self, request, *args, **kwargs):
         raise MethodNotAllowed(request.method)
+
+    @extend_schema(
+        request=ClasificarRetencionesInputSerializer,
+        responses=ClasificarRetencionesOutputSerializer,
+    )
+    @action(detail=False, methods=["post"], url_path="clasificar", permission_classes=[IsAdminRole])
+    def clasificar(self, request):
+        """
+        POST /api/v1/contabilidad/retenciones/clasificar/
+        Asigna el concepto de la retención en la fuente (honorarios, servicios, compras...) a un lote, por
+        `uuids` o por tarifa (`porcentaje`, con rango de fechas opcional). Solo cambia `concepto`; ADMIN.
+        """
+        entrada = ClasificarRetencionesInputSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        n = RetencionesService.clasificar_retenciones(
+            d["concepto"],
+            uuids=[str(u) for u in d["uuids"]] if d.get("uuids") else None,
+            porcentaje=d.get("porcentaje"),
+            naturaleza=d["naturaleza"],
+            fecha_inicio=d.get("fecha_inicio"),
+            fecha_fin=d.get("fecha_fin"),
+            solo_sin_clasificar=d["solo_sin_clasificar"],
+        )
+        return Response({"actualizadas": n}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["get"], url_path="obtener-por-tercero")
     def obtener_por_tercero(self, request):

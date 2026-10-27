@@ -626,10 +626,19 @@ class RetencionTarifaSerializer(serializers.Serializer):
     monto = serializers.DecimalField(max_digits=18, decimal_places=2)
 
 
+class RetencionConceptoSerializer(serializers.Serializer):
+    concepto = serializers.CharField()
+    documentos = serializers.IntegerField()
+    base = serializers.DecimalField(max_digits=18, decimal_places=2)
+    monto = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
 class RetencionTipoSerializer(serializers.Serializer):
     base = serializers.DecimalField(max_digits=18, decimal_places=2)
     monto = serializers.DecimalField(max_digits=18, decimal_places=2)
     por_tarifa = RetencionTarifaSerializer(many=True)
+    por_concepto = RetencionConceptoSerializer(many=True)
+    sin_clasificar = serializers.IntegerField()
 
 
 class RetencionCuadreSerializer(serializers.Serializer):
@@ -638,6 +647,35 @@ class RetencionCuadreSerializer(serializers.Serializer):
     total_retenciones = serializers.DecimalField(max_digits=18, decimal_places=2)
     saldo_cuenta = serializers.DecimalField(max_digits=18, decimal_places=2)
     diferencia = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
+class ClasificarRetencionesInputSerializer(serializers.Serializer):
+    """Entrada de `retenciones/clasificar/`: el lote se elige por `uuids` o por tarifa."""
+
+    concepto = serializers.ChoiceField(
+        choices=Retencion.CONCEPTO_RETENCION_CHOICES,
+        allow_blank=True,
+        help_text="Concepto a asignar; vacío para quitarlo.",
+    )
+    uuids = serializers.ListField(child=serializers.UUIDField(), required=False, allow_empty=False)
+    porcentaje = serializers.DecimalField(
+        max_digits=5, decimal_places=2, required=False, min_value=0, max_value=100
+    )
+    naturaleza = serializers.ChoiceField(choices=["COMPRA", "VENTA"], default="COMPRA")
+    fecha_inicio = serializers.DateField(required=False)
+    fecha_fin = serializers.DateField(required=False)
+    solo_sin_clasificar = serializers.BooleanField(default=True)
+
+    def validate(self, data):
+        if not data.get("uuids") and data.get("porcentaje") is None:
+            raise serializers.ValidationError("Indique `uuids` o `porcentaje`.")
+        if bool(data.get("fecha_inicio")) != bool(data.get("fecha_fin")):
+            raise serializers.ValidationError("Indique `fecha_inicio` y `fecha_fin` juntas.")
+        return data
+
+
+class ClasificarRetencionesOutputSerializer(serializers.Serializer):
+    actualizadas = serializers.IntegerField()
 
 
 class RetencionesDeclaracionOutputSerializer(serializers.Serializer):
@@ -770,6 +808,7 @@ class RetencionListSerializer(serializers.ModelSerializer):
         fields = [
             "uuid",
             "tipo",
+            "concepto",
             "porcentaje",
             "monto",
             "naturaleza",
@@ -800,6 +839,7 @@ class RetencionDetailSerializer(serializers.ModelSerializer):
         fields = [
             "uuid",
             "tipo",
+            "concepto",
             "porcentaje",
             "base",
             "monto",

@@ -502,6 +502,18 @@ def run(ctx):
         ):
             r = api("GET", f"{ASIENTOS}{sufijo}{qs}", admin)
             chk(f"{sufijo}{qs}: sin 5xx", r.status_code < 500, f"{r.status_code} {r.text[:150]}")
+    # clasificar el concepto de las retenciones (ADMIN; un rango sin retenciones no cambia nada)
+    cls = f"{BASE}retenciones/clasificar/"
+    r = api("POST", cls, admin, json={"concepto": "SERVICIOS", "porcentaje": "97.00"})
+    chk(
+        "clasificar retenciones sin coincidencias -> 200 con 0",
+        r.status_code == 200 and r.json().get("actualizadas") == 0,
+        f"{r.status_code} {r.text[:120]}",
+    )
+    r = api("POST", cls, admin, json={"concepto": "INVENTADO", "porcentaje": "4"})
+    chk("clasificar concepto invalido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api("POST", cls, visor, json={"concepto": "SERVICIOS", "porcentaje": "4"})
+    chk("VISOR clasificar retenciones -> 403", r.status_code == 403, f"{r.status_code}")
     for qs in (
         "",
         "?periodo=2097-01",

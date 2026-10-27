@@ -1008,6 +1008,17 @@ class Retencion(BaseModel):
         ("RETEIVA", _("Retención IVA")),
     ]
 
+    # Conceptos de la retención en la fuente (renglones del F-350 y de la exógena). Catálogo corto y editable
+    # por el contador: la tarifa sola no identifica el concepto (el 4% sirve para servicios y para otros).
+    CONCEPTO_RETENCION_CHOICES = [
+        ("HONORARIOS", _("Honorarios")),
+        ("COMISIONES", _("Comisiones")),
+        ("SERVICIOS", _("Servicios")),
+        ("ARRENDAMIENTOS", _("Arrendamientos")),
+        ("COMPRAS", _("Compras")),
+        ("OTROS", _("Otros pagos sujetos a retención")),
+    ]
+
     # Identificador de retención
     uuid = models.UUIDField(
         default=uuid.uuid4,
@@ -1023,6 +1034,30 @@ class Retencion(BaseModel):
         choices=TIPO_RETENCION_CHOICES,
         verbose_name=_("Tipo de Retención"),
         help_text=_("RETEFUENTE, RETEICA o RETEIVA"),
+    )
+
+    concepto = models.CharField(
+        max_length=20,
+        choices=CONCEPTO_RETENCION_CHOICES,
+        blank=True,
+        default="",
+        verbose_name=_("Concepto"),
+        help_text=_(
+            "Concepto de la retención en la fuente (honorarios, servicios, compras...). "
+            "Vacío = sin clasificar; solo aplica a RETEFUENTE."
+        ),
+    )
+
+    concepto = models.CharField(
+        max_length=20,
+        choices=CONCEPTO_RETENCION_CHOICES,
+        blank=True,
+        default="",
+        verbose_name=_("Concepto"),
+        help_text=_(
+            "Concepto de la retención en la fuente (honorarios, servicios, compras...). "
+            "Vacío = sin clasificar; solo aplica a RETEFUENTE."
+        ),
     )
 
     # Cálculo

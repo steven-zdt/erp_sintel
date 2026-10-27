@@ -973,6 +973,8 @@ class FacturaBusinessService:
                     documento_origen_app="facturas",
                     documento_origen_modelo="Factura",
                     documento_origen_id=factura.id,
+                    # VENTA: la retiene el cliente; COMPRA: la practica la empresa al proveedor.
+                    naturaleza=factura.naturaleza,
                 )
 
         # # WARNING: SINTEL v2.62: Persistencia delegada de Nota de Crédito
