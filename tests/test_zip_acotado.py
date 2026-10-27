@@ -40,3 +40,24 @@ def test_un_miembro_mas_grande_de_lo_declarado_se_descarta_sin_tumbar_el_resto()
 
     directo = expand_archive({"filename": "x.zip", "guessed_type": "zip", "content": falso})
     assert directo == []  # leyó con tope real y lo rechazó: no cargó 50 MB+ en memoria
+
+
+def test_nombre_con_dos_puntos_no_es_path_traversal():
+    import pytest
+
+    from services.maildigester.exceptions import PathTraversalError
+
+    ok = BytesIO()
+    with zipfile.ZipFile(ok, "w") as z:
+        z.writestr("factura..v2.xml", b"<x/>")
+    nombres = [
+        f["filename"]
+        for f in expand_archive(
+            {"filename": "lote.zip", "guessed_type": "zip", "content": ok.getvalue()}
+        )
+    ]
+    assert nombres == ["factura..v2.xml"]
+
+    for malo in ("../x.xml", "a/../../x.xml", r"a\..\x.xml"):
+        with pytest.raises(PathTraversalError):
+            expand_archive({"filename": malo, "content": b""})

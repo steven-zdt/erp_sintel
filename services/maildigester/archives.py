@@ -49,6 +49,11 @@ def is_supported_archive(filename: str, content_type: str) -> bool:
     return bool(any(t in content_type_lower for t in ["zip", "rar", "7z", "x-7z-compressed"]))
 
 
+def _tiene_segmento_padre(ruta: str) -> bool:
+    """True si algun segmento de la ruta es exactamente `..` (no rechaza nombres como `a..b.xml`)."""
+    return ".." in ruta.replace("\\", "/").split("/")
+
+
 def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
     """
     Descomprime un archivo y retorna lista de archivos extraídos.
@@ -87,7 +92,7 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
     filename = file.get("filename", "")
 
     # Rechazar path traversal
-    if ".." in filename or filename.startswith("/"):
+    if _tiene_segmento_padre(filename) or filename.startswith("/"):
         raise PathTraversalError(
             f"Nombre de archivo rechazado por seguridad: '{filename}'. "
             "No se permiten rutas relativas con '..' ni rutas absolutas."
@@ -95,7 +100,7 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
 
     # Normalizar ruta (eliminar ./ y normalizar separadores)
     normalized = os.path.normpath(filename).replace("\\", "/")
-    if normalized.startswith("/") or ".." in normalized:
+    if normalized.startswith("/") or _tiene_segmento_padre(normalized):
         raise PathTraversalError(f"Ruta normalizada rechazada: '{normalized}'")
 
     # WARNING: SEGURIDAD: Límites de seguridad
@@ -124,12 +129,12 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                 # Extraer cada archivo
                 for member_name in file_list:
                     # WARNING: SEGURIDAD: Validar nombre de archivo (path traversal)
-                    if ".." in member_name or member_name.startswith("/"):
+                    if _tiene_segmento_padre(member_name) or member_name.startswith("/"):
                         continue  # Saltar archivos con path traversal
 
                     # Normalizar ruta
                     normalized = os.path.normpath(member_name).replace("\\", "/")
-                    if normalized.startswith("/") or ".." in normalized:
+                    if normalized.startswith("/") or _tiene_segmento_padre(normalized):
                         continue  # Saltar rutas normalizadas inválidas
 
                     try:

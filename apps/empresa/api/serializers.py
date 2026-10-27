@@ -438,6 +438,16 @@ class MailInboxConfigUpsertSerializer(serializers.ModelSerializer):
         # proveedores el usuario puede no ser un correo, pero si lleva "@" debe ser uno valido.
         provider = attrs.get("provider") or (self.instance.provider if self.instance else "custom")
         errores = {}
+        if provider != MailInboxConfig.PROVIDER_GMAIL:  # Gmail se fuerza a SSL en el servicio
+            ssl = attrs.get("imap_ssl", self.instance.imap_ssl if self.instance else True)
+            starttls = attrs.get(
+                "imap_starttls", self.instance.imap_starttls if self.instance else False
+            )
+            if not ssl and not starttls:
+                errores["imap_ssl"] = (
+                    "La conexion IMAP debe ir cifrada: active SSL o STARTTLS. "
+                    "Sin cifrado la contrasena viaja en claro."
+                )
         for campo in ("imap_username", "smtp_username", "email_address"):
             valor = (attrs.get(campo) or "").strip()
             if not valor:
@@ -470,6 +480,10 @@ class MailInboxConfigTestConnectionSerializer(serializers.Serializer):
         if attrs.get("use_ssl") and attrs.get("use_starttls"):
             raise serializers.ValidationError(
                 {"use_starttls": "STARTTLS no se puede usar junto con SSL."}
+            )
+        if not attrs.get("use_ssl") and not attrs.get("use_starttls"):
+            raise serializers.ValidationError(
+                {"use_ssl": "La conexion IMAP debe ir cifrada: active SSL o STARTTLS."}
             )
         return attrs
 

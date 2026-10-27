@@ -394,3 +394,40 @@ def test_tabla_html(client, usuario_admin):
     assert config.imap_password not in html
     html = client.get(f"{URL_TABLA}?q=no-existe").content.decode()
     assert "No hay configuraciones de buzon registradas" in html
+
+
+# --- IMAP siempre cifrado ---
+
+
+def test_buzon_sin_ssl_ni_starttls_se_rechaza(api_admin):
+    resp = api_admin.post(
+        URL, _payload(imap_port=143, imap_ssl=False, imap_starttls=False), format="json"
+    )
+    assert resp.status_code in (400, 422)
+    assert "imap_ssl" in resp.json()
+    assert MailInboxConfig.objects.count() == 0
+
+
+def test_buzon_con_starttls_se_acepta(api_admin):
+    resp = api_admin.post(
+        URL, _payload(imap_port=143, imap_ssl=False, imap_starttls=True), format="json"
+    )
+    assert resp.status_code == 201
+
+
+def test_editar_buzon_para_quitarle_el_cifrado_se_rechaza(api_admin):
+    config = _crear()
+    resp = api_admin.patch(f"{URL}{config.uuid}/", {"imap_ssl": False}, format="json")
+    assert resp.status_code in (400, 422)
+    config.refresh_from_db()
+    assert config.imap_ssl is True
+
+
+def test_test_connection_sin_cifrado_es_invalido(api_admin):
+    resp = api_admin.post(
+        f"{URL}test-connection/",
+        {"host": "h", "port": 143, "username": "u", "password": "p", "use_ssl": False},
+        format="json",
+    )
+    assert resp.status_code == 400
+    assert "use_ssl" in resp.json()
