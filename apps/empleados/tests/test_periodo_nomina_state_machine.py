@@ -11,6 +11,7 @@ cerrar_periodo() agregado en esta misma auditoria (DEUDA-22).
 """
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import override_settings
 from rest_framework import status
@@ -25,6 +26,13 @@ class TestPeriodoNominaStateMachine(APITestCase):
 
     def setUp(self):
         super().setUp()
+        # Estas pruebas cubren la mecanica del Centro de Aprobaciones (solicitud pendiente);
+        # la politica ADMIN/OPERADOR se prueba en test_politica_aprobacion_nomina.py.
+        patcher = patch(
+            "apps.empleados.api.viewsets.aplicar_politica_de_aprobacion", return_value=[]
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
         self.empleado = Empleado.objects.create(
             tipo_documento="CC",

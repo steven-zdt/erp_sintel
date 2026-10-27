@@ -1111,6 +1111,34 @@ class DevengoBusinessService:
         )
 
 
+def aplicar_politica_de_aprobacion(tipo_documento: str, objeto_uuid, perfil) -> list[str]:
+    """
+    Politica del usuario (2026-10-24, memoria.md; extendida a nomina 2026-10-27): lo que envia a
+    aprobacion un ADMIN queda aprobado solo; lo de un OPERADOR espera la decision de un ADMIN en el
+    Centro de Aprobaciones. Un fallo no deshace el envio: el documento queda en revision y se
+    devuelve la advertencia.
+    """
+    rol = getattr(getattr(perfil, "user", None), "rol", None)
+    if rol != "ADMIN":
+        return []
+    from apps.approvals.models import SolicitudAprobacion
+    from apps.approvals.services.business_service import ApprovalBusinessService
+
+    solicitud = SolicitudAprobacion.objects.filter(
+        tipo_documento=tipo_documento,
+        objeto_uuid=objeto_uuid,
+        estado=SolicitudAprobacion.Estado.PENDIENTE,
+    ).first()
+    if solicitud is None:
+        return []
+    ok, resultado, _codigo = ApprovalBusinessService.aprobar(
+        str(solicitud.uuid), perfil, "Autoaprobada: enviada por un ADMIN"
+    )
+    if ok:
+        return []
+    return [(resultado or {}).get("message") or "No se pudo autoaprobar."]
+
+
 class PeriodoNominaBusinessService:
     """
     Orquestacion del ciclo de vida de un PeriodoNomina (mision nomina
@@ -1360,6 +1388,13 @@ class PeriodoNominaBusinessService:
         su propia SolicitudAprobacion PENDIENTE si existe (best-effort,
         mismo criterio que Requisiciones) -- alcanzable tanto directo como
         via el Centro de Aprobaciones (aplicar_rechazo_desde_centro())."""
+        if periodo.estado != "EN_REVISION":
+            raise ValidationError(
+                {
+                    "estado": f'Solo se puede rechazar la revision de un periodo "En revision" '
+                    f'(estado actual: "{periodo.get_estado_display()}").'
+                }
+            )
         PeriodoNominaBusinessService._validar_transicion(periodo, "PRELIQUIDADO")
         periodo = PeriodoNominaCRUDService.actualizar_estado(periodo, "PRELIQUIDADO")
         PeriodoNominaBusinessService._cerrar_solicitud_aprobacion_si_existe(

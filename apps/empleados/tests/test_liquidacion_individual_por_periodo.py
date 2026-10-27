@@ -15,6 +15,7 @@ el MISMO PeriodoNomina.
 """
 
 from decimal import ROUND_HALF_UP, Decimal
+from unittest.mock import patch
 
 from django.test import override_settings
 from rest_framework import status
@@ -31,6 +32,13 @@ class TestLiquidacionIndividualPorPeriodo(APITestCase):
 
     def setUp(self):
         super().setUp()
+        # Estas pruebas cubren la mecanica del Centro de Aprobaciones (solicitud pendiente);
+        # la politica ADMIN/OPERADOR se prueba en test_politica_aprobacion_nomina.py.
+        patcher = patch(
+            "apps.empleados.api.viewsets.aplicar_politica_de_aprobacion", return_value=[]
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.empresa = Empresa.objects.first()
         ResolucionDIAN.objects.create(
             numero_resolucion="18760000002",

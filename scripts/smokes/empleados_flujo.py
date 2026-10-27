@@ -617,17 +617,13 @@ def run(ctx):
     chk("nomina enviar-revision VISOR 403", r.status_code == 403, r.status_code)
     r = api("post", url_d1 + "enviar-revision/", ctx.admin)
     chk("nomina enviar-revision 200", r.status_code == 200, r.text[:300])
+    # Politica de aprobacion: lo que envia un ADMIN queda aprobado solo (la solicitud se cierra APROBADA)
     solicitud = (
         _m("approvals.SolicitudAprobacion")
-        .filter(objeto_uuid=d1["uuid"], estado="PENDIENTE")
+        .filter(objeto_uuid=d1["uuid"], estado="APROBADA")
         .first()
     )
-    if chk("SolicitudAprobacion individual PENDIENTE", solicitud is not None):
-        url_sol = f"{APR}{solicitud.uuid}/"
-        r = api("post", url_sol + "aprobar/", ctx.visor, json={"observacion": TAG})
-        chk("aprobar solicitud VISOR 403", r.status_code == 403, r.status_code)
-        r = api("post", url_sol + "aprobar/", ctx.admin, json={"observacion": TAG})
-        chk("aprobar solicitud individual 200", r.status_code == 200, r.text[:300])
+    if chk("nomina enviada por ADMIN: solicitud APROBADA (politica)", solicitud is not None):
         d1c = _json(api("get", url_d1, ctx.admin))
         chk("nomina queda APROBADO", d1c.get("estado_pago") == "APROBADO", d1c.get("estado_pago"))
         r = api("post", url_d1 + "enviar-revision/", ctx.admin)
@@ -761,9 +757,12 @@ def run(ctx):
     # ---- Revision y aprobacion del periodo ----
     r = api("post", url_per + "enviar-revision/", ctx.visor)
     chk("periodo enviar-revision VISOR 403", r.status_code == 403, r.status_code)
-    r = api("post", url_per + "enviar-revision/", ctx.admin)
+    # El OPERADOR envia a revision y el ADMIN decide en el Centro de Aprobaciones (politica de
+    # aprobacion): el usuario VISOR del smoke se asciende a OPERADOR hasta que el periodo se aprueba.
+    _m("usuarios.User").filter(pk=ctx.visor.pk).update(rol="OPERADOR")
+    r = api("post", url_per + "enviar-revision/", ctx.visor)
     chk(
-        "periodo enviar-revision 200 -> EN_REVISION",
+        "periodo enviar-revision (OPERADOR) 200 -> EN_REVISION",
         r.status_code == 200 and r.json().get("estado") == "EN_REVISION",
         r.text[:200],
     )
@@ -786,6 +785,8 @@ def run(ctx):
         r.status_code == 400,
         f"{r.status_code} {r.text[:150]}",
     )
+    r = api("post", url_per + "rechazar-revision/", ctx.visor, json={"observacion": TAG})
+    chk("rechazar-revision OPERADOR 403 (solo ADMIN)", r.status_code == 403, r.status_code)
     r = api("post", url_per + "rechazar-revision/", ctx.admin, json={"observacion": TAG})
     chk(
         "rechazar-revision -> PRELIQUIDADO",
@@ -798,7 +799,7 @@ def run(ctx):
         .count()
     )
     chk("rechazar cierra la solicitud pendiente", sol_viejas == 0, sol_viejas)
-    r = api("post", url_per + "enviar-revision/", ctx.admin)
+    r = api("post", url_per + "enviar-revision/", ctx.visor)
     chk("reenviar a revision 200", r.status_code == 200, r.text[:200])
     sol = (
         _m("approvals.SolicitudAprobacion")
@@ -815,6 +816,7 @@ def run(ctx):
         "el periodo queda APROBADO",
         _json(api("get", url_per, ctx.admin)).get("estado") == "APROBADO",
     )
+    _m("usuarios.User").filter(pk=ctx.visor.pk).update(rol="VISOR")
     r = api("post", url_per + "marcar-pagado/", ctx.visor, json={})
     chk("periodo marcar-pagado VISOR 403", r.status_code == 403, r.status_code)
     r = api("post", url_per + "bloquear/", ctx.admin)

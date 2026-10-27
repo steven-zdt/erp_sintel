@@ -61,6 +61,7 @@ from apps.empleados.services import (
 from apps.empleados.services.business_service import (
     NominaCalculationService,
     PeriodoNominaBusinessService,
+    aplicar_politica_de_aprobacion,
 )
 from apps.empleados.services.selectors import (
     ContratoSelector,
@@ -1479,8 +1480,19 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         """DEUDA-31: crea la SolicitudAprobacion individual de esta nomina
         (mismo patron que PeriodoNominaViewSet.enviar_a_revision())."""
         instance = self.get_object()
+        from apps.approvals.models import SolicitudAprobacion
+
         devengo = self.service_enviar_revision_individual(instance)
-        return Response(DevengoSerializer(devengo, context=self.get_serializer_context()).data)
+        advertencias = aplicar_politica_de_aprobacion(
+            SolicitudAprobacion.TipoDocumento.PAGO_NOMINA_INDIVIDUAL,
+            devengo.uuid,
+            PerfilCRUDService.perfil_de(request.user),
+        )
+        devengo.refresh_from_db()
+        data = DevengoSerializer(devengo, context=self.get_serializer_context()).data
+        if advertencias:
+            data["advertencias"] = advertencias
+        return Response(data)
 
     @action(detail=True, methods=["post"])
     def aprobar(self, request, uuid=None):
@@ -2819,7 +2831,7 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
         "destroy": ["ADMIN"],
         "preliquidar": ["ADMIN", "OPERADOR"],
         "enviar_a_revision": ["ADMIN", "OPERADOR"],
-        "rechazar_revision": ["ADMIN", "OPERADOR"],
+        "rechazar_revision": ["ADMIN"],
         "aprobar": ["ADMIN"],
         "marcar_pagado": ["ADMIN"],
         "cerrar": ["ADMIN"],
@@ -2989,10 +3001,17 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
         PeriodoNominaBusinessService.enviar_a_revision())."""
         periodo = self._get_periodo_or_404()
         perfil = PerfilCRUDService.perfil_de(request.user)
+        from apps.approvals.models import SolicitudAprobacion
+
         periodo = PeriodoNominaBusinessService.enviar_a_revision(periodo, usuario=perfil)
-        return Response(
-            PeriodoNominaSerializer(periodo, context=self.get_serializer_context()).data
+        advertencias = aplicar_politica_de_aprobacion(
+            SolicitudAprobacion.TipoDocumento.PAGO_NOMINA, periodo.uuid, perfil
         )
+        periodo.refresh_from_db()
+        data = PeriodoNominaSerializer(periodo, context=self.get_serializer_context()).data
+        if advertencias:
+            data["advertencias"] = advertencias
+        return Response(data)
 
     @action(detail=True, methods=["post"], url_path="rechazar-revision")
     def rechazar_revision(self, request, **kwargs):

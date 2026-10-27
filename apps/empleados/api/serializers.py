@@ -37,6 +37,26 @@ from ..choices import (
     RIESGO_ARL_CHOICES,
 )
 
+# Datos personales del empleado que el rol VISOR no ve (decision del usuario 2026-10-27).
+CAMPOS_PERSONALES_RESERVADOS = (
+    "numero_documento",
+    "email",
+    "telefono",
+    "eps",
+    "afp",
+    "arl",
+    "nivel_riesgo_arl",
+    "motivo_retiro",
+)
+
+
+def ocultar_datos_personales(data, context):
+    request = context.get("request")
+    if request is not None and get_rol(request.user) not in ("ADMIN", "OPERADOR"):
+        for campo in CAMPOS_PERSONALES_RESERVADOS:
+            data.pop(campo, None)
+    return data
+
 
 class NullableUUIDField(serializers.UUIDField):
     """UUIDField que convierte cadena vacia en None (util con FormData/HTMX)."""
@@ -217,6 +237,9 @@ class EmpleadoListSerializer(serializers.ModelSerializer):
             "sede_nombre",
             "area_nombre",
         ]
+
+    def to_representation(self, instance):
+        return ocultar_datos_personales(super().to_representation(instance), self.context)
 
 
 class EmpleadoMasterCountSerializer(serializers.ModelSerializer):
@@ -920,7 +943,7 @@ class EmpleadoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
         # Los contratos traen el salario: VISOR no los ve.
         if request is not None and get_rol(request.user) not in ("ADMIN", "OPERADOR"):
             data.pop("contratos", None)
-        return data
+        return ocultar_datos_personales(data, self.context)
 
     def validate(self, attrs):
         """Zero Trust — normaliza y verifica unicidad antes de persistir."""
