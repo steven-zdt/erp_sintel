@@ -18,7 +18,12 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Q, QuerySet
 from django.utils.dateparse import parse_date
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
+
+# Tope de filas por peticion: una sola llamada no puede volcar la tabla completa. `length=-1` (el "Todos" de
+# DataTables) equivale a este tope.
+MAX_LENGTH = 500
 
 
 class ColumnFilterType:
@@ -301,11 +306,19 @@ class DataTableServer:
             Dict con parámetros parseados
         """
         data = request.data if hasattr(request, "data") else {}
+        if not isinstance(data, Mapping):
+            raise ValidationError(
+                "El cuerpo de la peticion debe ser un objeto JSON o un formulario."
+            )
 
-        # Parámetros básicos
-        draw = int(data.get("draw", 0))
-        start = int(data.get("start", 0))
-        length = int(data.get("length", 10))
+        # Parámetros básicos: un valor mal formado es un error del cliente (400), no un 500.
+        draw = self._entero(data, "draw", 0)
+        start = self._entero(data, "start", 0)
+        length = self._entero(data, "length", 10)
+        if start < 0:
+            raise ValidationError({"start": "No puede ser negativo."})
+        if length < 0 or length > MAX_LENGTH:
+            length = MAX_LENGTH
 
         # Búsqueda global
         search = data.get("search", {})
@@ -332,6 +345,13 @@ class DataTableServer:
             "order_rules": order_rules,
             "columns_raw": columns_raw,
         }
+
+    @staticmethod
+    def _entero(data: Mapping, clave: str, defecto: int) -> int:
+        try:
+            return int(data.get(clave, defecto))
+        except TypeError, ValueError:
+            raise ValidationError({clave: "Debe ser un numero entero."}) from None
 
     def handle(self, request) -> Response:
         """
