@@ -111,7 +111,7 @@ class ConciliacionDianService:
             )
         if cobertura == ConciliacionDian.Cobertura.PARCIAL:
             avisos.append(
-                "Cobertura parcial: las facturas del ERP que la fuente no trae quedan SIN_COBERTURA, "
+                "Cobertura parcial: las facturas del ERP que la fuente no trae quedan «Sin cobertura»; "
                 "no se declaran ausentes en la DIAN."
             )
 

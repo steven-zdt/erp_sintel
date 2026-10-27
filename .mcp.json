@@ -3,7 +3,16 @@
     "erp-postgres-ro": {
       "type": "stdio",
       "command": ".venv-mcp/Scripts/python.exe",
-      "args": ["scripts/mcp_postgres_ro.py"]
+      "args": [
+        "scripts/mcp_postgres_ro.py"
+      ]
+    },
+    "erp-dian-conciliacion": {
+      "type": "stdio",
+      "command": ".venv-mcp/Scripts/python.exe",
+      "args": [
+        "scripts/mcp_dian_conciliacion.py"
+      ]
     }
   }
 }
