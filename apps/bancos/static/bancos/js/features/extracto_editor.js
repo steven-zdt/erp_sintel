@@ -71,6 +71,135 @@
     return res?.status === 422 && /forzar=true/i.test(_mensajeError(res));
   }
 
+
+  // ── Analisis del archivo: el archivo manda, la pantalla se sincroniza con el ──────────────
+  const NIVELES = {
+    ok:    { icono: 'bi-check-circle-fill',        clase: 'text-success' },
+    aviso: { icono: 'bi-exclamation-triangle-fill', clase: 'text-warning' },
+    error: { icono: 'bi-x-octagon-fill',           clase: 'text-danger' },
+  };
+
+  function _textoError(res) {
+    const dato = res?.data;
+    if (Array.isArray(dato)) return dato.join(' ');
+    if (typeof dato === 'string') return dato;
+    const detalle = dato?.detail ?? dato?.message ?? dato?.non_field_errors;
+    if (Array.isArray(detalle)) return detalle.join(' ');
+    if (typeof detalle === 'string') return detalle;
+    return 'No se pudo revisar el archivo.';
+  }
+
+  function _el(tag, clase, texto) {
+    const nodo = d.createElement(tag);
+    if (clase) nodo.className = clase;
+    if (texto !== undefined) nodo.textContent = texto;
+    return nodo;
+  }
+
+  function _bloquearCampos(form, bloquear) {
+    ['#cuenta_uuid', '#mes', '#anio'].forEach((sel) => {
+      const campo = form.querySelector(sel);
+      if (campo) campo.disabled = bloquear;
+    });
+  }
+
+  function _renderAnalisis(form, a) {
+    const caja = form.querySelector('#extracto-analisis');
+    caja.replaceChildren();
+    caja.classList.remove('d-none');
+
+    const tarjeta = _el('div', 'border rounded p-3 bg-light');
+    const titulo = a.periodo
+      ? `${a.periodo.mes_nombre} ${a.periodo.anio}` + (a.cuenta ? ` · ${a.cuenta.nombre}` : '')
+      : 'Extracto sin periodo en el archivo';
+    tarjeta.appendChild(_el('div', 'fw-semibold mb-1', titulo));
+    const datos = [];
+    if (a.cuenta_numero) datos.push(`Cuenta ${a.cuenta_numero}`);
+    datos.push(`${a.movimientos} movimientos`);
+    if (a.saldo_inicial !== null && a.saldo_final !== null) {
+      datos.push(`saldo ${_fmt0(a.saldo_inicial)} → ${_fmt0(a.saldo_final)}`);
+    }
+    tarjeta.appendChild(_el('div', 'small text-muted mb-2', datos.join(' · ')));
+
+    const lista = _el('ul', 'list-unstyled small mb-0');
+    // Lo que impide importar va primero, luego los avisos y al final lo que esta bien.
+    const orden = { error: 0, aviso: 1, ok: 2 };
+    [...a.checks].sort((x, y) => (orden[x.nivel] ?? 1) - (orden[y.nivel] ?? 1)).forEach((c) => {
+      const nivel = NIVELES[c.nivel] || NIVELES.aviso;
+      const li = _el('li', 'd-flex gap-2 mb-1');
+      li.appendChild(_el('i', `bi ${nivel.icono} ${nivel.clase} flex-shrink-0`));
+      li.appendChild(_el('span', '', c.mensaje));
+      lista.appendChild(li);
+    });
+    tarjeta.appendChild(lista);
+    caja.appendChild(tarjeta);
+
+    // Sincroniza el formulario con lo que dice el archivo.
+    _bloquearCampos(form, false);
+    const hint = form.querySelector('#extracto-detectado-hint');
+    let detectado = false;
+    if (a.cuenta) {
+      form.querySelector('#cuenta_uuid').value = a.cuenta.uuid;
+      form.querySelector('#cuenta_uuid').disabled = true;
+      detectado = true;
+    }
+    if (a.periodo) {
+      form.querySelector('#mes').value = String(a.periodo.mes);
+      form.querySelector('#anio').value = String(a.periodo.anio);
+      form.querySelector('#mes').disabled = true;
+      form.querySelector('#anio').disabled = true;
+      detectado = true;
+    }
+    if (hint) {
+      hint.textContent = detectado
+        ? 'Tomado del archivo. Si no es lo que esperabas, cambia de archivo.'
+        : 'El archivo no trae cuenta ni mes: elígelos aquí.';
+    }
+  }
+
+  function _fmt0(valor) {
+    const n = Number(valor);
+    return Number.isFinite(n)
+      ? new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
+      : '—';
+  }
+
+  async function _analizar(form) {
+    const api = w.Sintel?.Bancos?.API;
+    const entrada = form.querySelector('#archivo');
+    const caja = form.querySelector('#extracto-analisis');
+    const btn = form.closest('.offcanvas')?.querySelector('#btn-guardar-extracto');
+    const turno = String((Number(form.dataset.turno) || 0) + 1);
+    form.dataset.turno = turno;
+    delete form.dataset.analisis;
+    _bloquearCampos(form, false);
+
+    if (!entrada?.files?.length) {
+      caja.classList.add('d-none');
+      caja.replaceChildren();
+      if (btn) btn.disabled = false;
+      return;
+    }
+    caja.classList.remove('d-none');
+    caja.replaceChildren(_el('div', 'text-muted small', 'Revisando el archivo…'));
+    if (btn) btn.disabled = true;
+
+    const datos = new FormData();
+    datos.append('archivo', entrada.files[0]);
+    const res = await api.extractos.analizar(datos);
+    if (form.dataset.turno !== turno) return; // eligio otro archivo mientras tanto
+
+    if (!res?.ok) {
+      caja.replaceChildren(_el('div', 'alert alert-danger small mb-0', _textoError(res)));
+      form.dataset.analisis = 'error';
+      if (btn) btn.disabled = true;
+      return;
+    }
+    _renderAnalisis(form, res.data);
+    form.dataset.analisis = res.data.puede_importar ? 'ok' : 'error';
+    if (btn) btn.disabled = !res.data.puede_importar;
+  }
+
   // ── Configurar eventos del formulario crear ───────────────────────────
   function _bindCrear(container) {
     const form = container.querySelector('#extracto-form');
@@ -78,6 +207,8 @@
     form.dataset.editorInitialized = '1';
 
     form.addEventListener('submit', (e) => { e.preventDefault(); _guardar(form); });
+    const archivo = form.querySelector('#archivo');
+    if (archivo) archivo.addEventListener('change', () => _analizar(form));
     const btn = container.querySelector('#btn-guardar-extracto');
     if (btn) btn.addEventListener('click', () => form.requestSubmit());
   }
@@ -866,6 +997,7 @@
   // ── Guardar extracto ─────────────────────────────────────────────────
   async function _guardar(form) {
     if (!form.checkValidity()) return form.reportValidity();
+    if (form.dataset.analisis === 'error') return;
 
     const api = w.Sintel?.Bancos?.API;
     if (!api?.extractos) return;
@@ -888,7 +1020,20 @@
       return w.UIManager?.handleError(res, MOD, { errorContainerSelector: '#form-extracto-feedback' });
     }
 
-    w.UIManager?.showSuccess('Extracto importado con éxito');
+    // El archivo ya se reviso al elegirlo: se procesa de una vez (leer movimientos, validar saldos).
+    const uuid = res.data?.uuid;
+    if (uuid && form.dataset.analisis === 'ok') {
+      if (btn) btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Leyendo movimientos...';
+      const proc = await api.extractos.procesar(uuid);
+      if (proc?.ok) {
+        w.UIManager?.showSuccess(`Extracto importado y procesado: ${proc.data?.transacciones_importadas ?? ''} movimientos.`);
+      } else {
+        w.UIManager?.handleError(proc, MOD);
+        w.UIManager?.showSuccess('Extracto importado; falta procesarlo (abre su detalle y usa «Procesar»).');
+      }
+    } else {
+      w.UIManager?.showSuccess('Extracto importado con éxito');
+    }
     const offcanvasEl = form.closest('.offcanvas');
     if (offcanvasEl) {
       w.UIManager?.handleOffcanvas ? w.UIManager.handleOffcanvas(offcanvasEl, 'hide')

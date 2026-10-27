@@ -108,6 +108,15 @@ class ExtractoBancarioCRUDService:
                 f"Ya existe un extracto registrado para el periodo {anio}/{mes:02d} en esta cuenta."
             )
 
+        archivo = data.get("archivo_s3")
+        if archivo and cuenta is not None:
+            # El archivo manda: si dice de si mismo que es de otra cuenta o de otro mes, no se carga.
+            from apps.bancos.services.analisis_extracto import discrepancias
+
+            problemas = discrepancias(archivo, getattr(archivo, "name", ""), cuenta, mes, anio)
+            if problemas:
+                raise ValidationError(" ".join(problemas))
+
         extracto = ExtractoBancario(**data)
         extracto.full_clean()
         extracto.save()

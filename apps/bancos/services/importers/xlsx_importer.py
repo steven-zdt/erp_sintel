@@ -17,6 +17,7 @@ fixture real (0:fecha,1:descripcion,2:sucursal,3:dcto,4:valor,5:saldo).
 """
 
 import contextlib
+import datetime
 import hashlib
 import re
 import unicodedata
@@ -119,6 +120,41 @@ def _extraer_resumen(df) -> dict:
     return resultado
 
 
+def _fecha_encabezado(valor):
+    """`2026/01/31` (o 2026-01-31) del bloque Informacion General -> date; None si no es una fecha."""
+    texto = str(valor).strip() if valor is not None else ""
+    coincide = re.fullmatch(r"(\d{4})[/-](\d{1,2})[/-](\d{1,2})(?: .*)?", texto)
+    if not coincide:
+        return None
+    try:
+        return datetime.date(*(int(g) for g in coincide.groups()))
+    except ValueError:
+        return None
+
+
+def _extraer_encabezado(df) -> dict:
+    """Bloques 'Informacion Cliente' y 'Informacion General' (titular, DESDE/HASTA, NRO CUENTA). Best-effort."""
+    resultado = {}
+    filas = df.values.tolist()
+    for i, row in enumerate(filas):
+        etiquetas = {_norm_text(v): idx for idx, v in enumerate(row)}
+        if i + 1 >= len(filas):
+            continue
+        siguiente = filas[i + 1]
+        if "cliente" in etiquetas and "titular" not in resultado:
+            valor = siguiente[etiquetas["cliente"]]
+            if pd.notna(valor) and str(valor).strip():
+                resultado["titular"] = str(valor).strip()
+        if "desde" in etiquetas and "hasta" in etiquetas and "periodo_hasta" not in resultado:
+            resultado["periodo_desde"] = _fecha_encabezado(siguiente[etiquetas["desde"]])
+            resultado["periodo_hasta"] = _fecha_encabezado(siguiente[etiquetas["hasta"]])
+            if "nro cuenta" in etiquetas:
+                valor = siguiente[etiquetas["nro cuenta"]]
+                if pd.notna(valor):
+                    resultado["cuenta_numero"] = re.sub(r"\D", "", str(valor)) or None
+    return resultado
+
+
 class XLSXBankStatementImporter(BankStatementImporter):
     formato = "XLSX"
     extensiones = (".xlsx", ".xls")
@@ -142,12 +178,14 @@ class XLSXBankStatementImporter(BankStatementImporter):
 
         columnas = _detectar_columnas(df)
         resumen = _extraer_resumen(df)
+        encabezado = _extraer_encabezado(df)
 
         resultado = NormalizedBankStatement(
             source_format=self.formato,
             source_file_name=nombre_archivo or "",
             source_file_hash=hashlib.sha256(contenido).hexdigest(),
             **resumen,
+            **encabezado,
         )
 
         fila_num = 0

@@ -91,6 +91,13 @@
         }
         return callHttp('POST', `${API_BASE}/extractos/`, formData);
       },
+      analizar: async (formData) => {
+        console.log(`[${MOD}] extractos.analizar() (FormData)`);
+        if (!(formData instanceof FormData)) {
+          return { ok: false, status: 400, data: { detail: 'Se requiere un objeto FormData' } };
+        }
+        return callHttp('POST', `${API_BASE}/extractos/analizar/`, formData);
+      },
       delete: async (uuid) => {
         console.log(`[${MOD}] extractos.delete(${uuid})`);
         if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };

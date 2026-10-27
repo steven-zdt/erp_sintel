@@ -124,6 +124,13 @@ class NormalizedBankStatement:
     total_creditos_declarado: Decimal | None = None
     total_debitos_declarado: Decimal | None = None
 
+    # Encabezado del extracto (best-effort: solo los formatos que lo traen, p. ej. el XLSX de Bancolombia).
+    # Con ellos la UI identifica sola la cuenta y el periodo del archivo en vez de pedirselos al usuario.
+    cuenta_numero: str | None = None
+    titular: str | None = None
+    periodo_desde: date | None = None
+    periodo_hasta: date | None = None
+
     source_format: str = ""  # "XLSX" | "CSV" | "XML"
     source_file_name: str = ""
     source_file_hash: str = ""

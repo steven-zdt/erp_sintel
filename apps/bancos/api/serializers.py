@@ -480,3 +480,8 @@ class SincronizacionBancariaSerializer(serializers.ModelSerializer):
         return (
             Factura.objects.filter(uuid=obj.factura_uuid).values_list("numero", flat=True).first()
         )
+
+
+class AnalizarExtractoInputSerializer(serializers.Serializer):
+    archivo = serializers.FileField()
+    cuenta_uuid = serializers.UUIDField(required=False, allow_null=True)

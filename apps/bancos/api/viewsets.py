@@ -10,6 +10,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.bancos.api.serializers import (
+    AnalizarExtractoInputSerializer,
     AsignarPagoSerializer,
     CuentaBancariaSerializer,
     ExtractoBancarioCreateSerializer,
@@ -29,6 +30,7 @@ from apps.bancos.models import (
     SincronizacionBancaria,
     TransaccionBancaria,
 )
+from apps.bancos.services.analisis_extracto import analizar as analizar_extracto
 from apps.bancos.services.api_mixins import (
     CuentaBancariaServiceMixin,
     ExtractoBancarioServiceMixin,
@@ -237,7 +239,9 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
     search_fields = ["cuenta__nombre", "cuenta__numero"]
     ordering_fields = ["mes", "anio", "procesado", "created_at"]
     ordering = ["-anio", "-mes"]
-    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR sube y procesa extractos; borrarlos: ADMIN
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR sube y procesa extractos; borrarlos: ADMIN
 
     def get_queryset(self):
         if not hasattr(self, "action") or self.action is None:
@@ -308,6 +312,33 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
             ).strip().lower() in ("true", "1", "si", "yes", "on")
             self.service_eliminar_extracto(instance, forzar=forzar)
             return Response(status=status.HTTP_204_NO_CONTENT)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(
+        request={"multipart/form-data": AnalizarExtractoInputSerializer},
+        responses={200: dict},
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="analizar",
+        parser_classes=[MultiPartParser],
+    )
+    def analizar(self, request):
+        """Vista previa de un extracto SIN guardarlo: cuenta, periodo y saldos que trae el archivo y si es
+        valido (cuadre, fechas, mes ya cargado, empalme con el mes anterior). La pantalla de carga se
+        rellena con esto."""
+        try:
+            entrada = AnalizarExtractoInputSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            archivo = entrada.validated_data["archivo"]
+            cuenta = None
+            if entrada.validated_data.get("cuenta_uuid"):
+                cuenta = CuentaBancaria.objects.filter(
+                    uuid=entrada.validated_data["cuenta_uuid"]
+                ).first()
+            return Response(analizar_extracto(archivo, archivo.name, cuenta))
         except Exception as e:
             return self.handle_service_error(e)
 
