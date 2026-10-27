@@ -29,6 +29,7 @@ from rest_framework.response import Response
 from apps.contabilidad.api.serializers import (
     AsientoContableDetailSerializer,
     AsientoContableListSerializer,
+    AuxiliarTercerosOutputSerializer,
     BalancePruebaOutputSerializer,
     CatalogoMaestroNIIFDetailSerializer,
     CatalogoMaestroNIIFListSerializer,
@@ -76,6 +77,7 @@ from apps.contabilidad.services.selectors import (
     PeriodoContableSelector,
     PlantillaContableSelector,
     TipoComprobanteSelector,
+    auxiliar_terceros_selector,
     balance_prueba_selector,
     estado_resultados_selector,
     filtrar_cuentas_por_app_origen,
@@ -575,6 +577,45 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         return Response(
             RetencionesDeclaracionOutputSerializer(resultado).data, status=status.HTTP_200_OK
         )
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("anio", int, description="Ano gravable completo (YYYY)."),
+            OpenApiParameter("fecha_inicio", str, description="Inicio del rango (YYYY-MM-DD)."),
+            OpenApiParameter("fecha_fin", str, description="Fin del rango (YYYY-MM-DD)."),
+        ],
+        responses=AuxiliarTercerosOutputSerializer,
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-auxiliar-terceros",
+        permission_classes=[IsAuthenticated],
+    )
+    def reporte_auxiliar_terceros(self, request):
+        """
+        Auxiliar por tercero (ingresos, costos y gastos, retenciones, saldos de cartera y cuentas por pagar)
+        para preparar la informacion exogena.
+        GET /api/v1/contabilidad/asientos-contables/reporte-auxiliar-terceros/?anio=YYYY
+        """
+        anio = request.query_params.get("anio")
+        if anio:
+            if not anio.isdigit() or not 2000 <= int(anio) <= 2100:
+                return Response(
+                    {"anio": ["Ano invalido. Use YYYY."]}, status=status.HTTP_400_BAD_REQUEST
+                )
+            rango = {
+                "fecha_inicio": date(int(anio), 1, 1),
+                "fecha_fin": date(int(anio), 12, 31),
+            }
+        else:
+            entrada = ReporteFinancieroInputSerializer(data=request.query_params)
+            entrada.is_valid(raise_exception=True)
+            rango = entrada.validated_data
+        resultado = auxiliar_terceros_selector(
+            fecha_inicio=rango["fecha_inicio"], fecha_fin=rango["fecha_fin"]
+        )
+        return Response(AuxiliarTercerosOutputSerializer(resultado).data, status=status.HTTP_200_OK)
 
     @action(
         methods=["GET"],

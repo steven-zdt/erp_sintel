@@ -84,7 +84,7 @@ CATALOGO: tuple[Obligacion, ...] = (
         "ANUAL",
         ("14",),
         (),
-        "Requiere saldos y pagos por tercero.",
+        "Auxiliar por tercero del año en Contabilidad: ingresos, costos y gastos, retenciones y saldos.",
     ),
     Obligacion(
         "RUB",

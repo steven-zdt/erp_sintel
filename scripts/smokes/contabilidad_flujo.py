@@ -484,13 +484,21 @@ def run(ctx):
     r = api("DELETE", f"{ASIENTOS}{ua}/", admin)
     chk("DELETE asiento APROBADO -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
     # reportes
-    for sufijo in ("reporte/", "reporte-balance-prueba/", "reporte-estado-resultados/"):
+    for sufijo in (
+        "reporte/",
+        "reporte-balance-prueba/",
+        "reporte-estado-resultados/",
+        "reporte-retenciones/",
+        "reporte-auxiliar-terceros/",
+    ):
         for qs in (
             "",
             "?periodo=2097-01",
             "?fecha_inicio=2097-01-01&fecha_fin=2097-01-31",
             "?fecha_inicio=xx",
             "?periodo=zz",
+            "?anio=2097",
+            "?anio=zz",
         ):
             r = api("GET", f"{ASIENTOS}{sufijo}{qs}", admin)
             chk(f"{sufijo}{qs}: sin 5xx", r.status_code < 500, f"{r.status_code} {r.text[:150]}")

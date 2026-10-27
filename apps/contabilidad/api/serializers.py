@@ -650,6 +650,30 @@ class RetencionesDeclaracionOutputSerializer(serializers.Serializer):
     cuadre = RetencionCuadreSerializer(many=True)
 
 
+class AuxiliarTotalesSerializer(serializers.Serializer):
+    ingresos = serializers.DecimalField(max_digits=18, decimal_places=2)
+    costos_gastos = serializers.DecimalField(max_digits=18, decimal_places=2)
+    retenciones_practicadas = serializers.DecimalField(max_digits=18, decimal_places=2)
+    retenciones_sufridas = serializers.DecimalField(max_digits=18, decimal_places=2)
+    saldo_cxc = serializers.DecimalField(max_digits=18, decimal_places=2)
+    saldo_cxp = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
+class AuxiliarTerceroSerializer(AuxiliarTotalesSerializer):
+    nit = serializers.CharField()
+    razon_social = serializers.CharField(allow_blank=True)
+
+
+class AuxiliarTercerosOutputSerializer(serializers.Serializer):
+    """Auxiliar por tercero para preparar la informacion exogena."""
+
+    fecha_inicio = serializers.DateField()
+    fecha_fin = serializers.DateField()
+    terceros = AuxiliarTerceroSerializer(many=True)
+    totales = AuxiliarTotalesSerializer()
+    sin_tercero = AuxiliarTotalesSerializer()
+
+
 class EstadoResultadosDetalleSerializer(serializers.Serializer):
     """Fila de detalle para ingresos, gastos o costos."""
 

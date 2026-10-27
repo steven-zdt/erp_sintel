@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Max, Q, Sum
 
 from apps.contabilidad.models import (
     AsientoContable,
@@ -1169,4 +1169,141 @@ def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[
         "practicadas": practicadas,
         "sufridas": resumen("VENTA"),
         "cuadre": cuadre,
+    }
+
+
+# Cuentas que alimentan cada columna del auxiliar por tercero (informacion exogena). Prefijos del PUC.
+EXOGENA_INGRESOS = ("4",)
+EXOGENA_COSTOS_GASTOS = ("5", "6")
+EXOGENA_RET_PRACTICADAS = ("2365", "2367", "2368")
+EXOGENA_RET_SUFRIDAS = ("1355",)
+EXOGENA_CXC = ("13",)
+EXOGENA_CXC_EXCLUIDAS = ("1355",)
+EXOGENA_CXP = ("22", "23")
+EXOGENA_CXP_EXCLUIDAS = ("236",)
+
+
+def _suma_cuentas(campo: str, prefijos: tuple[str, ...], excluidas: tuple[str, ...] = ()):
+    """Suma `campo` (debe/haber) de los movimientos cuya cuenta empieza por alguno de los prefijos."""
+    cond = Q()
+    for p in prefijos:
+        cond |= Q(cuenta_codigo__startswith=p)
+    for p in excluidas:
+        cond &= ~Q(cuenta_codigo__startswith=p)
+    return Sum(campo, filter=cond)
+
+
+def _flujos_exogena() -> dict[str, Any]:
+    return {
+        "ing_h": _suma_cuentas("haber", EXOGENA_INGRESOS),
+        "ing_d": _suma_cuentas("debe", EXOGENA_INGRESOS),
+        "cg_d": _suma_cuentas("debe", EXOGENA_COSTOS_GASTOS),
+        "cg_h": _suma_cuentas("haber", EXOGENA_COSTOS_GASTOS),
+        "rp_h": _suma_cuentas("haber", EXOGENA_RET_PRACTICADAS),
+        "rp_d": _suma_cuentas("debe", EXOGENA_RET_PRACTICADAS),
+        "rs_d": _suma_cuentas("debe", EXOGENA_RET_SUFRIDAS),
+        "rs_h": _suma_cuentas("haber", EXOGENA_RET_SUFRIDAS),
+    }
+
+
+def _saldos_exogena() -> dict[str, Any]:
+    return {
+        "cxc_d": _suma_cuentas("debe", EXOGENA_CXC, EXOGENA_CXC_EXCLUIDAS),
+        "cxc_h": _suma_cuentas("haber", EXOGENA_CXC, EXOGENA_CXC_EXCLUIDAS),
+        "cxp_d": _suma_cuentas("debe", EXOGENA_CXP, EXOGENA_CXP_EXCLUIDAS),
+        "cxp_h": _suma_cuentas("haber", EXOGENA_CXP, EXOGENA_CXP_EXCLUIDAS),
+    }
+
+
+def auxiliar_terceros_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[str, Any]:
+    """
+    Auxiliar por tercero para preparar la informacion exogena (solo asientos APROBADO).
+
+    Por cada tercero (NIT) del movimiento contable:
+    - `ingresos`: cuentas 4 en el rango (haber - debe).
+    - `costos_gastos`: cuentas 5 y 6 en el rango (debe - haber).
+    - `retenciones_practicadas`: 2365/2367/2368 en el rango (haber - debe).
+    - `retenciones_sufridas`: 1355 en el rango (debe - haber).
+    - `saldo_cxc` y `saldo_cxp`: saldo acumulado AL `fecha_fin` de las cuentas 13 (sin 1355) y 22/23 (sin 236).
+    Los movimientos sin NIT no se pueden reportar: se totalizan aparte en `sin_tercero` para que se corrijan.
+    No aplica topes ni conceptos de la resolucion del ano: eso lo decide el contador sobre este auxiliar.
+    """
+    cero = Decimal("0.00")
+    aprobados = MovimientoContable.objects.filter(asiento__estado="APROBADO")
+    del_rango = aprobados.filter(asiento__fecha__range=(fecha_inicio, fecha_fin))
+    hasta_fin = aprobados.filter(asiento__fecha__lte=fecha_fin)
+    con_nit = Q(tercero_nit__isnull=False) & ~Q(tercero_nit="")
+    sin_nit = ~con_nit
+
+    def flujo(a: dict[str, Any]) -> dict[str, Decimal]:
+        return {
+            "ingresos": (a["ing_h"] or cero) - (a["ing_d"] or cero),
+            "costos_gastos": (a["cg_d"] or cero) - (a["cg_h"] or cero),
+            "retenciones_practicadas": (a["rp_h"] or cero) - (a["rp_d"] or cero),
+            "retenciones_sufridas": (a["rs_d"] or cero) - (a["rs_h"] or cero),
+        }
+
+    def saldos(a: dict[str, Any]) -> dict[str, Decimal]:
+        return {
+            "saldo_cxc": (a["cxc_d"] or cero) - (a["cxc_h"] or cero),
+            "saldo_cxp": (a["cxp_h"] or cero) - (a["cxp_d"] or cero),
+        }
+
+    terceros: dict[str, dict[str, Any]] = {}
+
+    def fila(nit: str) -> dict[str, Any]:
+        return terceros.setdefault(
+            nit,
+            {
+                "nit": nit,
+                "razon_social": "",
+                "ingresos": cero,
+                "costos_gastos": cero,
+                "retenciones_practicadas": cero,
+                "retenciones_sufridas": cero,
+                "saldo_cxc": cero,
+                "saldo_cxp": cero,
+            },
+        )
+
+    for r in (
+        del_rango.filter(con_nit)
+        .values("tercero_nit")
+        .annotate(razon=Max("tercero_razon_social"), **_flujos_exogena())
+    ):
+        f = fila(r["tercero_nit"])
+        f["razon_social"] = r["razon"] or ""
+        f.update(flujo(r))
+
+    for r in (
+        hasta_fin.filter(con_nit)
+        .values("tercero_nit")
+        .annotate(razon=Max("tercero_razon_social"), **_saldos_exogena())
+    ):
+        s = saldos(r)
+        if not s["saldo_cxc"] and not s["saldo_cxp"]:
+            continue
+        f = fila(r["tercero_nit"])
+        f["razon_social"] = f["razon_social"] or r["razon"] or ""
+        f.update(s)
+
+    filas = sorted(terceros.values(), key=lambda t: t["nit"])
+    columnas = (
+        "ingresos",
+        "costos_gastos",
+        "retenciones_practicadas",
+        "retenciones_sufridas",
+        "saldo_cxc",
+        "saldo_cxp",
+    )
+    sin_tercero = {
+        **flujo(del_rango.filter(sin_nit).aggregate(**_flujos_exogena())),
+        **saldos(hasta_fin.filter(sin_nit).aggregate(**_saldos_exogena())),
+    }
+    return {
+        "fecha_inicio": fecha_inicio,
+        "fecha_fin": fecha_fin,
+        "terceros": filas,
+        "totales": {c: sum((t[c] for t in filas), cero) for c in columnas},
+        "sin_tercero": sin_tercero,
     }
