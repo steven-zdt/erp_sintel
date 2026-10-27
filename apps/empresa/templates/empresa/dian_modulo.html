@@ -177,6 +177,56 @@
         <div class="erp-dian__sub mt-3">Conciliaciones anteriores</div>
         <div data-dian-con-historial></div>
       </section>
+
+      <div class="modal fade" id="dian-con-proponer-modal" tabindex="-1" aria-labelledby="dian-con-proponer-titulo" aria-hidden="true" data-dian-con-proponer-modal>
+        <div class="modal-dialog">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h6 class="modal-title" id="dian-con-proponer-titulo">Proponer una acción</h6>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+              <p class="erp-dian__hint" data-dian-con-proponer-resumen></p>
+              <label class="form-label" for="dian-con-proponer-tipo">Qué propones</label>
+              <select class="form-select form-select-sm mb-1" id="dian-con-proponer-tipo" data-dian-con-proponer-tipo></select>
+              <p class="erp-dian__hint" data-dian-con-proponer-ayuda></p>
+              <label class="form-label" for="dian-con-proponer-motivo">Motivo</label>
+              <textarea class="form-control form-control-sm" id="dian-con-proponer-motivo" rows="3" maxlength="2000" data-dian-con-proponer-motivo></textarea>
+              <div class="erp-dian__estado d-none mt-2" data-dian-con-proponer-estado role="alert"></div>
+              <p class="erp-dian__hint mt-2 mb-0">Una propuesta solo registra la decisión: aprobarla no cambia facturas ni asientos.</p>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+              <button type="button" class="btn btn-sm btn-primary" data-dian-con-proponer-enviar>Registrar propuesta</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal fade" id="dian-con-propuesta-modal" tabindex="-1" aria-labelledby="dian-con-propuesta-titulo" aria-hidden="true" data-dian-con-propuesta-modal>
+        <div class="modal-dialog modal-lg">
+          <div class="modal-content">
+            <div class="modal-header">
+              <h6 class="modal-title" id="dian-con-propuesta-titulo">Propuesta</h6>
+              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+            </div>
+            <div class="modal-body">
+              <div data-dian-con-propuesta-cuerpo></div>
+              <div class="erp-dian__estado d-none mt-2" data-dian-con-propuesta-estado role="alert"></div>
+              <div class="mt-3 d-none" data-dian-con-propuesta-resolver>
+                <label class="form-label" for="dian-con-propuesta-nota">Nota de la resolución (obligatoria para rechazar)</label>
+                <textarea class="form-control form-control-sm" id="dian-con-propuesta-nota" rows="2" maxlength="2000" data-dian-con-propuesta-nota></textarea>
+              </div>
+            </div>
+            <div class="modal-footer">
+              <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary d-none" data-dian-con-propuesta-cancelar>Cancelar propuesta</button>
+              <button type="button" class="btn btn-sm btn-outline-danger d-none" data-dian-con-propuesta-rechazar>Rechazar</button>
+              <button type="button" class="btn btn-sm btn-primary d-none" data-dian-con-propuesta-aprobar>Aprobar</button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
     {% endif %}
 

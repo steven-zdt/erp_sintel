@@ -15,6 +15,7 @@ from decimal import Decimal
 
 CON = "/api/v1/facturas/conciliacion-dian/"
 PREVIEW = "/api/v1/facturas/import-list/preview/"
+PROP = "/api/v1/facturas/propuestas-dian/"
 CUFE_OK = "5a" * 48
 CUFE_DIF = "6b" * 48
 CUFE_FALTA = "7c" * 48
@@ -38,7 +39,12 @@ def run(ctx):
     from django.utils import timezone
 
     from apps.empresa.models import Empresa, Sede
-    from apps.facturas.models import ConciliacionDian, Factura, FacturaImportBatch
+    from apps.facturas.models import (
+        ConciliacionDian,
+        Factura,
+        FacturaImportBatch,
+        PropuestaCorreccion,
+    )
 
     empresa = Empresa.get_solo()
     if not ctx.check("hay una empresa configurada", empresa is not None and bool(empresa.nit)):
@@ -50,10 +56,10 @@ def run(ctx):
     lotes_previos = set(FacturaImportBatch.objects.values_list("pk", flat=True))
 
     def limpiar():
-        ConciliacionDian.objects.filter(
-            batch__in=FacturaImportBatch.objects.exclude(pk__in=lotes_previos)
-        ).delete()
-        FacturaImportBatch.objects.exclude(pk__in=lotes_previos).delete()
+        nuestros = FacturaImportBatch.objects.exclude(pk__in=lotes_previos)
+        PropuestaCorreccion.objects.filter(linea__conciliacion__batch__in=nuestros).delete()
+        ConciliacionDian.objects.filter(batch__in=nuestros).delete()
+        nuestros.delete()
         Factura.objects.filter(numero__startswith="CNCSMK-").delete()
 
     ctx.cleanup(limpiar)
@@ -168,3 +174,44 @@ def run(ctx):
     ctx.check(
         "no se creo ninguna factura", Factura.objects.count() == creadas == facturas_previas + 3
     )
+
+    # ------------------------------------------------------------------ propuestas (Fase 4)
+    from django.contrib.auth import get_user_model
+
+    User = get_user_model()
+    operador = User.objects.create_user(
+        email="smk-conciliacion-operador@sintel.local", password=ctx._clave, rol="OPERADOR"
+    )
+    ctx.cleanup(lambda: User.objects.filter(pk=operador.pk).delete())
+    lineas = ctx.api("get", f"{CON}{c['uuid']}/lineas/?page_size=50", ctx.admin).json()["results"]
+    por_total = next(x for x in lineas if any(d["campo"] == "total" for d in x["diferencias"]))
+    sin_erp = next(x for x in lineas if x["regla"] == "R1")
+    ctx.check("la linea expone su uuid y no su id", "uuid" in por_total and "id" not in por_total)
+    antes_hash = list(Factura.objects.filter(numero__startswith="CNCSMK-").values_list("pk", "total", "updated_at"))
+
+    cuerpo = {"linea_uuid": por_total["uuid"], "tipo": "CORREGIR_DATOS", "motivo": "El total de la DIAN"}
+    ctx.check("VISOR no propone (403)", ctx.api("post", PROP, ctx.visor, json=cuerpo).status_code == 403)
+    r = ctx.api("post", PROP, operador, json=cuerpo)
+    ctx.check("OPERADOR propone (201, pendiente)", r.status_code == 201 and r.json()["estado"] == "PENDIENTE", r.text[:200])
+    pid = r.json()["uuid"]
+    ctx.check(
+        "una linea no admite dos propuestas vivas (422)",
+        ctx.api("post", PROP, operador, json={**cuerpo, "tipo": "ACEPTAR_DIFERENCIA"}).status_code == 422,
+    )
+    ctx.check("OPERADOR no aprueba (403)", ctx.api("post", f"{PROP}{pid}/aprobar/", operador, json={}).status_code == 403)
+    ctx.check("rechazar sin motivo (422)", ctx.api("post", f"{PROP}{pid}/rechazar/", ctx.admin, json={}).status_code == 422)
+    r = ctx.api("post", f"{PROP}{pid}/aprobar/", ctx.admin, json={"motivo": "ok"})
+    ctx.check("ADMIN aprueba (200)", r.status_code == 200 and r.json()["estado"] == "APROBADA", r.text[:200])
+    ctx.check("aprobar de nuevo (422)", ctx.api("post", f"{PROP}{pid}/aprobar/", ctx.admin, json={}).status_code == 422)
+    det = ctx.api("get", f"{PROP}{pid}/", ctx.admin).json()
+    ctx.check("bitacora CREAR y APROBAR", [e["accion"] for e in det["eventos"]] == ["CREAR", "APROBAR"])
+
+    r = ctx.api("post", PROP, ctx.admin, json={"linea_uuid": sin_erp["uuid"], "tipo": "CARGAR_XML", "motivo": "Falta el XML"})
+    ctx.check("lo que crea un ADMIN queda aprobado", r.status_code == 201 and r.json()["estado"] == "APROBADA", r.text[:200])
+    lineas = ctx.api("get", f"{CON}{c['uuid']}/lineas/?page_size=50", ctx.admin).json()["results"]
+    ctx.check("la tabla muestra el estado de la propuesta", sum(1 for x in lineas if x["propuesta"]) == 2)
+    ctx.check(
+        "aprobar propuestas no cambio ninguna factura",
+        antes_hash == list(Factura.objects.filter(numero__startswith="CNCSMK-").values_list("pk", "total", "updated_at")),
+    )
+    ctx.check("VISOR no lista propuestas (403)", ctx.api("get", PROP, ctx.visor).status_code == 403)

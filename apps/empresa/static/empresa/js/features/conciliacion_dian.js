@@ -12,6 +12,7 @@
 
   const API_PREVIEW = '/api/v1/facturas/import-list/preview/';
   const API_CON = '/api/v1/facturas/conciliacion-dian/';
+  const API_PROP = '/api/v1/facturas/propuestas-dian/';
   const ESTADOS = {
     CONCILIADO: { texto: 'Conciliado', chip: 'erp-dian__chip--ok' },
     POR_REVISAR: { texto: 'Por revisar', chip: 'erp-dian__chip--aviso' },
@@ -32,6 +33,19 @@
     ASIENTO_APROBADO: 'Asiento aprobado',
   };
   const TAMANO_PAGINA = 50;
+  const TIPOS_PROPUESTA = {
+    CARGAR_XML: ['Cargar el XML del documento', 'El ERP no tiene este documento: se pide cargar su XML (no se crea nada con solo el listado).'],
+    CORREGIR_DATOS: ['Corregir los datos según la DIAN', 'Se propone llevar a la factura los valores que dice la DIAN en los campos que difieren.'],
+    ACEPTAR_DIFERENCIA: ['Aceptar la diferencia sin cambios', 'Se deja constancia de que la diferencia es conocida y no se corrige.'],
+  };
+  const ESTADOS_PROPUESTA = {
+    PENDIENTE: ['Pendiente de aprobación', 'erp-dian__chip--aviso'],
+    APROBADA: ['Aprobada', 'erp-dian__chip--ok'],
+    RECHAZADA: ['Rechazada', 'erp-dian__chip--alerta'],
+    CANCELADA: ['Cancelada', ''],
+    APLICADA: ['Aplicada', 'erp-dian__chip--ok'],
+  };
+  const CAMPOS_CORREGIBLES = ['fecha', 'total', 'emisor_nit', 'receptor_nit'];
 
   const el = (tag, clase, texto) => {
     const n = d.createElement(tag);
@@ -40,6 +54,9 @@
     return n;
   };
   const q = (raiz, rol) => raiz.querySelector('[data-dian-con-' + rol + ']');
+  // Los modales viven en <body> (fuera de la pestaña): se buscan en todo el documento.
+  const g = (rol) => d.querySelector('[data-dian-con-' + rol + ']');
+  const modal = (rol) => w.bootstrap.Modal.getOrCreateInstance(g(rol));
   const cop = (v) => (v === null || v === undefined || v === '' ? '—' : new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }).format(Number(v)));
   const fecha = (iso) => (iso ? String(iso).slice(0, 10).split('-').reverse().join('/') : '—');
 
@@ -116,6 +133,7 @@
   }
 
   async function cargarLineas(raiz, uuid, estadoFiltro, pagina) {
+    raiz._con = { uuid, filtro: estadoFiltro, pagina };
     estado(raiz, 'progreso', 'Cargando el detalle…');
     const url = API_CON + uuid + '/lineas/?page_size=' + TAMANO_PAGINA + '&page=' + pagina + (estadoFiltro ? '&estado=' + encodeURIComponent(estadoFiltro) : '');
     const r = await w.Sintel.Core.Http.request('GET', url);
@@ -125,7 +143,7 @@
     caja.replaceChildren();
     const filas = r.data.results || [];
     if (!filas.length) { caja.appendChild(el('p', 'erp-dian__vacio', 'No hay líneas para este filtro.')); return; }
-    const t = tabla(['Estado', 'Sentido', 'Documento', 'Fecha', 'Total DIAN', 'Total ERP', 'Qué pasa', 'Contabilidad'], [4, 5]);
+    const t = tabla(['Estado', 'Sentido', 'Documento', 'Fecha', 'Total DIAN', 'Total ERP', 'Qué pasa', 'Contabilidad', 'Propuesta'], [4, 5]);
     filas.forEach((l) => {
       const f = l.valores_fuente || {};
       const e = l.valores_erp || {};
@@ -142,6 +160,7 @@
       que.style.minWidth = '16rem';
       if (REGLAS[l.regla] && l.estado !== 'CONCILIADO') que.title = REGLAS[l.regla];
       celda(tr, l.factura_uuid ? CONTABILIDAD[l.contabilidad] || l.contabilidad : '—');
+      tr.appendChild(celdaPropuesta(raiz, l));
       t.cuerpo.appendChild(tr);
     });
     caja.appendChild(t.wrap);
@@ -157,6 +176,129 @@
       nav.appendChild(b);
     });
     caja.appendChild(nav);
+  }
+
+
+  // ------------------------------------------------------------------ propuestas
+  const recargar = (raiz) => raiz._con && cargarLineas(raiz, raiz._con.uuid, raiz._con.filtro, raiz._con.pagina);
+
+  function avisoModal(rol, tipo, texto) {
+    const e = g(rol);
+    if (!tipo) { e.className = 'erp-dian__estado d-none mt-2'; e.textContent = ''; return; }
+    e.className = 'erp-dian__estado erp-dian__estado--' + tipo + ' mt-2';
+    e.textContent = texto;
+  }
+
+  function tiposPara(l) {
+    const hayCorregible = (l.diferencias || []).some((x) => CAMPOS_CORREGIBLES.includes(x.campo));
+    if (!l.factura_uuid) return l.fila ? ['CARGAR_XML'] : [];
+    return hayCorregible ? ['CORREGIR_DATOS', 'ACEPTAR_DIFERENCIA'] : ['ACEPTAR_DIFERENCIA'];
+  }
+
+  function celdaPropuesta(raiz, l) {
+    const td = el('td');
+    if (l.propuesta) {
+      const info = ESTADOS_PROPUESTA[l.propuesta.estado] || [l.propuesta.estado, ''];
+      const b = el('button', 'btn btn-link btn-sm p-0 text-decoration-none');
+      b.type = 'button';
+      b.appendChild(el('span', 'erp-dian__chip text-nowrap ' + info[1], info[0]));
+      b.addEventListener('click', () => abrirPropuesta(raiz, l.propuesta.uuid));
+      td.appendChild(b);
+      return td;
+    }
+    if (!['POR_REVISAR', 'CONFLICTO'].includes(l.estado) || !tiposPara(l).length) { td.textContent = '—'; return td; }
+    const b = el('button', 'btn btn-sm btn-outline-primary text-nowrap', 'Proponer');
+    b.type = 'button';
+    b.addEventListener('click', () => abrirProponer(raiz, l));
+    td.appendChild(b);
+    return td;
+  }
+
+  function abrirProponer(raiz, l) {
+    const tipos = tiposPara(l);
+    const sel = g('proponer-tipo');
+    sel.replaceChildren();
+    tipos.forEach((t) => { const o = el('option', null, TIPOS_PROPUESTA[t][0]); o.value = t; sel.appendChild(o); });
+    const ayuda = () => { g('proponer-ayuda').textContent = TIPOS_PROPUESTA[sel.value][1]; };
+    sel.onchange = ayuda;
+    ayuda();
+    const f = l.valores_fuente || {};
+    g('proponer-resumen').textContent = (f.numero || l.identidad) + ' · ' + detalleDiferencias(l);
+    g('proponer-motivo').value = '';
+    avisoModal('proponer-estado', null);
+    const enviar = g('proponer-enviar');
+    enviar.disabled = false;
+    enviar.onclick = async () => {
+      const motivo = g('proponer-motivo').value.trim();
+      if (!motivo) { avisoModal('proponer-estado', 'error', 'Explica el motivo de la propuesta.'); return; }
+      enviar.disabled = true;
+      const r = await w.Sintel.Core.Http.request('POST', API_PROP, { linea_uuid: l.uuid, tipo: sel.value, motivo });
+      enviar.disabled = false;
+      if (!r.ok) { avisoModal('proponer-estado', 'error', mensajeError(r)); return; }
+      modal('proponer-modal').hide();
+      await recargar(raiz);
+      estado(raiz, 'ok', r.data.estado === 'APROBADA' ? 'Propuesta registrada y aprobada (la creó un ADMIN).' : 'Propuesta registrada; queda pendiente de aprobación.');
+    };
+    modal('proponer-modal').show();
+  }
+
+  function lista(titulo, filas) {
+    const caja = el('div', 'mb-3');
+    caja.appendChild(el('div', 'erp-dian__sub', titulo));
+    const ul = el('ul', 'erp-dian__lista-simple mb-0');
+    filas.forEach((t) => ul.appendChild(el('li', null, t)));
+    caja.appendChild(ul);
+    return caja;
+  }
+
+  const valor = (k, v) => k + ': ' + (k === 'total' ? cop(v) : v === null || v === undefined ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+
+  async function abrirPropuesta(raiz, uuid) {
+    avisoModal('propuesta-estado', null);
+    const r = await w.Sintel.Core.Http.request('GET', API_PROP + uuid + '/');
+    if (!r.ok) { estado(raiz, 'error', mensajeError(r)); return; }
+    const p = r.data;
+    const info = ESTADOS_PROPUESTA[p.estado] || [p.estado, ''];
+    const cuerpo = g('propuesta-cuerpo');
+    cuerpo.replaceChildren();
+    const cab = el('div', 'd-flex flex-wrap align-items-center gap-2 mb-2');
+    cab.appendChild(el('strong', null, (TIPOS_PROPUESTA[p.tipo] || [p.tipo])[0]));
+    cab.appendChild(el('span', 'erp-dian__chip ' + info[1], info[0]));
+    cuerpo.appendChild(cab);
+    cuerpo.appendChild(el('p', 'mb-2', 'Motivo: ' + p.motivo));
+    cuerpo.appendChild(el('p', 'erp-dian__hint', 'Propuesta por ' + (p.creada_por || '—') + (p.resuelta_por ? ' · resuelta por ' + p.resuelta_por : '') + (p.motivo_resolucion ? ' · «' + p.motivo_resolucion + '»' : '')));
+    const claves = Object.keys(p.valores_propuestos || {});
+    if (claves.length) {
+      cuerpo.appendChild(lista('Hoy en el ERP', claves.map((k) => valor(k, (p.valores_actuales || {})[k]))));
+      cuerpo.appendChild(lista('Según la DIAN (se propondría)', claves.map((k) => valor(k, p.valores_propuestos[k]))));
+    }
+    if ((p.advertencias || []).length) cuerpo.appendChild(lista('Ojo', p.advertencias));
+    cuerpo.appendChild(lista('Bitácora', (p.eventos || []).map((e) => fecha(e.created_at) + ' · ' + e.accion + ' · ' + (e.actor || '—') + (e.detalle ? ' · ' + e.detalle : ''))));
+    cuerpo.appendChild(el('p', 'erp-dian__hint mb-0', 'Aprobar no cambia facturas ni asientos: la aplicación controlada es una fase posterior.'));
+
+    const admin = raiz.dataset.dianAdmin === '1';
+    const pendiente = p.estado === 'PENDIENTE';
+    g('propuesta-resolver').classList.toggle('d-none', !(admin && pendiente));
+    g('propuesta-nota').value = '';
+    const mostrar = (rol, si) => g(rol).classList.toggle('d-none', !si);
+    mostrar('propuesta-aprobar', admin && pendiente);
+    mostrar('propuesta-rechazar', admin && pendiente);
+    mostrar('propuesta-cancelar', pendiente);
+    const accion = (rol, ruta, exigeNota) => {
+      g(rol).onclick = async () => {
+        const nota = g('propuesta-nota').value.trim();
+        if (exigeNota && !nota) { avisoModal('propuesta-estado', 'error', 'Indica por qué se rechaza.'); return; }
+        const res = await w.Sintel.Core.Http.request('POST', API_PROP + uuid + '/' + ruta + '/', ruta === 'cancelar' ? {} : { motivo: nota });
+        if (!res.ok) { avisoModal('propuesta-estado', 'error', mensajeError(res)); return; }
+        modal('propuesta-modal').hide();
+        await recargar(raiz);
+        estado(raiz, 'ok', 'Propuesta ' + (ESTADOS_PROPUESTA[res.data.estado] || [res.data.estado])[0].toLowerCase() + '.');
+      };
+    };
+    accion('propuesta-aprobar', 'aprobar', false);
+    accion('propuesta-rechazar', 'rechazar', true);
+    accion('propuesta-cancelar', 'cancelar', false);
+    modal('propuesta-modal').show();
   }
 
   async function abrir(raiz, uuid) {
@@ -231,6 +373,7 @@
     const raiz = d.querySelector('[data-dian-modulo]');
     if (!raiz || raiz.dataset.dianConListo || !q(raiz, 'archivo')) return;
     raiz.dataset.dianConListo = '1';
+    ['proponer-modal', 'propuesta-modal'].forEach((rol) => d.body.appendChild(g(rol)));
     const input = q(raiz, 'archivo');
     input.addEventListener('change', () => { q(raiz, 'ejecutar').disabled = !input.files.length; });
     q(raiz, 'ejecutar').addEventListener('click', () => ejecutar(raiz));

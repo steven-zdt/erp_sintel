@@ -10,7 +10,7 @@ Crear una conciliacion no crea ni modifica facturas, terceros ni asientos.
 """
 
 from django.shortcuts import get_object_or_404
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_field
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -61,11 +61,32 @@ class ConciliacionDianCrearSerializer(serializers.Serializer):
 class ConciliacionDianLineaSerializer(serializers.ModelSerializer):
     factura_uuid = serializers.UUIDField(source="factura.uuid", read_only=True, default=None)
     fila = serializers.IntegerField(source="fila.row_number", read_only=True, default=None)
+    propuesta = serializers.SerializerMethodField()
+
+    @extend_schema_field(
+        {
+            "type": "object",
+            "nullable": True,
+            "properties": {
+                "uuid": {"type": "string", "format": "uuid"},
+                "tipo": {"type": "string"},
+                "estado": {"type": "string"},
+            },
+        }
+    )
+    def get_propuesta(self, linea):
+        """La propuesta mas reciente de la linea (la viva si la hay), para pintar su estado en la tabla."""
+        propuestas = sorted(linea.propuestas.all(), key=lambda p: p.id, reverse=True)
+        vivas = [p for p in propuestas if p.estado in ("PENDIENTE", "APROBADA", "APLICADA")]
+        elegida = (vivas or propuestas or [None])[0]
+        if elegida is None:
+            return None
+        return {"uuid": str(elegida.uuid), "tipo": elegida.tipo, "estado": elegida.estado}
 
     class Meta:
         model = ConciliacionDianLinea
         fields = [
-            "id",
+            "uuid",
             "fila",
             "factura_uuid",
             "regla",
@@ -77,6 +98,7 @@ class ConciliacionDianLineaSerializer(serializers.ModelSerializer):
             "diferencias",
             "contabilidad",
             "mensaje",
+            "propuesta",
         ]
         read_only_fields = fields
 
@@ -118,7 +140,7 @@ class ConciliacionDianViewSet(ServiceErrorMixin, BaseModelViewSet):
     @action(detail=True, methods=["get"], url_path="lineas")
     def lineas(self, request, uuid=None):
         conciliacion = self.get_object()
-        qs = conciliacion.lineas.select_related("fila", "factura").order_by("id")
+        qs = conciliacion.lineas.select_related("fila", "factura").prefetch_related("propuestas").order_by("id")
         estado = request.query_params.get("estado")
         if estado:
             if estado not in ConciliacionDianLinea.Estado.values:

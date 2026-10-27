@@ -563,6 +563,7 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-dian__estado { font-size: 0.85rem; margin: 0.6rem 0; padding: 0.45rem 0.7rem; border-radius: 8px; }
 .erp-dian__estado--progreso { background: #eff6ff; color: #1e40af; }
 .erp-dian__estado--error { background: #fef2f2; color: #991b1b; }
+.erp-dian__estado--ok { background: #f0fdf4; color: #166534; }
 .erp-dian__datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.55rem 1.25rem; margin: 0 0 1rem; }
 .erp-dian__datos--compacto { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0.4rem 0; }
 .erp-dian__datos dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--erp-ink-soft, #6b7280); font-weight: 600; }

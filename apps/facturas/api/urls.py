@@ -22,6 +22,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from apps.facturas.api.conciliacion_views import ConciliacionDianViewSet
+from apps.facturas.api.propuesta_views import PropuestaCorreccionViewSet
 from apps.facturas.api.views_mail_ingestion import (
     MailIngestionCandidateIgnoreAPIView,
     MailIngestionCandidateRevalidateAPIView,
@@ -55,6 +56,7 @@ router.register(
     r"notas-credito", NotaCreditoViewSet, basename="nota-credito"
 )  # # WARNING: ANTES de r''
 router.register(r"conciliacion-dian", ConciliacionDianViewSet, basename="conciliacion-dian")
+router.register(r"propuestas-dian", PropuestaCorreccionViewSet, basename="propuesta-dian")
 router.register(
     r"items-factura", ItemFacturaViewSet, basename="item-factura"
 )  # # WARNING: ANTES de r''

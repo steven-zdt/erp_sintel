@@ -1812,9 +1812,90 @@ class ConciliacionDianLinea(BaseModel):
         max_length=20, choices=Contabilidad.choices, default=Contabilidad.NO_APLICA
     )
     mensaje = models.CharField(max_length=300, blank=True, default="")
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
 
     class Meta(BaseModel.Meta):
         verbose_name = _("Linea de conciliacion DIAN")
         verbose_name_plural = _("Lineas de conciliacion DIAN")
         ordering = ("id",)
         indexes = [models.Index(fields=["conciliacion", "estado"])]
+
+
+class PropuestaCorreccion(BaseModel):
+    """
+    Propuesta de correccion nacida de una linea de conciliacion DIAN (conector DIAN, Fase 4).
+
+    SOLO registra y aprueba la decision: aprobar NO cambia ninguna factura, tercero ni asiento. Aplicarla es la
+    Fase 5 (`APLICADA` queda reservado y hoy ningun servicio llega a el). `hash_documento` fija como estaba la factura
+    al proponer para que la aplicacion detecte que cambio despues.
+    """
+
+    class Tipo(models.TextChoices):
+        CARGAR_XML = "CARGAR_XML", _("Cargar el XML del documento que el ERP no tiene")
+        CORREGIR_DATOS = "CORREGIR_DATOS", _("Corregir datos de la factura segun la DIAN")
+        ACEPTAR_DIFERENCIA = "ACEPTAR_DIFERENCIA", _("Aceptar la diferencia sin cambios")
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", _("Pendiente de aprobacion")
+        APROBADA = "APROBADA", _("Aprobada")
+        RECHAZADA = "RECHAZADA", _("Rechazada")
+        CANCELADA = "CANCELADA", _("Cancelada")
+        APLICADA = "APLICADA", _("Aplicada")  # reservado (Fase 5)
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    linea = models.ForeignKey(
+        ConciliacionDianLinea, on_delete=models.PROTECT, related_name="propuestas"
+    )
+    tipo = models.CharField(max_length=20, choices=Tipo.choices)
+    estado = models.CharField(
+        max_length=12, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True
+    )
+    motivo = models.TextField()
+    valores_actuales = models.JSONField(default=dict, blank=True)
+    valores_propuestos = models.JSONField(default=dict, blank=True)
+    evidencia = models.JSONField(default=dict, blank=True)
+    advertencias = models.JSONField(default=list, blank=True)
+    hash_documento = models.CharField(max_length=64, blank=True, default="")
+    creada_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    resuelta_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    resuelta_en = models.DateTimeField(null=True, blank=True)
+    motivo_resolucion = models.TextField(blank=True, default="")
+    resultado = models.JSONField(default=dict, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Propuesta de correccion DIAN")
+        verbose_name_plural = _("Propuestas de correccion DIAN")
+        ordering = ("-created_at",)
+        constraints = [
+            # Una linea tiene a lo sumo UNA propuesta viva: la rechazada o cancelada deja proponer otra.
+            models.UniqueConstraint(
+                fields=["linea"],
+                condition=models.Q(estado__in=["PENDIENTE", "APROBADA", "APLICADA"]),
+                name="fact_propuesta_dian_una_viva_por_linea",
+            )
+        ]
+
+    def __str__(self):
+        return f"Propuesta {self.tipo} ({self.estado})"
+
+
+class PropuestaCorreccionEvento(BaseModel):
+    """Bitacora inmutable de una propuesta: quien hizo que y en que estado la dejo."""
+
+    propuesta = models.ForeignKey(PropuestaCorreccion, on_delete=models.CASCADE, related_name="eventos")
+    actor = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    accion = models.CharField(max_length=20)
+    estado_anterior = models.CharField(max_length=12, blank=True, default="")
+    estado_posterior = models.CharField(max_length=12)
+    detalle = models.TextField(blank=True, default="")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Evento de propuesta DIAN")
+        verbose_name_plural = _("Eventos de propuestas DIAN")
+        ordering = ("id",)
