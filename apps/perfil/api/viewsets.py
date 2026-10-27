@@ -8,6 +8,7 @@ ViewSets de la app perfil (/api/v1/perfil/...).
 - DELETE perfiles/<uuid>/                   -> eliminar (ADMIN)
 - GET/PATCH perfiles/me/                    -> perfil propio
 - PATCH  perfiles/<uuid>/assign-rol/        -> asignar rol (ADMIN)
+- PATCH  perfiles/<uuid>/set-active/        -> activar/desactivar usuario (ADMIN)
 - GET    perfiles/render-offcanvas/crear/   -> HTML (HTMX)
 - GET    perfiles/<uuid>/render-offcanvas/{editar,detalle}/
 """
@@ -17,6 +18,7 @@ import logging
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from django.template.loader import render_to_string
+from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -29,7 +31,12 @@ from apps.perfil.services.business_service import PerfilBusinessService
 from apps.perfil.services.selectors import DepartamentoSelector, PerfilSelector
 from apps.usuarios.models import Rol
 
-from .serializers import DepartamentoSerializer, PerfilRolSerializer, PerfilSerializer
+from .serializers import (
+    DepartamentoSerializer,
+    PerfilActivoSerializer,
+    PerfilRolSerializer,
+    PerfilSerializer,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +115,10 @@ class PerfilViewSet(BaseModelViewSet):
                 {"error": "No se puede eliminar al administrador principal."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        self.perfil_service.delete_profile(kwargs["uuid"])
+        try:
+            self.perfil_service.delete_profile(kwargs["uuid"], actor=request.user)
+        except DjangoValidationError as e:
+            return Response({"error": _mensaje(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=False, methods=["get", "patch"], url_path="me")
@@ -133,9 +143,30 @@ class PerfilViewSet(BaseModelViewSet):
         rol_serializer = PerfilRolSerializer(data=request.data)
         rol_serializer.is_valid(raise_exception=True)
         try:
-            updated = self.perfil_service.assign_rol(uuid, rol_serializer.validated_data["rol"])
+            updated = self.perfil_service.assign_rol(
+                uuid, rol_serializer.validated_data["rol"], actor=request.user
+            )
         except Perfil.DoesNotExist as e:
             return Response({"error": str(e)}, status=status.HTTP_404_NOT_FOUND)
+        except DjangoValidationError as e:
+            return Response({"error": _mensaje(e)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(self.get_serializer(updated).data)
+
+    @extend_schema(request=PerfilActivoSerializer)
+    @action(detail=True, methods=["patch"], url_path="set-active", url_name="set-active")
+    def set_active(self, request, uuid=None):
+        """Activa o desactiva el acceso del usuario (ADMIN). Un ADMIN no se desactiva a si mismo."""
+        self._require_admin("activar o desactivar usuarios")
+        serializer = PerfilActivoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            updated = self.perfil_service.set_active(
+                uuid, serializer.validated_data["activo"], actor=request.user
+            )
+        except Perfil.DoesNotExist as e:
+            return Response({"error": str(e)}, status=status.HTTP_404_NOT_FOUND)
+        except DjangoValidationError as e:
+            return Response({"error": _mensaje(e)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(updated).data)
 
     def _html(self, template, context) -> HttpResponse:

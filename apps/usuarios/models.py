@@ -2,6 +2,7 @@ import uuid
 
 from django.contrib.auth.models import AbstractUser
 from django.db import models
+from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
 
 from .managers import UserManager
@@ -37,6 +38,19 @@ class User(AbstractUser):
         verbose_name = _("Usuario")
         verbose_name_plural = _("Usuarios")
         ordering = ["email"]
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="usuarios_user_email_ci_uniq"),
+        ]
+
+    def save(self, *args, **kwargs):
+        # El email es el identificador de login: se guarda en minusculas para que "A@x.com" y
+        # "a@x.com" sean la misma cuenta.
+        if self.email:
+            self.email = self.email.strip().lower()
+            update_fields = kwargs.get("update_fields")
+            if update_fields is not None and "email" not in update_fields:
+                kwargs["update_fields"] = [*update_fields, "email"]
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return self.email or self.username

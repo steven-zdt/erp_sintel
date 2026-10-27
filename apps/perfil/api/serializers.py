@@ -17,6 +17,7 @@ class PerfilSerializer(serializers.ModelSerializer):
     user_last_name = serializers.CharField(source="user.last_name", read_only=True)
     user_full_name = serializers.SerializerMethodField()
     rol = serializers.CharField(read_only=True)
+    user_is_active = serializers.BooleanField(source="user.is_active", read_only=True)
     avatar_url = serializers.SerializerMethodField()
     available_actions = serializers.SerializerMethodField()
     permissions_context = serializers.SerializerMethodField()
@@ -40,6 +41,7 @@ class PerfilSerializer(serializers.ModelSerializer):
             "user_first_name",
             "user_last_name",
             "user_full_name",
+            "user_is_active",
             "cargo",
             "departamento_uuid",
             "departamento_nombre",
@@ -97,3 +99,7 @@ class DepartamentoSerializer(serializers.ModelSerializer):
         fields = ["uuid", "nombre", "descripcion", "activo", "created_at", "updated_at"]
         read_only_fields = ["uuid", "created_at", "updated_at"]
         extra_kwargs = {"nombre": {"validators": []}}
+
+
+class PerfilActivoSerializer(serializers.Serializer):
+    activo = serializers.BooleanField()

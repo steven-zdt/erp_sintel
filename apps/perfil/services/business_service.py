@@ -12,6 +12,7 @@ import logging
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 
 from apps.empresa.models import Empresa
 from apps.perfil.models import Departamento, Perfil
@@ -32,6 +33,30 @@ class PerfilBusinessService:
         if not user.email:
             return False
         return Empresa.objects.filter(owner_email__iexact=user.email).exists()
+
+    @staticmethod
+    def _tiene_poder_admin(user) -> bool:
+        return user.is_superuser or user.rol == Rol.ADMIN
+
+    @classmethod
+    def _proteger_admin(cls, user, actor, accion: str) -> None:
+        """Quien administra no puede quedarse (ni dejar al ERP) sin un ADMIN: un ADMIN no se quita el acceso
+        a si mismo, nadie se lo quita al administrador principal y siempre queda otro ADMIN activo."""
+        if not cls._tiene_poder_admin(user):
+            return
+        if actor is not None and actor.pk == user.pk:
+            raise ValidationError(f"No puedes {accion} tu propio usuario administrador.")
+        if cls.is_primary_admin(user):
+            raise ValidationError(f"No se puede {accion} al administrador principal.")
+        User = get_user_model()
+        quedan = (
+            User.objects.filter(is_active=True)
+            .filter(Q(rol=Rol.ADMIN) | Q(is_superuser=True))
+            .exclude(pk=user.pk)
+            .exists()
+        )
+        if not quedan:
+            raise ValidationError(f"No se puede {accion} al unico administrador activo.")
 
     def get_or_initialize_profile(self, user) -> Perfil:
         """Obtiene o crea el perfil del usuario.
@@ -95,6 +120,9 @@ class PerfilBusinessService:
 
         if Perfil.objects.filter(user=user).exists():
             raise ValidationError("Ya existe un perfil para este usuario.")
+        if not user.is_active:
+            user.is_active = True
+            user.save(update_fields=["is_active"])
 
         defaults = {}
         if data.get("cargo"):
@@ -139,13 +167,36 @@ class PerfilBusinessService:
     def update_profile_by_uuid(self, profile_uuid, data: dict) -> Perfil:
         return self.crud.update_profile(self.get_profile(profile_uuid), data)
 
-    def delete_profile(self, profile_uuid):
-        return self.crud.delete_profile(self.get_profile(profile_uuid))
+    def delete_profile(self, profile_uuid, actor=None):
+        """Elimina el perfil Y desactiva al usuario: sin esto seguiria entrando con su rol y el perfil se
+        recrearia solo al primer uso."""
+        profile = self.get_profile(profile_uuid)
+        self._proteger_admin(profile.user, actor, "eliminar")
+        with transaction.atomic():
+            user = profile.user
+            if user.is_active:
+                user.is_active = False
+                user.save(update_fields=["is_active"])
+            return self.crud.delete_profile(profile)
 
-    def assign_rol(self, profile_uuid, new_rol: str) -> Perfil:
+    def assign_rol(self, profile_uuid, new_rol: str, actor=None) -> Perfil:
         if new_rol not in Rol.values:
             raise ValidationError(f"Rol invalido: '{new_rol}'. Opciones validas: {Rol.values}")
-        return self.crud.assign_rol(self.get_profile(profile_uuid), new_rol)
+        profile = self.get_profile(profile_uuid)
+        if new_rol != Rol.ADMIN:
+            self._proteger_admin(profile.user, actor, "quitar el rol de administrador a")
+        return self.crud.assign_rol(profile, new_rol)
+
+    def set_active(self, profile_uuid, activo: bool, actor=None) -> Perfil:
+        """Activa o desactiva el acceso del usuario sin borrar su perfil ni su historial."""
+        profile = self.get_profile(profile_uuid)
+        if not activo:
+            self._proteger_admin(profile.user, actor, "desactivar")
+        user = profile.user
+        if user.is_active != activo:
+            user.is_active = activo
+            user.save(update_fields=["is_active"])
+        return profile
 
     @staticmethod
     def create_departamento(data: dict) -> Departamento:
