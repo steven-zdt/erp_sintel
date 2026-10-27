@@ -98,3 +98,13 @@ class SolicitudAprobacionDetailSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = fields
+
+
+class AprobarSolicitudInputSerializer(serializers.Serializer):
+    observacion = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class DevolverCorreccionInputSerializer(serializers.Serializer):
+    comentario = serializers.CharField(
+        required=False, allow_blank=True, help_text="Obligatorio: explica que debe corregirse."
+    )

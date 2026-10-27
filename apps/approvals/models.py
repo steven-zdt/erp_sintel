@@ -4,10 +4,9 @@ Motor generico de Solicitudes de Aprobacion - SINTEL FSD.
 App propia (app_label 'approvals'), dominio independiente de
 Compras/Requisiciones/Cotizaciones (ver PLAN_CENTRO_APROBACIONES_DASHBOARD_
 COMPRAS.md #37: "Approval SSoT = workflow de aprobacion", distinto de los
-dominios que aprueba). Fases 1-4 de ese plan: solo modelos + Service Layer,
-sin API ni UI todavia (el enganche real con RequisicionCompra.
-enviar_a_aprobacion() y el Centro de Aprobaciones del Dashboard son Fase 5+,
-DEFERRED explicito -- ver docs/approvals/APPROVALS_DESIGN.md).
+dominios que aprueba). Modelos + Service Layer + API del Centro de Aprobaciones
+(/api/v1/dashboard/aprobaciones/, solo ADMIN); el enganche con cada dominio vive
+en el registry de services/business_service.py.
 
 Decisiones de diseno relevantes (no repetir el razonamiento fuera de aqui):
 - Registry explicito en services/business_service.py (TIPO_DOCUMENTO_REGISTRY),
@@ -126,7 +125,7 @@ class SolicitudAprobacion(BaseModel):
         choices=Prioridad.choices,
         default=Prioridad.MEDIA,
         help_text=_(
-            "Calculo de riesgo/prioridad real es responsabilidad del Dashboard (Fase 8, DEFERRED) -- aqui es solo un campo de datos."
+            "La calcula el registry (services/business_service.py, clave `prioridad` de cada tipo); sin funcion queda MEDIA."
         ),
     )
     solicitante = models.ForeignKey(

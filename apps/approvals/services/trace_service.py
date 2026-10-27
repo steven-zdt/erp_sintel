@@ -70,6 +70,8 @@ class ApprovalTraceService:
             return ApprovalTraceService._trazabilidad_cotizacion(solicitud)
         if solicitud.tipo_documento == SolicitudAprobacion.TipoDocumento.PAGO_NOMINA:
             return ApprovalTraceService._trazabilidad_pago_nomina(solicitud)
+        if solicitud.tipo_documento == SolicitudAprobacion.TipoDocumento.PAGO_NOMINA_INDIVIDUAL:
+            return ApprovalTraceService._trazabilidad_pago_nomina_individual(solicitud)
         return _dto_vacio(solicitud)
 
     @staticmethod
@@ -422,4 +424,37 @@ class ApprovalTraceService:
             "empleados_count": agregados["empleados_count"] or 0,
         }
         dto["alerts"] = []
+        return dto
+
+    @staticmethod
+    def _trazabilidad_pago_nomina_individual(solicitud: SolicitudAprobacion) -> dict:
+        """Devengo individual enviado a revision (sin rama propia hasta la auditoria de approvals)."""
+        from apps.empleados.models import Devengo
+
+        dto = _dto_vacio(solicitud)
+
+        devengo = (
+            Devengo.objects.filter(uuid=solicitud.objeto_uuid).select_related("empleado").first()
+        )
+        if not devengo:
+            return dto
+
+        nodo = {
+            "tipo": "PAGO_NOMINA_INDIVIDUAL",
+            "uuid": str(devengo.uuid),
+            "numero": f"{devengo.periodo_mes} · {devengo.empleado.nombre_completo}",
+            "estado": devengo.estado_pago,
+            "valor": str(devengo.neto_pagar or 0),
+            "fecha": devengo.fecha_pago.isoformat() if devengo.fecha_pago else None,
+        }
+        dto["nodes"].append(nodo)
+        dto["origin"] = nodo
+
+        dto["financial_summary"] = {
+            "neto_pagar": str(devengo.neto_pagar or 0),
+            "periodo_mes": devengo.periodo_mes,
+            "empleado_nombre": devengo.empleado.nombre_completo,
+        }
+        if devengo.anulado:
+            dto["alerts"] = ["El devengo esta anulado."]
         return dto

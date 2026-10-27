@@ -12,8 +12,14 @@ del dominio que la necesita: OC, Cotizacion, Nomina, Proyecto).
 
 import logging
 
+from django.core.exceptions import ObjectDoesNotExist
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.http import Http404
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied as DRFPermissionDenied
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
@@ -25,9 +31,24 @@ from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.permissions import IsAdminRole
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
-from .serializers import SolicitudAprobacionDetailSerializer, SolicitudAprobacionListSerializer
+from .serializers import (
+    AprobarSolicitudInputSerializer,
+    DevolverCorreccionInputSerializer,
+    SolicitudAprobacionDetailSerializer,
+    SolicitudAprobacionListSerializer,
+)
 
 logger = logging.getLogger(__name__)
+
+# Errores que los servicios lanzan a proposito; el resto sube al manejador global.
+ERRORES_DE_SERVICIO = (
+    DRFValidationError,
+    DjangoValidationError,
+    DRFPermissionDenied,
+    ObjectDoesNotExist,
+    Http404,
+    ValueError,
+)
 
 
 class SolicitudAprobacionViewSet(
@@ -72,7 +93,7 @@ class SolicitudAprobacionViewSet(
         try:
             data = SolicitudAprobacionSelector.get_resumen()
             return Response(data, status=status.HTTP_200_OK)
-        except Exception as e:
+        except ERRORES_DE_SERVICIO as e:
             return self.handle_service_error(e)
 
     @action(detail=False, methods=["post"], url_path="dt")
@@ -112,9 +133,10 @@ class SolicitudAprobacionViewSet(
             solicitud = self.get_object()
             dto = self.service_trazabilidad(solicitud)
             return Response(dto, status=status.HTTP_200_OK)
-        except Exception as e:
+        except ERRORES_DE_SERVICIO as e:
             return self.handle_service_error(e)
 
+    @extend_schema(request=AprobarSolicitudInputSerializer)
     @action(detail=True, methods=["post"], url_path="aprobar")
     def aprobar(self, request, uuid=None):
         try:
@@ -124,9 +146,10 @@ class SolicitudAprobacionViewSet(
                 return Response(result, status=status_code)
             out_serializer = SolicitudAprobacionDetailSerializer(result)
             return Response(out_serializer.data, status=status.HTTP_200_OK)
-        except Exception as e:
+        except ERRORES_DE_SERVICIO as e:
             return self.handle_service_error(e)
 
+    @extend_schema(request=DevolverCorreccionInputSerializer)
     @action(detail=True, methods=["post"], url_path="devolver-correccion")
     def devolver_correccion(self, request, uuid=None):
         """LOOP 2/21 del plan (PLAN_MARCO_APROBACIONES_EMPRESARIAL_SINTEL_
@@ -147,5 +170,5 @@ class SolicitudAprobacionViewSet(
                 return Response(result, status=status_code)
             out_serializer = SolicitudAprobacionDetailSerializer(result)
             return Response(out_serializer.data, status=status.HTTP_200_OK)
-        except Exception as e:
+        except ERRORES_DE_SERVICIO as e:
             return self.handle_service_error(e)
