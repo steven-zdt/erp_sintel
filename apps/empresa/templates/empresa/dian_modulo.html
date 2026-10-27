@@ -21,6 +21,12 @@
         <i class="bi bi-people me-2"></i>Exógena por tercero
       </button>
     </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-muisca-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-muisca"
+              type="button" role="tab" aria-controls="dian-pane-muisca" aria-selected="false">
+        <i class="bi bi-box-arrow-up-right me-2"></i>Consulta en MUISCA
+      </button>
+    </li>
   </ul>
 
   <div class="tab-content">
@@ -64,6 +70,55 @@
         </div>
         <div class="erp-dian__estado d-none" data-dian-exo-estado role="status" aria-live="polite"></div>
         <div data-dian-exo-resultado></div>
+      </section>
+    </div>
+
+    <div class="tab-pane fade" id="dian-pane-muisca" role="tabpanel" aria-labelledby="dian-muisca-tab">
+      <section class="erp-dian" aria-label="Consulta en MUISCA">
+        <div class="erp-dian__head">
+          <i class="bi bi-box-arrow-up-right erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Consulta y descarga en el portal MUISCA</h6>
+            <p class="erp-dian__hint">El ERP no se conecta al portal: esto es lo que se revisa allá y con qué datos del ERP se contrasta. Ingresa con las credenciales de la empresa en <a href="https://muisca.dian.gov.co" target="_blank" rel="noopener noreferrer">muisca.dian.gov.co</a>.</p>
+          </div>
+        </div>
+
+        <div class="erp-dian__sub">Dónde mirar</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle erp-dian__tabla">
+            <thead><tr><th>Para saber</th><th>Menú del portal</th><th>Se contrasta con</th></tr></thead>
+            <tbody>
+              <tr><td>Si hay deuda, excedentes o saldos a favor</td><td>Recaudación → Consulta Obligación Financiera</td><td>Pestaña Obligaciones</td></tr>
+              <tr><td>Una declaración presentada (PDF)</td><td>Consultar documento diligenciado: formato + número de declaración → «Archivo PDF»</td><td>Pestaña Retenciones (F-350)</td></tr>
+              <tr><td>Lo que los terceros reportan sobre la empresa</td><td>Consultar Información Exógena (por año gravable)</td><td>Pestaña Exógena por tercero</td></tr>
+              <tr><td>Lo que la empresa debe reportar a la DIAN</td><td>Presentación de Información por Envío de Archivos</td><td>Auxiliar de Exógena por tercero</td></tr>
+              <tr><td>Facturas electrónicas de venta y compra</td><td>Consultar información facturas electrónicas (por año)</td><td>Módulo Facturas</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="erp-dian__sub">Formatos para «Consultar documento diligenciado»</div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle erp-dian__tabla">
+            <thead><tr><th>Formato</th><th>Documento</th></tr></thead>
+            <tbody>
+              <tr><td>350</td><td>Declaración mensual de retención en la fuente (F-350)</td></tr>
+              <tr><td>2593</td><td>Recibo del anticipo bimestral del Régimen Simple (F-2593)</td></tr>
+              <tr><td>260</td><td>Declaración anual del Régimen Simple (F-260). Confirmar el número en el selector de formularios</td></tr>
+              <tr><td>490</td><td>Recibo oficial de pago de impuestos nacionales (F-490)</td></tr>
+              <tr><td>110</td><td>Renta del régimen ordinario. Solo hasta el año gravable anterior a la entrada al Simple</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="erp-dian__sub">Antes de declarar un periodo</div>
+        <ul class="erp-dian__lista-simple">
+          <li>El periodo contable está cerrado y los asientos del mes están aprobados (la pestaña Obligaciones lo indica).</li>
+          <li>Las retenciones del mes cuadran con las cuentas 2365 y 2367 y no quedan sin clasificar por concepto (pestaña Retenciones).</li>
+          <li>La declaración del periodo anterior aparece presentada en el portal.</li>
+          <li>Las fechas límite se toman del decreto de plazos según el último dígito del NIT, no de este panel.</li>
+        </ul>
+        <p class="erp-dian__hint mb-0">El IVA queda fuera de este módulo por alcance acordado.</p>
       </section>
     </div>
   </div>

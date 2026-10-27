@@ -117,6 +117,8 @@ def test_el_modulo_dian_del_sidebar_aparece_segun_el_rol(
         client.force_login(usuario)
         pagina[nombre] = client.get("/").content.decode()
     assert 'data-tab="dian"' in pagina["admin"] and "data-dian-modulo" in pagina["admin"]
-    assert 'data-dian-admin="1"' in pagina["admin"]
-    assert 'data-tab="dian"' in pagina["operador"] and 'data-dian-admin="1"' not in pagina["operador"]
+    assert 'data-dian-admin="1"' in pagina["admin"] and "dian-pane-muisca" in pagina["admin"]
+    assert (
+        'data-tab="dian"' in pagina["operador"] and 'data-dian-admin="1"' not in pagina["operador"]
+    )
     assert 'data-tab="dian"' not in pagina["visor"] and "data-dian-modulo" not in pagina["visor"]
