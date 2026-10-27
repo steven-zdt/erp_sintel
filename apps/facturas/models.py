@@ -1737,3 +1737,84 @@ class MailIngestionCandidate(BaseModel):
             f"MailIngestionCandidate(run={self.run_id}, "
             f"{self.numero or self.source_filename}, status={self.status})"
         )
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Conciliacion con fuentes DIAN (conector DIAN, Fase 2). SOLO LECTURA: compara un lote importado
+# (FacturaImportBatch) con las facturas del ERP y deja el resultado; no crea ni cambia facturas,
+# terceros ni asientos. Las propuestas de correccion (Fase 4) colgaran de las lineas.
+# ═══════════════════════════════════════════════════════════════════════════
+class ConciliacionDian(BaseModel):
+    """Una ejecucion de conciliacion de un lote importado contra el ERP, con su alcance y sus conteos."""
+
+    class Cobertura(models.TextChoices):
+        PARCIAL = "PARCIAL", _("Parcial: el archivo puede no traer todos los documentos del periodo")
+        COMPLETA = "COMPLETA", _("Completa: el archivo trae todos los documentos del periodo")
+
+    class Estado(models.TextChoices):
+        COMPLETADA = "COMPLETADA", _("Completada")
+        FALLIDA = "FALLIDA", _("Fallida")
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    batch = models.ForeignKey(
+        FacturaImportBatch, on_delete=models.PROTECT, related_name="conciliaciones"
+    )
+    cobertura = models.CharField(max_length=10, choices=Cobertura.choices, default=Cobertura.PARCIAL)
+    periodo_inicio = models.DateField(null=True, blank=True)
+    periodo_fin = models.DateField(null=True, blank=True)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.COMPLETADA)
+    tolerancia_documento = models.DecimalField(max_digits=12, decimal_places=2)
+    conteos = models.JSONField(default=dict, blank=True)
+    avisos = models.JSONField(default=list, blank=True)
+    creado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Conciliacion DIAN")
+        verbose_name_plural = _("Conciliaciones DIAN")
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"Conciliacion DIAN {self.uuid} ({self.estado})"
+
+
+class ConciliacionDianLinea(BaseModel):
+    """Resultado de comparar UN documento de la fuente (o UNA factura del ERP sin contraparte)."""
+
+    class Estado(models.TextChoices):
+        CONCILIADO = "CONCILIADO", _("Conciliado")
+        POR_REVISAR = "POR_REVISAR", _("Por revisar")
+        CONFLICTO = "CONFLICTO", _("Conflicto")
+        SIN_COBERTURA = "SIN_COBERTURA", _("Sin cobertura")
+
+    class Contabilidad(models.TextChoices):
+        NO_APLICA = "NO_APLICA", _("No aplica")
+        SIN_ASIENTO = "SIN_ASIENTO", _("Sin asiento")
+        ASIENTO_BORRADOR = "ASIENTO_BORRADOR", _("Asiento en borrador")
+        ASIENTO_APROBADO = "ASIENTO_APROBADO", _("Asiento aprobado")
+
+    conciliacion = models.ForeignKey(ConciliacionDian, on_delete=models.CASCADE, related_name="lineas")
+    fila = models.ForeignKey(
+        FacturaImportRow, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    factura = models.ForeignKey(
+        Factura, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    regla = models.CharField(max_length=4, help_text=_("R1..R9 de DIAN_RECONCILIATION_RULES.md"))
+    estado = models.CharField(max_length=14, choices=Estado.choices, db_index=True)
+    naturaleza = models.CharField(max_length=10, blank=True, default="")
+    identidad = models.CharField(max_length=120, blank=True, default="")
+    valores_fuente = models.JSONField(default=dict, blank=True)
+    valores_erp = models.JSONField(default=dict, blank=True)
+    diferencias = models.JSONField(default=list, blank=True)
+    contabilidad = models.CharField(
+        max_length=20, choices=Contabilidad.choices, default=Contabilidad.NO_APLICA
+    )
+    mensaje = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Linea de conciliacion DIAN")
+        verbose_name_plural = _("Lineas de conciliacion DIAN")
+        ordering = ("id",)
+        indexes = [models.Index(fields=["conciliacion", "estado"])]
