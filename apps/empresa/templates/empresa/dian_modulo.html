@@ -33,6 +33,14 @@
         <i class="bi bi-people me-2"></i>Exógena por tercero
       </button>
     </li>
+    {% if request.user.rol != 'VISOR' %}
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-conciliacion-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-conciliacion"
+              type="button" role="tab" aria-controls="dian-pane-conciliacion" aria-selected="false">
+        <i class="bi bi-intersect me-2"></i>Conciliación con la DIAN
+      </button>
+    </li>
+    {% endif %}
     <li class="nav-item" role="presentation">
       <button class="nav-link" id="dian-muisca-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-muisca"
               type="button" role="tab" aria-controls="dian-pane-muisca" aria-selected="false">
@@ -137,6 +145,40 @@
         <div data-dian-exo-resultado></div>
       </section>
     </div>
+
+    {% if request.user.rol != 'VISOR' %}
+    <div class="tab-pane fade" id="dian-pane-conciliacion" role="tabpanel" aria-labelledby="dian-conciliacion-tab">
+      <section class="erp-dian" aria-label="Conciliación con la DIAN">
+        <div class="erp-dian__head">
+          <i class="bi bi-intersect erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Conciliar un listado de la DIAN contra el ERP</h6>
+            <p class="erp-dian__hint">Sube el listado o el reporte de facturas descargado de la DIAN (xlsx o csv). El ERP lo compara con sus facturas y muestra lo que coincide y lo que hay que revisar. Es solo lectura: no crea ni cambia facturas, terceros ni asientos. Por ahora se compara el total, la fecha y los NIT; los listados no traen base, IVA ni retenciones.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros">
+          <label class="form-label mb-0" for="dian-con-archivo">Archivo</label>
+          <input type="file" class="form-control form-control-sm w-auto" id="dian-con-archivo" accept=".xlsx,.xls,.csv" data-dian-con-archivo>
+          <label class="form-label mb-0 ms-2" for="dian-con-cobertura">El archivo trae</label>
+          <select class="form-select form-select-sm w-auto" id="dian-con-cobertura" data-dian-con-cobertura>
+            <option value="PARCIAL" selected>Parte de los documentos</option>
+            <option value="COMPLETA">Todos los del periodo</option>
+          </select>
+          <label class="form-label mb-0 ms-2" for="dian-con-desde">Desde</label>
+          <input type="date" class="form-control form-control-sm w-auto" id="dian-con-desde" data-dian-con-desde>
+          <label class="form-label mb-0" for="dian-con-hasta">Hasta</label>
+          <input type="date" class="form-control form-control-sm w-auto" id="dian-con-hasta" data-dian-con-hasta>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-con-ejecutar disabled><i class="bi bi-play-fill me-1"></i>Conciliar</button>
+        </div>
+        <p class="erp-dian__hint">Si el periodo se deja vacío se usa el rango de fechas del archivo. «Todos los del periodo» solo si el archivo es el listado completo: así lo que el ERP tiene y el archivo no trae pasa a revisión; con «Parte de los documentos» queda «Sin cobertura».</p>
+        <div class="erp-dian__estado d-none" data-dian-con-estado role="status" aria-live="polite"></div>
+        <div data-dian-con-resumen></div>
+        <div data-dian-con-lineas></div>
+        <div class="erp-dian__sub mt-3">Conciliaciones anteriores</div>
+        <div data-dian-con-historial></div>
+      </section>
+    </div>
+    {% endif %}
 
     <div class="tab-pane fade" id="dian-pane-muisca" role="tabpanel" aria-labelledby="dian-muisca-tab">
       <section class="erp-dian" aria-label="Consulta en MUISCA">
