@@ -211,7 +211,7 @@ class CotizacionService:
         configuracion = cls.get_configuracion(datos.get("configuracion"))
         cliente = cls.get_cliente(datos.get("cliente"))
 
-        codigo_unico = cls.generar_codigo_unico(configuracion.id)
+        numero, codigo_unico = cls._reservar_numero(configuracion.id)
         header_fields = cls._build_header_fields(configuracion, datos)
 
         items_data = datos.pop("items", [])
@@ -220,7 +220,8 @@ class CotizacionService:
             cliente=cliente,
             **{c: (datos.get(c) or "") for c in cls.CAMPOS_TERCERO},
             configuracion=configuracion,
-            numero_cotizacion=str(configuracion.ultimo_numero),
+            sede=datos.get("sede"),
+            numero_cotizacion=str(numero),
             codigo_unico=codigo_unico,
             estado=Cotizacion.Estado.BORRADOR,
             **header_fields,
@@ -241,6 +242,11 @@ class CotizacionService:
 
     @classmethod
     def generar_codigo_unico(cls, perfil_id):
+        return cls._reservar_numero(perfil_id)[1]
+
+    @classmethod
+    def _reservar_numero(cls, perfil_id):
+        """Reserva el siguiente consecutivo bajo bloqueo; devuelve (numero, codigo_unico)."""
         configuracion = (
             ConfiguracionCotizacion.objects.select_for_update().filter(id=perfil_id).first()
         )
@@ -253,7 +259,7 @@ class CotizacionService:
 
         prefijo = configuracion.prefijo_secuencia or ""
         sufijo = configuracion.sufijo_secuencia or ""
-        return f"{prefijo}{siguiente:04d}{sufijo}"
+        return siguiente, f"{prefijo}{siguiente:04d}{sufijo}"
 
     @staticmethod
     def calcular_totales(cotizacion_id):
@@ -338,6 +344,7 @@ class CotizacionService:
             "cliente",
             *cls.CAMPOS_TERCERO,
             "configuracion",
+            "sede",
             "tipo_cotizacion",
             "fecha_emision",
             "iva_porcentaje",
@@ -361,6 +368,13 @@ class CotizacionService:
                     update_data[field] = cls.get_configuracion(val)
                 else:
                     update_data[field] = val
+
+        # El vencimiento deriva de la emision y de los dias de validez del perfil
+        if "fecha_emision" in update_data or "configuracion" in update_data:
+            config = update_data.get("configuracion") or instance.configuracion
+            emision = update_data.get("fecha_emision") or instance.fecha_emision
+            dias_validez = int(getattr(config, "dias_validez", 15) or 15)
+            update_data["fecha_vencimiento"] = emision + timedelta(days=dias_validez)
 
         # Aplicar cambios via CRUD a la cabecera
         updated_instance = CotizacionCRUDService.update_cotizacion(instance, **update_data)
