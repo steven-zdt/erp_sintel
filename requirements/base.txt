@@ -43,6 +43,7 @@ python-docx>=1.2,<2.0
 
 # PDF (cotizaciones, comprobantes)
 xhtml2pdf>=0.2.24,<0.3
+pypdf>=6.0,<7.0  # identifica formularios de la DIAN (services/declaraciones_dian); tambien lo trae xhtml2pdf
 
 # DIAN (pipeline presente, emision bloqueada en codigo)
 requests>=2.34,<3.0

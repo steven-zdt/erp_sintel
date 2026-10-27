@@ -125,6 +125,8 @@ def periodo_a_declarar(periodicidad: str, hoy: date) -> dict[str, Any] | None:
         return {
             "etiqueta": f"{anio}-B{bimestre} ({MESES[m1 - 1]}-{MESES[m2 - 1]})",
             "meses": [f"{anio}-{m1:02d}", f"{anio}-{m2:02d}"],
+            "anio": anio,
+            "bimestre": bimestre,
         }
     if periodicidad == "ANUAL":
         return {"etiqueta": str(hoy.year - 1), "meses": []}
@@ -150,6 +152,27 @@ def _contabilidad_lista(obligacion: Obligacion, periodo: dict[str, Any] | None) 
     }
 
 
+def _presentada(obligacion: Obligacion, periodo: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Declaracion cargada en el ERP para el periodo a declarar (hoy solo el F-2593)."""
+    if obligacion.formulario != "F-2593" or not periodo or "bimestre" not in periodo:
+        return None
+    Declaracion = django_apps.get_model("empresa", "DeclaracionDian")
+    d = (
+        Declaracion.objects.filter(
+            formulario="F-2593", anio=periodo["anio"], periodo=periodo["bimestre"]
+        )
+        .order_by("-fecha_pago", "-created_at")
+        .first()
+    )
+    if d is None:
+        return None
+    return {
+        "uuid": str(d.uuid),
+        "numero_formulario": d.numero_formulario,
+        "fecha_pago": d.fecha_pago.isoformat() if d.fecha_pago else None,
+    }
+
+
 def obligaciones_dian(empresa: Empresa, hoy: date | None = None) -> dict[str, Any]:
     hoy = hoy or date.today()
     codigos = _codigos(empresa)
@@ -164,6 +187,7 @@ def obligaciones_dian(empresa: Empresa, hoy: date | None = None) -> dict[str, An
             continue
         atendidos.update(origen)
         periodo = periodo_a_declarar(ob.periodicidad, hoy)
+        presentada = _presentada(ob, periodo)
         items.append(
             {
                 "formulario": ob.formulario,
@@ -172,6 +196,7 @@ def obligaciones_dian(empresa: Empresa, hoy: date | None = None) -> dict[str, An
                 "responsabilidades_rut": origen,
                 "periodo_a_declarar": periodo["etiqueta"] if periodo else None,
                 "vencimiento": None,
+                "presentada": presentada,
                 "contabilidad": _contabilidad_lista(ob, periodo) if ob.cuentas else None,
                 "detalle": ob.detalle,
             }

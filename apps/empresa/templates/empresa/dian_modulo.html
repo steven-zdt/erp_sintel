@@ -10,6 +10,12 @@
       </button>
     </li>
     <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-declaraciones-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-declaraciones"
+              type="button" role="tab" aria-controls="dian-pane-declaraciones" aria-selected="false">
+        <i class="bi bi-file-earmark-check me-2"></i>Declaraciones presentadas
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
       <button class="nav-link" id="dian-liquidacion-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-liquidacion"
               type="button" role="tab" aria-controls="dian-pane-liquidacion" aria-selected="false">
         <i class="bi bi-calculator me-2"></i>Liquidación del periodo
@@ -38,6 +44,31 @@
   <div class="tab-content">
     <div class="tab-pane fade show active" id="dian-pane-obligaciones" role="tabpanel" aria-labelledby="dian-obligaciones-tab">
       {% include 'empresa/partials/_obligaciones_dian.html' %}
+    </div>
+
+    <div class="tab-pane fade" id="dian-pane-declaraciones" role="tabpanel" aria-labelledby="dian-declaraciones-tab">
+      <section class="erp-dian" aria-label="Declaraciones presentadas">
+        <div class="erp-dian__head">
+          <i class="bi bi-file-earmark-check erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Declaraciones presentadas (F-2593 del Simple)</h6>
+            <p class="erp-dian__hint">PDF del formulario 2593 descargado de MUISCA. El ERP lo guarda, lee sus casillas y lo contrasta con las facturas del bimestre; no presenta ni corrige nada. Lo diferente se informa para que el contador lo revise.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros">
+          <label class="form-label mb-0" for="dian-dec-anio">Año</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-dec-anio" min="2000" max="2100" step="1" data-dian-dec-anio>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-dec-consultar><i class="bi bi-search me-1"></i>Consultar</button>
+          {% if request.user.rol == 'ADMIN' %}
+          <label class="form-label mb-0 ms-3" for="dian-dec-archivo">Cargar formulario 2593 (PDF)</label>
+          <input type="file" class="form-control form-control-sm w-auto" id="dian-dec-archivo" accept="application/pdf,.pdf" multiple data-dian-dec-archivo>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-dian-dec-subir disabled><i class="bi bi-upload me-1"></i>Subir</button>
+          {% endif %}
+        </div>
+        <div class="erp-dian__estado d-none" data-dian-dec-estado role="status" aria-live="polite"></div>
+        <div data-dian-dec-resultado></div>
+        <div data-dian-dec-contraste></div>
+      </section>
     </div>
 
     <div class="tab-pane fade" id="dian-pane-liquidacion" role="tabpanel" aria-labelledby="dian-liquidacion-tab">

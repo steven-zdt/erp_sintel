@@ -146,6 +146,16 @@ def liquidacion_periodo(
     }
     if tarifa_simple is not None:
         simple["anticipo"] = _q(max(ingresos, CERO) * tarifa_simple / Decimal("100"))
+    # Referencia, no valor por defecto: la tarifa de cada bimestre la decide el contador.
+    ultima = (
+        django_apps.get_model("empresa", "DeclaracionDian")
+        .objects.filter(formulario="F-2593", tarifa__isnull=False)
+        .order_by("-anio", "-periodo", "-fecha_pago")
+        .first()
+    )
+    simple["ultima_tarifa_declarada"] = (
+        {"tarifa": ultima.tarifa, "anio": ultima.anio, "periodo": ultima.periodo} if ultima else None
+    )
 
     avisos = [
         "Valores preliminares calculados con las facturas aceptadas; el ERP no presenta ni transmite "
@@ -153,9 +163,14 @@ def liquidacion_periodo(
         "El IVA de compras es solo candidato a descontable: la procedencia la decide el contador.",
     ]
     if tarifa_simple is None:
+        referencia = (
+            f" La ultima declarada fue {ultima.tarifa} % (ano {ultima.anio}, bimestre {ultima.periodo})."
+            if ultima
+            else ""
+        )
         avisos.append(
             "Sin tarifa del Simple no se calcula el anticipo: la tarifa depende del grupo de actividad y del "
-            "rango de ingresos; la define el contador."
+            "rango de ingresos; la define el contador." + referencia
         )
     for nombre, lado in (("ventas", ventas), ("compras", compras)):
         if abs(lado["diferencia_items"]) > Decimal("1"):

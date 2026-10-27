@@ -7,6 +7,7 @@ Modelos de la empresa (single-tenant).
 
 - MailInboxConfig: buzones de correo para la ingesta de facturas (Fase 6).
 - CertificadoExistencia: certificado de existencia y representacion legal (Camara de Comercio), con su PDF.
+- DeclaracionDian: declaracion/recibo presentado ante la DIAN (hoy F-2593 del Simple), con su PDF y su lectura.
 """
 
 import uuid as uuid_module
@@ -414,3 +415,64 @@ class CertificadoExistencia(BaseModel):
 
     def __str__(self):
         return f"Certificado {self.fecha_expedicion} ({self.codigo_verificacion})"
+
+
+def _ruta_declaracion(instance, filename):
+    return f"declaraciones_dian/{instance.uuid}.pdf"
+
+
+class DeclaracionDian(BaseModel):
+    """Declaracion o recibo presentado ante la DIAN, descargado del portal (hoy el F-2593 del Regimen Simple).
+
+    El PDF se guarda en storage privado y `valores` conserva la lectura (cadenas decimales). No se editan ni se
+    borran: son el rastro de lo presentado. Una correccion es otro formulario del mismo periodo (otro numero);
+    la vigente es la de `fecha_pago` mas reciente.
+    """
+
+    FORMULARIO_F2593 = "F-2593"
+    FORMULARIO_CHOICES = [(FORMULARIO_F2593, _("F-2593 Anticipo bimestral del Regimen Simple"))]
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="declaraciones_dian")
+    formulario = models.CharField(max_length=10, choices=FORMULARIO_CHOICES, db_index=True)
+    anio = models.PositiveSmallIntegerField(db_index=True)
+    periodo = models.PositiveSmallIntegerField(help_text=_("Bimestre (1 a 6) para el F-2593"))
+    numero_formulario = models.CharField(max_length=20)
+    recibo_490 = models.CharField(max_length=20, blank=True, default="")
+    fecha_pago = models.DateField(null=True, blank=True)
+    tarifa = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True, help_text=_("Tarifa SIMPLE consolidada (%)")
+    )
+    ingresos_brutos = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    anticipo_simple = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    iva_generado = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    iva_descontable = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    valores = models.JSONField(help_text=_("Casillas leidas del formulario"))
+    detalle = models.JSONField(default=dict, blank=True, help_text=_("ICA y filas sin nombre"))
+    advertencias = models.JSONField(default=list, blank=True)
+    archivo = models.FileField(
+        storage=_certificados_storage, upload_to=_ruta_declaracion, max_length=200
+    )
+    nombre_original = models.CharField(max_length=255, blank=True, default="")
+    sha256 = models.CharField(max_length=64, db_index=True)
+    tamano = models.PositiveIntegerField(default=0)
+    subido_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Declaracion DIAN")
+        verbose_name_plural = _("Declaraciones DIAN")
+        ordering = ["-anio", "-periodo", "-fecha_pago", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "sha256"], name="unique_declaracion_dian_sha256"
+            ),
+            models.UniqueConstraint(
+                fields=["empresa", "formulario", "numero_formulario"],
+                name="unique_declaracion_dian_numero",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.formulario} {self.anio}-P{self.periodo} ({self.numero_formulario})"

@@ -1,5 +1,5 @@
 /**
- * Feature: módulo DIAN del workspace — pestañas "Liquidación del periodo", "Retenciones (F-350)" y "Exógena por tercero".
+ * Feature: módulo DIAN del workspace — pestañas "Declaraciones presentadas", "Liquidación del periodo", "Retenciones (F-350)" y "Exógena por tercero".
  *
  *   - Liquidación: GET /empresas/liquidacion-periodo/?fecha_inicio&fecha_fin&tarifa_simple (IVA, retenciones y anticipo Simple
  *     preliminares desde las facturas aceptadas; el contador digita en MUISCA).
@@ -16,6 +16,7 @@
 
   const API_RET = '/api/v1/contabilidad/asientos-contables/reporte-retenciones/';
   const API_CLASIFICAR = '/api/v1/contabilidad/retenciones/clasificar/';
+  const API_DEC = '/api/v1/empresas/declaraciones-dian/';
   const API_LIQ = '/api/v1/empresas/liquidacion-periodo/';
   const API_EXO ='/api/v1/contabilidad/asientos-contables/reporte-auxiliar-terceros/';
   const CONCEPTOS = {
@@ -174,6 +175,115 @@
     if (!r.ok) { estado(raiz, 'ret-estado', 'error', mensajeError(r)); return; }
     if (!silencioso) estado(raiz, 'ret-estado', null);
     pintarRetenciones(raiz, r.data);
+  }
+
+  // ------------------------------------------------------------------ declaraciones presentadas
+  const fechaCorta = (iso) => (iso ? iso.split('-').reverse().join('/') : '—');
+
+  function pintarContrasteDeclaracion(raiz, c) {
+    const caja = q(raiz, 'dec-contraste');
+    caja.replaceChildren();
+    caja.appendChild(el('div', 'erp-dian__sub', 'Contraste ' + c.anio + ' bimestre ' + c.periodo + ' (' + fechaCorta(c.fecha_inicio) + ' a ' + fechaCorta(c.fecha_fin) + ') · ' + c.facturas_erp + ' facturas en el ERP'));
+    const t = tabla(['Concepto', 'Declarado', 'ERP', 'Diferencia', ''], [1, 2, 3]);
+    c.lineas.forEach((l) => {
+      const tr = el('tr');
+      celda(tr, l.concepto);
+      celda(tr, cop(l.declarado), 'text-end text-tabular');
+      celda(tr, cop(l.erp), 'text-end text-tabular');
+      celda(tr, cop(l.diferencia), 'text-end text-tabular ' + (l.coincide ? '' : 'text-danger fw-semibold'));
+      celda(tr, l.coincide ? 'Coincide' : 'Revisar', l.coincide ? 'text-success' : 'text-warning-emphasis');
+      t.cuerpo.appendChild(tr);
+    });
+    caja.appendChild(t.wrap);
+    const avisos = el('ul', 'erp-dian__lista-simple');
+    (c.avisos || []).forEach((a) => avisos.appendChild(el('li', null, a)));
+    caja.appendChild(avisos);
+  }
+
+  async function contrastarDeclaracion(raiz, uuid, boton) {
+    boton.disabled = true;
+    estado(raiz, 'dec-estado', 'progreso', 'Contrastando con las facturas del ERP…');
+    const r = await w.Sintel.Core.Http.request('GET', API_DEC + uuid + '/contraste/');
+    boton.disabled = false;
+    if (!r.ok) { estado(raiz, 'dec-estado', 'error', mensajeError(r)); return; }
+    estado(raiz, 'dec-estado', null);
+    pintarContrasteDeclaracion(raiz, r.data);
+  }
+
+  function pintarDeclaraciones(raiz, filas, anio) {
+    const caja = q(raiz, 'dec-resultado');
+    caja.replaceChildren();
+    q(raiz, 'dec-contraste').replaceChildren();
+    if (!filas.length) {
+      caja.appendChild(el('p', 'erp-dian__vacio', 'No hay formularios 2593 cargados para ' + anio + '.'));
+      return;
+    }
+    const t = tabla(['Bim.', 'Formulario', 'Pago', 'Tarifa', 'Ingresos brutos', 'Anticipo', 'IVA generado', 'IVA descontable', 'Lectura', ''], [3, 4, 5, 6, 7]);
+    filas.slice().sort((a, b) => a.periodo - b.periodo).forEach((f) => {
+      const tr = el('tr', f.vigente ? '' : 'text-muted');
+      celda(tr, String(f.periodo));
+      const fcel = celda(tr, f.numero_formulario);
+      const a = el('a', 'ms-2', 'PDF');
+      a.href = f.descarga;
+      a.target = '_blank';
+      a.rel = 'noopener';
+      fcel.appendChild(a);
+      celda(tr, fechaCorta(f.fecha_pago));
+      celda(tr, f.tarifa === null ? '—' : Number(f.tarifa).toLocaleString('es-CO') + ' %', 'text-end');
+      ['ingresos_brutos', 'anticipo_simple', 'iva_generado', 'iva_descontable'].forEach((k) => celda(tr, cop(f[k]), 'text-end text-tabular'));
+      celda(tr, (f.advertencias || []).length ? f.advertencias.length + ' aviso(s)' : 'Cuadra', (f.advertencias || []).length ? 'text-warning-emphasis' : 'text-success');
+      const acc = el('td');
+      const b = el('button', 'btn btn-sm btn-outline-primary', 'Contrastar');
+      b.type = 'button';
+      b.addEventListener('click', () => contrastarDeclaracion(raiz, f.uuid, b));
+      acc.appendChild(b);
+      tr.appendChild(acc);
+      t.cuerpo.appendChild(tr);
+    });
+    caja.appendChild(t.wrap);
+  }
+
+  /** Primera carga: abre el año más reciente que tenga formularios (si no hay ninguno, el año del campo). */
+  async function primeraCargaDeclaraciones(raiz) {
+    const r = await w.Sintel.Core.Http.request('GET', API_DEC + '?formulario=F-2593');
+    const filas = r.ok ? (r.data.results || r.data) : [];
+    if (filas.length) q(raiz, 'dec-anio').value = String(Math.max(...filas.map((f) => f.anio)));
+    consultarDeclaraciones(raiz);
+  }
+
+  async function consultarDeclaraciones(raiz) {
+    const anio = q(raiz, 'dec-anio').value;
+    if (!/^\d{4}$/.test(anio)) { estado(raiz, 'dec-estado', 'error', 'Indica el año (AAAA).'); return; }
+    estado(raiz, 'dec-estado', 'progreso', 'Consultando las declaraciones…');
+    const r = await w.Sintel.Core.Http.request('GET', API_DEC + '?formulario=F-2593&anio=' + encodeURIComponent(anio));
+    if (!r.ok) { estado(raiz, 'dec-estado', 'error', mensajeError(r)); return; }
+    estado(raiz, 'dec-estado', null);
+    pintarDeclaraciones(raiz, r.data.results || r.data, anio);
+  }
+
+  async function subirDeclaraciones(raiz) {
+    const input = q(raiz, 'dec-archivo');
+    const boton = q(raiz, 'dec-subir');
+    const archivos = Array.from(input.files || []);
+    if (!archivos.length) return;
+    boton.disabled = true;
+    let nuevas = 0;
+    let repetidas = 0;
+    const fallos = [];
+    for (const archivo of archivos) {
+      if (archivo.size > 10 * 1024 * 1024) { fallos.push(archivo.name + ': supera los 10 MB'); continue; }
+      estado(raiz, 'dec-estado', 'progreso', 'Subiendo y leyendo ' + archivo.name + '…');
+      const fd = new FormData();
+      fd.append('archivo', archivo);
+      const r = await w.Sintel.Core.Http.upload('POST', API_DEC, fd);
+      if (!r.ok) { fallos.push(archivo.name + ': ' + mensajeError(r)); continue; }
+      if (r.status === 201) nuevas += 1; else repetidas += 1;
+      if (r.data && r.data.anio) q(raiz, 'dec-anio').value = String(r.data.anio);
+    }
+    input.value = '';
+    estado(raiz, 'dec-estado', fallos.length ? 'error' : 'ok',
+      nuevas + ' cargado(s), ' + repetidas + ' ya estaba(n)' + (fallos.length ? '. No se pudo: ' + fallos.join(' · ') : '.'));
+    consultarDeclaraciones(raiz);
   }
 
   // ------------------------------------------------------------------ liquidación del periodo
@@ -396,9 +506,17 @@
     });
     q(raiz, 'liq-calcular').addEventListener('click', () => calcularLiquidacion(raiz));
     q(raiz, 'liq-copiar').addEventListener('click', () => copiarLiquidacion(raiz));
+    q(raiz, 'dec-anio').value = String(ult.anio);
+    q(raiz, 'dec-consultar').addEventListener('click', () => consultarDeclaraciones(raiz));
+    const archivoDec = q(raiz, 'dec-archivo');
+    if (archivoDec) {
+      archivoDec.addEventListener('change', () => { q(raiz, 'dec-subir').disabled = !archivoDec.files.length; });
+      q(raiz, 'dec-subir').addEventListener('click', () => subirDeclaraciones(raiz));
+    }
     q(raiz, 'ret-consultar').addEventListener('click', () => consultarRetenciones(raiz, false));
     q(raiz, 'exo-consultar').addEventListener('click', () => consultarExogena(raiz));
     const pestana = (id, fn) => { const t = d.getElementById(id); if (t) t.addEventListener('shown.bs.tab', fn); };
+    pestana('dian-declaraciones-tab', () => { if (!raiz.dataset.dianDecCargado) { raiz.dataset.dianDecCargado = '1'; primeraCargaDeclaraciones(raiz); } });
     pestana('dian-liquidacion-tab', () => { if (!raiz.dataset.dianLiqCargado) { raiz.dataset.dianLiqCargado = '1'; calcularLiquidacion(raiz); } });
     pestana('dian-retenciones-tab', () => { if (!raiz.dataset.dianRetCargado) { raiz.dataset.dianRetCargado = '1'; consultarRetenciones(raiz, false); } });
     pestana('dian-exogena-tab', () => { if (!raiz.dataset.dianExoCargado) { raiz.dataset.dianExoCargado = '1'; consultarExogena(raiz); } });

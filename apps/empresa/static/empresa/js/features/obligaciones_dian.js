@@ -107,6 +107,8 @@
     const meta = el('div', 'erp-dian__item-meta');
     meta.appendChild(el('span', null, 'Responsabilidad RUT: ' + (ob.responsabilidades_rut || []).join(', ')));
     if (ob.periodo_a_declarar) meta.appendChild(el('span', null, 'Periodo a declarar: ' + ob.periodo_a_declarar));
+    if (ob.presentada) meta.appendChild(el('span', 'text-success fw-semibold', 'Presentada: formulario ' + ob.presentada.numero_formulario + (ob.presentada.fecha_pago ? ' (pago ' + ob.presentada.fecha_pago + ')' : '')));
+    else if (ob.formulario === 'F-2593') meta.appendChild(el('span', 'text-warning-emphasis', 'Sin formulario cargado para este bimestre (pestaña Declaraciones presentadas)'));
     t.appendChild(meta);
     if (ob.detalle) t.appendChild(el('p', 'erp-dian__hint mb-0', ob.detalle));
     pintarContabilidad(t, ob.contabilidad);
