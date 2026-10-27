@@ -553,3 +553,35 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-cert__cambios { margin-top: 0.8rem; padding: 0.7rem 0.9rem; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe; }
 .erp-cert__lista-cambios { margin: 0; padding-left: 1.1rem; font-size: 0.82rem; }
 .erp-cert__lista-cambios:empty { display: none; }
+
+/* Obligaciones DIAN (pestaña de Empresa) */
+.erp-dian { border: 1px solid var(--erp-border); border-radius: 10px; background: #fff; padding: 1rem 1.1rem; margin-bottom: 1.25rem; }
+.erp-dian__head { display: flex; gap: 0.7rem; align-items: flex-start; margin-bottom: 0.8rem; }
+.erp-dian__icon { font-size: 1.6rem; color: #1d4ed8; line-height: 1; }
+.erp-dian__title { font-size: 0.95rem; font-weight: 650; margin: 0; }
+.erp-dian__hint { font-size: 0.82rem; color: var(--erp-ink-soft, #6b7280); margin: 0.1rem 0 0; }
+.erp-dian__estado { font-size: 0.85rem; margin: 0.6rem 0; padding: 0.45rem 0.7rem; border-radius: 8px; }
+.erp-dian__estado--progreso { background: #eff6ff; color: #1e40af; }
+.erp-dian__estado--error { background: #fef2f2; color: #991b1b; }
+.erp-dian__datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 0.55rem 1.25rem; margin: 0 0 1rem; }
+.erp-dian__datos--compacto { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 0.4rem 0; }
+.erp-dian__datos dt { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--erp-ink-soft, #6b7280); font-weight: 600; }
+.erp-dian__datos dd { margin: 0; font-size: 0.88rem; overflow-wrap: anywhere; }
+.erp-dian .text-tabular { font-variant-numeric: tabular-nums; }
+.erp-dian__lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0.75rem; }
+.erp-dian__item { border: 1px solid var(--erp-border); border-radius: 8px; padding: 0.75rem 0.9rem; display: flex; flex-direction: column; gap: 0.35rem; }
+.erp-dian__item-cab { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; }
+.erp-dian__form { font-weight: 700; font-size: 0.95rem; }
+.erp-dian__per { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--erp-ink-soft, #6b7280); }
+.erp-dian__item-nombre { font-size: 0.87rem; }
+.erp-dian__item-meta { display: flex; flex-direction: column; font-size: 0.8rem; color: #374151; }
+.erp-dian__sub { font-size: 0.75rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.03em; color: var(--erp-ink-soft, #6b7280); }
+.erp-dian__retenciones { margin-top: 0.35rem; padding-top: 0.5rem; border-top: 1px dashed var(--erp-border); }
+.erp-dian__chips { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.3rem; }
+.erp-dian__chip { display: inline-flex; align-items: center; font-size: 0.78rem; padding: 0.2rem 0.55rem; border-radius: 999px; }
+.erp-dian__chip--ok { background: #f0fdf4; color: #166534; }
+.erp-dian__chip--aviso { background: #fffbeb; color: #92400e; }
+.erp-dian__chip--alerta { background: #fef2f2; color: #991b1b; }
+.erp-dian__nota { font-size: 0.82rem; margin-top: 0.8rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: #f3f4f6; color: #374151; }
+.erp-dian__nota--aviso { background: #fffbeb; color: #92400e; }
+.erp-dian__vacio { font-size: 0.88rem; color: var(--erp-ink-soft, #6b7280); }

@@ -1,0 +1,25 @@
+{# _obligaciones_dian.html — Obligaciones ante la DIAN derivadas de las responsabilidades del RUT (sin IVA). #}
+{# Lo pinta empresa/js/features/obligaciones_dian.js por [data-dian-*] al abrir la pestaña. Solo lectura: no declara ni paga nada. #}
+<section class="erp-dian" data-dian-root aria-label="Obligaciones DIAN">
+  <div class="erp-dian__head">
+    <i class="bi bi-clipboard2-check erp-dian__icon" aria-hidden="true"></i>
+    <div>
+      <h6 class="erp-dian__title">Obligaciones ante la DIAN</h6>
+      <p class="erp-dian__hint">Se derivan de las responsabilidades del RUT. Cada formulario muestra el periodo a declarar y si la contabilidad está lista. El IVA queda fuera de este panel.</p>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-secondary ms-auto flex-shrink-0" data-dian-refrescar>
+      <i class="bi bi-arrow-clockwise me-1"></i>Actualizar
+    </button>
+  </div>
+
+  <div class="erp-dian__estado d-none" data-dian-estado role="status" aria-live="polite"></div>
+
+  <dl class="erp-dian__datos d-none" data-dian-datos></dl>
+
+  <div class="erp-dian__lista" data-dian-lista></div>
+
+  <div class="erp-dian__nota d-none" data-dian-excluidas role="note"></div>
+  <div class="erp-dian__nota erp-dian__nota--aviso d-none" data-dian-sin-regla role="note"></div>
+
+  <p class="erp-dian__hint mt-3 mb-0" data-dian-vencimiento></p>
+</section>

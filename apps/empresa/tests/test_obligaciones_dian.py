@@ -102,3 +102,20 @@ class TestObligacionesDian:
         assert resp.status_code == 200, resp.content
         assert resp.json()["obligaciones"][0]["formulario"] == "F-350"
         assert api_visor.get(URL).status_code == 200  # solo lectura, sin datos sensibles
+
+
+@pytest.mark.django_db
+def test_la_pestana_obligaciones_dian_aparece_segun_el_rol(
+    client, empresa_simple, usuario_admin, usuario_operador, usuario_visor
+):
+    pagina = {}
+    for nombre, usuario in (
+        ("admin", usuario_admin),
+        ("operador", usuario_operador),
+        ("visor", usuario_visor),
+    ):
+        client.force_login(usuario)
+        pagina[nombre] = client.get("/").content.decode()
+    assert "subtab-dian" in pagina["admin"] and "data-dian-root" in pagina["admin"]
+    assert "subtab-dian" in pagina["operador"]
+    assert "subtab-dian" not in pagina["visor"] and "data-dian-root" not in pagina["visor"]

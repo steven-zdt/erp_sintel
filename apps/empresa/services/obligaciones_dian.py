@@ -54,7 +54,7 @@ CATALOGO: tuple[Obligacion, ...] = (
         "MENSUAL",
         ("07", "09"),
         ("2365", "2367"),
-        "Cuadre en /api/v1/contabilidad/asientos-contables/reporte-retenciones/?periodo=AAAA-MM.",
+        "Las retenciones del periodo deben cuadrar con las cuentas 2365 y 2367 del PUC.",
     ),
     Obligacion(
         "F-2593",
