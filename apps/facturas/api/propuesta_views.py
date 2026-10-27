@@ -26,6 +26,7 @@ from apps.facturas.models import (
     PropuestaCorreccion,
     PropuestaCorreccionEvento,
 )
+from apps.facturas.services.aplicacion_dian_service import AplicacionDianService
 from apps.facturas.services.propuesta_dian_service import PropuestaDianService
 from apps.perfil.services.crud_service import PerfilCRUDService
 
@@ -75,6 +76,7 @@ class PropuestaCorreccionSerializer(serializers.ModelSerializer):
             "resuelta_por",
             "resuelta_en",
             "motivo_resolucion",
+            "resultado",
             "created_at",
         ]
         read_only_fields = fields
@@ -110,7 +112,7 @@ class PropuestaCorreccionViewSet(ServiceErrorMixin, BaseModelViewSet):
     serializer_class = PropuestaCorreccionSerializer
 
     def get_permissions(self):
-        if self.action in ("aprobar", "rechazar"):
+        if self.action in ("aprobar", "rechazar", "aplicar"):
             return [IsAdminRole()]
         return super().get_permissions()
 
@@ -170,10 +172,10 @@ class PropuestaCorreccionViewSet(ServiceErrorMixin, BaseModelViewSet):
             PropuestaCorreccionSerializer(propuesta).data, status=status.HTTP_201_CREATED
         )
 
-    def _resolver(self, request, metodo, **extra):
+    def _resolver(self, request, metodo, servicio=PropuestaDianService, **extra):
         try:
             propuesta = self.get_object()
-            resuelta = getattr(PropuestaDianService, metodo)(
+            resuelta = getattr(servicio, metodo)(
                 propuesta, perfil=self._perfil(), user=request.user, **extra
             )
         except Exception as exc:
@@ -203,3 +205,9 @@ class PropuestaCorreccionViewSet(ServiceErrorMixin, BaseModelViewSet):
     @action(detail=True, methods=["post"], url_path="cancelar")
     def cancelar(self, request, uuid=None):
         return self._resolver(request, "cancelar")
+
+    @extend_schema(request=None, responses=PropuestaCorreccionSerializer)
+    @action(detail=True, methods=["post"], url_path="aplicar")
+    def aplicar(self, request, uuid=None):
+        """Aplica una propuesta APROBADA (solo ADMIN): unico camino por el que una propuesta toca el ERP."""
+        return self._resolver(request, "aplicar", servicio=AplicacionDianService)

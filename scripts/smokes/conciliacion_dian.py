@@ -187,31 +187,156 @@ def run(ctx):
     por_total = next(x for x in lineas if any(d["campo"] == "total" for d in x["diferencias"]))
     sin_erp = next(x for x in lineas if x["regla"] == "R1")
     ctx.check("la linea expone su uuid y no su id", "uuid" in por_total and "id" not in por_total)
-    antes_hash = list(Factura.objects.filter(numero__startswith="CNCSMK-").values_list("pk", "total", "updated_at"))
+    antes_hash = list(
+        Factura.objects.filter(numero__startswith="CNCSMK-").values_list(
+            "pk", "total", "updated_at"
+        )
+    )
 
-    cuerpo = {"linea_uuid": por_total["uuid"], "tipo": "CORREGIR_DATOS", "motivo": "El total de la DIAN"}
-    ctx.check("VISOR no propone (403)", ctx.api("post", PROP, ctx.visor, json=cuerpo).status_code == 403)
+    cuerpo = {
+        "linea_uuid": por_total["uuid"],
+        "tipo": "CORREGIR_DATOS",
+        "motivo": "El total de la DIAN",
+    }
+    ctx.check(
+        "VISOR no propone (403)", ctx.api("post", PROP, ctx.visor, json=cuerpo).status_code == 403
+    )
     r = ctx.api("post", PROP, operador, json=cuerpo)
-    ctx.check("OPERADOR propone (201, pendiente)", r.status_code == 201 and r.json()["estado"] == "PENDIENTE", r.text[:200])
+    ctx.check(
+        "OPERADOR propone (201, pendiente)",
+        r.status_code == 201 and r.json()["estado"] == "PENDIENTE",
+        r.text[:200],
+    )
     pid = r.json()["uuid"]
     ctx.check(
         "una linea no admite dos propuestas vivas (422)",
-        ctx.api("post", PROP, operador, json={**cuerpo, "tipo": "ACEPTAR_DIFERENCIA"}).status_code == 422,
+        ctx.api("post", PROP, operador, json={**cuerpo, "tipo": "ACEPTAR_DIFERENCIA"}).status_code
+        == 422,
     )
-    ctx.check("OPERADOR no aprueba (403)", ctx.api("post", f"{PROP}{pid}/aprobar/", operador, json={}).status_code == 403)
-    ctx.check("rechazar sin motivo (422)", ctx.api("post", f"{PROP}{pid}/rechazar/", ctx.admin, json={}).status_code == 422)
+    ctx.check(
+        "OPERADOR no aprueba (403)",
+        ctx.api("post", f"{PROP}{pid}/aprobar/", operador, json={}).status_code == 403,
+    )
+    ctx.check(
+        "rechazar sin motivo (422)",
+        ctx.api("post", f"{PROP}{pid}/rechazar/", ctx.admin, json={}).status_code == 422,
+    )
     r = ctx.api("post", f"{PROP}{pid}/aprobar/", ctx.admin, json={"motivo": "ok"})
-    ctx.check("ADMIN aprueba (200)", r.status_code == 200 and r.json()["estado"] == "APROBADA", r.text[:200])
-    ctx.check("aprobar de nuevo (422)", ctx.api("post", f"{PROP}{pid}/aprobar/", ctx.admin, json={}).status_code == 422)
+    ctx.check(
+        "ADMIN aprueba (200)",
+        r.status_code == 200 and r.json()["estado"] == "APROBADA",
+        r.text[:200],
+    )
+    ctx.check(
+        "aprobar de nuevo (422)",
+        ctx.api("post", f"{PROP}{pid}/aprobar/", ctx.admin, json={}).status_code == 422,
+    )
     det = ctx.api("get", f"{PROP}{pid}/", ctx.admin).json()
-    ctx.check("bitacora CREAR y APROBAR", [e["accion"] for e in det["eventos"]] == ["CREAR", "APROBAR"])
+    ctx.check(
+        "bitacora CREAR y APROBAR", [e["accion"] for e in det["eventos"]] == ["CREAR", "APROBAR"]
+    )
 
-    r = ctx.api("post", PROP, ctx.admin, json={"linea_uuid": sin_erp["uuid"], "tipo": "CARGAR_XML", "motivo": "Falta el XML"})
-    ctx.check("lo que crea un ADMIN queda aprobado", r.status_code == 201 and r.json()["estado"] == "APROBADA", r.text[:200])
+    r = ctx.api(
+        "post",
+        PROP,
+        ctx.admin,
+        json={"linea_uuid": sin_erp["uuid"], "tipo": "CARGAR_XML", "motivo": "Falta el XML"},
+    )
+    ctx.check(
+        "lo que crea un ADMIN queda aprobado",
+        r.status_code == 201 and r.json()["estado"] == "APROBADA",
+        r.text[:200],
+    )
     lineas = ctx.api("get", f"{CON}{c['uuid']}/lineas/?page_size=50", ctx.admin).json()["results"]
-    ctx.check("la tabla muestra el estado de la propuesta", sum(1 for x in lineas if x["propuesta"]) == 2)
+    ctx.check(
+        "la tabla muestra el estado de la propuesta", sum(1 for x in lineas if x["propuesta"]) == 2
+    )
     ctx.check(
         "aprobar propuestas no cambio ninguna factura",
-        antes_hash == list(Factura.objects.filter(numero__startswith="CNCSMK-").values_list("pk", "total", "updated_at")),
+        antes_hash
+        == list(
+            Factura.objects.filter(numero__startswith="CNCSMK-").values_list(
+                "pk", "total", "updated_at"
+            )
+        ),
     )
     ctx.check("VISOR no lista propuestas (403)", ctx.api("get", PROP, ctx.visor).status_code == 403)
+
+    # ------------------------------------------------------------------ aplicacion controlada (Fase 5)
+    CUFE_LISTADO = "9e" * 48
+    listado = factura(4, CUFE_LISTADO, "100000")
+    Factura.objects.filter(pk=listado.pk).update(
+        source_system=Factura.SourceSystem.DIAN_LISTADO,
+        subtotal=Decimal("0"),
+        impuestos=Decimal("0"),
+    )
+    contenido2 = _xlsx(
+        [["CNCSMK-4", "900111222", empresa.nit, 90000, hoy.isoformat(), CUFE_LISTADO]]
+    )
+    sub = ctx.api("post", PREVIEW, ctx.admin, files={"file": ("cncsmk2.xlsx", contenido2)})
+    ctx.check("segundo listado (preview 200)", sub.status_code == 200, sub.text[:200])
+    r = ctx.api(
+        "post",
+        CON,
+        ctx.admin,
+        json={
+            "batch_uuid": sub.json()["uuid"],
+            "periodo_inicio": hoy.isoformat(),
+            "periodo_fin": hoy.isoformat(),
+        },
+    )
+    c2 = r.json()
+    lin = ctx.api("get", f"{CON}{c2['uuid']}/lineas/?page_size=50", ctx.admin).json()["results"]
+    linea4 = next(x for x in lin if x["identidad"] == CUFE_LISTADO)
+    ctx.check("la factura de listado difiere en el total", linea4["estado"] == "POR_REVISAR")
+
+    r = ctx.api(
+        "post",
+        PROP,
+        operador,
+        json={
+            "linea_uuid": linea4["uuid"],
+            "tipo": "CORREGIR_DATOS",
+            "motivo": "Total de la DIAN",
+            "campos": ["total"],
+        },
+    )
+    pid4 = r.json()["uuid"]
+    ctx.check(
+        "aplicar una propuesta pendiente (422)",
+        ctx.api("post", f"{PROP}{pid4}/aplicar/", ctx.admin, json={}).status_code == 422,
+    )
+    ctx.api("post", f"{PROP}{pid4}/aprobar/", ctx.admin, json={})
+    ctx.check(
+        "OPERADOR no aplica (403)",
+        ctx.api("post", f"{PROP}{pid4}/aplicar/", operador, json={}).status_code == 403,
+    )
+    ctx.check(
+        "VISOR no aplica (403)",
+        ctx.api("post", f"{PROP}{pid4}/aplicar/", ctx.visor, json={}).status_code == 403,
+    )
+    ctx.check(
+        "el ERP sigue igual antes de aplicar",
+        Factura.objects.get(pk=listado.pk).total == Decimal("100000"),
+    )
+    r = ctx.api("post", f"{PROP}{pid4}/aplicar/", ctx.admin, json={})
+    ctx.check(
+        "ADMIN aplica (200, APLICADA)",
+        r.status_code == 200 and r.json()["estado"] == "APLICADA",
+        r.text[:200],
+    )
+    ctx.check(
+        "la factura de listado quedo con el total de la DIAN",
+        Factura.objects.get(pk=listado.pk).total == Decimal("90000"),
+    )
+    ctx.check(
+        "aplicar de nuevo (422)",
+        ctx.api("post", f"{PROP}{pid4}/aplicar/", ctx.admin, json={}).status_code == 422,
+    )
+
+    # la propuesta aprobada antes sobre una factura con XML (CNCSMK-2) NO se aplica: sus datos son inmutables
+    r = ctx.api("post", f"{PROP}{pid}/aplicar/", ctx.admin, json={})
+    ctx.check("factura con XML: no se corrige (422)", r.status_code == 422, r.text[:200])
+    ctx.check(
+        "y su total no cambio", Factura.objects.get(numero="CNCSMK-2").total == Decimal("238000")
+    )

@@ -274,7 +274,7 @@
     }
     if ((p.advertencias || []).length) cuerpo.appendChild(lista('Ojo', p.advertencias));
     cuerpo.appendChild(lista('Bitácora', (p.eventos || []).map((e) => fecha(e.created_at) + ' · ' + e.accion + ' · ' + (e.actor || '—') + (e.detalle ? ' · ' + e.detalle : ''))));
-    cuerpo.appendChild(el('p', 'erp-dian__hint mb-0', 'Aprobar no cambia facturas ni asientos: la aplicación controlada es una fase posterior.'));
+    cuerpo.appendChild(el('p', 'erp-dian__hint mb-0', p.estado === 'APLICADA' ? ((p.resultado && p.resultado.resumen) || 'Aplicada.') : 'Aprobar no cambia facturas ni asientos: solo «Aplicar al ERP» lo hace, y solo en facturas de listado sin XML, sin asiento y fuera de periodos cerrados.'));
 
     const admin = raiz.dataset.dianAdmin === '1';
     const pendiente = p.estado === 'PENDIENTE';
@@ -284,11 +284,12 @@
     mostrar('propuesta-aprobar', admin && pendiente);
     mostrar('propuesta-rechazar', admin && pendiente);
     mostrar('propuesta-cancelar', pendiente);
+    mostrar('propuesta-aplicar', admin && p.estado === 'APROBADA');
     const accion = (rol, ruta, exigeNota) => {
       g(rol).onclick = async () => {
         const nota = g('propuesta-nota').value.trim();
         if (exigeNota && !nota) { avisoModal('propuesta-estado', 'error', 'Indica por qué se rechaza.'); return; }
-        const res = await w.Sintel.Core.Http.request('POST', API_PROP + uuid + '/' + ruta + '/', ruta === 'cancelar' ? {} : { motivo: nota });
+        const res = await w.Sintel.Core.Http.request('POST', API_PROP + uuid + '/' + ruta + '/', ['cancelar', 'aplicar'].includes(ruta) ? {} : { motivo: nota });
         if (!res.ok) { avisoModal('propuesta-estado', 'error', mensajeError(res)); return; }
         modal('propuesta-modal').hide();
         await recargar(raiz);
@@ -298,6 +299,7 @@
     accion('propuesta-aprobar', 'aprobar', false);
     accion('propuesta-rechazar', 'rechazar', true);
     accion('propuesta-cancelar', 'cancelar', false);
+    accion('propuesta-aplicar', 'aplicar', false);
     modal('propuesta-modal').show();
   }
 
