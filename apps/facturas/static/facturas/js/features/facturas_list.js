@@ -169,6 +169,14 @@
         var contenedor = d.querySelector('[data-filtros-pago="' + tabla.selector.replace('#', '') + '"]');
         if (!contenedor) return;
         contenedor.addEventListener('click', function (ev) {
+            var anuladas = ev.target.closest('[data-filtro-anuladas]');
+            if (anuladas) {
+                var activo = anuladas.classList.toggle('active');
+                anuladas.classList.toggle('btn-secondary', activo);
+                anuladas.classList.toggle('btn-outline-secondary', !activo);
+                w.Sintel.Core.DataTablesFactory.columnSearch(tabla.selector, 4, activo ? 'ANULADA' : '');
+                return;
+            }
             var btn = ev.target.closest('[data-estado-pago]');
             if (!btn) return;
             contenedor.querySelectorAll('[data-estado-pago]').forEach(function (b) { b.classList.remove('active'); });
@@ -471,6 +479,22 @@
             if (ventasTotalEl) ventasTotalEl.textContent = formatMoney(ventas.total_neto || '0.00');
             if (ventasSubtotalEl) ventasSubtotalEl.textContent = formatMoney(ventas.subtotal_neto || '0.00');
             if (ventasImpuestosEl) ventasImpuestosEl.textContent = formatMoney(ventas.impuestos_neto || '0.00');
+
+            // Conteos: solo facturas vigentes; las anuladas (p. ej. por nota credito total) van aparte.
+            [['ventas', ventas, 'venta'], ['compras', compras, 'compra']].forEach(function (par) {
+                var cant = d.getElementById('facturas-' + par[0] + '-cantidad');
+                var anul = d.getElementById('facturas-' + par[0] + '-anuladas');
+                if (cant) cant.textContent = par[1].cantidad || 0;
+                if (anul) anul.textContent = par[1].anuladas || 0;
+                d.querySelectorAll('[data-anuladas-count="' + par[2] + '"]').forEach(function (el) {
+                    el.textContent = par[1].anuladas || 0;
+                });
+                var badge = d.getElementById('badge-count-' + par[0]);
+                if (badge) {
+                    badge.textContent = par[1].cantidad || 0;
+                    badge.style.display = '';
+                }
+            });
 
             const comprasTotalEl = d.getElementById('compras-total-neto');
             const comprasSubtotalEl = d.getElementById('compras-subtotal-neto');

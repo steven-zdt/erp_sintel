@@ -242,7 +242,16 @@ class FacturaSelectors:
         """
         from apps.facturas.models import NotaCredito
 
-        base_filter = Q()
+        # Una factura ANULADA (p. ej. por una nota credito total) no cuenta ni en cantidad ni en
+        # valor, y su nota tampoco: restarla dejaria el neto en negativo.
+        base_filter = ~Q(estado=Factura.Estado.ANULADA)
+        nc_filter = ~Q(factura__estado=Factura.Estado.ANULADA)
+        anuladas = dict(
+            Factura.objects.filter(estado=Factura.Estado.ANULADA)
+            .order_by()
+            .values_list("naturaleza")
+            .annotate(n=Count("id"))
+        )
         # 1. Agregación de Facturas (Bruto)
         ventas_f = Factura.objects.filter(
             base_filter, naturaleza=Factura.Naturaleza.VENTA
@@ -264,7 +273,7 @@ class FacturaSelectors:
 
         # 2. Agregación de Notas Crédito (Reversiones)
         ventas_nc = NotaCredito.objects.filter(
-            base_filter, factura__naturaleza=Factura.Naturaleza.VENTA
+            nc_filter, factura__naturaleza=Factura.Naturaleza.VENTA
         ).aggregate(
             sub=Coalesce(Sum("subtotal", output_field=DecimalField()), Decimal("0.00")),
             imp=Coalesce(Sum("impuestos", output_field=DecimalField()), Decimal("0.00")),
@@ -272,7 +281,7 @@ class FacturaSelectors:
         )
 
         compras_nc = NotaCredito.objects.filter(
-            base_filter, factura__naturaleza=Factura.Naturaleza.COMPRA
+            nc_filter, factura__naturaleza=Factura.Naturaleza.COMPRA
         ).aggregate(
             sub=Coalesce(Sum("subtotal", output_field=DecimalField()), Decimal("0.00")),
             imp=Coalesce(Sum("impuestos", output_field=DecimalField()), Decimal("0.00")),
@@ -285,12 +294,14 @@ class FacturaSelectors:
                 "impuestos_neto": ventas_f["imp"] - ventas_nc["imp"],
                 "total_neto": ventas_f["tot"] - ventas_nc["tot"],
                 "cantidad": ventas_f["qty"],
+                "anuladas": anuladas.get(Factura.Naturaleza.VENTA, 0),
             },
             "compras": {
                 "subtotal_neto": compras_f["sub"] - compras_nc["sub"],
                 "impuestos_neto": compras_f["imp"] - compras_nc["imp"],
                 "total_neto": compras_f["tot"] - compras_nc["tot"],
                 "cantidad": compras_f["qty"],
+                "anuladas": anuladas.get(Factura.Naturaleza.COMPRA, 0),
             },
         }
 

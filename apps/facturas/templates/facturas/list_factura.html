@@ -84,6 +84,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
         <div class="erp-kpi__label">Lo que has facturado (ventas netas)</div>
         <div class="erp-kpi__value erp-num" id="ventas-total-neto">$0</div>
         <div class="erp-kpi__sub">Subtotal <span id="ventas-subtotal-neto">$0</span> · IVA <span id="ventas-impuestos-neto">$0</span></div>
+        <div class="erp-kpi__sub"><span id="facturas-ventas-cantidad">0</span> facturas vigentes · <span id="facturas-ventas-anuladas">0</span> anuladas</div>
       </div>
     </div>
     <div class="erp-kpi erp-kpi--info" role="group" aria-label="Compras netas">
@@ -92,6 +93,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
         <div class="erp-kpi__label">Lo que te han facturado (compras netas)</div>
         <div class="erp-kpi__value erp-num" id="compras-total-neto">$0</div>
         <div class="erp-kpi__sub">Subtotal <span id="compras-subtotal-neto">$0</span> · IVA <span id="compras-impuestos-neto">$0</span></div>
+        <div class="erp-kpi__sub"><span id="facturas-compras-cantidad">0</span> facturas vigentes · <span id="facturas-compras-anuladas">0</span> anuladas</div>
       </div>
     </div>
   </div>

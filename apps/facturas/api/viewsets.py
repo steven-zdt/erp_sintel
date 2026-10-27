@@ -230,6 +230,15 @@ class FacturaViewSet(
 
         return qs.order_by("-fecha_emision", "-id")
 
+    @staticmethod
+    def _filtra_por_estado(request) -> bool:
+        """True si DataTables envio un filtro en la columna 4 (Estado DIAN)."""
+        columnas = request.data.get("columns") if hasattr(request.data, "get") else None
+        if not isinstance(columnas, list) or len(columnas) <= 4 or not isinstance(columnas[4], dict):
+            return False
+        busqueda = columnas[4].get("search")
+        return bool(isinstance(busqueda, dict) and str(busqueda.get("value") or "").strip())
+
     @action(detail=False, methods=["post"], url_path="dt")
     def dt(self, request):
         """
@@ -246,6 +255,10 @@ class FacturaViewSet(
             naturaleza = Factura.Naturaleza.VENTA
 
         base_qs = self.get_qs_list().filter(naturaleza=naturaleza)
+        # Las anuladas (p. ej. por nota credito total) no cuentan en el listado, salvo que el usuario
+        # filtre por estado (columna 4): asi el conteo es el de las facturas vigentes.
+        if not self._filtra_por_estado(request):
+            base_qs = base_qs.exclude(estado=Factura.Estado.ANULADA)
 
         spec = DataTableSpec(
             fields_map={
@@ -765,6 +778,7 @@ class FacturaViewSet(
 
         # WARNING: v2.40: Excluye facturas con Nota de Crédito asociada.
         Retorna desglose por naturaleza (VENTA/COMPRA) con subtotal, impuestos y total neto.
+        `cantidad` cuenta solo facturas vigentes; `anuladas` las ANULADAS (que no suman en nada).
 
         Returns:
             {

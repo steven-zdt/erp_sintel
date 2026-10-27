@@ -18,6 +18,10 @@
   <button type="button" class="btn btn-sm btn-outline-danger" data-estado-pago="NO_PAGADA"><i class="bi bi-exclamation-circle me-1"></i>Pendientes</button>
   <button type="button" class="btn btn-sm btn-outline-warning" data-estado-pago="PAGO_PARCIAL"><i class="bi bi-clock-history me-1"></i>Parciales</button>
   <button type="button" class="btn btn-sm btn-outline-success" data-estado-pago="PAGADA"><i class="bi bi-check2-all me-1"></i>Pagadas</button>
+  <span class="vr mx-1"></span>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-filtro-anuladas title="El listado cuenta solo las facturas vigentes; aqui se ven las anuladas (por nota credito u otra causa)">
+    <i class="bi bi-slash-circle me-1"></i>Anuladas <span class="badge text-bg-secondary" data-anuladas-count="{{ tipo }}">0</span>
+  </button>
 </div>
 
 <div class="erp-table-card" style="border-radius:0 0 12px 12px;border-width:1px 0 0 0;box-shadow:none;">
