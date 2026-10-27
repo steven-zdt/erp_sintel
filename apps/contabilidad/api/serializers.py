@@ -617,6 +617,39 @@ class BalancePruebaOutputSerializer(serializers.Serializer):
     nuevo_saldo = serializers.DecimalField(max_digits=15, decimal_places=2)
 
 
+class RetencionTarifaSerializer(serializers.Serializer):
+    """Una tarifa de retencion dentro de un tipo (la tarifa identifica el concepto del formulario)."""
+
+    porcentaje = serializers.DecimalField(max_digits=5, decimal_places=2)
+    documentos = serializers.IntegerField()
+    base = serializers.DecimalField(max_digits=18, decimal_places=2)
+    monto = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
+class RetencionTipoSerializer(serializers.Serializer):
+    base = serializers.DecimalField(max_digits=18, decimal_places=2)
+    monto = serializers.DecimalField(max_digits=18, decimal_places=2)
+    por_tarifa = RetencionTarifaSerializer(many=True)
+
+
+class RetencionCuadreSerializer(serializers.Serializer):
+    tipo = serializers.CharField()
+    cuenta = serializers.CharField()
+    total_retenciones = serializers.DecimalField(max_digits=18, decimal_places=2)
+    saldo_cuenta = serializers.DecimalField(max_digits=18, decimal_places=2)
+    diferencia = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
+class RetencionesDeclaracionOutputSerializer(serializers.Serializer):
+    """Retenciones del periodo para el F-350 y su cuadre con el PUC."""
+
+    fecha_inicio = serializers.DateField()
+    fecha_fin = serializers.DateField()
+    practicadas = serializers.DictField(child=RetencionTipoSerializer())
+    sufridas = serializers.DictField(child=RetencionTipoSerializer())
+    cuadre = RetencionCuadreSerializer(many=True)
+
+
 class EstadoResultadosDetalleSerializer(serializers.Serializer):
     """Fila de detalle para ingresos, gastos o costos."""
 

@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
 
 from apps.contabilidad.models import (
     AsientoContable,
@@ -20,6 +20,7 @@ from apps.contabilidad.models import (
     MovimientoContable,
     PeriodoContable,
     PlantillaContable,
+    Retencion,
     TipoComprobante,
 )
 
@@ -1094,3 +1095,78 @@ class PlantillaContableSelector:
             )
             .order_by("-activo", "tipo_transaccion", "nombre")
         )
+
+
+# Cuenta del PUC donde se causa cada retencion que SINTEL practica (F-350) y ley de su saldo (haber - debe).
+CUENTA_RETENCION_PRACTICADA = {"RETEFUENTE": "2365", "RETEIVA": "2367", "RETEICA": "2368"}
+
+
+def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[str, Any]:
+    """
+    Retenciones del periodo para preparar el F-350 (Declaracion mensual de retenciones en la fuente) y su
+    cuadre contra el PUC. Solo cuentan retenciones de asientos APROBADO dentro del rango y no reversadas.
+
+    - `practicadas` (naturaleza COMPRA): las que SINTEL retiene a proveedores; son lo que se declara y paga.
+      Se agrupan por tarifa: la tarifa identifica el concepto del formulario (honorarios, servicios, compras...).
+    - `sufridas` (naturaleza VENTA): las que los clientes le retienen a SINTEL; son un saldo a favor.
+    - `cuadre`: total de las retenciones practicadas contra el movimiento neto (haber - debe) de la cuenta del
+      PUC. Una diferencia en 2365 puede ser retencion de nomina, que no pasa por `Retencion`.
+    """
+    base = Retencion.objects.filter(
+        asiento_contable__estado="APROBADO",
+        asiento_contable__fecha__range=(fecha_inicio, fecha_fin),
+        reversada=False,
+    )
+    cero = Decimal("0.00")
+
+    def resumen(naturaleza: str) -> dict[str, Any]:
+        salida: dict[str, Any] = {}
+        for tipo, _etiqueta in Retencion.TIPO_RETENCION_CHOICES:
+            filas = (
+                base.filter(naturaleza=naturaleza, tipo=tipo)
+                .values("porcentaje")
+                .annotate(documentos=Count("id"), base_total=Sum("base"), monto_total=Sum("monto"))
+                .order_by("porcentaje")
+            )
+            por_tarifa = [
+                {
+                    "porcentaje": f["porcentaje"],
+                    "documentos": f["documentos"],
+                    "base": f["base_total"] or cero,
+                    "monto": f["monto_total"] or cero,
+                }
+                for f in filas
+            ]
+            salida[tipo] = {
+                "base": sum((t["base"] for t in por_tarifa), cero),
+                "monto": sum((t["monto"] for t in por_tarifa), cero),
+                "por_tarifa": por_tarifa,
+            }
+        return salida
+
+    practicadas = resumen("COMPRA")
+    cuadre = []
+    for tipo, prefijo in CUENTA_RETENCION_PRACTICADA.items():
+        mov = MovimientoContable.objects.filter(
+            asiento__estado="APROBADO",
+            asiento__fecha__range=(fecha_inicio, fecha_fin),
+            cuenta_codigo__startswith=prefijo,
+        ).aggregate(debe=Sum("debe"), haber=Sum("haber"))
+        saldo = (mov["haber"] or cero) - (mov["debe"] or cero)
+        total = practicadas[tipo]["monto"]
+        cuadre.append(
+            {
+                "tipo": tipo,
+                "cuenta": prefijo,
+                "total_retenciones": total,
+                "saldo_cuenta": saldo,
+                "diferencia": saldo - total,
+            }
+        )
+    return {
+        "fecha_inicio": fecha_inicio,
+        "fecha_fin": fecha_fin,
+        "practicadas": practicadas,
+        "sufridas": resumen("VENTA"),
+        "cuadre": cuadre,
+    }

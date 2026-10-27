@@ -49,6 +49,7 @@ from apps.contabilidad.api.serializers import (
     PlantillaContableListSerializer,
     ReporteFinancieroInputSerializer,
     RetencionDetailSerializer,
+    RetencionesDeclaracionOutputSerializer,
     RetencionListSerializer,
     TipoComprobanteDetailSerializer,
     TipoComprobanteListSerializer,
@@ -88,6 +89,7 @@ from apps.contabilidad.services.selectors import (
     qs_inventario_movimientos_recientes_pendientes,
     qs_nominas_pendientes,
     qs_periodos_disponibles,
+    retenciones_declaracion_selector,
 )
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin, SintelServiceMixin
@@ -453,7 +455,9 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             payload = request.data.copy()
 
             resultado = self.service.crear_asiento(payload)
-            self.service.marcar_aprobador(resultado["id"], PerfilCRUDService.perfil_de(request.user))
+            self.service.marcar_aprobador(
+                resultado["id"], PerfilCRUDService.perfil_de(request.user)
+            )
 
             asiento = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
@@ -466,7 +470,9 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             asiento_identifier = kwargs.get("uuid") or kwargs.get("pk")
             asiento = get_asiento_by_identifier(asiento_identifier)
             resultado = self.service.actualizar_asiento(asiento.id, request.data)
-            self.service.marcar_aprobador(resultado["id"], PerfilCRUDService.perfil_de(request.user))
+            self.service.marcar_aprobador(
+                resultado["id"], PerfilCRUDService.perfil_de(request.user)
+            )
             asiento = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(serializer.data)
@@ -540,6 +546,35 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         # Serialización de salida
         output = BalancePruebaOutputSerializer(resultado, many=True)
         return Response(output.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("periodo", str, description="Mes a declarar (YYYY-MM)."),
+            OpenApiParameter("fecha_inicio", str, description="Inicio del rango (YYYY-MM-DD)."),
+            OpenApiParameter("fecha_fin", str, description="Fin del rango (YYYY-MM-DD)."),
+        ],
+        responses=RetencionesDeclaracionOutputSerializer,
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-retenciones",
+        permission_classes=[IsAuthenticated],
+    )
+    def reporte_retenciones(self, request):
+        """
+        Retenciones del periodo para preparar el F-350 y su cuadre con las cuentas 2365/2367/2368.
+        GET /api/v1/contabilidad/asientos-contables/reporte-retenciones/?periodo=YYYY-MM
+        """
+        serializer = ReporteFinancieroInputSerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+        resultado = retenciones_declaracion_selector(
+            fecha_inicio=data["fecha_inicio"], fecha_fin=data["fecha_fin"]
+        )
+        return Response(
+            RetencionesDeclaracionOutputSerializer(resultado).data, status=status.HTTP_200_OK
+        )
 
     @action(
         methods=["GET"],
@@ -1434,7 +1469,9 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
                 ],
             )
             resultado = self.service.contabilizar_documento_manual(dto)
-            self.service.marcar_aprobador(resultado["id"], PerfilCRUDService.perfil_de(request.user))
+            self.service.marcar_aprobador(
+                resultado["id"], PerfilCRUDService.perfil_de(request.user)
+            )
             return Response(resultado, status=status.HTTP_201_CREATED)
         except Exception as e:
             return self.handle_service_error(e)

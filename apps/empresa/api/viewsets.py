@@ -58,6 +58,7 @@ from apps.empresa.services.business_service import (
     MailInboxConfigService,
     SedeService,
 )
+from apps.empresa.services.obligaciones_dian import obligaciones_dian
 from apps.empresa.services.selectors import (
     DETAIL_FIELDS,
     MAILINBOX_DETAIL_FIELDS,
@@ -120,6 +121,21 @@ class EmpresaViewSet(viewsets.ModelViewSet):
         estado = sincronizacion.iniciar(request.user.pk)
         transaction.on_commit(lambda: sincronizacion.lanzar(estado["id"]))
         return estado
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT, 204: None})
+    @action(
+        detail=False, methods=["get"], url_path="obligaciones-dian", url_name="obligaciones-dian"
+    )
+    def obligaciones_dian(self, request: Request) -> Response:
+        """
+        GET /empresas/obligaciones-dian/ -- formularios e impuestos que la empresa debe declarar ante la DIAN segun
+        las responsabilidades de su RUT (sin IVA), con el periodo a declarar y el estado de la contabilidad.
+        204 si no hay empresa.
+        """
+        empresa = Empresa.get_solo()
+        if not empresa:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(obligaciones_dian(empresa))
 
     @action(detail=False, methods=["get", "patch"], url_path="mi-empresa", url_name="mi-empresa")
     def mi_empresa(self, request: Request) -> Response:
