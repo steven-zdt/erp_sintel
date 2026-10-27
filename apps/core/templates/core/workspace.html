@@ -71,6 +71,12 @@
       {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
       {% if "bancos" in modulos %}<li class="nav-item"><a href="#bancos" data-tab="bancos" class="nav-link"><i class="bi bi-bank me-2"></i>Bancos</a></li>{% endif %}
       {% if "contabilidad" in modulos %}<li class="nav-item"><a href="#contabilidad" data-tab="contabilidad" class="nav-link"><i class="bi bi-journal-text me-2"></i>Contabilidad</a></li>{% endif %}
+
+      {# DIAN: obligaciones del RUT, retenciones del F-350 y auxiliar de exógena (VISOR no lo ve: son cifras contables) #}
+      {% if "empresa" in modulos and "contabilidad" in modulos and request.user.rol != "VISOR" %}
+      <li class="nav-section-header">Impuestos</li>
+      <li class="nav-item"><a href="#dian" data-tab="dian" class="nav-link"><i class="bi bi-clipboard2-check me-2"></i>DIAN</a></li>
+      {% endif %}
     </ul>
   </aside>
 
@@ -99,6 +105,12 @@
       {% endif %}
 
       {# Módulo Empresa (REFERENCIA GOLDEN v2.61.4) #}
+      {% if "empresa" in modulos and "contabilidad" in modulos and request.user.rol != "VISOR" %}
+      <section id="tab-dian" class="workspace-tab" style="display: none;">
+        {% include 'empresa/dian_modulo.html' %}
+      </section>
+      {% endif %}
+
       {% if "empresa" in modulos %}
       <section id="tab-empresa" class="workspace-tab" style="display: none;">
         {% include 'empresa/empresa_list.html' %}

@@ -166,8 +166,8 @@
     raiz.dataset.dianListo = '1';
     const b = q(raiz, 'refrescar');
     if (b) b.addEventListener('click', () => refrescar(raiz));
-    const tab = d.getElementById('empresa-dian-tab');
-    if (tab) tab.addEventListener('shown.bs.tab', () => refrescar(raiz));
+    // El modulo DIAN del workspace emite 'tab-activated' al abrirse: se consulta en cada apertura.
+    d.addEventListener('tab-activated', (e) => { if (e.detail && e.detail.tabName === 'dian') refrescar(raiz); });
   }
 
   // El modulo se inyecta en el workspace despues de cargar la pagina: se observa el DOM hasta que aparezca la raiz.

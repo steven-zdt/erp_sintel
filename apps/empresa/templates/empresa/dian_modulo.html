@@ -1,0 +1,70 @@
+{# dian_modulo.html — Módulo DIAN del workspace: obligaciones derivadas del RUT, retenciones del F-350 y auxiliar para la exógena. #}
+{# Lo pinta empresa/js/features/dian_modulo.js (retenciones y exógena) y obligaciones_dian.js (obligaciones) por [data-dian-*]. #}
+{# Solo lectura salvo "Clasificar" (ADMIN). El IVA queda fuera por alcance acordado (2026-10-27). #}
+<div id="ui-dian" class="ui-module ui-dian" role="region" aria-label="Módulo DIAN" data-dian-modulo data-dian-admin="{% if request.user.rol == 'ADMIN' %}1{% endif %}">
+  <ul class="nav nav-pills mb-3" id="dian-subnav" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="dian-obligaciones-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-obligaciones"
+              type="button" role="tab" aria-controls="dian-pane-obligaciones" aria-selected="true">
+        <i class="bi bi-clipboard2-check me-2"></i>Obligaciones
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-retenciones-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-retenciones"
+              type="button" role="tab" aria-controls="dian-pane-retenciones" aria-selected="false">
+        <i class="bi bi-percent me-2"></i>Retenciones (F-350)
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-exogena-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-exogena"
+              type="button" role="tab" aria-controls="dian-pane-exogena" aria-selected="false">
+        <i class="bi bi-people me-2"></i>Exógena por tercero
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+    <div class="tab-pane fade show active" id="dian-pane-obligaciones" role="tabpanel" aria-labelledby="dian-obligaciones-tab">
+      {% include 'empresa/partials/_obligaciones_dian.html' %}
+    </div>
+
+    <div class="tab-pane fade" id="dian-pane-retenciones" role="tabpanel" aria-labelledby="dian-retenciones-tab">
+      <section class="erp-dian" aria-label="Retenciones del periodo">
+        <div class="erp-dian__head">
+          <i class="bi bi-percent erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Retenciones del periodo</h6>
+            <p class="erp-dian__hint">Insumo del F-350: lo que SINTEL retuvo a proveedores, por tarifa y concepto, y su cuadre con las cuentas 2365, 2367 y 2368 del PUC. Solo cuentan asientos aprobados.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros">
+          <label class="form-label mb-0" for="dian-ret-periodo">Mes</label>
+          <input type="month" class="form-control form-control-sm" id="dian-ret-periodo" data-dian-ret-periodo>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-ret-consultar><i class="bi bi-search me-1"></i>Consultar</button>
+        </div>
+        <div class="erp-dian__estado d-none" data-dian-ret-estado role="status" aria-live="polite"></div>
+        <div data-dian-ret-resultado></div>
+      </section>
+    </div>
+
+    <div class="tab-pane fade" id="dian-pane-exogena" role="tabpanel" aria-labelledby="dian-exogena-tab">
+      <section class="erp-dian" aria-label="Auxiliar por tercero para la exógena">
+        <div class="erp-dian__head">
+          <i class="bi bi-people erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Auxiliar por tercero</h6>
+            <p class="erp-dian__hint">Base para armar los formatos de información exógena: ingresos, costos y gastos, retenciones y saldos por NIT. No aplica los topes ni los conceptos de la resolución del año: eso lo define el contador.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros">
+          <label class="form-label mb-0" for="dian-exo-anio">Año gravable</label>
+          <input type="number" class="form-control form-control-sm" id="dian-exo-anio" min="2000" max="2100" step="1" data-dian-exo-anio>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-exo-consultar><i class="bi bi-search me-1"></i>Consultar</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-dian-exo-csv disabled><i class="bi bi-download me-1"></i>Descargar CSV</button>
+        </div>
+        <div class="erp-dian__estado d-none" data-dian-exo-estado role="status" aria-live="polite"></div>
+        <div data-dian-exo-resultado></div>
+      </section>
+    </div>
+  </div>
+</div>

@@ -47,6 +47,7 @@
             'ventas': 'Ventas',
             'compras': 'Compras',
             'perfil': '👥 Usuarios y roles',
+            'dian': '🏛️ DIAN',
             'mailinbox': '📧 Correo Entrante'
           };
           title.textContent = titles[tabName] || 'Workspace';

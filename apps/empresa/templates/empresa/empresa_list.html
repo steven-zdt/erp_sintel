@@ -128,15 +128,6 @@
       </button>
     </li>
     {% endif %}
-    {# Obligaciones DIAN: derivadas del RUT; las cifras de retenciones son contables, no se muestran al VISOR #}
-    {% if request.user.rol != "VISOR" %}
-    <li class="nav-item" role="presentation">
-      <button class="nav-link" id="empresa-dian-tab" data-bs-toggle="tab" data-bs-target="#subtab-dian"
-              type="button" role="tab" aria-controls="subtab-dian" aria-selected="false">
-        <i class="bi bi-clipboard2-check me-2"></i>Obligaciones DIAN
-      </button>
-    </li>
-    {% endif %}
   </ul>
 
   <div class="tab-content flex-grow-1" id="empresa-tab-content">
@@ -242,13 +233,6 @@
     {% if request.user.rol != "VISOR" %}
     <div class="tab-pane fade" id="subtab-existencia" role="tabpanel" aria-labelledby="empresa-existencia-tab">
       {% include 'empresa/partials/_existencia.html' with modo='tab' %}
-    </div>
-    {% endif %}
-
-    <!-- Tab 5: Obligaciones DIAN -->
-    {% if request.user.rol != "VISOR" %}
-    <div class="tab-pane fade" id="subtab-dian" role="tabpanel" aria-labelledby="empresa-dian-tab">
-      {% include 'empresa/partials/_obligaciones_dian.html' %}
     </div>
     {% endif %}
 

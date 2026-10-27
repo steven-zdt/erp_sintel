@@ -105,7 +105,7 @@ class TestObligacionesDian:
 
 
 @pytest.mark.django_db
-def test_la_pestana_obligaciones_dian_aparece_segun_el_rol(
+def test_el_modulo_dian_del_sidebar_aparece_segun_el_rol(
     client, empresa_simple, usuario_admin, usuario_operador, usuario_visor
 ):
     pagina = {}
@@ -116,6 +116,7 @@ def test_la_pestana_obligaciones_dian_aparece_segun_el_rol(
     ):
         client.force_login(usuario)
         pagina[nombre] = client.get("/").content.decode()
-    assert "subtab-dian" in pagina["admin"] and "data-dian-root" in pagina["admin"]
-    assert "subtab-dian" in pagina["operador"]
-    assert "subtab-dian" not in pagina["visor"] and "data-dian-root" not in pagina["visor"]
+    assert 'data-tab="dian"' in pagina["admin"] and "data-dian-modulo" in pagina["admin"]
+    assert 'data-dian-admin="1"' in pagina["admin"]
+    assert 'data-tab="dian"' in pagina["operador"] and 'data-dian-admin="1"' not in pagina["operador"]
+    assert 'data-tab="dian"' not in pagina["visor"] and "data-dian-modulo" not in pagina["visor"]
