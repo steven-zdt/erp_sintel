@@ -50,6 +50,8 @@ class ExtractorFacturas(AbstractExtractor):
             ).values_list("documento_origen_id", flat=True)
         )
 
+        anuladas = self._facturas_anuladas_por_notas()
+
         facturas = list(
             Factura.objects.filter(
                 estado="ACEPTADA",
@@ -58,6 +60,8 @@ class ExtractorFacturas(AbstractExtractor):
             .exclude(
                 id__in=facturas_contabilizadas,
             )
+            # Factura anulada por notas credito: ni ella ni sus notas se contabilizan (ver abajo).
+            .exclude(id__in=anuladas)
             # Factura de cero pesos: no genera movimientos, no hay nada que contabilizar.
             .exclude(total=0, subtotal=0)
             # Creada desde un listado DIAN (solo total, sin XML): sin base ni IVA no hay asiento correcto;
@@ -91,6 +95,7 @@ class ExtractorFacturas(AbstractExtractor):
             .exclude(
                 id__in=notas_contabilizadas,
             )
+            .exclude(factura_id__in=anuladas)
             .select_related("factura")
             .only(
                 "id",
@@ -114,6 +119,22 @@ class ExtractorFacturas(AbstractExtractor):
         dtos = [self._mapear_factura_a_dto(f, cliente_cuentas, proveedor_cuentas) for f in facturas]
         dtos += [self._mapear_nota_a_dto(n) for n in notas]
         return dtos
+
+    @staticmethod
+    def _facturas_anuladas_por_notas() -> set[int]:
+        """Ids de facturas cuya nota credito cubre todo su valor (anulacion total).
+
+        Regla del usuario: una factura anulada por nota credito no se contabiliza, y tampoco su
+        nota (contabilizar solo la nota dejaria un credito sin su venta/compra). Una nota parcial
+        si se contabiliza junto con su factura. La tolerancia es la del ajuste al peso.
+        """
+        return {
+            factura_id
+            for factura_id, total_nota, total_factura in NotaCredito.objects.values_list(
+                "factura_id", "total", "factura__total"
+            )
+            if total_factura and total_nota >= total_factura - TOLERANCIA_REDONDEO
+        }
 
     @staticmethod
     def _ajustar_redondeo(lineas: list[LineaTransaccion]) -> None:

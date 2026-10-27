@@ -26,7 +26,7 @@ def _lineas(dto):
     return {(ln.concepto, ln.lado): ln.monto for ln in dto.lineas}
 
 
-class ExtractorFacturasRedondeoTests(SintelTestCase):
+class _FacturasBase(SintelTestCase):
     def setUp(self):
         super().setUp()
         hoy = timezone.localdate()
@@ -59,6 +59,8 @@ class ExtractorFacturasRedondeoTests(SintelTestCase):
             total=D(total),
         )
 
+
+class ExtractorFacturasRedondeoTests(_FacturasBase):
     def _dto(self, factura):
         dtos = [
             d
@@ -127,3 +129,44 @@ class ExtractorFacturasRedondeoTests(SintelTestCase):
         self.assertEqual(asiento.total_debe, asiento.total_haber)
         self.assertEqual(asiento.total_debe, D("2000.00"))
         self.assertTrue(PeriodoContable.objects.exists())
+
+
+class ExtractorFacturasAnuladasPorNotaTests(_FacturasBase):
+    """Una factura anulada (en total) por notas credito no se contabiliza, ni sus notas."""
+
+    def _nota(self, factura, total, n):
+        return NotaCredito.objects.create(
+            factura=factura,
+            numero=f"NC-ANU{n}",
+            fecha_emision=self.ahora,
+            subtotal=D(total) / D("1.19"),
+            impuestos=D(total) - D(total) / D("1.19"),
+            total=D(total),
+        )
+
+    def _pendientes(self):
+        return {
+            (d.documento_origen.modelo, d.documento_origen.id)
+            for d in ExtractorFacturas().extraer_pendientes()
+        }
+
+    def test_anulacion_total_omite_factura_y_nota(self):
+        for naturaleza in ("COMPRA", "VENTA"):
+            factura = self._factura(naturaleza, "1000.00", "190.00", "1190.00")
+            nota = self._nota(factura, "1190.00", naturaleza)
+            pendientes = self._pendientes()
+            self.assertNotIn(("Factura", factura.id), pendientes)
+            self.assertNotIn(("NotaCredito", nota.id), pendientes)
+
+    def test_nota_parcial_se_contabiliza_con_su_factura(self):
+        factura = self._factura("COMPRA", "1000.00", "190.00", "1190.00")
+        nota = self._nota(factura, "500.00", "P")
+        pendientes = self._pendientes()
+        self.assertIn(("Factura", factura.id), pendientes)
+        self.assertIn(("NotaCredito", nota.id), pendientes)
+
+    def test_anulacion_no_genera_asientos_al_contabilizar(self):
+        factura = self._factura("COMPRA", "1000.00", "190.00", "1190.00")
+        self._nota(factura, "1190.00", "E2E")
+        ExtractorFacturas().contabilizar_pendientes()
+        self.assertFalse(AsientoContable.objects.filter(documento_origen_app="facturas").exists())
