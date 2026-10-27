@@ -472,3 +472,20 @@ class MailInboxConfigTestConnectionSerializer(serializers.Serializer):
                 {"use_starttls": "STARTTLS no se puede usar junto con SSL."}
             )
         return attrs
+
+
+class LiquidacionPeriodoParamsSerializer(serializers.Serializer):
+    """Parametros de `liquidacion-periodo/`: rango del periodo y tarifa opcional del Simple."""
+
+    fecha_inicio = serializers.DateField()
+    fecha_fin = serializers.DateField()
+    tarifa_simple = serializers.DecimalField(
+        max_digits=5, decimal_places=2, required=False, min_value=0, max_value=100
+    )
+
+    def validate(self, data):
+        if data["fecha_inicio"] > data["fecha_fin"]:
+            raise serializers.ValidationError(
+                "La fecha de inicio no puede ser mayor a la fecha fin."
+            )
+        return data

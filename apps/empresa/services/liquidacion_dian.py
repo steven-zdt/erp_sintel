@@ -1,0 +1,179 @@
+"""
+Liquidacion preliminar de un periodo a partir de las facturas electronicas de venta y de compra.
+
+Prepara los valores que el contador digita en el portal MUISCA (el ERP no presenta ni transmite nada):
+- IVA: generado en ventas, IVA de compras que podria descontarse y saldo preliminar (F-300).
+- Retenciones del periodo segun las propias facturas (insumo del F-350), sin exigir asientos aprobados.
+- Anticipo bimestral del Regimen Simple (F-2593) = ingresos brutos x tarifa. La tarifa depende del grupo de actividad y
+  del rango de ingresos del anio y NO se inventa aqui: se recibe como parametro.
+
+Reglas:
+- Cuentan solo facturas ACEPTADA. Las notas credito (Factura.tipo == NC) restan; `NotaCredito` es un espejo de esas
+  mismas filas y no se suma otra vez.
+- `impuestos` de la cabecera se trata como IVA; el desglose por tarifa sale de los items. Si ambos difieren se avisa.
+- El IVA de compras es solo un candidato a descontable: la procedencia (proveedor responsable, bien o servicio
+  gravado, relacion con la actividad) la decide el contador.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
+
+from django.apps import apps as django_apps
+from django.db.models import Count, Sum
+
+CERO = Decimal("0.00")
+ESTADOS_VALIDOS = ("ACEPTADA",)
+TIPOS_RETENCION = ("RETEFUENTE", "RETEIVA", "RETEICA")
+
+
+def como_json(valor: Any) -> Any:
+    """Decimal -> texto con 2 decimales y fecha -> ISO, para que el JSON no pierda precision ni use flotantes."""
+    if isinstance(valor, Decimal):
+        return f"{valor:.2f}"
+    if isinstance(valor, date):
+        return valor.isoformat()
+    if isinstance(valor, dict):
+        return {k: como_json(v) for k, v in valor.items()}
+    if isinstance(valor, (list, tuple)):
+        return [como_json(v) for v in valor]
+    return valor
+
+
+def _q(valor: Decimal) -> Decimal:
+    return Decimal(valor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dict[str, Any]:
+    base = Factura.objects.filter(naturaleza=naturaleza, fecha_emision__date__range=(inicio, fin))
+    validas = base.filter(estado__in=ESTADOS_VALIDOS)
+
+    def total(tipo: str) -> dict[str, Any]:
+        a = validas.filter(tipo=tipo).aggregate(
+            n=Count("id"), base=Sum("subtotal"), iva=Sum("impuestos")
+        )
+        return {"documentos": a["n"] or 0, "base": a["base"] or CERO, "iva": a["iva"] or CERO}
+
+    facturas = total("FE")
+    # Una nota debito suma como factura; una nota credito resta.
+    debito = total("ND")
+    notas = total("NC")
+    base_neta = facturas["base"] + debito["base"] - notas["base"]
+    iva_neto = facturas["iva"] + debito["iva"] - notas["iva"]
+
+    tarifas: dict[Decimal, dict[str, Decimal]] = {}
+    items = (
+        ItemFactura.objects.filter(factura__in=validas)
+        .values("factura__tipo", "porcentaje_iva")
+        .annotate(base=Sum("subtotal"), iva=Sum("valor_iva"))
+    )
+    for it in items:
+        signo = Decimal("-1") if it["factura__tipo"] == "NC" else Decimal("1")
+        t = tarifas.setdefault(it["porcentaje_iva"], {"base": CERO, "iva": CERO})
+        t["base"] += signo * (it["base"] or CERO)
+        t["iva"] += signo * (it["iva"] or CERO)
+    por_tarifa = [
+        {"porcentaje": p, "base": _q(v["base"]), "iva": _q(v["iva"])}
+        for p, v in sorted(tarifas.items())
+    ]
+    iva_items = sum((t["iva"] for t in por_tarifa), CERO)
+    return {
+        "facturas": facturas["documentos"] + debito["documentos"],
+        "notas_credito": notas["documentos"],
+        "base_facturas": _q(facturas["base"] + debito["base"]),
+        "base_notas_credito": _q(notas["base"]),
+        "base_neta": _q(base_neta),
+        "iva_facturas": _q(facturas["iva"] + debito["iva"]),
+        "iva_notas_credito": _q(notas["iva"]),
+        "iva_neto": _q(iva_neto),
+        "por_tarifa": por_tarifa,
+        "diferencia_items": _q(iva_neto - iva_items),
+        "excluidas": base.exclude(estado__in=ESTADOS_VALIDOS).count(),
+        "_ids": list(validas.values_list("id", flat=True)),
+    }
+
+
+def _retenciones(ids_venta: list[int], ids_compra: list[int]) -> dict[str, Any]:
+    Retencion = django_apps.get_model("contabilidad", "Retencion")
+
+    def suma(ids: list[int]) -> dict[str, Decimal]:
+        filas = (
+            Retencion.objects.filter(
+                documento_origen_app="facturas",
+                documento_origen_modelo="Factura",
+                documento_origen_id__in=ids,
+                reversada=False,
+            )
+            .values("tipo")
+            .annotate(monto=Sum("monto"))
+        )
+        por_tipo = {t: CERO for t in TIPOS_RETENCION}
+        for f in filas:
+            por_tipo[f["tipo"]] = _q(f["monto"] or CERO)
+        return por_tipo
+
+    return {"practicadas": suma(ids_compra), "sufridas": suma(ids_venta)}
+
+
+def liquidacion_periodo(
+    fecha_inicio: date, fecha_fin: date, tarifa_simple: Decimal | None = None
+) -> dict[str, Any]:
+    Factura = django_apps.get_model("facturas", "Factura")
+    ItemFactura = django_apps.get_model("facturas", "ItemFactura")
+    ventas = _lado(Factura, ItemFactura, "VENTA", fecha_inicio, fecha_fin)
+    compras = _lado(Factura, ItemFactura, "COMPRA", fecha_inicio, fecha_fin)
+    retenciones = _retenciones(ventas.pop("_ids"), compras.pop("_ids"))
+
+    generado = ventas["iva_neto"]
+    candidato = compras["iva_neto"]
+    reteiva_sufrida = retenciones["sufridas"]["RETEIVA"]
+    saldo = generado - candidato - reteiva_sufrida
+    iva = {
+        "generado": generado,
+        "descontable_candidato": candidato,
+        "reteiva_sufrida": reteiva_sufrida,
+        "saldo_preliminar": _q(saldo),
+        "resultado": "A_PAGAR" if saldo > 0 else ("A_FAVOR" if saldo < 0 else "CERO"),
+    }
+
+    ingresos = ventas["base_neta"]
+    simple: dict[str, Any] = {
+        "ingresos_brutos": ingresos,
+        "tarifa": tarifa_simple,
+        "anticipo": None,
+    }
+    if tarifa_simple is not None:
+        simple["anticipo"] = _q(max(ingresos, CERO) * tarifa_simple / Decimal("100"))
+
+    avisos = [
+        "Valores preliminares calculados con las facturas aceptadas; el ERP no presenta ni transmite "
+        "declaraciones: el contador los digita en el portal MUISCA.",
+        "El IVA de compras es solo candidato a descontable: la procedencia la decide el contador.",
+    ]
+    if tarifa_simple is None:
+        avisos.append(
+            "Sin tarifa del Simple no se calcula el anticipo: la tarifa depende del grupo de actividad y del "
+            "rango de ingresos; la define el contador."
+        )
+    for nombre, lado in (("ventas", ventas), ("compras", compras)):
+        if abs(lado["diferencia_items"]) > Decimal("1"):
+            avisos.append(
+                f"En {nombre} el IVA de la cabecera difiere del IVA de los items en {lado['diferencia_items']}: "
+                "puede haber otros impuestos en la cabecera o items sin cargar."
+            )
+        if lado["excluidas"]:
+            avisos.append(
+                f"{lado['excluidas']} facturas de {nombre} del periodo no cuentan por no estar aceptadas."
+            )
+    return {
+        "fecha_inicio": fecha_inicio,
+        "fecha_fin": fecha_fin,
+        "ventas": ventas,
+        "compras": compras,
+        "iva": iva,
+        "retenciones": retenciones,
+        "simple": simple,
+        "avisos": avisos,
+    }

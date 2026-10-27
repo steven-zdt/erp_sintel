@@ -15,7 +15,7 @@ from django.db import transaction
 from django.http import HttpResponse
 from django.template.loader import render_to_string
 from drf_spectacular.types import OpenApiTypes
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import permissions, status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action, api_view, authentication_classes, permission_classes
@@ -27,7 +27,11 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.permissions import IsAdminOrReadOnly, RequiresHTTPSForWrites
+from apps.core.api.permissions import (
+    IsAdminOrReadOnly,
+    IsOperadorOrAdmin,
+    RequiresHTTPSForWrites,
+)
 from apps.core.rut_archivos import vincular as vincular_rut
 from apps.empresa.api.serializers import (
     AreaDetailSerializer,
@@ -38,6 +42,7 @@ from apps.empresa.api.serializers import (
     EmpresaHeaderSerializer,
     EmpresaListSerializer,
     EmpresaUpsertSerializer,
+    LiquidacionPeriodoParamsSerializer,
     MailInboxConfigDetailSerializer,
     MailInboxConfigListSerializer,
     MailInboxConfigTestConnectionSerializer,
@@ -58,6 +63,7 @@ from apps.empresa.services.business_service import (
     MailInboxConfigService,
     SedeService,
 )
+from apps.empresa.services.liquidacion_dian import como_json, liquidacion_periodo
 from apps.empresa.services.obligaciones_dian import obligaciones_dian
 from apps.empresa.services.selectors import (
     DETAIL_FIELDS,
@@ -136,6 +142,41 @@ class EmpresaViewSet(viewsets.ModelViewSet):
         if not empresa:
             return Response(status=status.HTTP_204_NO_CONTENT)
         return Response(obligaciones_dian(empresa))
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("fecha_inicio", str, description="Inicio del periodo (YYYY-MM-DD)."),
+            OpenApiParameter("fecha_fin", str, description="Fin del periodo (YYYY-MM-DD)."),
+            OpenApiParameter(
+                "tarifa_simple",
+                float,
+                required=False,
+                description="Tarifa del Simple en % (la define el contador); sin ella no se calcula el anticipo.",
+            ),
+        ],
+        responses=OpenApiTypes.OBJECT,
+    )
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="liquidacion-periodo",
+        url_name="liquidacion-periodo",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def liquidacion_periodo(self, request: Request) -> Response:
+        """
+        GET /empresas/liquidacion-periodo/?fecha_inicio=&fecha_fin=&tarifa_simple= -- liquidacion preliminar del
+        periodo con las facturas de venta y de compra: IVA, retenciones y anticipo del Simple. Solo prepara
+        valores para digitar en el portal; no presenta nada. ADMIN y OPERADOR.
+        """
+        params = LiquidacionPeriodoParamsSerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        d = params.validated_data
+        return Response(
+            como_json(
+                liquidacion_periodo(d["fecha_inicio"], d["fecha_fin"], d.get("tarifa_simple"))
+            )
+        )
 
     @action(detail=False, methods=["get", "patch"], url_path="mi-empresa", url_name="mi-empresa")
     def mi_empresa(self, request: Request) -> Response:

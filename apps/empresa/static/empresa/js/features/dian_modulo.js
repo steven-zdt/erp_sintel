@@ -1,6 +1,8 @@
 /**
- * Feature: módulo DIAN del workspace — pestañas "Retenciones (F-350)" y "Exógena por tercero".
+ * Feature: módulo DIAN del workspace — pestañas "Liquidación del periodo", "Retenciones (F-350)" y "Exógena por tercero".
  *
+ *   - Liquidación: GET /empresas/liquidacion-periodo/?fecha_inicio&fecha_fin&tarifa_simple (IVA, retenciones y anticipo Simple
+ *     preliminares desde las facturas aceptadas; el contador digita en MUISCA).
  *   - Retenciones: GET /contabilidad/asientos-contables/reporte-retenciones/?periodo=AAAA-MM; el ADMIN clasifica
  *     por tarifa con POST /contabilidad/retenciones/clasificar/ (solo cambia el concepto).
  *   - Exógena: GET /contabilidad/asientos-contables/reporte-auxiliar-terceros/?anio=AAAA y descarga CSV en el navegador.
@@ -14,7 +16,8 @@
 
   const API_RET = '/api/v1/contabilidad/asientos-contables/reporte-retenciones/';
   const API_CLASIFICAR = '/api/v1/contabilidad/retenciones/clasificar/';
-  const API_EXO = '/api/v1/contabilidad/asientos-contables/reporte-auxiliar-terceros/';
+  const API_LIQ = '/api/v1/empresas/liquidacion-periodo/';
+  const API_EXO ='/api/v1/contabilidad/asientos-contables/reporte-auxiliar-terceros/';
   const CONCEPTOS = {
     HONORARIOS: 'Honorarios', COMISIONES: 'Comisiones', SERVICIOS: 'Servicios',
     ARRENDAMIENTOS: 'Arrendamientos', COMPRAS: 'Compras', OTROS: 'Otros pagos',
@@ -173,6 +176,144 @@
     pintarRetenciones(raiz, r.data);
   }
 
+  // ------------------------------------------------------------------ liquidación del periodo
+  const MES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const TIPOS_PERIODO = {
+    BIMESTRE: { cuantos: 6, meses: 2, nombre: (n) => 'Bimestre ' + n + ' (' + MES_CORTO[2 * n - 2] + '-' + MES_CORTO[2 * n - 1] + ')' },
+    CUATRIMESTRE: { cuantos: 3, meses: 4, nombre: (n) => 'Cuatrimestre ' + n + ' (' + MES_CORTO[4 * n - 4] + '-' + MES_CORTO[4 * n - 1] + ')' },
+    MES: { cuantos: 12, meses: 1, nombre: (n) => MES_CORTO[n - 1] },
+  };
+  const iso = (anio, mes, dia) => anio + '-' + String(mes).padStart(2, '0') + '-' + String(dia).padStart(2, '0');
+
+  function rangoPeriodo(tipo, numero, anio) {
+    const t = TIPOS_PERIODO[tipo];
+    const mesIni = (numero - 1) * t.meses + 1;
+    const mesFin = mesIni + t.meses - 1;
+    return { inicio: iso(anio, mesIni, 1), fin: iso(anio, mesFin, new Date(anio, mesFin, 0).getDate()) };
+  }
+
+  function llenarNumeros(raiz, preferido) {
+    const t = TIPOS_PERIODO[q(raiz, 'liq-tipo').value];
+    const sel = q(raiz, 'liq-numero');
+    sel.replaceChildren();
+    for (let n = 1; n <= t.cuantos; n += 1) { const o = el('option', null, t.nombre(n)); o.value = String(n); sel.appendChild(o); }
+    sel.value = String(preferido || 1);
+  }
+
+  /** Último periodo ya terminado del tipo elegido. */
+  function ultimoTerminado(tipo) {
+    const hoy = new Date();
+    const t = TIPOS_PERIODO[tipo];
+    const actual = Math.floor(hoy.getMonth() / t.meses) + 1;
+    return actual > 1 ? { numero: actual - 1, anio: hoy.getFullYear() } : { numero: t.cuantos, anio: hoy.getFullYear() - 1 };
+  }
+
+  function textoResumen(r) {
+    const pr = r.retenciones.practicadas;
+    const aFavor = r.iva.resultado === 'A_FAVOR';
+    return [
+      'Liquidación preliminar ' + r.fecha_inicio + ' a ' + r.fecha_fin + ' (apoyo, no es una declaración)',
+      'Ventas: base neta ' + cop(r.ventas.base_neta) + ' · IVA generado ' + cop(r.ventas.iva_neto),
+      'Compras: base neta ' + cop(r.compras.base_neta) + ' · IVA candidato a descontable ' + cop(r.compras.iva_neto),
+      'ReteIVA sufrida: ' + cop(r.iva.reteiva_sufrida),
+      'IVA preliminar: ' + (aFavor ? 'saldo a favor ' : 'a pagar ') + cop(Math.abs(Number(r.iva.saldo_preliminar))),
+      'Retefuente practicada: ' + cop(pr.RETEFUENTE) + ' · ReteIVA practicada: ' + cop(pr.RETEIVA) + ' · ReteICA practicada: ' + cop(pr.RETEICA),
+      'Simple: ingresos brutos ' + cop(r.simple.ingresos_brutos) +
+        (r.simple.anticipo !== null ? ' · tarifa ' + r.simple.tarifa + ' % · anticipo ' + cop(r.simple.anticipo) : ' · sin tarifa'),
+    ].join('\n');
+  }
+
+  function bloqueDatos(titulo, filas) {
+    const g = el('div', 'erp-dian__item');
+    g.appendChild(el('div', 'erp-dian__sub', titulo));
+    const dl = el('dl', 'erp-dian__datos erp-dian__datos--compacto');
+    filas.forEach(([t, v, cls]) => {
+      const x = el('div');
+      x.append(el('dt', null, t), el('dd', 'text-tabular ' + (cls || ''), v));
+      dl.appendChild(x);
+    });
+    g.appendChild(dl);
+    return g;
+  }
+
+  function pintarLiquidacion(raiz, r) {
+    const caja = q(raiz, 'liq-resultado');
+    caja.replaceChildren();
+    const aFavor = r.iva.resultado === 'A_FAVOR';
+    const rejilla = el('div', 'erp-dian__lista');
+    rejilla.append(
+      bloqueDatos('IVA (F-300)', [
+        ['IVA generado en ventas', cop(r.ventas.iva_neto)],
+        ['IVA de compras (candidato a descontable)', cop(r.compras.iva_neto)],
+        ['ReteIVA que le practicaron', cop(r.iva.reteiva_sufrida)],
+        [aFavor ? 'Saldo a favor preliminar' : 'A pagar preliminar', cop(Math.abs(Number(r.iva.saldo_preliminar))), aFavor ? 'text-success fw-semibold' : 'fw-semibold'],
+      ]),
+      bloqueDatos('Retenciones practicadas (F-350)', [
+        ['Retención en la fuente', cop(r.retenciones.practicadas.RETEFUENTE)],
+        ['ReteIVA', cop(r.retenciones.practicadas.RETEIVA)],
+        ['ReteICA (declaración de ICA)', cop(r.retenciones.practicadas.RETEICA)],
+      ]),
+      bloqueDatos('Régimen Simple (F-2593)', [
+        ['Ingresos brutos del periodo', cop(r.simple.ingresos_brutos)],
+        ['Tarifa aplicada', r.simple.tarifa === null ? 'Sin tarifa' : r.simple.tarifa + ' %'],
+        ['Anticipo', r.simple.anticipo === null ? 'Indique la tarifa' : cop(r.simple.anticipo), 'fw-semibold'],
+      ]),
+    );
+    caja.appendChild(rejilla);
+
+    [['Ventas', r.ventas], ['Compras', r.compras]].forEach(([nombre, lado]) => {
+      caja.appendChild(el('div', 'erp-dian__sub', nombre + ': ' + lado.facturas + ' facturas y ' + lado.notas_credito + ' notas crédito'));
+      const t = tabla(['Concepto', 'Base', 'IVA'], [1, 2]);
+      [['Facturas', lado.base_facturas, lado.iva_facturas], ['Notas crédito (restan)', lado.base_notas_credito, lado.iva_notas_credito], ['Neto', lado.base_neta, lado.iva_neto]].forEach(([c, b, i], idx) => {
+        const tr = el('tr', idx === 2 ? 'fw-semibold' : '');
+        celda(tr, c);
+        celda(tr, cop(b), 'text-end text-tabular');
+        celda(tr, cop(i), 'text-end text-tabular');
+        t.cuerpo.appendChild(tr);
+      });
+      lado.por_tarifa.forEach((x) => {
+        const tr = el('tr', 'text-muted');
+        celda(tr, 'Por items, tarifa ' + Number(x.porcentaje) + ' %');
+        celda(tr, cop(x.base), 'text-end text-tabular');
+        celda(tr, cop(x.iva), 'text-end text-tabular');
+        t.cuerpo.appendChild(tr);
+      });
+      caja.appendChild(t.wrap);
+    });
+
+    const avisos = el('ul', 'erp-dian__lista-simple');
+    (r.avisos || []).forEach((a) => avisos.appendChild(el('li', null, a)));
+    caja.appendChild(avisos);
+  }
+
+  async function calcularLiquidacion(raiz) {
+    const tipo = q(raiz, 'liq-tipo').value;
+    const numero = Number(q(raiz, 'liq-numero').value);
+    const anio = Number(q(raiz, 'liq-anio').value);
+    if (!(anio >= 2000 && anio <= 2100)) { estado(raiz, 'liq-estado', 'error', 'Indica el año (AAAA).'); return; }
+    const { inicio, fin } = rangoPeriodo(tipo, numero, anio);
+    const tarifa = q(raiz, 'liq-tarifa').value;
+    let url = API_LIQ + '?fecha_inicio=' + inicio + '&fecha_fin=' + fin;
+    if (tarifa !== '') url += '&tarifa_simple=' + encodeURIComponent(tarifa);
+    estado(raiz, 'liq-estado', 'progreso', 'Calculando con las facturas del periodo…');
+    q(raiz, 'liq-copiar').disabled = true;
+    const r = await w.Sintel.Core.Http.request('GET', url);
+    if (!r.ok) { estado(raiz, 'liq-estado', 'error', mensajeError(r)); return; }
+    estado(raiz, 'liq-estado', null);
+    raiz._liquidacion = r.data;
+    pintarLiquidacion(raiz, r.data);
+    q(raiz, 'liq-copiar').disabled = false;
+  }
+
+  async function copiarLiquidacion(raiz) {
+    try {
+      await w.navigator.clipboard.writeText(textoResumen(raiz._liquidacion));
+      estado(raiz, 'liq-estado', 'ok', 'Resumen copiado.');
+    } catch (e) {
+      estado(raiz, 'liq-estado', 'error', 'El navegador no permitió copiar. Selecciona el texto de las tablas.');
+    }
+  }
+
   // ------------------------------------------------------------------ exógena
   function csvExogena(datos) {
     const esc = (v) => '"' + String(v === null || v === undefined ? '' : v).replace(/"/g, '""') + '"';
@@ -245,9 +386,20 @@
     raiz.dataset.dianModuloListo = '1';
     q(raiz, 'ret-periodo').value = periodoPorDefecto();
     q(raiz, 'exo-anio').value = String(new Date().getFullYear());
+    const ult = ultimoTerminado('BIMESTRE');
+    llenarNumeros(raiz, ult.numero);
+    q(raiz, 'liq-anio').value = String(ult.anio);
+    q(raiz, 'liq-tipo').addEventListener('change', () => {
+      const u = ultimoTerminado(q(raiz, 'liq-tipo').value);
+      llenarNumeros(raiz, u.numero);
+      q(raiz, 'liq-anio').value = String(u.anio);
+    });
+    q(raiz, 'liq-calcular').addEventListener('click', () => calcularLiquidacion(raiz));
+    q(raiz, 'liq-copiar').addEventListener('click', () => copiarLiquidacion(raiz));
     q(raiz, 'ret-consultar').addEventListener('click', () => consultarRetenciones(raiz, false));
     q(raiz, 'exo-consultar').addEventListener('click', () => consultarExogena(raiz));
     const pestana = (id, fn) => { const t = d.getElementById(id); if (t) t.addEventListener('shown.bs.tab', fn); };
+    pestana('dian-liquidacion-tab', () => { if (!raiz.dataset.dianLiqCargado) { raiz.dataset.dianLiqCargado = '1'; calcularLiquidacion(raiz); } });
     pestana('dian-retenciones-tab', () => { if (!raiz.dataset.dianRetCargado) { raiz.dataset.dianRetCargado = '1'; consultarRetenciones(raiz, false); } });
     pestana('dian-exogena-tab', () => { if (!raiz.dataset.dianExoCargado) { raiz.dataset.dianExoCargado = '1'; consultarExogena(raiz); } });
   }

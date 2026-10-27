@@ -1,0 +1,179 @@
+"""
+Liquidacion preliminar del periodo (`liquidacion-periodo`): IVA, retenciones y anticipo del Simple a partir de las
+facturas de venta y de compra. Solo facturas ACEPTADA, las notas credito restan y la tarifa del Simple la pone el usuario.
+"""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from apps.contabilidad.services.retenciones_service import RetencionesService
+from apps.empresa.models import Sede
+from apps.empresa.services.liquidacion_dian import liquidacion_periodo
+from apps.facturas.models import Factura, ItemFactura
+
+URL = "/api/v1/empresas/liquidacion-periodo/"
+BIMESTRE = {"fecha_inicio": "2026-07-01", "fecha_fin": "2026-08-31"}
+
+
+@pytest.fixture
+def sede(db):
+    return Sede.objects.create(nombre="Sede liquidacion")
+
+
+def _factura(
+    sede,
+    n,
+    naturaleza,
+    subtotal,
+    iva,
+    *,
+    tipo="FE",
+    estado="ACEPTADA",
+    fecha="2026-07-15T10:00:00Z",
+):
+    return Factura.objects.create(
+        sede=sede,
+        numero=f"LQ-{n}",
+        prefijo="LQ",
+        consecutivo=n,
+        tipo=tipo,
+        estado=estado,
+        naturaleza=naturaleza,
+        fecha_emision=fecha,
+        emisor_nit="900111222",
+        emisor_razon_social="EMISOR",
+        receptor_nit="901123299",
+        receptor_razon_social="RECEPTOR",
+        subtotal=Decimal(subtotal),
+        impuestos=Decimal(iva),
+        total=Decimal(subtotal) + Decimal(iva),
+        cufe=f"CUFE-LQ-{n}-" + "X" * 20,
+    )
+
+
+def _item(factura, porcentaje, subtotal, iva):
+    return ItemFactura.objects.create(
+        factura=factura,
+        descripcion="item",
+        cantidad=Decimal("1"),
+        valor_unitario=Decimal(subtotal),
+        porcentaje_iva=Decimal(porcentaje),
+        valor_iva=Decimal(iva),
+        subtotal=Decimal(subtotal),
+        total=Decimal(subtotal) + Decimal(iva),
+    )
+
+
+@pytest.mark.django_db
+class TestLiquidacionPeriodo:
+    def test_iva_con_ventas_compras_y_notas_credito(self, sede):
+        venta = _factura(sede, 1, "VENTA", "1000000", "190000")
+        _item(venta, "19", "1000000", "190000")
+        _factura(sede, 2, "VENTA", "100000", "19000", tipo="NC")
+        compra = _factura(sede, 3, "COMPRA", "400000", "76000")
+        _item(compra, "19", "400000", "76000")
+
+        r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+
+        assert r["ventas"]["base_neta"] == Decimal("900000.00")
+        assert r["ventas"]["iva_neto"] == Decimal("171000.00")
+        assert r["ventas"]["notas_credito"] == 1
+        assert r["compras"]["iva_neto"] == Decimal("76000.00")
+        assert r["iva"]["saldo_preliminar"] == Decimal("95000.00")
+        assert r["iva"]["resultado"] == "A_PAGAR"
+        assert r["ventas"]["por_tarifa"][0]["porcentaje"] == Decimal("19.00")
+
+    def test_ignora_borradores_otras_fechas_y_cuenta_las_excluidas(self, sede):
+        _factura(sede, 1, "VENTA", "1000", "190", estado="BORRADOR")
+        _factura(sede, 2, "VENTA", "2000", "380", fecha="2026-09-01T10:00:00Z")
+        _factura(sede, 3, "VENTA", "3000", "570")
+
+        r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+
+        assert r["ventas"]["base_neta"] == Decimal("3000.00")
+        assert r["ventas"]["excluidas"] == 1
+        assert any("no estar aceptadas" in a for a in r["avisos"])
+
+    def test_saldo_a_favor_y_reteiva_sufrida(self, sede):
+        venta = _factura(sede, 1, "VENTA", "100000", "19000")
+        _factura(sede, 2, "COMPRA", "1000000", "190000")
+        RetencionesService.crear_retencion(
+            tipo="RETEIVA",
+            porcentaje=Decimal("15"),
+            base=Decimal("19000"),
+            monto=Decimal("2850"),
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id=venta.id,
+            naturaleza="VENTA",
+        )
+
+        r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+
+        assert r["retenciones"]["sufridas"]["RETEIVA"] == Decimal("2850.00")
+        assert r["iva"]["saldo_preliminar"] == Decimal("-173850.00")
+        assert r["iva"]["resultado"] == "A_FAVOR"
+
+    def test_retenciones_practicadas_salen_de_las_facturas_de_compra(self, sede):
+        compra = _factura(sede, 1, "COMPRA", "500000", "95000")
+        RetencionesService.crear_retencion(
+            tipo="RETEFUENTE",
+            porcentaje=Decimal("4"),
+            base=Decimal("500000"),
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id=compra.id,
+            naturaleza="COMPRA",
+        )
+
+        r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+
+        assert r["retenciones"]["practicadas"]["RETEFUENTE"] == Decimal("20000.00")
+        assert r["retenciones"]["sufridas"]["RETEFUENTE"] == Decimal("0.00")
+
+    def test_anticipo_simple_solo_con_tarifa(self, sede):
+        _factura(sede, 1, "VENTA", "10000000", "1900000")
+
+        sin = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+        con = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31), Decimal("5.90"))
+
+        assert sin["simple"]["anticipo"] is None
+        assert any("Sin tarifa del Simple" in a for a in sin["avisos"])
+        assert con["simple"]["ingresos_brutos"] == Decimal("10000000.00")
+        assert con["simple"]["anticipo"] == Decimal("590000.00")
+
+    def test_avisa_si_el_iva_de_cabecera_difiere_de_los_items(self, sede):
+        f = _factura(sede, 1, "COMPRA", "100000", "19000")
+        item = _item(f, "19", "100000", "15000")
+        ItemFactura.objects.filter(pk=item.pk).update(
+            valor_iva=Decimal("15000")
+        )  # save() lo recalcula
+
+        r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+
+        assert r["compras"]["diferencia_items"] == Decimal("4000.00")
+        assert any("difiere" in a for a in r["avisos"])
+
+
+@pytest.mark.django_db
+class TestEndpointLiquidacion:
+    def test_roles_y_validaciones(self, api_admin, api_operador, api_visor, client, sede):
+        _factura(sede, 1, "VENTA", "1000", "190")
+
+        ok = api_admin.get(URL, {**BIMESTRE, "tarifa_simple": "5.9"})
+        assert ok.status_code == 200, ok.content
+        assert ok.json()["ventas"]["base_neta"] == "1000.00"
+        assert ok.json()["simple"]["anticipo"] == "59.00"
+        assert api_operador.get(URL, BIMESTRE).status_code == 200
+        assert api_visor.get(URL, BIMESTRE).status_code == 403
+        assert client.get(URL, BIMESTRE).status_code in (401, 403)
+        assert api_admin.get(URL).status_code == 400
+        assert (
+            api_admin.get(
+                URL, {"fecha_inicio": "2026-09-01", "fecha_fin": "2026-08-01"}
+            ).status_code
+            == 400
+        )
+        assert api_admin.get(URL, {**BIMESTRE, "tarifa_simple": "150"}).status_code == 400

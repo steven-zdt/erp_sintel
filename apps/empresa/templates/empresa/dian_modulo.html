@@ -1,12 +1,18 @@
 {# dian_modulo.html — Módulo DIAN del workspace: obligaciones derivadas del RUT, retenciones del F-350 y auxiliar para la exógena. #}
 {# Lo pinta empresa/js/features/dian_modulo.js (retenciones y exógena) y obligaciones_dian.js (obligaciones) por [data-dian-*]. #}
-{# Solo lectura salvo "Clasificar" (ADMIN). El IVA queda fuera por alcance acordado (2026-10-27). #}
+{# Solo lectura salvo "Clasificar" (ADMIN). La liquidación de IVA/Simple es preliminar: el contador digita en MUISCA. #}
 <div id="ui-dian" class="ui-module ui-dian" role="region" aria-label="Módulo DIAN" data-dian-modulo data-dian-admin="{% if request.user.rol == 'ADMIN' %}1{% endif %}">
   <ul class="nav nav-pills mb-3" id="dian-subnav" role="tablist">
     <li class="nav-item" role="presentation">
       <button class="nav-link active" id="dian-obligaciones-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-obligaciones"
               type="button" role="tab" aria-controls="dian-pane-obligaciones" aria-selected="true">
         <i class="bi bi-clipboard2-check me-2"></i>Obligaciones
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-liquidacion-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-liquidacion"
+              type="button" role="tab" aria-controls="dian-pane-liquidacion" aria-selected="false">
+        <i class="bi bi-calculator me-2"></i>Liquidación del periodo
       </button>
     </li>
     <li class="nav-item" role="presentation">
@@ -32,6 +38,34 @@
   <div class="tab-content">
     <div class="tab-pane fade show active" id="dian-pane-obligaciones" role="tabpanel" aria-labelledby="dian-obligaciones-tab">
       {% include 'empresa/partials/_obligaciones_dian.html' %}
+    </div>
+
+    <div class="tab-pane fade" id="dian-pane-liquidacion" role="tabpanel" aria-labelledby="dian-liquidacion-tab">
+      <section class="erp-dian" aria-label="Liquidación del periodo">
+        <div class="erp-dian__head">
+          <i class="bi bi-calculator erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Liquidación preliminar del periodo</h6>
+            <p class="erp-dian__hint">Se calcula con las facturas aceptadas de venta y de compra (las notas crédito restan): IVA, retenciones y anticipo del Régimen Simple. Son valores de apoyo para digitar en el portal MUISCA; el ERP no presenta ni paga nada, y el contador decide qué IVA se descuenta y qué tarifa del Simple aplica.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros">
+          <label class="form-label mb-0" for="dian-liq-tipo">Periodo</label>
+          <select class="form-select form-select-sm w-auto" id="dian-liq-tipo" data-dian-liq-tipo>
+            <option value="BIMESTRE">Bimestre</option>
+            <option value="CUATRIMESTRE">Cuatrimestre</option>
+            <option value="MES">Mes</option>
+          </select>
+          <select class="form-select form-select-sm w-auto" id="dian-liq-numero" data-dian-liq-numero aria-label="Número del periodo"></select>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-anio" min="2000" max="2100" step="1" data-dian-liq-anio aria-label="Año">
+          <label class="form-label mb-0" for="dian-liq-tarifa">Tarifa Simple %</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-tarifa" min="0" max="100" step="0.01" placeholder="la define el contador" data-dian-liq-tarifa>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-liq-calcular><i class="bi bi-calculator me-1"></i>Calcular</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-dian-liq-copiar disabled><i class="bi bi-clipboard me-1"></i>Copiar resumen</button>
+        </div>
+        <div class="erp-dian__estado d-none" data-dian-liq-estado role="status" aria-live="polite"></div>
+        <div data-dian-liq-resultado></div>
+      </section>
     </div>
 
     <div class="tab-pane fade" id="dian-pane-retenciones" role="tabpanel" aria-labelledby="dian-retenciones-tab">
@@ -118,7 +152,7 @@
           <li>La declaración del periodo anterior aparece presentada en el portal.</li>
           <li>Las fechas límite se toman del decreto de plazos según el último dígito del NIT, no de este panel.</li>
         </ul>
-        <p class="erp-dian__hint mb-0">El IVA queda fuera de este módulo por alcance acordado.</p>
+        <p class="erp-dian__hint mb-0">No existe un formulario aparte de «anticipo de IVA»: el IVA se declara en el F-300 y se paga con el recibo F-490; el anticipo bimestral del Simple es el F-2593. La pestaña Liquidación del periodo prepara esos valores.</p>
       </section>
     </div>
   </div>
