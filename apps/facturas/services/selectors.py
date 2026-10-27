@@ -114,7 +114,11 @@ DETAIL_FIELDS = (
 
 NOTA_CREDITO_ONLY_FIELDS = (
     "nota_credito__id",
+    "nota_credito__uuid",
     "nota_credito__numero",
+    "nota_credito__fecha_emision",
+    "nota_credito__total",
+    "nota_credito__motivo",
 )
 
 # Reverse OneToOne (OrdenCompra.factura_asociada, related_name=

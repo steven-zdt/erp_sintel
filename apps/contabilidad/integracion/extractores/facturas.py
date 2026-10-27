@@ -133,7 +133,7 @@ class ExtractorFacturas(AbstractExtractor):
             for factura_id, total_nota, total_factura in NotaCredito.objects.values_list(
                 "factura_id", "total", "factura__total"
             )
-            if total_factura and total_nota >= total_factura - TOLERANCIA_REDONDEO
+            if NotaCredito.cubre_total(total_nota, total_factura)
         }
 
     @staticmethod

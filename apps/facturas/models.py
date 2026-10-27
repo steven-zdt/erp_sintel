@@ -940,6 +940,18 @@ class NotaCredito(BaseModel):
         """Alias de compatibilidad para la factura afectada por la nota credito."""
         return self.factura
 
+    # Diferencia de pesos que se perdona al comparar la nota con la factura (redondeo del emisor).
+    TOLERANCIA_ANULACION = Decimal("50")
+
+    @classmethod
+    def cubre_total(cls, total_nota, total_factura) -> bool:
+        """True si la nota credito cubre todo el valor de la factura (anulacion total)."""
+        return bool(total_factura) and total_nota >= total_factura - cls.TOLERANCIA_ANULACION
+
+    @property
+    def anula_factura(self) -> bool:
+        return self.cubre_total(self.total, self.factura.total)
+
 
 class ItemNotaCredito(BaseModel):
     """

@@ -269,6 +269,19 @@
             setElement('view_forma_pago', data.forma_pago);
             setElement('view_medio_pago', data.medio_pago_codigo);
 
+            // Nota credito asociada: se muestra solo si existe; si cubre todo el valor, la factura queda anulada
+            const nc = data.nota_credito_info;
+            const seccionNc = d.getElementById('view_nc_seccion');
+            if (seccionNc) seccionNc.style.display = nc ? '' : 'none';
+            if (nc) {
+                setElement('view_nc_numero', nc.numero);
+                setElement('view_nc_fecha', nc.fecha_emision, formatearSoloFecha);
+                setElement('view_nc_total', nc.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
+                setElement('view_nc_motivo', nc.motivo);
+                const aviso = d.getElementById('view_nc_aviso');
+                if (aviso) aviso.style.display = nc.anula_factura ? '' : 'none';
+            }
+
             // Emisor
             setElement('view_emisor_razon_social', data.emisor_razon_social);
             setElement('view_emisor_nit', data.emisor_nit);

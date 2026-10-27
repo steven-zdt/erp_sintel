@@ -78,7 +78,8 @@
 
     function renderNumero(data, type, row) {
         var ncBadge = row.has_nc
-            ? ' <span class="erp-badge erp-badge--pending" title="Tiene nota crédito"><i class="bi bi-arrow-return-left"></i>Nota crédito</span>' : '';
+            ? ' <span class="erp-badge erp-badge--pending" title="Tiene nota crédito"><i class="bi bi-arrow-return-left"></i>NC ' +
+              escapeHtml(row.nota_credito_numero || '') + '</span>' : '';
         var fecha = formatFecha(row.fecha_emision);
         var fechaHtml = fecha ? '<div class="erp-party__meta mt-1">Emitida ' + fecha + '</div>' : '';
         return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(row.numero || '---') + ncBadge + '</div>' + fechaHtml + '</div>';

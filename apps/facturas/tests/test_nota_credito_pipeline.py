@@ -351,3 +351,48 @@ class NotaCreditoPipelineSmokeTests(SintelTestCase):
         self.assertEqual(NotaCredito.objects.filter(numero="NC-SIN-CUDE-1").count(), 1)
         nota = NotaCredito.objects.get(numero="NC-SIN-CUDE-1")
         self.assertIsNone(nota.cude)
+
+
+class NotaCreditoAnulaFacturaTests(NotaCreditoPipelineSmokeTests):
+    """La nota credito por el valor total anula la factura; una parcial la deja vigente."""
+
+    def _subir_nota(self, cude):
+        xml_text = self._crear_xml_credit_note(cude=cude)
+        payload, status_code = self._ingest_xml(xml_text, preview=False)
+        self.assertEqual(status_code, 201)
+        self.factura.refresh_from_db()
+        return payload
+
+    @override_settings(FEATURE_XML_PIPELINE=True)
+    def test_nota_parcial_deja_la_factura_aceptada(self):
+        self._subir_nota("TEST-CUDE-ANU-PARCIAL")  # 59.500 de 119.000
+        self.assertEqual(self.factura.estado, "ACEPTADA")
+
+    @override_settings(FEATURE_XML_PIPELINE=True)
+    def test_nota_por_el_total_anula_la_factura_y_eliminarla_la_reactiva(self):
+        Factura.objects.filter(pk=self.factura.pk).update(total=Decimal("59500.00"))
+        payload = self._subir_nota("TEST-CUDE-ANU-TOTAL")
+        self.assertEqual(self.factura.estado, "ANULADA")
+
+        response = self.api_client.delete(f"/api/v1/facturas/notas-credito/{payload['uuid']}/")
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.factura.refresh_from_db()
+        self.assertEqual(self.factura.estado, "ACEPTADA")
+
+    @override_settings(FEATURE_XML_PIPELINE=True)
+    def test_detalle_de_la_factura_muestra_su_nota_credito(self):
+        Factura.objects.filter(pk=self.factura.pk).update(total=Decimal("59500.00"))
+        self._subir_nota("TEST-CUDE-ANU-DETALLE")
+
+        response = self.api_client.get(f"/api/v1/facturas/{self.factura.uuid}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        nc = response.json()["nota_credito_info"]
+        self.assertEqual(nc["numero"], "NC001")
+        self.assertEqual(Decimal(nc["total"]), Decimal("59500.00"))
+        self.assertTrue(nc["anula_factura"])
+
+    @override_settings(FEATURE_XML_PIPELINE=True)
+    def test_factura_sin_nota_no_trae_nota_credito_info(self):
+        response = self.api_client.get(f"/api/v1/facturas/{self.factura.uuid}/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.json()["nota_credito_info"])

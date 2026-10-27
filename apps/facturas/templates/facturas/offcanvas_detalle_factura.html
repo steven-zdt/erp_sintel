@@ -37,6 +37,20 @@
             <div><dt>Medio de pago</dt><dd id="view_medio_pago">-</dd></div>
         </dl>
 
+        {# ── Nota credito asociada (solo si la factura tiene una) ──── #}
+        <div id="view_nc_seccion" class="mb-4" style="display: none;">
+            <p class="erp-section"><i class="bi bi-arrow-return-left"></i>Nota crédito asociada</p>
+            <div id="view_nc_aviso" class="alert alert-warning small py-2 mb-2" style="display: none;">
+                <i class="bi bi-slash-circle me-1"></i>Esta factura quedó anulada por la nota crédito y no se contabiliza.
+            </div>
+            <dl class="erp-dl mb-0">
+                <div><dt>Número</dt><dd id="view_nc_numero">-</dd></div>
+                <div><dt>Emitida el</dt><dd id="view_nc_fecha">-</dd></div>
+                <div><dt>Valor</dt><dd id="view_nc_total">-</dd></div>
+                <div><dt>Motivo</dt><dd id="view_nc_motivo">-</dd></div>
+            </dl>
+        </div>
+
         {# ── Emisor y receptor ───────────────────────────────────── #}
         <div class="row g-3 mb-4">
             <div class="col-md-6">

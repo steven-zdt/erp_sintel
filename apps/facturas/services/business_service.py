@@ -232,7 +232,24 @@ class FacturaBusinessService:
             raise DRFValidationError(
                 {"periodo": f"La nota credito pertenece al periodo contable cerrado '{periodo}'."}
             )
+        factura = nota.factura
+        anulaba = factura.estado == Factura.Estado.ANULADA and nota.anula_factura
         nota.delete()
+        if anulaba:
+            # La anulacion nacio de esta nota: sin ella la factura vuelve a estar vigente.
+            factura.estado = Factura.Estado.ACEPTADA
+            factura.save(update_fields=["estado", "updated_at"])
+
+    @staticmethod
+    def anular_factura_si_la_nota_cubre_el_total(nota: NotaCredito) -> bool:
+        """Una nota credito por el valor total anula la factura: pasa a ANULADA (y Contabilidad
+        deja de contabilizar a ambas). Una nota parcial no cambia el estado de la factura."""
+        factura = Factura.objects.get(pk=nota.factura_id)
+        if factura.estado != Factura.Estado.ACEPTADA or not nota.anula_factura:
+            return False
+        factura.estado = Factura.Estado.ANULADA
+        factura.save(update_fields=["estado", "updated_at"])
+        return True
 
     @staticmethod
     @transaction.atomic
@@ -1005,6 +1022,10 @@ class FacturaBusinessService:
             logger.info(
                 f"[facturas:nc] Nota de Crédito {factura.numero} persistida y vinculada a referencia {ref_cufe}"
             )
+            if FacturaBusinessService.anular_factura_si_la_nota_cubre_el_total(nota):
+                logger.info(
+                    f"[facturas:nc] Factura {factura_original.numero} anulada por la nota {numero}"
+                )
 
             # v3.27: Items de la NC (CreditNoteLine, ya parseados por el pipeline
             # universal en dto["items"] -- mismo shape que los items de Factura)

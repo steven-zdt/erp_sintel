@@ -321,6 +321,7 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
     orden_compra_vinculada_info = serializers.SerializerMethodField()
     impuestos_desglosados = FacturaImpuestoSerializer(many=True, read_only=True)
     valor_en_letras = serializers.SerializerMethodField()
+    nota_credito_info = serializers.SerializerMethodField()
 
     # DT-SEDE-02: sede para KPIs por sede
     sede = UUIDOrPKRelatedField(
@@ -338,6 +339,7 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
             "has_application_response_xml",
             "has_pdf_file",
             "anexos_meta",
+            "nota_credito_info",
             "cliente_vinculado_info",
             "proveedor_vinculado_info",
             "orden_compra_vinculada_info",
@@ -418,6 +420,21 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
         return {
             "uuid": str(orden.uuid),
             "consecutivo": orden.consecutivo,
+        }
+
+    def get_nota_credito_info(self, obj) -> dict | None:
+        """Nota credito de la factura (1:1): numero, fecha, valor, motivo y si la anula por completo."""
+        try:
+            nota = obj.nota_credito
+        except NotaCredito.DoesNotExist:
+            return None
+        return {
+            "uuid": str(nota.uuid),
+            "numero": nota.numero,
+            "fecha_emision": nota.fecha_emision,
+            "total": str(nota.total),
+            "motivo": nota.motivo,
+            "anula_factura": nota.cubre_total(nota.total, obj.total),
         }
 
     def get_has_ubl_xml(self, obj) -> bool:
