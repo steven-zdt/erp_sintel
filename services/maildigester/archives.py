@@ -12,11 +12,14 @@ terminaba en UnboundLocalError en vez de ArchiveExpansionError("no soportado").
 """
 
 import io
+import logging
 import os
 import zipfile
 
 from .exceptions import ArchiveExpansionError, PathTraversalError
 from .schemas import ExtractedFileDTO
+
+logger = logging.getLogger(__name__)
 
 
 def is_supported_archive(filename: str, content_type: str) -> bool:
@@ -133,8 +136,12 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                         # Obtener información del archivo
                         member_info = zip_ref.getinfo(member_name)
 
-                        # Validar tamaño individual
+                        # Validar tamaño individual (cabecera: descarte barato)
                         if member_info.file_size > MAX_FILE_SIZE:
+                            logger.warning(
+                                "zip_member_rejected",
+                                extra={"member": normalized, "reason": "file_size_declared"},
+                            )
                             continue  # Saltar archivos muy grandes
 
                         # Validar tamaño total acumulado
@@ -143,8 +150,16 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                                 f"El tamaño total descomprimido excedería el límite ({MAX_TOTAL_SIZE / 1024 / 1024}MB)"
                             )
 
-                        # Extraer contenido
-                        file_content = zip_ref.read(member_name)
+                        # La cabecera puede mentir: se lee con tope real y se descarta lo que lo excede.
+                        tope = min(MAX_FILE_SIZE, MAX_TOTAL_SIZE - total_size)
+                        with zip_ref.open(member_name) as flujo:
+                            file_content = flujo.read(tope + 1)
+                        if len(file_content) > tope:
+                            logger.warning(
+                                "zip_member_rejected",
+                                extra={"member": normalized, "reason": "size_real_exceeds_limit"},
+                            )
+                            continue
                         total_size += len(file_content)
 
                         # Adivinar tipo del archivo extraído
@@ -160,8 +175,13 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                                 content=file_content,
                             )
                         )
+                    except ArchiveExpansionError:
+                        raise
                     except Exception:
-                        # Continuar con otros archivos si uno falla
+                        # Continuar con otros archivos si uno falla, dejando rastro del descartado
+                        logger.warning(
+                            "zip_member_failed", extra={"member": member_name}, exc_info=True
+                        )
                         continue
 
         elif file_type == "rar":

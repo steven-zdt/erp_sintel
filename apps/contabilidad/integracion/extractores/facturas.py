@@ -60,6 +60,9 @@ class ExtractorFacturas(AbstractExtractor):
             )
             # Factura de cero pesos: no genera movimientos, no hay nada que contabilizar.
             .exclude(total=0, subtotal=0)
+            # Creada desde un listado DIAN (solo total, sin XML): sin base ni IVA no hay asiento correcto;
+            # se contabiliza cuando se cargue su XML.
+            .exclude(source_system="DIAN_LISTADO", subtotal=0)
             .only(
                 "id",
                 "numero",

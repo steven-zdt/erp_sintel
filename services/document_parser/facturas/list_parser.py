@@ -23,7 +23,9 @@ import logging
 from typing import Any
 
 from services.document_parser.facturas.dian_list_contract import (
+    COLUMN_ALIASES,
     build_column_mapping,
+    normalize_header,
     normalize_row,
 )
 
@@ -41,6 +43,12 @@ except ImportError:
 DEFAULT_MAX_ROWS = 50_000
 
 SUPPORTED_FORMATS = ("csv", "xls", "xlsx")
+
+# Reportes como "Facturas electronicas adquiridas por ano" traen filas informativas antes de la tabla.
+# El encabezado es la primera fila (dentro de las MAX_FILAS_PREAMBULO) con al menos MIN_COLUMNAS_CONOCIDAS
+# columnas que son alias del contrato; si no hay ninguna, se conserva el comportamiento de siempre (fila 0).
+MAX_FILAS_PREAMBULO = 60
+MIN_COLUMNAS_CONOCIDAS = 3
 
 
 class InvoiceListParseError(ValueError):
@@ -125,9 +133,29 @@ def _rows_from_csv(content: bytes, max_rows: int) -> tuple[list[dict[str, Any]],
     return rows_raw, headers, warnings
 
 
+def _fila_de_encabezado(vista: Any) -> int:
+    """Indice de la fila de encabezado en una vista sin encabezado (DataFrame de las primeras filas)."""
+    for i in range(len(vista)):
+        celdas = [c for c in vista.iloc[i].tolist() if isinstance(c, str) and c.strip()]
+        conocidas = sum(1 for c in celdas if normalize_header(c) in COLUMN_ALIASES)
+        if conocidas >= MIN_COLUMNAS_CONOCIDAS:
+            return i
+    return 0
+
+
+def _preambulo(vista: Any, hasta: int) -> dict[str, str]:
+    """Pares etiqueta/valor de las filas informativas previas al encabezado (clave normalizada)."""
+    datos: dict[str, str] = {}
+    for i in range(min(hasta, len(vista))):
+        fila = [c.strip() for c in vista.iloc[i].tolist() if isinstance(c, str) and c.strip()]
+        if len(fila) >= 2:
+            datos[normalize_header(fila[0])] = fila[1]
+    return datos
+
+
 def _rows_from_excel(
     content: bytes, filename: str | None, sheet_name: str | int | None, max_rows: int
-) -> tuple[list[dict[str, Any]], list[str], list[str], str | None]:
+) -> tuple[list[dict[str, Any]], list[str], list[str], str | None, dict[str, str]]:
     """
     Convierte Excel (.xls/.xlsx) crudo en (rows_raw, headers, warnings, sheet_used).
 
@@ -170,9 +198,27 @@ def _rows_from_excel(
         )
 
     try:
-        df = excel_file.parse(sheet_name=sheet_to_read, dtype=str, keep_default_na=False, na_values=[""])
+        vista = excel_file.parse(
+            sheet_name=sheet_to_read,
+            header=None,
+            nrows=MAX_FILAS_PREAMBULO,
+            dtype=str,
+            keep_default_na=False,
+            na_values=[""],
+        )
+        fila_encabezado = _fila_de_encabezado(vista)
+        preambulo = _preambulo(vista, fila_encabezado) if fila_encabezado else {}
+        df = excel_file.parse(
+            sheet_name=sheet_to_read,
+            header=fila_encabezado,
+            dtype=str,
+            keep_default_na=False,
+            na_values=[""],
+        )
     except Exception as exc:
         raise InvoiceListParseError(f"Error al leer la hoja de Excel: {exc}") from exc
+    if fila_encabezado:
+        warnings.append(f"header_row_detected:{fila_encabezado + 1}")
 
     if df.shape[1] == 0:
         raise InvoiceListParseError("La hoja de Excel esta vacia (sin columnas).")
@@ -189,8 +235,16 @@ def _rows_from_excel(
         warnings.append("sheet_empty_after_dropna")
 
     rows_raw = df.to_dict(orient="records")
+    if fila_encabezado:
+        # Pie del reporte ("51 Facturas procesadas ..."): una sola celda con texto, no es un documento.
+        utiles = [
+            r for r in rows_raw if sum(1 for v in r.values() if isinstance(v, str) and v.strip()) > 1
+        ]
+        if len(utiles) != len(rows_raw):
+            warnings.append(f"footer_rows_skipped:{len(rows_raw) - len(utiles)}")
+        rows_raw = utiles
     sheet_used = str(sheet_to_read) if isinstance(sheet_to_read, str) else sheet_names[sheet_to_read]
-    return rows_raw, headers, warnings, sheet_used
+    return rows_raw, headers, warnings, sheet_used, preambulo
 
 
 def detect_list_format(filename: str | None, content: bytes) -> str:
@@ -257,10 +311,11 @@ def parse_invoice_list(
         )
 
     sheet_used: str | None = None
+    preambulo: dict[str, str] = {}
     if fmt == "csv":
         rows_raw, headers, warnings = _rows_from_csv(content, max_rows)
     else:
-        rows_raw, headers, warnings, sheet_used = _rows_from_excel(
+        rows_raw, headers, warnings, sheet_used, preambulo = _rows_from_excel(
             content, filename, sheet_name, max_rows
         )
 
@@ -274,6 +329,14 @@ def parse_invoice_list(
     rows: list[dict[str, Any]] = []
     for idx, raw_row in enumerate(rows_raw, start=1):
         rows.append(normalize_row(raw_row, column_mapping, row_number=idx))
+
+    titular_nit = _solo_digitos(preambulo.get("nit") or preambulo.get("doc_identificacion_adq"))
+    if titular_nit and "adquirid" in (preambulo.get("nombre") or "").lower():
+        # Reporte de facturas ADQUIRIDAS: las filas no traen al adquirente, es el titular del reporte.
+        for fila in rows:
+            if not fila.get("receiver_nit"):
+                fila["receiver_nit"] = titular_nit
+                fila["receiver_name"] = preambulo.get("nombre_o_razon_social")
 
     logger.info(
         "invoice_list_parsed",
@@ -299,7 +362,16 @@ def parse_invoice_list(
         "mapping": column_mapping,
         "columns": headers,
         "warnings": warnings,
+        # Datos informativos del encabezado del reporte (corte, ano, titular). `titular_nit` solo viene
+        # en reportes que identifican a quien pertenecen; el llamador debe validarlo contra la empresa.
+        "preambulo": preambulo,
+        "titular_nit": titular_nit,
     }
+
+
+def _solo_digitos(valor: str | None) -> str | None:
+    digitos = "".join(ch for ch in (valor or "") if ch.isdigit())
+    return digitos or None
 
 
 def list_excel_sheets(content: bytes, filename: str | None = None) -> list[str]:

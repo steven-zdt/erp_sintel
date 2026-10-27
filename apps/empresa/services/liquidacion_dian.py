@@ -91,6 +91,7 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "por_tarifa": por_tarifa,
         "diferencia_items": _q(iva_neto - iva_items),
         "excluidas": base.exclude(estado__in=ESTADOS_VALIDOS).count(),
+        "sin_desglose": validas.filter(source_system="DIAN_LISTADO", subtotal=0).count(),
         "_ids": list(validas.values_list("id", flat=True)),
     }
 
@@ -177,6 +178,11 @@ def liquidacion_periodo(
             avisos.append(
                 f"En {nombre} el IVA de la cabecera difiere del IVA de los items en {lado['diferencia_items']}: "
                 "puede haber otros impuestos en la cabecera o items sin cargar."
+            )
+        if lado["sin_desglose"]:
+            avisos.append(
+                f"{lado['sin_desglose']} facturas de {nombre} vienen de un listado DIAN sin desglose (solo total): "
+                "su base e IVA no estan en estas cifras hasta cargar su XML."
             )
         if lado["excluidas"]:
             avisos.append(

@@ -53,6 +53,7 @@ COLUMN_ALIASES: dict[str, str] = {
     "tipo": "document_type",
     # document_number / prefix
     "numero_factura": "document_number",
+    "num_factura_venta": "document_number",
     "numero_de_documento": "document_number",
     "numero_documento": "document_number",
     "serie_correlativo": "document_number",
@@ -73,6 +74,8 @@ COLUMN_ALIASES: dict[str, str] = {
     "nit_del_emisor": "emitter_nit",
     "identificacion_emisor": "emitter_nit",
     "emisor_nit": "emitter_nit",
+    "identificacion_emisor_factura": "emitter_nit",
+    "nombre_emisor_factura": "emitter_name",
     "emisor": "emitter_name",
     "nombre_emisor": "emitter_name",
     "razon_social_emisor": "emitter_name",
@@ -90,6 +93,7 @@ COLUMN_ALIASES: dict[str, str] = {
     "nombre_adquiriente": "receiver_name",
     # total
     "importe_total": "total",
+    "valor_facturado": "total",
     "valor_total": "total",
     "total_factura": "total",
     "total": "total",
@@ -104,6 +108,7 @@ COLUMN_ALIASES: dict[str, str] = {
     "eventos_dian": "events",
     # cufe / cude
     "cufe": "cufe",
+    "cufe_codigo_unico_de_factura_electronica": "cufe",
     "codigo_unico_de_facturacion_electronica": "cufe",
     "cude": "cude",
     "codigo_unico_de_documento_electronico": "cude",

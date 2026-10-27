@@ -27,6 +27,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.empresa.models import Empresa
 from apps.facturas.models import Factura, FacturaImportBatch, FacturaImportRow, NotaCredito
 from apps.facturas.services.business_service import FacturaBusinessService, same_nit
 from apps.facturas.services.import_batch_crud_service import FacturaImportCRUDService
@@ -135,6 +136,21 @@ class FacturaImportBusinessService:
             )
             raise
 
+        titular = parsed.get("titular_nit")
+        if titular:
+            empresa = Empresa.get_solo()
+            if empresa is None or not same_nit(titular, empresa.nit):
+                FacturaImportCRUDService.actualizar_batch(
+                    batch,
+                    status=FacturaImportBatch.Status.FAILED,
+                    finished_at=timezone.now(),
+                    metadata={**batch.metadata, "error": "reporte_de_otro_nit"},
+                )
+                raise FacturaImportError(
+                    f"El reporte es del NIT {titular} y la empresa configurada es el NIT "
+                    f"{empresa.nit if empresa else '(sin configurar)'}: no se importa."
+                )
+
         from services.document_parser.facturas.dian_list_contract import (
             serialize_row_for_storage,
         )
@@ -170,6 +186,7 @@ class FacturaImportBusinessService:
                 "columns": parsed["columns"],
                 "sheet": parsed.get("sheet"),
                 "warnings": parsed["warnings"],
+                "preambulo": parsed.get("preambulo") or {},
                 "date_range": date_range,
                 "emitter_nits": emitter_nits[:10],
                 "receiver_nits": receiver_nits[:10],
