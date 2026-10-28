@@ -5,6 +5,7 @@ Tareas Celery para la app contabilidad (v3.5, single-tenant).
 import logging
 
 from celery import shared_task
+from django.conf import settings
 
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
 from apps.empresa.models import Empresa
@@ -24,6 +25,12 @@ def ejecutar_integracion_contable_task(self):
     documentos de las apps origen instaladas hacia el Libro Mayor.
     """
     logger.info("[CELERY:CONTABILIDAD] Iniciando integracion [retry=%s]", self.request.retries)
+    if not settings.CONTABILIDAD_CONTABILIZACION_AUTOMATICA:
+        msg = (
+            "Contabilizacion automatica desactivada: los asientos se generan desde el flujo manual."
+        )
+        logger.info("[CELERY:CONTABILIDAD] %s", msg)
+        return {"status": "skipped", "message": msg}
     try:
         if not Empresa.objects.exists():
             msg = "No se encontro empresa configurada"

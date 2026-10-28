@@ -12,36 +12,31 @@
   <div class="offcanvas-body">
     <div id="feedback-contabilizar" class="alert alert-danger d-none mb-3" role="alert"></div>
 
-    {# ── Interceptor: Plantilla Sugerida (Motor Fase 3 v3.17.0) ─────────── #}
-    {% if requiere_revision_plantilla %}
-    <div id="bloque-plantilla-sugerida" class="alert alert-warning border-warning mb-4 p-3" role="alert"
-         style="border-left: 4px solid #ffc107 !important;">
+    {# Aviso (no bloquea): este tipo de documento aun no tiene plantilla. Contabilizar es manual:
+       el usuario decide si crea una plantilla o pone las cuentas a mano. #}
+    {% if sin_plantilla_activa %}
+    <div id="bloque-plantilla-sugerida" class="alert alert-info border-info mb-4 p-3" role="note">
       <div class="d-flex align-items-start gap-3">
-        <i class="bi bi-lightning-charge-fill text-warning fs-4 flex-shrink-0 mt-1"></i>
+        <i class="bi bi-lightbulb-fill text-info fs-4 flex-shrink-0 mt-1"></i>
         <div class="flex-grow-1">
-          <h6 class="alert-heading fw-bold mb-1">Te sugerimos una plantilla contable</h6>
+          <h6 class="alert-heading fw-bold mb-1">Aún no tienes una plantilla para este tipo de documento</h6>
           <p class="mb-2 small">
-            Armamos una plantilla con base en los datos del módulo
-            <strong>{{ app_label }}</strong>. Revisa y confirma las cuentas antes de aplicarla.
+            Una plantilla guarda las cuentas que usas siempre (por ejemplo la de ingresos, la del IVA y la de
+            cobrar al cliente) para no buscarlas cada vez. Puedes contabilizar este documento ahora eligiendo
+            las cuentas tú mismo, o crear una plantilla con base en él: te mostramos las cuentas que
+            proponemos y tú las revisas y la guardas.
           </p>
-          <div class="d-flex align-items-center gap-2">
-            <button type="button"
-                    id="btn-revisar-plantilla-sugerida"
-                    class="btn btn-warning btn-sm fw-semibold"
-                    data-uuid="{{ plantilla_sugerida_uuid }}">
-              <i class="bi bi-pencil-square me-1"></i>Revisar y activar plantilla
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" id="btn-revisar-plantilla-sugerida" class="btn btn-outline-primary btn-sm fw-semibold">
+              <i class="bi bi-pencil-square me-1"></i>Crear una plantilla con base en este documento
             </button>
-            <button type="button"
-                    id="btn-omitir-plantilla-sugerida"
-                    class="btn btn-outline-secondary btn-sm">
-              Omitir y elegir las cuentas yo
+            <button type="button" id="btn-omitir-plantilla-sugerida" class="btn btn-link btn-sm text-secondary">
+              Ahora no, elegiré las cuentas yo
             </button>
           </div>
         </div>
       </div>
     </div>
-    {# Cuerpo del offcanvas bloqueado (oculto hasta que se revise la plantilla) #}
-    <div id="cuerpo-contabilizar-bloqueado" style="display:none;">
     {% endif %}
 
     {# Resumen del documento (readonly) #}
@@ -183,7 +178,6 @@
         </tfoot>
       </table>
     </div>
-    {% if requiere_revision_plantilla %}</div>{# cierra #cuerpo-contabilizar-bloqueado #}{% endif %}
   </div>
 
   <style>
@@ -966,45 +960,52 @@ inyectar JS arbitrario.
     feedback.classList.remove('d-none');
   }
 
-  // ── Interceptor plantilla sugerida (Motor Fase 3 v3.17.0) ──────────────
-  // Dentro del mismo IIFE para tener acceso a cargarPlantillas en el mismo scope.
+  // ── Plantilla sugerida: la crea el usuario al pedirlo (nunca al abrir el formulario) ──────────
   (function initPlantillaInterceptor() {
-    const btnRevisar      = document.getElementById('btn-revisar-plantilla-sugerida');
-    const btnOmitir       = document.getElementById('btn-omitir-plantilla-sugerida');
-    const bloqueAlerta    = document.getElementById('bloque-plantilla-sugerida');
-    const cuerpoBloqueado = document.getElementById('cuerpo-contabilizar-bloqueado');
+    const btnRevisar   = document.getElementById('btn-revisar-plantilla-sugerida');
+    const btnOmitir    = document.getElementById('btn-omitir-plantilla-sugerida');
+    const bloqueAlerta = document.getElementById('bloque-plantilla-sugerida');
 
     if (!btnRevisar) return;
 
     if (btnOmitir) {
       btnOmitir.addEventListener('click', function () {
-        if (bloqueAlerta)    bloqueAlerta.style.display = 'none';
-        if (cuerpoBloqueado) cuerpoBloqueado.style.removeProperty('display');
+        if (bloqueAlerta) bloqueAlerta.style.display = 'none';
       });
     }
 
     btnRevisar.addEventListener('click', async function () {
-      const uuid = btnRevisar.dataset.uuid;
-      if (!uuid) return;
+      const textoOriginal = btnRevisar.innerHTML;
       btnRevisar.disabled = true;
-      btnRevisar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Cargando editor...';
+      btnRevisar.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Preparando la plantilla...';
       try {
+        const resp = await fetch(API_PLANTILLAS_URL + 'sugerir-desde-documento/', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
+          credentials: 'same-origin',
+          body: JSON.stringify({ app_label: APP_LABEL, modelo: MODELO, documento_id: DOC_ID }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.uuid) {
+          const msg = (data && (data.detail || data.message)) || 'No se pudo preparar la plantilla; puedes elegir las cuentas tú mismo.';
+          if (window.notyf) window.notyf.error(String(msg));
+          return;
+        }
         if (window.PlantillaInterceptor && typeof window.PlantillaInterceptor.abrirEditorPlantilla === 'function') {
-          await window.PlantillaInterceptor.abrirEditorPlantilla(uuid, async function (activatedUuid) {
-            if (bloqueAlerta)    bloqueAlerta.style.display = 'none';
-            if (cuerpoBloqueado) cuerpoBloqueado.style.removeProperty('display');
-            if (window.notyf)    window.notyf.success('Plantilla activada. Ahora puede aplicarla y generar el asiento.');
-            await cargarPlantillas(activatedUuid || uuid);
+          await window.PlantillaInterceptor.abrirEditorPlantilla(data.uuid, async function (activatedUuid) {
+            if (bloqueAlerta) bloqueAlerta.style.display = 'none';
+            if (window.notyf) window.notyf.success('Plantilla guardada. Ya puedes aplicarla a este documento.');
+            await cargarPlantillas(activatedUuid || data.uuid);
           });
         } else {
-          window.open(API_PLANTILLAS_URL + uuid + '/render-offcanvas/editar/', '_blank');
+          window.open(API_PLANTILLAS_URL + data.uuid + '/render-offcanvas/editar/', '_blank');
         }
       } catch (e) {
         console.error('[interceptor]', e);
         if (window.notyf) window.notyf.error('No se pudo abrir el editor de plantilla.');
       } finally {
         btnRevisar.disabled = false;
-        btnRevisar.innerHTML = '<i class="bi bi-pencil-square me-1"></i>Revisar y activar plantilla';
+        btnRevisar.innerHTML = textoOriginal;
       }
     });
   })();

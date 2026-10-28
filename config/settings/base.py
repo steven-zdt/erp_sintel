@@ -428,6 +428,10 @@ CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES = os.getenv(
     "CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES", "2025-12-31"
 )
 
+# Contabilidad: la contabilizacion es manual (el usuario aplica una plantilla y revisa las cuentas).
+# Con False la tarea Celery del Pull no genera asientos sola; ponerlo en True la reactiva.
+CONTABILIDAD_CONTABILIZACION_AUTOMATICA = env_bool("CONTABILIDAD_CONTABILIZACION_AUTOMATICA", False)
+
 # Pipeline de documentos (document_ingest + document_parser).
 FEATURE_DOCUMENT_PIPELINE = env_bool("FEATURE_DOCUMENT_PIPELINE", True)
 FEATURE_UPLOAD_DOCUMENT_ENDPOINT = env_bool("FEATURE_UPLOAD_DOCUMENT_ENDPOINT", False)

@@ -216,6 +216,37 @@ class TestContabilizarManual:
         assert resp.status_code == 422, resp.content
         assert not CuentaContable.objects.filter(codigo=codigo).exists()
 
+    def test_abrir_el_formulario_no_crea_plantillas_y_avisa(self, api_admin, contexto):
+        from apps.contabilidad.models import PlantillaContable
+
+        resp = api_admin.get(
+            "/api/v1/contabilidad/pendientes/render-offcanvas/",
+            {"app": "facturas", "modelo": "Factura", "id": contexto["documento_id"]},
+        )
+        assert resp.status_code == 200, resp.content
+        assert not PlantillaContable.objects.exists()
+        assert "bloque-plantilla-sugerida" in resp.content.decode()
+
+    def test_sugerir_plantilla_la_crea_borrador_y_se_reutiliza(self, api_admin, contexto):
+        from apps.contabilidad.models import PlantillaContable
+
+        cuerpo = {k: contexto[k] for k in ("app_label", "modelo", "documento_id")}
+        url = PLANTILLAS + "sugerir-desde-documento/"
+        resp = api_admin.post(url, cuerpo, format="json")
+        assert resp.status_code == 201, resp.content
+        otra = api_admin.post(url, cuerpo, format="json")
+        assert otra.status_code == 201
+        assert otra.json()["uuid"] == resp.json()["uuid"]
+        assert PlantillaContable.objects.filter(activo=False).count() == 1
+
+    def test_sugerir_plantilla_con_id_invalido_es_400(self, api_admin):
+        resp = api_admin.post(
+            PLANTILLAS + "sugerir-desde-documento/",
+            {"app_label": "facturas", "modelo": "Factura", "documento_id": "x"},
+            format="json",
+        )
+        assert resp.status_code == 400
+
 
 @pytest.mark.django_db
 class TestPlantillasYRetenciones:

@@ -1648,36 +1648,14 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
             "NOMINA_RETIRO": "NOMINA",
         }
         tipo_motor = _TIPO_A_MOTOR.get(tipo_tx, "")
+        # Abrir el formulario NO crea nada: contabilizar es manual. Si el tipo de documento aun no
+        # tiene plantilla activa solo se le avisa al usuario, que decide si crear una desde este
+        # documento (POST plantillas-contables/sugerir-desde-documento/) o poner las cuentas a mano.
         ctx["requiere_revision_plantilla"] = False
         ctx["plantilla_sugerida_uuid"] = ""
-
-        if tipo_motor:
-            plantilla_activa = PlantillaContableSelector.obtener_motor_plantilla(tipo_motor)
-            if not plantilla_activa:
-                try:
-                    plantilla_sugerida = self.service.inferir_y_crear_plantilla_desde_documento(
-                        app_label=app_label,
-                        modelo=modelo,
-                        documento_id=documento_id,
-                    )
-                    ctx["requiere_revision_plantilla"] = True
-                    ctx["plantilla_sugerida_uuid"] = str(plantilla_sugerida.uuid)
-                    logger.info(
-                        "[render_offcanvas] Plantilla borrador %s generada para %s/%s/%s",
-                        plantilla_sugerida.uuid,
-                        app_label,
-                        modelo,
-                        documento_id,
-                    )
-                except Exception as exc_inf:
-                    # Fallo suave: el usuario puede seguir contabilizando manualmente
-                    logger.warning(
-                        "[render_offcanvas] No se pudo inferir plantilla para %s/%s/%s: %s",
-                        app_label,
-                        modelo,
-                        documento_id,
-                        exc_inf,
-                    )
+        ctx["sin_plantilla_activa"] = bool(
+            tipo_motor and not PlantillaContableSelector.obtener_motor_plantilla(tipo_motor)
+        )
 
         return Response(
             ctx,
@@ -2197,6 +2175,30 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
         if self.action == "list":
             return PlantillaContableSelector.get_qs_list()
         return PlantillaContableSelector.get_qs_detail()
+
+    @action(detail=False, methods=["post"], url_path="sugerir-desde-documento")
+    def sugerir_desde_documento(self, request):
+        """Arma (o reutiliza) una plantilla BORRADOR con las cuentas que las reglas proponen para
+        este documento. Solo la crea el usuario al pedirlo; no queda activa hasta que la revise."""
+        try:
+            documento_id = int(request.data.get("documento_id"))
+        except (TypeError, ValueError):
+            return Response(
+                {"documento_id": "Debe ser el numero del documento."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            plantilla = self.service.inferir_y_crear_plantilla_desde_documento(
+                app_label=str(request.data.get("app_label") or ""),
+                modelo=str(request.data.get("modelo") or ""),
+                documento_id=documento_id,
+            )
+            return Response(
+                {"uuid": str(plantilla.uuid), "nombre": plantilla.nombre},
+                status=status.HTTP_201_CREATED,
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
 
     @action(detail=False, methods=["post"], url_path="dt")
     def dt(self, request):

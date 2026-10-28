@@ -1383,10 +1383,14 @@ class ContabilidadBusinessService:
                 }
             )
 
-        # 3. Crear cabecera de PlantillaContable como borrador
-
+        # 3. Crear cabecera de PlantillaContable como borrador (o reutilizar el que ya quedo sugerido:
+        # pedirla varias veces no debe apilar borradores iguales).
+        nombre_sugerida = f"Plantilla Sugerida - {tipo_motor} ({app_label})"
+        existente = PlantillaContable.objects.filter(nombre=nombre_sugerida, activo=False).first()
+        if existente is not None:
+            return existente
         plantilla = PlantillaContable.objects.create(
-            nombre=f"Plantilla Sugerida - {tipo_motor} ({app_label})",
+            nombre=nombre_sugerida,
             tipo_transaccion=tipo_motor,
             activo=False,
         )
