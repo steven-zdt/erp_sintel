@@ -36,13 +36,15 @@ def facturas_contabilizables():
 
     Misma regla para el extractor y para la lista "Por contabilizar", para que no se desalineen:
     ACEPTADA, tipo FE, no anulada por nota credito total, con valor, con base (no listado DIAN)
-    y emitida despues del corte de saldos iniciales.
+    y emitida despues del corte de saldos iniciales. Una factura sin naturaleza (cargada desde la bandeja del
+    correo sin ser de la empresa) NO se contabiliza: primero el usuario decide si es venta o compra.
     """
     return (
         Factura.objects.filter(
             estado="ACEPTADA",
             tipo="FE",
             fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
+            naturaleza__in=["VENTA", "COMPRA"],
         )
         .exclude(id__in=ExtractorFacturas._facturas_anuladas_por_notas())
         .exclude(total=0, subtotal=0)
