@@ -1,6 +1,8 @@
+from datetime import date
 from decimal import Decimal
 
 from django.db.models import Sum
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.bancos.models import (
@@ -8,9 +10,11 @@ from apps.bancos.models import (
     ExtractoBancario,
     MovimientoBancarioAplicacion,
     SincronizacionBancaria,
+    SoportePagoCorreo,
     TransaccionBancaria,
 )
 from apps.empresa.models import Sede
+from services.maildigester.soportes_pago import enmascarar_cuenta
 
 TOLERANCIA_APLICACION = Decimal("0.01")
 
@@ -485,3 +489,71 @@ class SincronizacionBancariaSerializer(serializers.ModelSerializer):
 class AnalizarExtractoInputSerializer(serializers.Serializer):
     archivo = serializers.FileField()
     cuenta_uuid = serializers.UUIDField(required=False, allow_null=True)
+
+
+class SoportePagoCorreoSerializer(serializers.ModelSerializer):
+    """Soporte de pago hallado en el correo (solo lectura). Las cuentas se muestran enmascaradas."""
+
+    clase_display = serializers.CharField(source="get_clase_display", read_only=True)
+    estado_display = serializers.CharField(source="get_estado_display", read_only=True)
+    cuenta_origen_mascara = serializers.SerializerMethodField()
+    cuenta_destino_mascara = serializers.SerializerMethodField()
+    cuenta_bancaria_nombre = serializers.CharField(
+        source="cuenta_bancaria.nombre", read_only=True, default=None
+    )
+    transaccion_uuid = serializers.UUIDField(
+        source="transaccion.uuid", read_only=True, default=None
+    )
+
+    class Meta:
+        model = SoportePagoCorreo
+        fields = (
+            "uuid",
+            "recibido_en",
+            "asunto",
+            "remitente",
+            "nombre_adjunto",
+            "clase",
+            "clase_display",
+            "motivo_clasificacion",
+            "estado",
+            "estado_display",
+            "banco",
+            "monto",
+            "fecha_pago",
+            "referencia",
+            "cuenta_origen_mascara",
+            "cuenta_destino_mascara",
+            "beneficiario",
+            "pagador",
+            "sentido",
+            "facturas_referidas",
+            "documento_tercero",
+            "cuenta_bancaria_nombre",
+            "transaccion_uuid",
+            "created_at",
+        )
+        read_only_fields = fields
+
+    @extend_schema_field(serializers.CharField())
+    def get_cuenta_origen_mascara(self, obj) -> str:
+        return enmascarar_cuenta(obj.cuenta_origen)
+
+    @extend_schema_field(serializers.CharField())
+    def get_cuenta_destino_mascara(self, obj) -> str:
+        return enmascarar_cuenta(obj.cuenta_destino)
+
+
+class EscanearSoportesPagoSerializer(serializers.Serializer):
+    desde = serializers.DateField(required=False, default=date(2026, 1, 1))
+    hasta = serializers.DateField(required=False, allow_null=True, default=None)
+    after_uid = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1)
+    buzon = serializers.UUIDField(required=False, allow_null=True, default=None)
+
+
+class VincularSoportePagoSerializer(serializers.Serializer):
+    transaccion = serializers.UUIDField()
+
+
+class CambiarEstadoSoportePagoSerializer(serializers.Serializer):
+    estado = serializers.ChoiceField(choices=["IGNORADO", "PENDIENTE"])

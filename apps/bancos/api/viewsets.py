@@ -12,22 +12,27 @@ from rest_framework.response import Response
 from apps.bancos.api.serializers import (
     AnalizarExtractoInputSerializer,
     AsignarPagoSerializer,
+    CambiarEstadoSoportePagoSerializer,
     CuentaBancariaSerializer,
+    EscanearSoportesPagoSerializer,
     ExtractoBancarioCreateSerializer,
     ExtractoBancarioDetailSerializer,
     ExtractoBancarioListSerializer,
     MovimientoBancarioAplicacionSerializer,
     MovimientoBancarioSugerenciaSerializer,
     SincronizacionBancariaSerializer,
+    SoportePagoCorreoSerializer,
     TransaccionBancariaConciliarSerializer,
     TransaccionBancariaDetailSerializer,
     TransaccionBancariaListSerializer,
+    VincularSoportePagoSerializer,
 )
 from apps.bancos.models import (
     CuentaBancaria,
     ExtractoBancario,
     MovimientoBancarioAplicacion,
     SincronizacionBancaria,
+    SoportePagoCorreo,
     TransaccionBancaria,
 )
 from apps.bancos.services.analisis_extracto import analizar as analizar_extracto
@@ -45,6 +50,7 @@ from apps.bancos.services.selectors import (
     MovimientoBancarioAplicacionSelector,
     TerceroDisplaySelector,
 )
+from apps.bancos.services.soportes_correo_service import SoportesPagoCorreoService
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
@@ -936,5 +942,101 @@ class SincronizacionBancariaViewSet(ServiceErrorMixin, BaseModelViewSet):
                 },
                 status=status.HTTP_200_OK,
             )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+
+class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
+    """
+    Soportes de pago (comprobantes, desprendibles) hallados en el buzon de correo, para identificar las
+    cuentas de origen y los bancos de los clientes en la conciliacion bancaria.
+    GET lista (filtros estado, clase, banco, desde, hasta, search);
+    POST escanear/ busca en el buzon (acotado: continuar con after_uid mientras has_more);
+    GET {uuid}/sugerencias/ movimientos del extracto que coinciden; POST {uuid}/vincular/ y {uuid}/estado/.
+    """
+
+    queryset = SoportePagoCorreo.objects.all()
+    serializer_class = SoportePagoCorreoSerializer
+    http_method_names = ["get", "post", "head", "options"]
+    pagination_class = StandardResultsSetPagination
+    renderer_classes = [JSONRenderer]
+    permission_classes = [IsOperadorOrAdminOrReadOnly]
+
+    def get_queryset(self):
+        qs = SoportePagoCorreo.objects.select_related("cuenta_bancaria", "transaccion")
+        p = self.request.query_params
+        if p.get("estado"):
+            qs = qs.filter(estado=p["estado"].upper())
+        if p.get("clase"):
+            qs = qs.filter(clase=p["clase"].upper())
+        if p.get("banco"):
+            qs = qs.filter(banco=p["banco"].upper())
+        if p.get("desde"):
+            qs = qs.filter(fecha_pago__gte=p["desde"])
+        if p.get("hasta"):
+            qs = qs.filter(fecha_pago__lte=p["hasta"])
+        if p.get("search"):
+            from django.db.models import Q
+
+            texto = p["search"]
+            qs = qs.filter(
+                Q(asunto__icontains=texto)
+                | Q(remitente__icontains=texto)
+                | Q(beneficiario__icontains=texto)
+                | Q(referencia__icontains=texto)
+            )
+        return qs
+
+    def create(self, request, *args, **kwargs):
+        raise MethodNotAllowed("POST")  # solo las crea la busqueda en el buzon
+
+    @extend_schema(request=EscanearSoportesPagoSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="escanear")
+    def escanear(self, request):
+        entrada = EscanearSoportesPagoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        try:
+            resumen = SoportesPagoCorreoService.buscar_en_buzon(
+                d["desde"], d["hasta"], d["after_uid"], d["buzon"]
+            )
+            return Response(resumen, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(responses={200: TransaccionBancariaListSerializer(many=True)})
+    @action(detail=True, methods=["get"], url_path="sugerencias")
+    def sugerencias(self, request, uuid=None):
+        soporte = self.get_object()
+        movimientos = SoportesPagoCorreoService.sugerir_transacciones(soporte)
+        return Response(TransaccionBancariaListSerializer(movimientos, many=True).data)
+
+    @extend_schema(
+        request=VincularSoportePagoSerializer, responses={200: SoportePagoCorreoSerializer}
+    )
+    @action(detail=True, methods=["post"], url_path="vincular")
+    def vincular(self, request, uuid=None):
+        entrada = VincularSoportePagoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            soporte = SoportesPagoCorreoService.vincular(
+                self.get_object(), entrada.validated_data["transaccion"]
+            )
+            return Response(self.get_serializer(soporte).data)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(
+        request=CambiarEstadoSoportePagoSerializer, responses={200: SoportePagoCorreoSerializer}
+    )
+    @action(detail=True, methods=["post"], url_path="estado")
+    def estado(self, request, uuid=None):
+        entrada = CambiarEstadoSoportePagoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            soporte = SoportesPagoCorreoService.cambiar_estado(
+                self.get_object(), entrada.validated_data["estado"]
+            )
+            return Response(self.get_serializer(soporte).data)
         except Exception as e:
             return self.handle_service_error(e)

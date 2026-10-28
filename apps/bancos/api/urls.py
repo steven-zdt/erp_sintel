@@ -11,6 +11,7 @@ try:
         ExtractoBancarioViewSet,
         MovimientoBancarioAplicacionViewSet,
         SincronizacionBancariaViewSet,
+        SoportePagoCorreoViewSet,
         TransaccionBancariaViewSet,
     )
 except ImportError as e:
@@ -30,6 +31,8 @@ router.register(
 router.register(
     r"sincronizaciones", SincronizacionBancariaViewSet, basename="bancos-sincronizaciones"
 )
+
+router.register(r"soportes-pago", SoportePagoCorreoViewSet, basename="bancos-soportes-pago")
 
 urlpatterns = router.urls
 

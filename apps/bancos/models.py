@@ -328,3 +328,78 @@ class SincronizacionBancaria(BaseModel):
 
     def __str__(self):
         return f"{self.operacion} {self.monto} factura {self.factura_uuid} ({self.estado})"
+
+
+class SoportePagoCorreo(BaseModel):
+    """
+    Soporte de pago hallado en el buzon de correo (comprobante, desprendible, soporte de transferencia).
+
+    Sirve para identificar de que cuenta salio o en cual entro un dinero y apoyar la conciliacion bancaria.
+    Es unico por sha256 del adjunto (o del cuerpo) y NUNCA se borra: es la bandeja y la memoria de lo ya
+    revisado, igual que la bandeja de facturas.
+    """
+
+    class Clase(models.TextChoices):
+        COMPROBANTE_PAGO = "COMPROBANTE_PAGO", _("Comprobante de pago")
+        DESPRENDIBLE = "DESPRENDIBLE", _("Desprendible de pago")
+        SOPORTE_PAGO = "SOPORTE_PAGO", _("Soporte de pago")
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", _("Pendiente de revisar")
+        VINCULADO = "VINCULADO", _("Vinculado a un movimiento")
+        IGNORADO = "IGNORADO", _("Ignorado")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, db_index=True, editable=False)
+    sha256 = models.CharField(max_length=64, unique=True)
+    buzon_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    message_uid = models.BigIntegerField(null=True, blank=True, db_index=True)
+    message_id_header = models.CharField(max_length=255, blank=True, default="")
+    recibido_en = models.DateTimeField(null=True, blank=True, db_index=True)
+    asunto = models.CharField(max_length=500, blank=True, default="")
+    remitente = models.CharField(max_length=255, blank=True, default="")
+    nombre_adjunto = models.CharField(max_length=255, blank=True, default="")
+    clase = models.CharField(max_length=20, choices=Clase.choices)
+    motivo_clasificacion = models.CharField(max_length=200, blank=True, default="")
+    estado = models.CharField(
+        max_length=12, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True
+    )
+
+    # Datos leidos del documento (vacios si no se pudieron leer).
+    banco = models.CharField(max_length=30, blank=True, default="")
+    monto = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    fecha_pago = models.DateField(null=True, blank=True, db_index=True)
+    referencia = models.CharField(max_length=40, blank=True, default="")
+    cuenta_origen = models.CharField(max_length=40, blank=True, default="")
+    cuenta_destino = models.CharField(max_length=40, blank=True, default="")
+    beneficiario = models.CharField(max_length=120, blank=True, default="")
+    pagador = models.CharField(max_length=120, blank=True, default="")
+    sentido = models.CharField(max_length=10, blank=True, default="")  # ENTRADA | SALIDA | ""
+    facturas_referidas = models.CharField(max_length=120, blank=True, default="")
+    documento_tercero = models.CharField(max_length=20, blank=True, default="")
+    texto_resumen = models.TextField(blank=True, default="")
+
+    # Conciliacion: la cuenta propia que el soporte permite identificar y el movimiento del extracto.
+    cuenta_bancaria = models.ForeignKey(
+        CuentaBancaria,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="soportes_correo",
+    )
+    transaccion = models.ForeignKey(
+        TransaccionBancaria,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="soportes_correo",
+    )
+
+    class Meta(BaseModel.Meta):
+        db_table = "bancos_soporte_pago_correo"
+        verbose_name = _("Soporte de pago del correo")
+        verbose_name_plural = _("Soportes de pago del correo")
+        ordering = ["-recibido_en", "-id"]
+        indexes = [models.Index(fields=["estado", "recibido_en"])]
+
+    def __str__(self):
+        return f"{self.get_clase_display()} {self.fecha_pago or ''} {self.monto or ''}"
