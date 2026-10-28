@@ -557,3 +557,16 @@ class VincularSoportePagoSerializer(serializers.Serializer):
 
 class CambiarEstadoSoportePagoSerializer(serializers.Serializer):
     estado = serializers.ChoiceField(choices=["IGNORADO", "PENDIENTE"])
+
+
+class EmparejarClientesSerializer(serializers.Serializer):
+    """Entrada de emparejar movimientos del extracto con pagos de clientes (simular o aplicar)."""
+
+    modo = serializers.ChoiceField(choices=["simular", "aplicar"], default="simular")
+    confianza_minima = serializers.ChoiceField(choices=["EXACTA", "PROBABLE"], default="EXACTA")
+    desde = serializers.DateField(required=False, allow_null=True, default=None)
+    hasta = serializers.DateField(required=False, allow_null=True, default=None)
+    extracto = serializers.UUIDField(required=False, allow_null=True, default=None)
+    transacciones = serializers.ListField(
+        child=serializers.UUIDField(), required=False, allow_empty=True, default=list
+    )

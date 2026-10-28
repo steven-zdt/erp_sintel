@@ -14,6 +14,7 @@ from apps.bancos.api.serializers import (
     AsignarPagoSerializer,
     CambiarEstadoSoportePagoSerializer,
     CuentaBancariaSerializer,
+    EmparejarClientesSerializer,
     EscanearSoportesPagoSerializer,
     ExtractoBancarioCreateSerializer,
     ExtractoBancarioDetailSerializer,
@@ -42,6 +43,7 @@ from apps.bancos.services.api_mixins import (
     MovimientoBancarioAplicacionServiceMixin,
     TransaccionBancariaServiceMixin,
 )
+from apps.bancos.services.emparejamiento_service import EmparejamientoClientesService
 from apps.bancos.services.export_service import ExtractoBancarioExportService
 from apps.bancos.services.matching_service import BankTransactionMatchingService
 from apps.bancos.services.payment_application_service import PaymentApplicationService
@@ -59,6 +61,8 @@ from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
 logger = logging.getLogger(__name__)
+
+_MAX_EMPAREJAR = 300  # abonos por llamada (cada uno cruza cartera, soportes y clientes)
 
 BANCOS_CHOICES = [
     ("BANCOLOMBIA", "Bancolombia"),
@@ -652,6 +656,36 @@ class TransaccionBancariaViewSet(
                 {"results": MovimientoBancarioAplicacionSerializer(aplicaciones, many=True).data},
                 status=status.HTTP_201_CREATED,
             )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(request=EmparejarClientesSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="emparejar")
+    def emparejar(self, request):
+        """
+        Empareja los abonos del extracto sin aplicar con los pagos de clientes (nombre, NIT, cuenta, banco,
+        fecha, monto, factura y soportes del correo). modo=simular solo propone; modo=aplicar aplica lo que
+        alcance `confianza_minima` (EXACTA por defecto) y deja el resto para revision.
+        """
+        entrada = EmparejarClientesSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        try:
+            movimientos = EmparejamientoClientesService.movimientos_pendientes(
+                d["desde"], d["hasta"], d["extracto"]
+            )
+            if d["transacciones"]:
+                movimientos = movimientos.filter(uuid__in=d["transacciones"])
+            propuestas = EmparejamientoClientesService.proponer(movimientos[:_MAX_EMPAREJAR])
+            resumen = {}
+            for p in propuestas:
+                resumen[p["confianza"]] = resumen.get(p["confianza"], 0) + 1
+            respuesta = {"modo": d["modo"], "resumen": resumen, "propuestas": propuestas}
+            if d["modo"] == "aplicar":
+                respuesta["resultado"] = EmparejamientoClientesService.aplicar(
+                    propuestas, d["confianza_minima"]
+                )
+            return Response(respuesta, status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
 

@@ -44,6 +44,12 @@
           <i class="bi bi-envelope-paper me-2"></i>Soportes de pago (correo)
         </button>
       </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-emparejar" data-bs-toggle="tab" data-bs-target="#tab-pane-emparejar"
+                type="button" role="tab" aria-controls="tab-pane-emparejar" aria-selected="false">
+          <i class="bi bi-people me-2"></i>Emparejar con clientes
+        </button>
+      </li>
     </ul>
   </div>
 
@@ -144,6 +150,52 @@
         <div id="soportes-vacio" class="erp-empty d-none">
           <i class="bi bi-envelope-paper"></i><strong>No hay soportes con ese filtro</strong>
           Usa «Buscar en el correo» para revisar el buzón.
+        </div>
+      </div>
+
+      {# TAB 4: EMPAREJAR ABONOS CON PAGOS DE CLIENTES #}
+      <div class="tab-pane fade" id="tab-pane-emparejar" role="tabpanel" aria-labelledby="tab-emparejar" tabindex="0">
+        <p class="small text-muted mb-2">
+          Cruza cada abono del extracto que aún no tiene cliente con el nombre, NIT, banco, fecha, monto, factura citada
+          y los soportes de pago del correo. «Buscar coincidencias» solo propone; «Asignar» aplica las que alcancen la
+          coincidencia elegida y deja el resto para que las revises.
+        </p>
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+          <div>
+            <label class="form-label small mb-0" for="emp-desde">Desde</label>
+            <input type="date" id="emp-desde" class="form-control form-control-sm" value="2026-01-01">
+          </div>
+          <div>
+            <label class="form-label small mb-0" for="emp-hasta">Hasta</label>
+            <input type="date" id="emp-hasta" class="form-control form-control-sm">
+          </div>
+          <div>
+            <label class="form-label small mb-0" for="emp-minima">Asignar con coincidencia</label>
+            <select id="emp-minima" class="form-select form-select-sm">
+              <option value="EXACTA">Exacta (el valor cuadra)</option>
+              <option value="PROBABLE">Probable o mejor (hasta 7 % menos)</option>
+            </select>
+          </div>
+          <button type="button" id="emp-simular" class="btn btn-outline-primary btn-sm">
+            <i class="bi bi-search me-1"></i>Buscar coincidencias
+          </button>
+          <button type="button" id="emp-aplicar" class="btn btn-primary btn-sm">
+            <i class="bi bi-check2-circle me-1"></i>Asignar a clientes
+          </button>
+          <span id="emp-estado" class="small text-muted"></span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle" id="tabla-emparejar">
+            <thead><tr>
+              <th>Fecha</th><th class="text-end">Valor</th><th>Descripción del banco</th><th>Coincidencia</th>
+              <th>Cliente</th><th>Facturas</th><th>Por qué</th>
+            </tr></thead>
+            <tbody id="emp-cuerpo"></tbody>
+          </table>
+        </div>
+        <div id="emp-vacio" class="erp-empty">
+          <i class="bi bi-people"></i><strong>Aún no hay resultados</strong>
+          Pulsa «Buscar coincidencias» para ver qué abonos se pueden asignar a un cliente.
         </div>
       </div>
     </div>
