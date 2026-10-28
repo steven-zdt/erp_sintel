@@ -118,7 +118,9 @@
       'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
     if (row.estado_pago !== 'PAGADA') {
       botones += '<button type="button" class="btn btn-outline-primary btn-abono-cuentas-pagar" ' +
-        'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar un pago a este proveedor"><i class="bi bi-cash-coin"></i> Abonar</button>';
+        'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar un pago a este proveedor"><i class="bi bi-cash-coin"></i> Abonar</button>' +
+        '<button type="button" class="btn btn-outline-success btn-pagar-total-cxp" ' +
+        'data-uuid="' + escapeHtml(row.uuid) + '" title="Marcar esta factura como pagada por completo"><i class="bi bi-check2-circle"></i> Pagar</button>';
     }
     if (row.puede_eliminar) {
       botones += '<button type="button" class="btn btn-outline-danger btn-eliminar-cuentas-pagar" ' +

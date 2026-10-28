@@ -439,6 +439,20 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
         return attrs
 
 
+class CuentasPagarPagarLoteSerializer(serializers.Serializer):
+    """Pago rapido: salda por completo las obligaciones pendientes (simular o aplicar)."""
+
+    modo = serializers.ChoiceField(choices=["simular", "aplicar"], default="simular")
+    uuids = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        allow_empty=False,
+        help_text="Solo estas obligaciones; si se omite, todas las pendientes.",
+    )
+    proveedor_uuid = serializers.UUIDField(required=False)
+    observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+
+
 class CuentasPagarAbonoSerializer(serializers.Serializer):
     """
     Serializer de entrada para la accion de registrar un pago o abono

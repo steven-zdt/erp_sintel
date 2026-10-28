@@ -132,6 +132,86 @@
     }
   }
 
+  function csrf() {
+    return w.Sintel?.CSRFToken || d.querySelector('[name=csrfmiddlewaretoken]')?.value ||
+      d.querySelector('meta[name="csrf-token"]')?.content || '';
+  }
+
+  async function llamarPagoLote(cuerpo) {
+    const response = await fetch(`${API_URL}pagar-lote/`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+      body: JSON.stringify(cuerpo)
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.error || data.detail || 'No se pudo registrar el pago.');
+    return data;
+  }
+
+  function cop(v) {
+    return '$ ' + Math.round(parseFloat(v) || 0).toLocaleString('es-CO');
+  }
+
+  /**
+   * Pago rapido: simula, muestra cuantas facturas y cuanto suman y, al confirmar, las salda.
+   * `uuids` = una factura; sin `uuids` = todas las pendientes.
+   */
+  async function pagoRapido(uuids) {
+    const modalEl = d.getElementById('modal-pagar-cxp');
+    if (!modalEl) return;
+    const cuerpo = uuids ? { uuids: uuids } : {};
+    let sim;
+    try {
+      sim = await llamarPagoLote(Object.assign({ modo: 'simular' }, cuerpo));
+    } catch (err) {
+      w.UIManager?.notifyError?.(err.message);
+      return;
+    }
+    if (!sim.cantidad) {
+      w.UIManager?.notifySuccess?.('No hay nada pendiente por pagar.');
+      return;
+    }
+    modalEl.querySelector('#modal-pagar-cxp-resumen').textContent =
+      sim.cantidad === 1
+        ? `Vas a marcar 1 factura como pagada por ${cop(sim.total)}.`
+        : `Vas a marcar ${sim.cantidad} facturas como pagadas por ${cop(sim.total)} en total.`;
+    const lista = modalEl.querySelector('#modal-pagar-cxp-muestra');
+    lista.textContent = '';
+    sim.muestra.forEach(function (m) {
+      const li = d.createElement('li');
+      li.textContent = `${m.numero_factura} · ${m.proveedor} · ${cop(m.saldo)}`;
+      lista.appendChild(li);
+    });
+    if (sim.cantidad > sim.muestra.length) {
+      const li = d.createElement('li');
+      li.textContent = `… y ${sim.cantidad - sim.muestra.length} más`;
+      lista.appendChild(li);
+    }
+    modalEl.querySelector('#modal-pagar-cxp-nota').value = '';
+    const btn = modalEl.querySelector('#modal-pagar-cxp-confirmar');
+    btn.disabled = false;
+    btn.onclick = async function () {
+      btn.disabled = true;
+      try {
+        const r = await llamarPagoLote(Object.assign({
+          modo: 'aplicar',
+          observaciones: modalEl.querySelector('#modal-pagar-cxp-nota').value
+        }, cuerpo));
+        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        if (r.errores.length) {
+          w.UIManager?.notifyError?.(`Se pagaron ${r.pagadas}; ${r.errores.length} no se pudieron pagar.`);
+        } else {
+          w.UIManager?.notifySuccess?.(`Listo: ${r.pagadas} ${r.pagadas === 1 ? 'factura pagada' : 'facturas pagadas'}.`);
+        }
+        w.Sintel.Proveedores.CuentasPagarList?.refresh?.();
+      } catch (err) {
+        btn.disabled = false;
+        w.UIManager?.notifyError?.(err.message);
+      }
+    };
+    bootstrap.Modal.getOrCreateInstance(modalEl).show();
+  }
+
   /**
    * Eventos globales
    */
@@ -151,6 +231,14 @@
         const uuid = btnAbono.getAttribute('data-uuid');
         if (uuid) openOffcanvas(uuid);
       }
+
+      const btnPagarTotal = e.target.closest('.btn-pagar-total-cxp');
+      if (btnPagarTotal) {
+        e.stopPropagation();
+        pagoRapido([btnPagarTotal.getAttribute('data-uuid')]);
+      }
+
+      if (e.target.closest('#btn-pagar-lote-cxp')) pagoRapido(null);
 
       // Evento click para abrir Offcanvas (Ver, solo lectura)
       const btnVer = e.target.closest('.btn-ver-cuentas-pagar');
@@ -221,6 +309,7 @@
   w.Sintel.Proveedores.CuentasPagarEditor = {
     openOffcanvas: openOffcanvas,
     registrarAbono: registrarAbono,
+    pagoRapido: pagoRapido,
     eliminarCuentaPagar: eliminarCuentaPagar
   };
 

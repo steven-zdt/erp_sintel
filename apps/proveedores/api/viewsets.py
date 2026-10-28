@@ -25,6 +25,7 @@ from apps.proveedores.api.serializers import (
     CuentasPagarAbonoSerializer,
     CuentasPagarDetailSerializer,
     CuentasPagarListSerializer,
+    CuentasPagarPagarLoteSerializer,
     DesdeRutProveedorSerializer,
     FacturaCxPListSerializer,
     ProveedorDetailSerializer,
@@ -646,6 +647,27 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             return Response(CuentasPagarDetailSerializer(cuenta_pagar_obj).data)
         except Exception as exc:
             return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
+
+    @extend_schema(request=CuentasPagarPagarLoteSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="pagar-lote")
+    def pagar_lote(self, request, *args, **kwargs):
+        """
+        Pago rapido: salda por completo las obligaciones con saldo (todas, las de un proveedor o
+        las `uuids` indicadas). `modo=simular` solo informa cuantas y cuanto; `modo=aplicar` paga.
+        """
+        serializer = CuentasPagarPagarLoteSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        try:
+            resultado = self.cuentas_pagar_service.pagar_lote(
+                uuids=datos.get("uuids"),
+                aplicar=datos["modo"] == "aplicar",
+                observaciones=datos.get("observaciones", ""),
+                proveedor_uuid=datos.get("proveedor_uuid"),
+            )
+        except Exception as exc:
+            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
+        return Response(resultado)
 
     def destroy(self, request, *args, **kwargs):
         """

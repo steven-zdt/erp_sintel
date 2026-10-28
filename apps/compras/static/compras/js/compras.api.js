@@ -118,6 +118,11 @@
             return _fetch('POST', `${API_ROOT}${uuid}/vincular-factura/`, { factura_uuid: facturaUuid });
         },
 
+        // Pago rapido: salda por completo la obligacion por pagar de la orden (solo ADMIN).
+        registrarPago: function(uuid, observaciones) {
+            return _fetch('POST', `${API_ROOT}${uuid}/registrar-pago/`, { observaciones: observaciones || '' });
+        },
+
         // PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS: elimina unicamente el vinculo
         // (nunca la Factura fiscal en si).
         desvincularFactura: function(uuid) {

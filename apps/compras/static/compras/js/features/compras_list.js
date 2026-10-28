@@ -75,6 +75,25 @@
             }
         },
 
+        pagarCompra: async function(uuid) {
+            const confirmed = await w.UIManager?.confirm(
+                "¿Marcar esta orden como pagada por completo? Queda en $0 en Cuentas por Pagar; si luego llega el extracto del banco no se vuelve a descontar."
+            );
+            if (!confirmed) return;
+
+            try {
+                const response = await w.Sintel.Compras.API.registrarPago(uuid);
+                if (response.success || response.ok) {
+                    w.UIManager?.notifySuccess("Pago registrado: la orden quedó pagada");
+                    this.refresh();
+                } else {
+                    w.UIManager?.notifyError(response.message || response.detail || "No se pudo registrar el pago");
+                }
+            } catch (error) {
+                w.UIManager?.handleError(error);
+            }
+        },
+
         loadAndShowOffcanvas: async function(url) {
             const container = d.querySelector("#offcanvas-container-compras");
             if (!container) return;
@@ -242,6 +261,9 @@
             '<button type="button" class="btn btn-outline-secondary btn-view-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn ' + editCls + ' btn-edit-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            (['APROBADA', 'PARCIAL', 'RECIBIDA'].indexOf(row.estado) >= 0
+                ? '<button type="button" class="btn btn-outline-success btn-pagar-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Marcar esta orden como pagada" aria-label="Pagar"><i class="bi bi-cash-coin"></i></button>'
+                : '') +
             '</div>';
     }
 
@@ -424,6 +446,15 @@
                     if (btnEdit.classList.contains('disabled')) return;
                     const uuid = btnEdit.getAttribute('data-uuid');
                     if (uuid) ComprasList.editarCompra(uuid);
+                    return;
+                }
+
+                const btnPagar = e.target.closest('.btn-pagar-compra');
+                if (btnPagar) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const uuid = btnPagar.getAttribute('data-uuid');
+                    if (uuid) ComprasList.pagarCompra(uuid);
                     return;
                 }
 

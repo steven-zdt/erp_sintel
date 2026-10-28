@@ -1145,6 +1145,56 @@ class OrdenCompraBusinessService:
             return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
 
     @staticmethod
+    @transaction.atomic
+    def registrar_pago_orden(orden_uuid: str, observaciones: str = "") -> tuple[bool, Any, int]:
+        """
+        Pago rapido desde Compras: salda por completo la obligacion (CuentasPagar) de la orden, sea la
+        generada al aprobarla o la de su Factura vinculada. La plata se controla en Cuentas por Pagar:
+        esto solo es la puerta de entrada desde la orden (mismo `registrar_abono`, misma regla de saldo).
+        """
+        from apps.proveedores.models import CuentasPagar
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        orden = (
+            OrdenCompra.objects.select_for_update(of=("self",))
+            .filter(uuid=orden_uuid)
+            .select_related("factura_asociada")
+            .first()
+        )
+        if not orden:
+            return (
+                False,
+                {"error": "orden_no_encontrada", "message": "La orden de compra no existe."},
+                404,
+            )
+        cuenta = CuentasPagar.objects.filter(orden_compra_uuid=orden.uuid).first()
+        if cuenta is None and orden.factura_asociada_id:
+            cuenta = CuentasPagarBusinessService.resolver_cuenta_pagar(
+                str(orden.factura_asociada.uuid)
+            )
+        if cuenta is None:
+            return (
+                False,
+                {
+                    "error": "sin_cuenta_por_pagar",
+                    "message": "Esta orden aun no tiene una obligacion por pagar: aprobala o vincula su factura.",
+                },
+                409,
+            )
+        if cuenta.saldo <= Decimal("0"):
+            return (
+                False,
+                {"error": "ya_pagada", "message": "Esta orden ya esta pagada por completo."},
+                409,
+            )
+        CuentasPagarBusinessService.registrar_abono(
+            str(cuenta.uuid),
+            cuenta.saldo,
+            observaciones or f"Pago total desde la orden {orden.consecutivo}",
+        )
+        return True, orden, 200
+
+    @staticmethod
     def _sincronizar_factura_uuid_cuenta_pagar(orden: OrdenCompra, factura_uuid) -> None:
         """
         PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS Fase 20: si la Orden ya tenia

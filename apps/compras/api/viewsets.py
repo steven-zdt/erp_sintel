@@ -55,7 +55,9 @@ class OrdenCompraViewSet(OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelVi
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
 
-    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR crea ordenes; las aprueba el ADMIN
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR crea ordenes; las aprueba el ADMIN
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["estado", "proveedor__numero_documento"]
@@ -242,6 +244,25 @@ class OrdenCompraViewSet(OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelVi
 
             out_serializer = OrdenCompraDetailSerializer(result)
             return Response(out_serializer.data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="registrar-pago",
+        permission_classes=[IsAdminOrReadOnly],
+    )
+    def registrar_pago(self, request, uuid=None):
+        """Pago rapido: marca como pagada por completo la obligacion por pagar de la orden
+        (la misma que se ve en Cuentas por Pagar). Solo ADMIN."""
+        try:
+            success, result, status_code = self.service_registrar_pago(
+                uuid, (request.data.get("observaciones") or "").strip()
+            )
+            if not success:
+                return Response(result, status=status_code)
+            return Response(OrdenCompraDetailSerializer(result).data, status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
 
@@ -472,9 +493,7 @@ class PlantillaOrdenCompraViewSet(
         plantilla_uuid = request.query_params.get("uuid")
         plantilla = None
         if plantilla_uuid:
-            plantilla = PlantillaOrdenCompra.objects.filter(
-                uuid=plantilla_uuid
-            ).first()
+            plantilla = PlantillaOrdenCompra.objects.filter(uuid=plantilla_uuid).first()
         return Response(
             {"offcanvas_id": "offcanvas-plantilla-crear", "plantilla": plantilla},
             template_name="compras/offcanvas_crear_plantilla.html",
@@ -533,9 +552,7 @@ class RecepcionCompraViewSet(RecepcionCompraServiceMixin, ServiceErrorMixin, Bas
             validated_data = serializer.validated_data
             items_data = validated_data.pop("items")
 
-            success, result, status_code = self.service_crear_recepcion(
-                validated_data, items_data
-            )
+            success, result, status_code = self.service_crear_recepcion(validated_data, items_data)
             if not success:
                 logger.warning(f"[RecepcionCompraViewSet:create] Fallo creacion: {result}")
                 return Response(result, status=status_code)

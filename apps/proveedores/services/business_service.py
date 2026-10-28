@@ -718,6 +718,51 @@ class CuentasPagarBusinessService:
         )
 
     @staticmethod
+    def pagar_lote(uuids=None, aplicar: bool = False, observaciones: str = "", proveedor_uuid=None):
+        """
+        Pago rapido: salda por completo las obligaciones con saldo pendiente (todas, las de un
+        proveedor o solo las `uuids` pedidas). Cada una pasa por `registrar_abono` (misma regla de
+        saldo, mismo historial). Con `aplicar=False` solo simula. Un fallo en una fila no frena las demas.
+        Si luego llega el extracto del banco, Bancos acota el abono al saldo (ya 0): no se paga dos veces.
+        """
+        from apps.proveedores.services.selectors import CuentasPagarSelector
+
+        pedidas = {str(u) for u in uuids} if uuids else None
+        filas = CuentasPagarSelector.qs_list_unificado(proveedor_uuid=proveedor_uuid)
+        candidatas = [
+            f
+            for f in filas
+            if f.estado_pago != "PAGADA"
+            and (f.saldo or Decimal("0")) > Decimal("0")
+            and (pedidas is None or str(f.uuid) in pedidas)
+        ]
+        resultado = {
+            "aplicado": aplicar,
+            "cantidad": len(candidatas),
+            "total": sum((f.saldo for f in candidatas), Decimal("0")),
+            "pagadas": 0,
+            "errores": [],
+            "muestra": [
+                {
+                    "numero_factura": f.numero,
+                    "proveedor": f.emisor_razon_social,
+                    "saldo": f.saldo,
+                }
+                for f in candidatas[:10]
+            ],
+        }
+        if not aplicar:
+            return resultado
+        nota = observaciones or "Pago total registrado desde Cuentas por Pagar"
+        for f in candidatas:
+            try:
+                CuentasPagarBusinessService.registrar_abono(str(f.uuid), f.saldo, nota)
+                resultado["pagadas"] += 1
+            except Exception as exc:  # una fila mala no frena el lote
+                resultado["errores"].append({"numero_factura": f.numero, "error": str(exc)})
+        return resultado
+
+    @staticmethod
     @transaction.atomic
     def eliminar_cuenta_pagar(cuenta_pagar_uuid: str):
         """

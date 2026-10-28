@@ -44,9 +44,7 @@ class PlantillaOrdenCompraServiceMixin(BaseServiceMixin):
         """
         plantilla = self.selector_class.get_detail(plantilla_uuid).first()
         if not plantilla:
-            raise ValidationError(
-                {"plantilla": "Plantilla no encontrada."}
-            )
+            raise ValidationError({"plantilla": "Plantilla no encontrada."})
         return self.crud_service_class.actualizar_plantilla(plantilla, data)
 
 
@@ -87,9 +85,7 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
         """
         Orquesta la actualizacion de la Orden de Compra y sus items desde el ViewSet.
         """
-        return self.business_service_class.actualizar_orden_compra(
-            orden_uuid, data, items_data
-        )
+        return self.business_service_class.actualizar_orden_compra(orden_uuid, data, items_data)
 
     def service_cambiar_estado(self, orden_uuid: str, nuevo_estado: str):
         """
@@ -112,14 +108,16 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
     def service_vincular_factura(self, orden_uuid: str, factura_uuid: str):
         """FACTURAS-UI-CRONO-01: vinculacion manual de una Factura ya
         persistida (naturaleza COMPRA) -- nunca crea/emite una Factura."""
-        return self.business_service_class.vincular_factura_existente(
-            orden_uuid, factura_uuid
-        )
+        return self.business_service_class.vincular_factura_existente(orden_uuid, factura_uuid)
 
     def service_desvincular_factura(self, orden_uuid: str):
         """PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS: elimina el vinculo con la
         Factura (nunca la Factura fiscal en si)."""
         return self.business_service_class.desvincular_factura_existente(orden_uuid)
+
+    def service_registrar_pago(self, orden_uuid: str, observaciones: str = ""):
+        """Pago rapido: salda la obligacion por pagar de la orden."""
+        return self.business_service_class.registrar_pago_orden(orden_uuid, observaciones)
 
     def service_vincular_requisicion(self, orden_uuid: str, requisicion_uuid: str):
         """Vinculacion manual de una Requisicion existente (con saldo) a
