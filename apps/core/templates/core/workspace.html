@@ -229,6 +229,11 @@
             </button>
           </li>
           <li class="nav-item" role="presentation">
+            <button class="nav-link" id="contabilidad-estados-tab" data-bs-toggle="tab" data-bs-target="#subtab-estados-financieros" type="button" role="tab" aria-controls="subtab-estados-financieros" aria-selected="false">
+              <i class="bi bi-bank me-2"></i>Estados financieros
+            </button>
+          </li>
+          <li class="nav-item" role="presentation">
             <button class="nav-link" id="contabilidad-reportes-tab" data-bs-toggle="tab" data-bs-target="#subtab-reportes" type="button" role="tab" aria-controls="subtab-reportes" aria-selected="false">
               <i class="bi bi-graph-up-arrow me-2"></i>Reportes
             </button>
@@ -256,6 +261,9 @@
           </div>
           <div class="tab-pane fade" id="subtab-plantillas-contables" role="tabpanel" aria-labelledby="contabilidad-plantillas-tab">
             {% include 'contabilidad/partials/list_plantillas.html' %}
+          </div>
+          <div class="tab-pane fade" id="subtab-estados-financieros" role="tabpanel" aria-labelledby="contabilidad-estados-tab">
+            {% include 'contabilidad/partials/list_estados_financieros.html' %}
           </div>
           <div class="tab-pane fade" id="subtab-reportes" role="tabpanel" aria-labelledby="contabilidad-reportes-tab">
             {% include 'contabilidad/reporte_page.html' %}

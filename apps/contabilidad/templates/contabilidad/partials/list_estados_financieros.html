@@ -1,0 +1,67 @@
+{% load static %}
+<div id="ui-contabilidad-estados-financieros" class="ui-module ui-contabilidad">
+
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Situación financiera, resultados, flujo de efectivo y notas del año, con comparativo contra el año anterior.
+        Solo cuentan los asientos aprobados.
+      </p>
+    </div>
+  </div>
+
+  <div class="card border-0 shadow-sm mb-3">
+    <div class="card-body py-2">
+      <div class="row g-2 align-items-end">
+        <div class="col-auto">
+          <label for="ctb-ef-corte" class="form-label form-label-sm mb-1 fw-semibold">Fecha de corte</label>
+          <input type="date" id="ctb-ef-corte" class="form-control form-control-sm" style="width: 150px;">
+        </div>
+        <div class="col-auto">
+          <div class="form-check form-switch mb-1">
+            <input class="form-check-input" type="checkbox" role="switch" id="ctb-ef-sin-comparativo">
+            <label class="form-check-label small" for="ctb-ef-sin-comparativo">Sin comparativo</label>
+          </div>
+        </div>
+        <div class="col-auto">
+          <button type="button" id="ctb-ef-generar" class="btn btn-primary btn-sm">
+            <i class="bi bi-arrow-repeat me-1"></i>Generar estados
+          </button>
+        </div>
+        <div class="col-auto ms-auto d-flex gap-2">
+          <a id="ctb-ef-xlsx" class="btn btn-outline-secondary btn-sm disabled" href="#" aria-disabled="true">
+            <i class="bi bi-file-earmark-excel me-1"></i>Descargar Excel
+          </a>
+          <a id="ctb-ef-pdf" class="btn btn-outline-secondary btn-sm disabled" href="#" aria-disabled="true">
+            <i class="bi bi-file-earmark-pdf me-1"></i>Descargar PDF
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="ctb-ef-estado" class="erp-empty">
+    <i class="bi bi-file-earmark-bar-graph"></i>
+    <strong>Elige la fecha de corte y genera los estados</strong>
+    Verás el paquete completo del año que termina en esa fecha.
+  </div>
+
+  <div id="ctb-ef-contenido" hidden>
+    <div class="small text-muted mb-2" id="ctb-ef-empresa"></div>
+    <ul class="nav nav-pills gap-1 mb-3 flex-wrap" id="ctb-ef-tabs" role="tablist"></ul>
+    <div id="ctb-ef-paneles"></div>
+  </div>
+</div>
+
+<style>
+  #ui-contabilidad-estados-financieros .ctb-ef-tabla { font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+  #ui-contabilidad-estados-financieros .ctb-ef-tabla th { white-space: nowrap; font-weight: 600; background: var(--bs-tertiary-bg); }
+  #ui-contabilidad-estados-financieros .ctb-ef-tabla td.num, #ui-contabilidad-estados-financieros .ctb-ef-tabla th.num { text-align: right; }
+  #ui-contabilidad-estados-financieros .ctb-ef-tabla td:first-child { min-width: 15rem; }
+  #ui-contabilidad-estados-financieros .ctb-ef-ENCABEZADO td { font-weight: 700; background: var(--bs-primary-bg-subtle); }
+  #ui-contabilidad-estados-financieros .ctb-ef-SUBTOTAL td { font-weight: 600; background: var(--bs-tertiary-bg); }
+  #ui-contabilidad-estados-financieros .ctb-ef-TOTAL td { font-weight: 700; background: var(--bs-secondary-bg); border-top: 1px solid var(--bs-border-color); }
+  #ui-contabilidad-estados-financieros .ctb-ef-neg { color: var(--bs-danger); }
+  #ui-contabilidad-estados-financieros .ctb-ef-texto { white-space: pre-line; }
+</style>
+{% include 'contabilidad/partials/assets_estados_financieros.html' %}

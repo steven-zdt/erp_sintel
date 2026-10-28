@@ -985,6 +985,6 @@ def a_json(reporte):
         return str(reporte)
     if isinstance(reporte, dict):
         return {k: a_json(v) for k, v in reporte.items()}
-    if isinstance(reporte, list):
+    if isinstance(reporte, (list, tuple)):
         return [a_json(v) for v in reporte]
     return reporte

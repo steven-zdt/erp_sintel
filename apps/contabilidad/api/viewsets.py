@@ -709,6 +709,29 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         )
 
     @extend_schema(
+        parameters=[EstadosFinancierosExportInputSerializer], responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-estados-financieros",
+        permission_classes=[IsAuthenticated],
+    )
+    def estados_financieros_paquete(self, request):
+        """
+        Las tablas del paquete de estados financieros (las mismas que se descargan en Excel y PDF) para pintarlas
+        en pantalla. GET .../reporte-estados-financieros/?corte=YYYY-MM-DD[&sin_comparativo=true]
+        """
+        entrada = EstadosFinancierosExportInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        paquete = estados_financieros_export.construir(
+            datos["corte"], comparativo=not datos["sin_comparativo"]
+        )
+        paquete["corte"] = paquete["corte"].isoformat()
+        return Response(estados_financieros.a_json(paquete), status=status.HTTP_200_OK)
+
+    @extend_schema(
         parameters=[EstadosFinancierosExportInputSerializer], responses={200: OpenApiTypes.BINARY}
     )
     @action(

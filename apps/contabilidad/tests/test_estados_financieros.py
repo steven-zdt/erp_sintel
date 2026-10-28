@@ -506,3 +506,20 @@ def test_la_api_descarga_excel_y_pdf(api_admin, datos_2025):
     malo = api_admin.get(f"{BASE}reporte-estados-financieros-export/?corte=2025-12-31&formato=doc")
     assert malo.status_code in (400, 422)
     assert api_admin.get(f"{BASE}reporte-estados-financieros-export/").status_code in (400, 422)
+
+
+def test_la_api_del_paquete_trae_las_tablas_para_la_pantalla(api_admin, empresa, datos_2025):
+    r = api_admin.get(f"{BASE}reporte-estados-financieros/?corte=2025-12-31")
+    assert r.status_code == 200
+    cuerpo = r.json()
+    assert cuerpo["corte"] == "2025-12-31" and cuerpo["empresa"] == empresa.razon_social
+    titulos = [t["titulo"] for t in cuerpo["tablas"]]
+    assert titulos[:3] == [
+        "Estado de Situación Financiera",
+        "Estado de Resultados",
+        "Estado de Flujos de Efectivo",
+    ]
+    assert titulos[3].startswith("Nota 1.")
+    esf = cuerpo["tablas"][0]
+    assert len(esf["filas"][0][1]) == len(esf["columnas"])
+    assert api_admin.get(f"{BASE}reporte-estados-financieros/").status_code in (400, 422)
