@@ -285,6 +285,7 @@ CUENTAS_PATRIMONIO = [
     {"codigo": "3610", "nombre": "Perdida del ejercicio", "nivel": 4},
     {"codigo": "37", "nombre": "Resultados de Ejercicios Anteriores", "nivel": 2},
     {"codigo": "3705", "nombre": "Utilidades acumuladas", "nivel": 4},
+    {"codigo": "370505", "nombre": "Utilidades acumuladas", "nivel": 6},
     {"codigo": "3710", "nombre": "Perdidas acumuladas", "nivel": 4},
     {"codigo": "3715", "nombre": "Ganancias o excedentes acumulados", "nivel": 4},
     {"codigo": "38", "nombre": "Superavit por Valorizaciones", "nivel": 2},
