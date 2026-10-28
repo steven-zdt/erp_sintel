@@ -72,6 +72,21 @@ class WidgetProveedoresSerializer(serializers.Serializer):
     cartera_pendiente = serializers.DecimalField(max_digits=15, decimal_places=2)
 
 
+class KpiSedeParamsSerializer(serializers.Serializer):
+    """Filtros de `kpis-por-sede/`: fechas ISO (YYYY-MM-DD), opcionales."""
+
+    fecha_inicio = serializers.DateField(required=False)
+    fecha_fin = serializers.DateField(required=False)
+
+    def validate(self, attrs):
+        inicio, fin = attrs.get("fecha_inicio"), attrs.get("fecha_fin")
+        if inicio and fin and inicio > fin:
+            raise serializers.ValidationError(
+                {"fecha_fin": "La fecha final no puede ser anterior a la inicial."}
+            )
+        return attrs
+
+
 class KpiSedeSerializer(serializers.Serializer):
     """Serializer para indicadores transversales por sede."""
 

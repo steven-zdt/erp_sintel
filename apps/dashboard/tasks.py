@@ -23,7 +23,11 @@ def crear_snapshot_metricas_diarias(self):
 
         hoy = timezone.localdate()
         DashboardBusinessService.invalidar_cache()
-        metricas = DashboardBusinessService.obtener_metricas_consolidadas()
+        metricas, fallos = DashboardBusinessService.calcular_metricas()
+        if fallos:
+            # No guardar ceros de un widget roto como si fueran el dato del dia: reintenta
+            # y, agotados los reintentos, la tarea falla a la vista.
+            raise RuntimeError(f"Extractores con error, snapshot omitido: {', '.join(fallos)}")
         proveedores = metricas.proveedores
 
         snapshot, creado = SnapshotMetricaDiaria.objects.update_or_create(

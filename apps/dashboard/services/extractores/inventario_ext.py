@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.db.models import F, Sum
 
 from apps.dashboard.services.dtos import WidgetInventarioDTO
+from apps.dashboard.services.extractores._fallos import registrar_fallo
 
 _ZERO = Decimal("0.00")
 logger = logging.getLogger(__name__)
@@ -59,4 +60,5 @@ class InventarioExtractor:
 
         except Exception:
             logger.exception("InventarioExtractor: fallo calculando metricas")
+            registrar_fallo("inventario")
             return WidgetInventarioDTO(0, 0, 0, _ZERO, _ZERO)

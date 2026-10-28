@@ -631,7 +631,7 @@ class NominaSummarySelector:
     @staticmethod
     def get_summary():
         """Calcula analitica para el panel superior (resumen de nomina)."""
-        hoy = timezone.now().date()
+        hoy = timezone.localdate()
         mes_actual = hoy.strftime("%Y-%m")
 
         qs_mes = Devengo.objects.filter(
@@ -653,6 +653,8 @@ class NominaSummarySelector:
             "empleados_retirados": retirados,
             "total_nomina_mes": str(totales["total_neto"]),
             "empleados_pagados": totales["count_pagos"],
+            # Distintos: con quincenas un empleado tiene varios devengos en el mes.
+            "empleados_con_devengo": qs_mes.values("empleado_id").distinct().count(),
         }
 
 

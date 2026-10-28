@@ -10,6 +10,7 @@ from django.db.models import Sum
 from django.utils import timezone
 
 from apps.dashboard.services.dtos import WidgetFacturasDTO
+from apps.dashboard.services.extractores._fallos import registrar_fallo
 
 _ZERO = Decimal("0.00")
 logger = logging.getLogger(__name__)
@@ -31,7 +32,7 @@ class FacturasExtractor:
             facturas_pendientes = qs.filter(estado_pago__in=["NO_PAGADA", "PAGO_PARCIAL"]).count()
 
             # Vencidas = fecha de vencimiento pasada y sin pagar
-            hoy = timezone.now().date()
+            hoy = timezone.localdate()
             facturas_vencidas = qs.filter(
                 fecha_vencimiento__lt=hoy, estado_pago__in=["NO_PAGADA", "PAGO_PARCIAL"]
             ).count()
@@ -55,4 +56,5 @@ class FacturasExtractor:
 
         except Exception:
             logger.exception("FacturasExtractor: fallo calculando metricas")
+            registrar_fallo("facturas")
             return WidgetFacturasDTO(0, 0, 0, _ZERO, _ZERO)

@@ -11,7 +11,6 @@ El Centro de Aprobaciones vive en /api/v1/dashboard/aprobaciones/ (apps.approval
 
 import logging
 
-from django.utils.dateparse import parse_date
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
@@ -19,7 +18,11 @@ from rest_framework.response import Response
 
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.permissions import IsAdminRole, get_rol
-from apps.dashboard.api.serializers import DashboardMetricasSerializer, KpiSedeSerializer
+from apps.dashboard.api.serializers import (
+    DashboardMetricasSerializer,
+    KpiSedeParamsSerializer,
+    KpiSedeSerializer,
+)
 from apps.dashboard.services import DashboardServiceMixin
 
 logger = logging.getLogger(__name__)
@@ -61,9 +64,18 @@ class DashboardViewSet(DashboardServiceMixin, ServiceErrorMixin, viewsets.ViewSe
     )
     def kpis_por_sede(self, request):
         try:
+            # Los filtros vacios (`?fecha_inicio=`) equivalen a no enviarlos.
+            params = KpiSedeParamsSerializer(
+                data={
+                    k: v
+                    for k in ("fecha_inicio", "fecha_fin")
+                    if (v := request.query_params.get(k))
+                }
+            )
+            params.is_valid(raise_exception=True)
             rows = self.service_kpis_por_sede(
-                fecha_inicio=parse_date(request.query_params.get("fecha_inicio") or ""),
-                fecha_fin=parse_date(request.query_params.get("fecha_fin") or ""),
+                fecha_inicio=params.validated_data.get("fecha_inicio"),
+                fecha_fin=params.validated_data.get("fecha_fin"),
             )
             return Response(KpiSedeSerializer(rows, many=True).data, status=status.HTTP_200_OK)
         except Exception as e:

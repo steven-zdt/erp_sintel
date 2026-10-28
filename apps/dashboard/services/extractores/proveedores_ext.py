@@ -7,6 +7,7 @@ import logging
 from decimal import Decimal
 
 from apps.dashboard.services.dtos import WidgetProveedoresDTO
+from apps.dashboard.services.extractores._fallos import registrar_fallo
 
 logger = logging.getLogger(__name__)
 
@@ -40,4 +41,5 @@ class ProveedoresExtractor:
 
         except Exception:
             logger.exception("ProveedoresExtractor: fallo calculando metricas")
+            registrar_fallo("proveedores")
             return WidgetProveedoresDTO(0, Decimal("0.00"), Decimal("0.00"))

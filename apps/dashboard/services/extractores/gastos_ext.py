@@ -7,6 +7,7 @@ import logging
 from decimal import Decimal
 
 from apps.dashboard.services.dtos import WidgetGastosDTO
+from apps.dashboard.services.extractores._fallos import registrar_fallo
 
 _ZERO = Decimal("0.00")
 logger = logging.getLogger(__name__)
@@ -39,4 +40,5 @@ class GastosExtractor:
 
         except Exception:
             logger.exception("GastosExtractor: fallo calculando metricas")
+            registrar_fallo("gastos")
             return WidgetGastosDTO(_ZERO, 0, 0, _ZERO)

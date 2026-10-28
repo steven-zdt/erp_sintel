@@ -9,6 +9,7 @@ import logging
 from django.utils import timezone
 
 from apps.dashboard.services.dtos import WidgetProyectosDTO
+from apps.dashboard.services.extractores._fallos import registrar_fallo
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ class ProyectosExtractor:
             tareas_pendientes = qs.filter(estado_tarea__in=["PENDIENTE", "EN_PROCESO"]).count()
 
             # Proyectos con fecha fin estimada vencida y aún activos
-            hoy = timezone.now().date()
+            hoy = timezone.localdate()
             tareas_vencidas = qs.filter(
                 fecha_fin_estimada__lt=hoy,
                 estado_tarea__in=["PENDIENTE", "EN_PROCESO"],
@@ -44,4 +45,5 @@ class ProyectosExtractor:
 
         except Exception:
             logger.exception("ProyectosExtractor: fallo calculando metricas")
+            registrar_fallo("proyectos")
             return WidgetProyectosDTO(0, 0, 0, 0)

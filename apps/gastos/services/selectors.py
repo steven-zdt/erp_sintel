@@ -281,7 +281,7 @@ class DocumentoSelector:
     @staticmethod
     def get_summary():
         """Calcula resumen de gastos para el mes actual."""
-        hoy = timezone.now().date()
+        hoy = timezone.localdate()
         mes_actual = hoy.strftime("%Y-%m")
 
         # Solo documentos NO anulados para el summary financiero

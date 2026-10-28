@@ -387,7 +387,7 @@
 
         const columns = [
             { title: "Sede", field: "sede_nombre", width: 220, responsive: 0, formatter: function(cell) {
-                const value = cell.getValue();
+                const value = esc(cell.getValue());
                 const uuid = cell.getRow().getData().sede_uuid;
                 if (!uuid) {
                     return `<span class="text-muted fst-italic">${value}</span>`;

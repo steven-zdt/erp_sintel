@@ -8,6 +8,7 @@ import logging
 from django.utils import timezone
 
 from apps.dashboard.services.dtos import WidgetClientesDTO
+from apps.dashboard.services.extractores._fallos import registrar_fallo
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +25,10 @@ class ClientesExtractor:
             personas_juridicas = qs.filter(tipo_persona="JURIDICA").count()
             retenedores = qs.filter(es_retenedor=True).count()
 
-            inicio_mes = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            # Primer dia del mes en hora local (no UTC): las ultimas horas del mes no pasan al siguiente.
+            inicio_mes = timezone.localtime().replace(
+                day=1, hour=0, minute=0, second=0, microsecond=0
+            )
             nuevos_mes = qs.filter(created_at__gte=inicio_mes).count()
 
             return WidgetClientesDTO(
@@ -40,4 +44,5 @@ class ClientesExtractor:
             # de "0 clientes reales" en el KPI -- ahora queda en logs (ERROR
             # REAL -> ERROR EXPLICITO, nunca $0/0 silencioso).
             logger.exception("ClientesExtractor: fallo calculando metricas")
+            registrar_fallo("clientes")
             return WidgetClientesDTO(0, 0, 0, 0, 0)

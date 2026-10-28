@@ -29,6 +29,7 @@ from apps.dashboard.services.extractores import (
     ProyectosExtractor,
     SedesExtractor,
 )
+from apps.dashboard.services.extractores._fallos import recolectar_fallos
 from apps.dashboard.services.selectors import DashboardSelector
 
 logger = logging.getLogger(__name__)
@@ -54,23 +55,13 @@ class DashboardBusinessService:
             return cached
 
         try:
-            empresa = DashboardSelector.get_empresa_summary()
-            if not empresa:
-                raise ValueError("La empresa no esta configurada")
-
-            metricas = DashboardMetricasDTO(
-                empresa_nombre=empresa.razon_social or "Sin nombre",
-                empresa_nit=empresa.nit or "Sin NIT",
-                fecha_actualizacion=timezone.now().isoformat(),
-                facturas=FacturasExtractor.extraer_metricas(),
-                inventario=InventarioExtractor.extraer_metricas(),
-                empleados=EmpleadosExtractor.extraer_metricas(),
-                gastos=GastosExtractor.extraer_metricas(),
-                proveedores=ProveedoresExtractor.extraer_metricas(),
-                proyectos=ProyectosExtractor.extraer_metricas(),
-                clientes=ClientesExtractor.extraer_metricas(),
-            )
-            cache.set(CACHE_KEY_METRICAS, metricas, timeout=DashboardBusinessService.CACHE_TTL)
+            metricas, fallos = DashboardBusinessService.calcular_metricas()
+            if fallos:
+                # Un widget en ceros por un fallo no se cachea: el siguiente intento recalcula
+                # en vez de repetir cifras falsas durante 15 minutos.
+                logger.warning("Dashboard sin cachear: fallaron los extractores %s", fallos)
+            else:
+                cache.set(CACHE_KEY_METRICAS, metricas, timeout=DashboardBusinessService.CACHE_TTL)
             return metricas
 
         except Exception:
@@ -89,6 +80,29 @@ class DashboardBusinessService:
                 proyectos=WidgetProyectosDTO(0, 0, 0, 0),
                 clientes=WidgetClientesDTO(0, 0, 0, 0, 0),
             )
+
+    @staticmethod
+    def calcular_metricas() -> tuple[DashboardMetricasDTO, list[str]]:
+        """Calcula las metricas sin cache. Devuelve (dto, extractores que fallaron): un widget
+        que fallo viene en ceros y no debe tomarse por real (cache, snapshot)."""
+        empresa = DashboardSelector.get_empresa_summary()
+        if not empresa:
+            raise ValueError("La empresa no esta configurada")
+
+        with recolectar_fallos() as fallos:
+            metricas = DashboardMetricasDTO(
+                empresa_nombre=empresa.razon_social or "Sin nombre",
+                empresa_nit=empresa.nit or "Sin NIT",
+                fecha_actualizacion=timezone.now().isoformat(),
+                facturas=FacturasExtractor.extraer_metricas(),
+                inventario=InventarioExtractor.extraer_metricas(),
+                empleados=EmpleadosExtractor.extraer_metricas(),
+                gastos=GastosExtractor.extraer_metricas(),
+                proveedores=ProveedoresExtractor.extraer_metricas(),
+                proyectos=ProyectosExtractor.extraer_metricas(),
+                clientes=ClientesExtractor.extraer_metricas(),
+            )
+        return metricas, list(fallos)
 
     @staticmethod
     def invalidar_cache():
