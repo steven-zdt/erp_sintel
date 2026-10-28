@@ -203,6 +203,7 @@ class ClienteViewSet(
                 ajustes=entrada.validated_data.get("ajustes"),
                 crear_representante=entrada.validated_data["crear_representante"],
                 contactos=entrada.validated_data.get("contactos"),
+                cuentas_bancarias=entrada.validated_data.get("cuentas_bancarias"),
             )
         except ClienteExistenteError as exc:
             return Response(
@@ -257,6 +258,7 @@ class ClienteViewSet(
                 cliente, created = self.cliente_service.registrar_cliente_completo(
                     data=serializer.validated_data,
                     contactos_raw=contactos_raw,
+                    cuentas_raw=request.data.get("cuentas_bancarias"),
                     validar_representante=True,
                 )
                 data = ClienteDetailSerializer(cliente, context=self.get_serializer_context()).data
@@ -278,6 +280,7 @@ class ClienteViewSet(
                 cliente, created = self.cliente_service.registrar_cliente_completo(
                     data=serializer.validated_data,
                     contactos_raw=contactos_raw,
+                    cuentas_raw=request.data.get("cuentas_bancarias"),
                     cliente_instance=cliente,
                     validar_representante=True,
                 )
@@ -300,6 +303,7 @@ class ClienteViewSet(
                 cliente, created = self.cliente_service.registrar_cliente_completo(
                     data=serializer.validated_data,
                     contactos_raw=contactos_raw,
+                    cuentas_raw=request.data.get("cuentas_bancarias"),
                     cliente_instance=cliente,
                     validar_representante=True,
                 )
@@ -357,6 +361,7 @@ class ClienteViewSet(
 
                 contactos = self.contacto_selector.get_contacto_list(cliente_id=cliente.id)
                 context["contactos"] = contactos
+                context["cuentas"] = list(cliente.cuentas_bancarias.filter(activo=True))
                 template_name = "clientes/offcanvas_editar_cliente.html"
             except Cliente.DoesNotExist, NotFound:
                 logger.warning(f"[offcanvas] Cliente {cliente_id} no encontrado o IDOR")
@@ -423,6 +428,7 @@ class ClienteViewSet(
         context = {
             "cliente": cliente,
             "contactos": contactos,
+            "cuentas": list(cliente.cuentas_bancarias.filter(activo=True)),
             "is_draft": False,
             "modo": "editar",
         }
@@ -458,6 +464,7 @@ class ClienteViewSet(
         context = {
             "cliente": cliente,
             "contactos": contactos,
+            "cuentas": list(cliente.cuentas_bancarias.filter(activo=True)),
             "cartera": cartera,
             "modo": "detalle",
         }

@@ -570,3 +570,7 @@ class EmparejarClientesSerializer(serializers.Serializer):
     transacciones = serializers.ListField(
         child=serializers.UUIDField(), required=False, allow_empty=True, default=list
     )
+
+
+class AprenderCuentasSerializer(serializers.Serializer):
+    modo = serializers.ChoiceField(choices=["simular", "aplicar"], default="simular")

@@ -123,11 +123,28 @@
     }
   }
 
+  async function aprenderCuentas() {
+    const btn = el('soportes-cuentas');
+    btn.disabled = true;
+    try {
+      const r = await http().request('POST', API + 'aprender-cuentas/', { modo: 'aplicar' });
+      if (!r.ok) return aviso('error', 'No se pudieron actualizar las cuentas de los clientes.');
+      const props = r.data.propuestas || [];
+      const incompletas = props.filter((p) => p.estado === 'INCOMPLETA').length;
+      el('soportes-estado').textContent = r.data.creadas + ' cuentas registradas en clientes'
+        + (incompletas ? ' · ' + incompletas + ' soportes no traen la cuenta completa (banco, tipo o número); complétala en el cliente.' : '.');
+      aviso(r.data.creadas ? 'success' : 'info', r.data.creadas + ' cuentas registradas.');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   function init() {
     const b = el('soportes-buscar');
     if (!b || b.dataset.listo) return;
     b.dataset.listo = '1';
     b.addEventListener('click', buscar);
+    el('soportes-cuentas').addEventListener('click', aprenderCuentas);
     el('soportes-filtro-estado').addEventListener('change', cargar);
     const tab = el('tab-soportes');
     if (tab) tab.addEventListener('shown.bs.tab', cargar);

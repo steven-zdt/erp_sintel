@@ -142,6 +142,7 @@
             sobrescribir: false,
             ajustes,
             contactos: payload.contactos || [],
+            cuentas_bancarias: payload.cuentas_bancarias || [],
         };
     }
 

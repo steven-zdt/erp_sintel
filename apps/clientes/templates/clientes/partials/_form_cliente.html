@@ -252,6 +252,58 @@
   </div>
 </section>
 
+{# ── Cuentas bancarias con las que paga el cliente ───────────────────── #}
+<section class="erp-step">
+  <div class="erp-step__head d-flex align-items-start justify-content-between gap-2">
+    <div>
+      <h6 class="erp-step__title">Cuentas bancarias del cliente</h6>
+      <p class="erp-step__hint" id="cliente-cuentas-hint">
+        Las cuentas desde las que te paga. Con ellas Bancos reconoce quién hizo cada consignación o transferencia.
+      </p>
+    </div>
+    <button type="button" class="btn btn-sm btn-outline-primary flex-shrink-0" id="btn-agregar-cuenta">
+      <i class="bi bi-plus-lg"></i> Agregar cuenta
+    </button>
+  </div>
+  <div id="contenedor-cuentas">
+    {% for cuenta in cuentas %}
+    <div class="card mb-2 cuenta-item border-0 bg-light" data-cuenta-uuid="{{ cuenta.uuid }}">
+      <div class="card-body p-2">
+        <div class="row g-2 align-items-end">
+          <div class="col-md-4">
+            <label class="form-label small mb-0">Banco</label>
+            <input type="text" class="form-control form-control-sm cuenta-banco" maxlength="100"
+                   value="{{ cuenta.banco }}" placeholder="Ej: Bancolombia" />
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small mb-0">Tipo</label>
+            <select class="form-select form-select-sm cuenta-tipo">
+              <option value="AHORROS" {% if cuenta.tipo_cuenta == "AHORROS" %}selected{% endif %}>Ahorros</option>
+              <option value="CORRIENTE" {% if cuenta.tipo_cuenta == "CORRIENTE" %}selected{% endif %}>Corriente</option>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label small mb-0">Número de cuenta</label>
+            <input type="text" class="form-control form-control-sm cuenta-numero" maxlength="50"
+                   value="{{ cuenta.numero_cuenta }}" inputmode="numeric" />
+          </div>
+          <div class="col-md-2 text-end">
+            <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-cuenta">
+              <i class="bi bi-trash"></i> Quitar
+            </button>
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-0">Titular <span class="text-muted">(si no es el cliente)</span></label>
+            <input type="text" class="form-control form-control-sm cuenta-titular" maxlength="180"
+                   value="{{ cuenta.titular }}" />
+          </div>
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
 {# ── Paso 5: retenciones y notas (opcional) ───────────────────────────── #}
 <section class="erp-step">
   <button class="erp-step__head erp-step__toggle" type="button"

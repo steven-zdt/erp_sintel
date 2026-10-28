@@ -145,6 +145,9 @@
         // Siempre enviar contactos (array vacio = reemplazo total / limpiar todos)
         data.contactos = contactos;
 
+        // Cuentas bancarias con las que paga el cliente (lista completa; las filas vacias se ignoran)
+        data.cuentas_bancarias = recolectarCuentas();
+
         return data;
     }
 
@@ -324,9 +327,86 @@
     /**
      * Inicializar eventos del formulario
      */
+    /** Cuentas bancarias del formulario: [{uuid?, banco, tipo_cuenta, numero_cuenta, titular}]. */
+    function recolectarCuentas() {
+        const cuentas = [];
+        d.querySelectorAll('#contenedor-cuentas .cuenta-item').forEach((item) => {
+            const banco = (item.querySelector('.cuenta-banco')?.value || '').trim();
+            const numero = (item.querySelector('.cuenta-numero')?.value || '').trim();
+            if (!banco && !numero) return;
+            cuentas.push({
+                uuid: item.getAttribute('data-cuenta-uuid') || '',
+                banco,
+                tipo_cuenta: item.querySelector('.cuenta-tipo')?.value || 'AHORROS',
+                numero_cuenta: numero,
+                titular: (item.querySelector('.cuenta-titular')?.value || '').trim(),
+            });
+        });
+        return cuentas;
+    }
+
+    /** Agrega una fila vacia de cuenta bancaria (construida con DOM, sin innerHTML con datos). */
+    function agregarCuenta() {
+        const contenedor = d.querySelector('#contenedor-cuentas');
+        if (!contenedor) return;
+        const tarjeta = d.createElement('div');
+        tarjeta.className = 'card mb-2 cuenta-item border-0 bg-light';
+        const cuerpo = d.createElement('div');
+        cuerpo.className = 'card-body p-2';
+        const fila = d.createElement('div');
+        fila.className = 'row g-2 align-items-end';
+
+        const campo = (col, etiqueta, control) => {
+            const c = d.createElement('div');
+            c.className = col;
+            const l = d.createElement('label');
+            l.className = 'form-label small mb-0';
+            l.textContent = etiqueta;
+            c.append(l, control);
+            fila.appendChild(c);
+        };
+        const input = (clase, extra) => {
+            const i = d.createElement('input');
+            i.type = 'text';
+            i.className = 'form-control form-control-sm ' + clase;
+            Object.assign(i, extra || {});
+            return i;
+        };
+        const tipo = d.createElement('select');
+        tipo.className = 'form-select form-select-sm cuenta-tipo';
+        [['AHORROS', 'Ahorros'], ['CORRIENTE', 'Corriente']].forEach(([v, t]) => {
+            const o = d.createElement('option');
+            o.value = v;
+            o.textContent = t;
+            tipo.appendChild(o);
+        });
+        campo('col-md-4', 'Banco', input('cuenta-banco', { maxLength: 100, placeholder: 'Ej: Bancolombia' }));
+        campo('col-md-3', 'Tipo', tipo);
+        campo('col-md-3', 'Número de cuenta', input('cuenta-numero', { maxLength: 50, inputMode: 'numeric' }));
+        const quitar = d.createElement('button');
+        quitar.type = 'button';
+        quitar.className = 'btn btn-sm btn-outline-danger btn-eliminar-cuenta';
+        quitar.textContent = 'Quitar';
+        const colQuitar = d.createElement('div');
+        colQuitar.className = 'col-md-2 text-end';
+        colQuitar.appendChild(quitar);
+        fila.appendChild(colQuitar);
+        campo('col-12', 'Titular (si no es el cliente)', input('cuenta-titular', { maxLength: 180 }));
+        cuerpo.appendChild(fila);
+        tarjeta.appendChild(cuerpo);
+        contenedor.appendChild(tarjeta);
+    }
+
     function initFormulario() {
         const offcanvasEl = d.querySelector(DOM.offcanvas);
         if (!offcanvasEl) return;
+
+        // Cuentas bancarias del cliente
+        d.querySelector('#btn-agregar-cuenta')?.addEventListener('click', agregarCuenta);
+        d.querySelector('#contenedor-cuentas')?.addEventListener('click', (ev) => {
+            const quitar = ev.target.closest('.btn-eliminar-cuenta');
+            if (quitar) quitar.closest('.cuenta-item')?.remove();
+        });
 
         // Botón agregar contacto
         const btnAgregarContacto = d.querySelector(DOM.btnAgregarContacto);

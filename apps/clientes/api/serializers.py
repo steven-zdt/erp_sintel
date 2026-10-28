@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.clientes.models import Cartera, Cliente, ContactoCliente
@@ -33,6 +34,11 @@ class DesdeRutSerializer(serializers.Serializer):
         child=serializers.DictField(),
         required=False,
         help_text="Lista completa de contactos del formulario; si viene, reemplaza al representante automatico",
+    )
+    cuentas_bancarias = serializers.ListField(
+        child=serializers.DictField(),
+        required=False,
+        help_text="Cuentas bancarias del cliente (banco, tipo_cuenta, numero_cuenta, titular)",
     )
 
     def validate_datos(self, value):
@@ -222,7 +228,32 @@ class ClienteDetailSerializer(
     """
     Serializer completo para detalle/edicion de Clientes.
     Contactos se gestionan de forma independiente via ContactoClienteViewSet.
+    Las cuentas bancarias con las que paga el cliente viajan en `cuentas_bancarias` (escritura, lista
+    completa) y se leen en `cuentas` (con el numero enmascarado).
     """
+
+    cuentas_bancarias = serializers.ListField(
+        child=serializers.DictField(),
+        write_only=True,
+        required=False,
+        help_text="Cuentas del cliente: banco, tipo_cuenta (AHORROS|CORRIENTE), numero_cuenta, titular, uuid. "
+        "Si viene, es la lista completa.",
+    )
+    cuentas = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_cuentas(self, obj) -> list:
+        return [
+            {
+                "uuid": str(c.uuid),
+                "banco": c.banco,
+                "tipo_cuenta": c.tipo_cuenta,
+                "numero_cuenta_mascara": "*" * max(len(c.numero_cuenta_normalizado) - 4, 0)
+                + c.numero_cuenta_normalizado[-4:],
+                "titular": c.titular,
+            }
+            for c in obj.cuentas_bancarias.filter(activo=True)
+        ]
 
     class Meta:
         model = Cliente
@@ -232,6 +263,8 @@ class ClienteDetailSerializer(
         fields = [
             "id",
             "uuid",
+            "cuentas_bancarias",
+            "cuentas",
             "tipo_persona",
             "tipo_documento",
             "numero_documento",

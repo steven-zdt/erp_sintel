@@ -7,8 +7,13 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from ..models import Cliente, ContactoCliente
-from .crud_service import CarteraCRUDService, ClienteCRUDService, ContactoCRUDService
+from ..models import Cliente, ClienteCuentaBancaria, ContactoCliente
+from .crud_service import (
+    CarteraCRUDService,
+    ClienteCRUDService,
+    ClienteCuentaBancariaCRUDService,
+    ContactoCRUDService,
+)
 from .selectors import CarteraSelector, ClienteSelector
 
 logger = logging.getLogger(__name__)
@@ -162,6 +167,7 @@ class ClienteBusinessService:
         ajustes: dict | None = None,
         crear_representante: bool = True,
         contactos: list | None = None,
+        cuentas_bancarias: list | None = None,
     ) -> tuple[Cliente, bool]:
         """
         Crea (o actualiza, si `sobrescribir`) un cliente a partir del resultado normalizado del RUT, ya revisado
@@ -199,6 +205,7 @@ class ClienteBusinessService:
             contactos_raw=contactos,
             cliente_instance=existente,
             validar_representante=desde_formulario,
+            cuentas_raw=cuentas_bancarias,
         )
 
     @transaction.atomic
@@ -208,6 +215,7 @@ class ClienteBusinessService:
         contactos_raw: list = None,
         cliente_instance: Cliente = None,
         validar_representante: bool = False,
+        cuentas_raw: list = None,
     ) -> tuple:
         """
         Orchestrates creation or update of a client and their contacts.
@@ -225,6 +233,10 @@ class ClienteBusinessService:
         info de representante no viene en el XML de la factura).
         """
         created = False
+        if "cuentas_bancarias" in data:  # viaja en el serializer, no es un campo del modelo
+            data = dict(data)
+            lista = data.pop("cuentas_bancarias")
+            cuentas_raw = lista if cuentas_raw is None else cuentas_raw
         if cliente_instance:
             data = self._sanitize_retenciones(data, cliente_instance)
             cliente = self.crud.update_cliente(cliente_instance, data)
@@ -252,6 +264,10 @@ class ClienteBusinessService:
         # 2. Sync contacts if provided
         if contactos_raw is not None:
             self.sincronizar_contactos(cliente.id, contactos_raw)
+
+        # 2b. Cuentas bancarias del cliente (con las que paga): lista completa, reemplaza las anteriores
+        if cuentas_raw is not None:
+            self.sincronizar_cuentas_bancarias(cliente, cuentas_raw)
 
         # 3. Representante legal -- solo si el caller opta explicitamente
         # (ver docstring), y solo al crear o cuando esta peticion toco los
@@ -349,6 +365,59 @@ class ClienteBusinessService:
         to_delete = existing_ids - submitted_ids
         if to_delete:
             ContactoCliente.objects.filter(id__in=to_delete).delete()
+
+    @staticmethod
+    def sincronizar_cuentas_bancarias(cliente: Cliente, cuentas_raw: list) -> None:
+        """
+        Cuentas bancarias con las que paga el cliente (alta/edicion/baja). `cuentas_raw` es la lista completa:
+        una cuenta con `uuid` existente se actualiza, una sin uuid se crea y las que no vienen se eliminan.
+        Cada cuenta exige banco, tipo (AHORROS | CORRIENTE) y numero de al menos 6 digitos; el numero es unico
+        en todo el sistema porque Bancos lo usa para reconocer quien pago.
+        """
+        if not isinstance(cuentas_raw, list):
+            return
+        tipos = dict(ClienteCuentaBancaria.TIPO_CUENTA_BANCARIA)
+        existentes = {str(c.uuid): c for c in ClienteCuentaBancaria.objects.filter(cliente=cliente)}
+        conservadas = set()
+        errores = []
+        limpias = []
+        for i, c in enumerate(cuentas_raw, start=1):
+            if not isinstance(c, dict):
+                continue
+            banco = str(c.get("banco") or "").strip()
+            numero = str(c.get("numero_cuenta") or "").strip()
+            tipo = str(c.get("tipo_cuenta") or "").strip().upper()
+            if not (banco or numero):
+                continue  # fila vacia del formulario
+            if not banco:
+                errores.append(f"Cuenta {i}: falta el nombre del banco.")
+            if tipo not in tipos:
+                errores.append(f"Cuenta {i}: el tipo debe ser Ahorros o Corriente.")
+            if len(re.sub(r"\D", "", numero)) < 6:
+                errores.append(f"Cuenta {i}: el numero de cuenta debe tener al menos 6 digitos.")
+            limpias.append(
+                {
+                    "uuid": str(c.get("uuid") or ""),
+                    "banco": banco[:100],
+                    "tipo_cuenta": tipo,
+                    "numero_cuenta": numero[:50],
+                    "titular": str(c.get("titular") or "").strip()[:180],
+                    "activo": bool(c.get("activo", True)),
+                }
+            )
+        if errores:
+            raise ValidationError({"cuentas_bancarias": errores})
+        for datos in limpias:
+            uuid_cuenta = datos.pop("uuid")
+            if uuid_cuenta in existentes:
+                ClienteCuentaBancariaCRUDService.update_cuenta(existentes[uuid_cuenta], datos)
+                conservadas.add(uuid_cuenta)
+            else:
+                nueva = ClienteCuentaBancariaCRUDService.create_cuenta({**datos, "cliente": cliente})
+                conservadas.add(str(nueva.uuid))
+        for uuid_cuenta, cuenta in existentes.items():
+            if uuid_cuenta not in conservadas:
+                ClienteCuentaBancariaCRUDService.delete_cuenta(cuenta)
 
     def _sanitize_retenciones(self, payload: dict, instancia: Cliente | None = None) -> dict:
         """

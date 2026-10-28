@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from apps.bancos.api.serializers import (
     AnalizarExtractoInputSerializer,
+    AprenderCuentasSerializer,
     AsignarPagoSerializer,
     CambiarEstadoSoportePagoSerializer,
     CuentaBancariaSerializer,
@@ -43,6 +44,7 @@ from apps.bancos.services.api_mixins import (
     MovimientoBancarioAplicacionServiceMixin,
     TransaccionBancariaServiceMixin,
 )
+from apps.bancos.services.cuentas_clientes_service import CuentasClientesService
 from apps.bancos.services.emparejamiento_service import EmparejamientoClientesService
 from apps.bancos.services.export_service import ExtractoBancarioExportService
 from apps.bancos.services.matching_service import BankTransactionMatchingService
@@ -1035,6 +1037,25 @@ class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
                 d["desde"], d["hasta"], d["after_uid"], d["buzon"]
             )
             return Response(resumen, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(request=AprenderCuentasSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="aprender-cuentas")
+    def aprender_cuentas(self, request):
+        """
+        Cruza los soportes de pago con los clientes y registra las cuentas de origen que traen completas
+        (numero, banco y tipo). modo=simular solo lista; lo incompleto se informa con lo que falta.
+        """
+        entrada = AprenderCuentasSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        try:
+            propuestas = CuentasClientesService.proponer()
+            respuesta = {"modo": entrada.validated_data["modo"]}
+            if entrada.validated_data["modo"] == "aplicar":
+                respuesta.update(CuentasClientesService.aplicar(propuestas))
+            respuesta["propuestas"] = CuentasClientesService.publico(propuestas)
+            return Response(respuesta, status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
 

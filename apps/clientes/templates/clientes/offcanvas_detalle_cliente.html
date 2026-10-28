@@ -85,6 +85,18 @@
       </div>
 
       <div class="mb-4">
+        <p class="erp-section"><i class="bi bi-bank"></i>Cuentas bancarias</p>
+        {% if cuentas %}
+          {% for cuenta in cuentas %}
+            <div class="small mb-1">
+              <strong>{{ cuenta.banco }}</strong> · {{ cuenta.get_tipo_cuenta_display }} ·
+              ****{{ cuenta.numero_cuenta_normalizado|slice:"-4:" }}{% if cuenta.titular %} · {{ cuenta.titular }}{% endif %}
+            </div>
+          {% endfor %}
+        {% else %}
+          <div class="erp-empty py-3"><i class="bi bi-bank"></i>Aún no hay cuentas bancarias. Se agregan al editar el cliente o se aprenden de los pagos.</div>
+        {% endif %}
+
         <p class="erp-section"><i class="bi bi-people"></i>Personas de contacto</p>
         {% if contactos %}
           {% for contacto in contactos %}
