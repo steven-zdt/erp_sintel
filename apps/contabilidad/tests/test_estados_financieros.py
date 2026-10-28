@@ -396,3 +396,84 @@ def test_la_api_del_flujo_de_efectivo(api_admin, datos_2025):
     assert cuerpo["verificacion"]["cuadra"] is True
     assert [a["clave"] for a in cuerpo["actividades"]] == ["OPERACION", "INVERSION", "FINANCIACION"]
     assert api_admin.get(f"{BASE}reporte-flujo-efectivo/").status_code in (400, 422)
+
+
+# ------------------------------------------------------------------ notas (fase C)
+def _nota(r, numero):
+    return next(n for n in r["notas"] if n["numero"] == numero)
+
+
+def test_las_notas_salen_de_las_cuentas_y_concilian_con_los_estados(datos_2025):
+    r = ef.notas_estados_financieros(date(2025, 12, 31))
+    assert [n["numero"] for n in r["notas"]] == [2, *range(3, 17)]  # sin empresa no hay nota 1
+    esperado = {
+        3: "13246522.00",
+        4: "82181606.00",
+        5: "16026000.00",
+        6: "30617920.00",
+        7: "2190000.00",
+        8: "7910000.00",
+        9: "7800000.00",
+        12: "267779000.70",
+        13: "122000768.65",
+        14: "55632134.00",
+        15: "37088089.04",
+        16: "2498700.00",  # gastos financieros 1.700.000 + otros gastos 798.700
+    }
+    for numero, total in esperado.items():
+        nota = _nota(r, numero)
+        assert nota["total"]["valor"] == D(total), numero
+        # Cada nota concilia: sus filas suman su total (a diferencia de la nota 8 del PDF, que sumaba 8.482.000).
+        assert sum(f["valor"] for f in nota["filas"]) == nota["total"]["valor"], numero
+    assert _nota(r, 10)["total"]["valor"] == D(
+        "74006738.99"
+    )  # capital 25.000.000 + acumuladas 49.006.738,99
+    assert _nota(r, 11)["total"]["valor"] == UTILIDAD_2025
+    utilidad = next(f for f in _nota(r, 11)["filas"] if f["codigo"] == "utilidad_neta")
+    assert utilidad["valor"] == UTILIDAD_2025
+    # Comparativo por cuenta.
+    efectivo = _nota(r, 3)["filas"][0]
+    assert (efectivo["codigo"], efectivo["valor"], efectivo["valor_anterior"]) == (
+        "111005",
+        D("13246522.00"),
+        D("40293551.00"),
+    )
+    assert _nota(r, 6)["total"]["valor_anterior"] == D("16493400.00")
+
+
+def test_la_nota_4_trae_la_cartera_por_tercero(datos_2025):
+    foco = {
+        "tercero_nit": "900860947",
+        "tercero_razon_social": "FOCUS ELECTRONIC SECURITY SYSTEM S.A.S",
+    }
+    compra = _asiento(
+        date(2025, 12, 30), [("130505", D("1500"), D(0)), ("111005", D(0), D("1500"))]
+    )
+    abono = _asiento(date(2025, 12, 31), [("111005", D("500"), D(0)), ("130505", D(0), D("500"))])
+    for asiento in (compra, abono):
+        MovimientoContable.objects.filter(asiento=asiento, cuenta_codigo="130505").update(**foco)
+    terceros = _nota(ef.notas_estados_financieros(date(2025, 12, 31)), 4)["terceros"]
+    por_nit = {t["nit"]: t["valor"] for t in terceros}
+    assert por_nit["900860947"] == D("1000.00")  # 1.500 - 500 con ese tercero
+    # Lo que no tiene tercero asignado se ve aparte: la tabla suma toda la cuenta 1305, no se pierde nada.
+    assert por_nit[""] == D("82114606.00")
+    assert sum(por_nit.values()) == D("82115606.00")
+
+
+def test_las_notas_1_y_2_son_texto_con_los_datos_de_la_empresa(empresa, datos_2025):
+    r = ef.notas_estados_financieros(date(2025, 12, 31), comparativo=False)
+    nota1, nota2 = _nota(r, 1), _nota(r, 2)
+    assert nota1["tipo"] == nota2["tipo"] == "TEXTO"
+    assert empresa.razon_social in nota1["texto"] and empresa.nit in nota1["texto"]
+    assert "01/01/2025" in nota1["texto"] and "31/12/2025" in nota1["texto"]
+    assert "NIIF" in nota2["texto"]
+    assert _nota(r, 3)["total"]["valor_anterior"] is None
+
+
+def test_la_api_de_las_notas(api_admin, datos_2025):
+    ok = api_admin.get(f"{BASE}reporte-notas-estados-financieros/?corte=2025-12-31")
+    assert ok.status_code == 200
+    cuerpo = ok.json()
+    assert cuerpo["periodo"] == {"inicio": "2025-01-01", "fin": "2025-12-31"}
+    assert next(n for n in cuerpo["notas"] if n["numero"] == 12)["total"]["valor"] == "267779000.70"
+    assert api_admin.get(f"{BASE}reporte-notas-estados-financieros/").status_code in (400, 422)

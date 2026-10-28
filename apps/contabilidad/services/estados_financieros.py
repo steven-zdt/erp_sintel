@@ -15,7 +15,7 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.db.models import Sum
+from django.db.models import Max, Sum
 
 from apps.contabilidad.models import CuentaContable, MovimientoContable
 
@@ -764,6 +764,218 @@ def flujo_efectivo(
         "actividades": actividades,
         "resumen": resumen,
         "verificacion": {"cuadra": abs(diferencia) < CENTAVO, "diferencia": _q(diferencia)},
+    }
+
+
+# --------------------------------------------------------------------------------------------------------------------
+# Notas a los estados financieros (fase C)
+# --------------------------------------------------------------------------------------------------------------------
+ETIQUETAS_SINTETICAS = {
+    "resultados-anteriores": "Resultados de ejercicios anteriores sin cerrar",
+    "resultado-del-ejercicio": "Resultado del ejercicio en curso (cuentas de resultado)",
+}
+
+# Politicas contables: texto base de las notas de SINTEL; se ajusta aqui si cambia la politica de la empresa.
+POLITICAS_CONTABLES = [
+    "Los estados financieros se preparan bajo las Normas Internacionales de Información Financiera (NIIF), Grupo 2.",
+    "Unidad monetaria: el peso colombiano. Las cuentas por cobrar y por pagar en moneda extranjera se convierten a la "
+    "tasa representativa del mercado al cierre y la diferencia en cambio se registra en resultados.",
+    "Deudores comerciales: se reconocen por el valor de la venta; se provisionan las pérdidas esperadas sobre la cartera vencida.",
+    "Inventarios: se miden al menor entre el costo y el valor neto realizable (costo promedio ponderado).",
+    "Propiedades, planta y equipo: se registran por su costo de adquisición y se deprecian por el método de línea recta.",
+    "Beneficios a empleados: obligaciones laborales consolidadas por prestaciones legales y extralegales.",
+    "Ingresos, costos y gastos: se reconocen por el sistema de causación.",
+]
+
+# (numero, titulo, rubros del balance, rubros del estado de resultados)
+NOTAS_DEFINICION = [
+    (3, "Efectivo y equivalentes al efectivo", ("efectivo",), ()),
+    (4, "Deudores comerciales y otras cuentas por cobrar", ("cuentas_por_cobrar",), ()),
+    (5, "Inventarios corrientes", ("inventarios",), ()),
+    (6, "Propiedades, planta y equipo", ("propiedades_planta_equipo",), ()),
+    (7, "Instrumentos financieros del pasivo: cuentas por pagar", ("cuentas_por_pagar",), ()),
+    (8, "Pasivos por impuestos corrientes", ("pasivos_impuestos_corrientes",), ()),
+    (9, "Beneficios a empleados", ("beneficios_empleados",), ()),
+    (
+        10,
+        "Patrimonio",
+        ("capital_emitido", "superavit_revaluacion", "otras_reservas", "ganancias_acumuladas"),
+        (),
+    ),
+    (11, "Ganancias y pérdidas del ejercicio", ("ganancias_ejercicio",), ()),
+    (12, "Ingresos de actividades ordinarias", (), ("ingresos_ordinarios",)),
+    (13, "Costo de ventas", (), ("costo_ventas",)),
+    (14, "Gastos operacionales de administración", (), ("gastos_administracion",)),
+    (15, "Gastos de ventas", (), ("gastos_ventas",)),
+    (16, "Gastos financieros y otros gastos", (), ("gastos_financieros", "otros_gastos")),
+]
+
+
+def _cartera_por_tercero(corte: date) -> list[dict]:
+    """Saldo de clientes (cuenta 1305) por tercero al corte: la tabla de cartera de la nota 4."""
+    filas = (
+        MovimientoContable.objects.filter(
+            asiento__estado=APROBADO,
+            asiento__fecha__lte=corte,
+            cuenta_codigo__startswith="1305",
+        )
+        .values("tercero_nit")
+        .annotate(razon=Max("tercero_razon_social"), debe=Sum("debe"), haber=Sum("haber"))
+        .order_by("tercero_nit")
+    )
+    terceros = []
+    for fila in filas:
+        saldo = (fila["debe"] or CERO) - (fila["haber"] or CERO)
+        if saldo:
+            terceros.append(
+                {
+                    "nit": fila["tercero_nit"] or "",
+                    "tercero": fila["razon"] or "Sin tercero identificado",
+                    "valor": _q(saldo),
+                }
+            )
+    return terceros
+
+
+def _filas_nota(
+    actual: list[tuple[str, Decimal]], previo: list[tuple[str, Decimal]] | None, nombres
+):
+    """Una fila por cuenta con su valor y el del comparativo (None si no hay comparativo)."""
+    valores = {c: v for c, v in actual}
+    anteriores = {c: v for c, v in (previo or [])}
+    filas = []
+    for codigo in sorted(set(valores) | set(anteriores)):
+        valor, anterior = valores.get(codigo, CERO), anteriores.get(codigo, CERO)
+        if not valor and not anterior:
+            continue
+        filas.append(
+            {
+                "codigo": codigo,
+                "descripcion": ETIQUETAS_SINTETICAS.get(codigo)
+                or nombres.get(codigo, f"Cuenta {codigo}"),
+                "valor": _q(valor),
+                "valor_anterior": _q(anterior) if previo is not None else None,
+            }
+        )
+    return filas
+
+
+def notas_estados_financieros(
+    corte: date, comparar_con: date | None = None, *, comparativo: bool = True
+) -> dict:
+    """
+    Notas a los estados financieros del año que termina en `corte` (1 de enero a `corte`), con el mismo numero y
+    orden de las notas de 2025. Cada nota sale de las cuentas del PUC de su rubro, asi que SIEMPRE concilia con el
+    estado de situacion financiera y el de resultados (`total`); las notas 1 y 2 son texto.
+    """
+    from apps.empresa.models import Empresa
+
+    inicio = date(corte.year, 1, 1)
+    comparar_con = (comparar_con or _hace_un_anio(corte)) if comparativo else None
+    esf, cuentas_esf, _ = _saldos_esf(corte)
+    esf_prev, cuentas_esf_prev, _ = _saldos_esf(comparar_con) if comparar_con else ({}, {}, set())
+    if comparar_con:
+        er_prev, cuentas_er_prev, _ = _valores_er(_hace_un_anio(inicio), comparar_con)
+    else:
+        er_prev, cuentas_er_prev = {}, {}
+    er, cuentas_er, _ = _valores_er(inicio, corte)
+
+    codigos = {
+        c
+        for lista in (
+            *cuentas_esf.values(),
+            *cuentas_esf_prev.values(),
+            *cuentas_er.values(),
+            *cuentas_er_prev.values(),
+        )
+        for c, _v in lista
+    }
+    nombres = _nombres(codigos)
+
+    notas = []
+    empresa = Empresa.get_solo()
+    if empresa:
+        notas.append(
+            {
+                "numero": 1,
+                "titulo": "Norma general de revelaciones",
+                "tipo": "TEXTO",
+                "texto": (
+                    f"La empresa {empresa.razon_social}, con NIT {empresa.nit}"
+                    + (f"-{empresa.dv}" if empresa.dv else "")
+                    + f", tiene su domicilio principal en {empresa.ciudad or 'la ciudad registrada'}, {empresa.pais}."
+                    + (
+                        f" Actividad económica principal (CIIU): {empresa.ciiu_principal}."
+                        if empresa.ciiu_principal
+                        else ""
+                    )
+                    + f" Los estados financieros corresponden al periodo del {inicio:%d/%m/%Y} al {corte:%d/%m/%Y}."
+                ),
+                "filas": [],
+            }
+        )
+    notas.append(
+        {
+            "numero": 2,
+            "titulo": "Principales políticas y prácticas contables",
+            "tipo": "TEXTO",
+            "texto": " ".join(POLITICAS_CONTABLES),
+            "filas": [],
+        }
+    )
+
+    for numero, titulo, rubros_esf, rubros_er in NOTAS_DEFINICION:
+        actual: list[tuple[str, Decimal]] = []
+        previo: list[tuple[str, Decimal]] = []
+        total, total_prev = CERO, CERO
+        for clave in rubros_esf:
+            actual += cuentas_esf.get(clave, [])
+            previo += cuentas_esf_prev.get(clave, [])
+            total += esf.get(clave, CERO)
+            total_prev += esf_prev.get(clave, CERO)
+        for clave in rubros_er:
+            actual += cuentas_er.get(clave, [])
+            previo += cuentas_er_prev.get(clave, [])
+            total += er.get(clave, CERO)
+            total_prev += er_prev.get(clave, CERO)
+        filas = _filas_nota(actual, previo if comparar_con else None, nombres)
+        nota = {
+            "numero": numero,
+            "titulo": titulo,
+            "tipo": "TABLA",
+            "texto": None,
+            "filas": filas,
+            "total": {
+                "valor": _q(total),
+                "valor_anterior": _q(total_prev) if comparar_con else None,
+            },
+        }
+        if numero == 4:
+            nota["terceros"] = _cartera_por_tercero(corte)
+        if numero == 11:
+            # La nota 11 explica la utilidad: del estado de resultados, no de las cuentas de patrimonio.
+            nota["filas"] = [
+                {
+                    "codigo": clave,
+                    "descripcion": etiqueta,
+                    "valor": _q(er[clave]),
+                    "valor_anterior": _q(er_prev.get(clave, CERO)) if comparar_con else None,
+                }
+                for clave, etiqueta in (
+                    ("ingresos_ordinarios", "Ingresos de actividades ordinarias"),
+                    ("costo_ventas", "Costo de ventas"),
+                    ("utilidad_bruta", "Utilidad bruta"),
+                    ("utilidad_operacional", "Utilidad operacional"),
+                    ("utilidad_neta", "Utilidad (pérdida) del ejercicio"),
+                )
+            ]
+        notas.append(nota)
+
+    return {
+        "corte": corte.isoformat(),
+        "corte_comparativo": comparar_con.isoformat() if comparar_con else None,
+        "periodo": {"inicio": inicio.isoformat(), "fin": corte.isoformat()},
+        "notas": notas,
     }
 
 

@@ -679,6 +679,35 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         )
 
     @extend_schema(
+        parameters=[SituacionFinancieraInputSerializer], responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-notas-estados-financieros",
+        permission_classes=[IsAuthenticated],
+    )
+    def notas_estados_financieros(self, request):
+        """
+        Notas a los estados financieros del año que termina en `corte` (numeradas como las de 2025). Cada nota sale
+        de las cuentas del PUC de su rubro y concilia con el balance y el estado de resultados.
+        GET .../reporte-notas-estados-financieros/?corte=YYYY-MM-DD
+        """
+        entrada = SituacionFinancieraInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        return Response(
+            estados_financieros.a_json(
+                estados_financieros.notas_estados_financieros(
+                    datos["corte"],
+                    datos.get("comparar_con"),
+                    comparativo=not datos["sin_comparativo"],
+                )
+            ),
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
         parameters=[EstadoResultadosNiifInputSerializer], responses={200: OpenApiTypes.OBJECT}
     )
     @action(
