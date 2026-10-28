@@ -41,6 +41,7 @@ from apps.facturas.api.views_mail_ingestion import (
     MailIngestionScanAPIView,
     MailIngestionScanDetailAPIView,
     MailIngestionSearchAPIView,
+    MailPdfSinXmlAPIView,
     MailScanMemoryAPIView,
 )
 from apps.facturas.api.viewsets import FacturaViewSet, ItemFacturaViewSet, NotaCreditoViewSet
@@ -103,6 +104,11 @@ urlpatterns = [
     path(f"{_INGESTA}run/", MailIngestionRunCreateAPIView.as_view(), name="facturas_mail_run"),
     path(f"{_INGESTA}search/", MailIngestionSearchAPIView.as_view(), name="facturas_mail_search"),
     path(f"{_INGESTA}scan/", MailIngestionScanAPIView.as_view(), name="facturas_mail_scan"),
+    path(
+        f"{_INGESTA}pdf-sin-xml/",
+        MailPdfSinXmlAPIView.as_view(),
+        name="facturas_mail_pdf_sin_xml",
+    ),
     path(
         f"{_INGESTA}reprocesar/",
         MailIngestionReprocessAPIView.as_view(),

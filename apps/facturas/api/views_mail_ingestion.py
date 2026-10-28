@@ -253,6 +253,27 @@ class MailAttachmentRecordsAPIView(_MailIngestionBase, generics.ListAPIView):
         return qs.order_by("-id")
 
 
+class MailPdfSinXmlAPIView(_MailIngestionBase, generics.ListAPIView):
+    """PDF de factura o nota que no llego en XML (?config_uuid= del buzon, obligatorio): lo que hay que pedir al emisor."""
+
+    serializer_class = MailAttachmentRecordSerializer
+    queryset = MailAttachmentRecord.objects.none()
+
+    def list(self, request, *args, **kwargs):
+        try:
+            self._config = MailInboxConfig.objects.get(uuid=request.query_params.get("config_uuid") or "")
+        except (MailInboxConfig.DoesNotExist, ValueError, DjangoValidationError):
+            return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
+        return super().list(request, *args, **kwargs)
+
+    def get_queryset(self):
+        return (
+            mail_inventory_service.pdfs_sin_xml(self._config)
+            .select_related("mailbox_config", "candidate")
+            .order_by("-received_at", "-id")
+        )
+
+
 class MailScanMemoryAPIView(_MailIngestionBase, APIView):
     """Memoria e historial de escaneo de UN buzon (?config_uuid= obligatorio): correos y archivos recorridos."""
 

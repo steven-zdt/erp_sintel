@@ -18,7 +18,10 @@ class Resultado:
     UBL = "UBL"  # XML del que se extrajo al menos una factura / nota credito
     XML_NO_FACTURA = "XML_NO_FACTURA"  # XML valido sin factura (p. ej. ApplicationResponse)
     XML_ILEGIBLE = "XML_ILEGIBLE"  # vacio o no decodificable
-    PDF_SIN_PROCESAR = "PDF_SIN_PROCESAR"  # PDF visto y registrado; se procesa en F3
+    PDF_SIN_PROCESAR = "PDF_SIN_PROCESAR"  # PDF registrado antes de F3 (se reclasifica desde disco)
+    PDF_FACTURA = "PDF_FACTURA"  # PDF que parece factura / nota (tipo, numero y CUFE); no crea nada
+    PDF_OTRO = "PDF_OTRO"  # PDF legible que no es factura ni nota (soporte de pago, etc.)
+    PDF_ILEGIBLE = "PDF_ILEGIBLE"  # PDF sin texto (escaneado, cifrado, corrupto o muy grande)
     ARCHIVO_EXPANDIDO = "ARCHIVO_EXPANDIDO"  # ZIP abierto; sus miembros tienen su propio registro
     ARCHIVO_ANIDADO = "ARCHIVO_ANIDADO"  # comprimido dentro de un comprimido (se expande en F2)
     FORMATO_NO_SOPORTADO = "FORMATO_NO_SOPORTADO"  # RAR / 7z
@@ -35,6 +38,9 @@ class Resultado:
         XML_NO_FACTURA,
         XML_ILEGIBLE,
         PDF_SIN_PROCESAR,
+        PDF_FACTURA,
+        PDF_OTRO,
+        PDF_ILEGIBLE,
         ARCHIVO_EXPANDIDO,
         ARCHIVO_ANIDADO,
         FORMATO_NO_SOPORTADO,
@@ -86,10 +92,13 @@ def registro_base(ctx: dict[str, Any], **campos: Any) -> dict[str, Any]:
         "outcome": Resultado.ERROR,
         "reason": "",
         "documents_found": 0,
+        "detected_type": "",
+        "detected_number": "",
+        "detected_cufe": "",
         **campos,
     }
 
 
 # Version del motor de escaneo. Un correo escaneado con una version anterior vuelve a escanearse (p. ej. cuando una
 # fase nueva empiece a procesar lo que antes solo se registraba, como los PDF): subir este numero invalida la memoria.
-VERSION_ESCANEO = 1
+VERSION_ESCANEO = 2  # 2: F3 clasifica los PDF

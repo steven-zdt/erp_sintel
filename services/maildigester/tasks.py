@@ -765,6 +765,8 @@ def reprocess_exported_files(self, config_uuid: str):
     from apps.facturas.services import mail_inventory_service as inventario
     from apps.facturas.services.mail_ingestion_service import evaluar_xml
     from services.maildigester import almacen, pipeline
+    from services.maildigester.clasificador_pdf import clasificar_pdf
+    from services.maildigester.pipeline import RESULTADO_PDF
     from services.maildigester.registro import Resultado
 
     task_id = self.request.id
@@ -787,6 +789,8 @@ def reprocess_exported_files(self, config_uuid: str):
             "already_registered": 0,
             "missing_files": 0,
             "errors": 0,
+            "pdf_reviewed": 0,
+            "pdf_reclassified": 0,
         }
         St = MailIngestionCandidate.Status
 
@@ -853,6 +857,39 @@ def reprocess_exported_files(self, config_uuid: str):
                     )
             if counts["processed"] % 25 == 0:
                 _update_run(task_id, status="SEARCHING", counts=counts)
+
+        # PDF: se (re)clasifican desde el original exportado (F3). Un PDF nunca crea una factura.
+        pdfs = MailAttachmentRecord.objects.filter(
+            mailbox_config=buzon,
+            outcome__in=(
+                Resultado.PDF_SIN_PROCESAR,
+                Resultado.PDF_FACTURA,
+                Resultado.PDF_OTRO,
+                Resultado.PDF_ILEGIBLE,
+            ),
+        ).exclude(stored_path="")
+        for registro in pdfs.order_by("id").iterator():
+            if _should_abort(task_id):
+                return _cancelar(task_id, counts)
+            counts["pdf_reviewed"] += 1
+            try:
+                clase = clasificar_pdf(almacen.leer_original(registro.stored_path))
+            except (OSError, ValueError) as exc:
+                counts["missing_files"] += 1
+                MailAttachmentRecord.objects.filter(pk=registro.pk).update(
+                    reason=f"el original exportado no se puede leer: {exc}"[:300]
+                )
+                continue
+            nuevo = RESULTADO_PDF[clase["tipo"]]
+            if nuevo != registro.outcome:
+                counts["pdf_reclassified"] += 1
+            MailAttachmentRecord.objects.filter(pk=registro.pk).update(
+                outcome=nuevo,
+                reason=clase["motivo"][:300],
+                detected_type=clase["tipo"],
+                detected_number=clase["numero"][:60],
+                detected_cufe=clase["cufe"][:120],
+            )
 
         summary = {
             "modo": "reproceso_desde_disco",

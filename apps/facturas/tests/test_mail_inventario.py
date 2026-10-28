@@ -73,10 +73,10 @@ def test_cada_archivo_del_correo_queda_registrado_con_su_resultado(buzon):  # no
     por_nombre = _salidas(buzon)
     assert por_nombre["logo.png"] == R.IRRELEVANTE
     assert por_nombre["factura.xml"] == R.UBL
-    assert por_nombre["soporte.pdf"] == R.PDF_SIN_PROCESAR
+    assert por_nombre["soporte.pdf"] == R.PDF_ILEGIBLE
     assert por_nombre["acuse.xml"] == R.XML_NO_FACTURA
     assert por_nombre["paquete.zip"] == R.ARCHIVO_EXPANDIDO
-    assert por_nombre["FST1.xml"] == R.UBL and por_nombre["FST1.pdf"] == R.PDF_SIN_PROCESAR
+    assert por_nombre["FST1.xml"] == R.UBL and por_nombre["FST1.pdf"] == R.PDF_ILEGIBLE
     assert por_nombre["interno.zip"] == R.ARCHIVO_EXPANDIDO  # F2: los ZIP anidados se abren
     assert por_nombre["x.xml"] == R.XML_NO_FACTURA
     assert por_nombre["roto.zip"] == R.ARCHIVO_CORRUPTO
@@ -265,7 +265,7 @@ def test_si_cambia_la_version_del_motor_se_vuelve_a_escanear(buzon, monkeypatch)
     run1.save()
     from apps.facturas.services import mail_inventory_service as inv
 
-    monkeypatch.setattr(inv, "VERSION_ESCANEO", 2)
+    monkeypatch.setattr(inv, "VERSION_ESCANEO", inv.VERSION_ESCANEO + 1)
     buscar(buzon, cliente, "t2")
     assert cliente.descargados == [1, 1]
 
@@ -484,3 +484,229 @@ def test_un_zip_mas_alla_del_tope_de_profundidad_queda_registrado_sin_abrirse(bu
     buscar(buzon, {1: [adjunto("profundo.zip", contenido, "application/zip")]}, "t1")
     assert MailAttachmentRecord.objects.filter(outcome=R.ARCHIVO_ANIDADO).count() == 1
     assert not MailAttachmentRecord.objects.filter(outcome=R.UBL).exists()
+
+
+# ------------------------------------------------------------------ F3: clasificacion de PDF
+CUFE_96 = "ab12" * 24
+
+
+def pdf_con_texto(*lineas: str) -> bytes:
+    """PDF minimo de una pagina con las lineas de texto dadas (suficiente para que pdfminer lo lea)."""
+    flujo = (
+        "BT /F1 12 Tf 50 750 Td 14 TL " + " ".join(f"({linea}) Tj T*" for linea in lineas) + " ET"
+    )
+    objetos = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        "/Resources << /Font << /F1 5 0 R >> >> >>",
+        f"<< /Length {len(flujo)} >>\nstream\n{flujo}\nendstream",
+        "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    cuerpo, offsets = "%PDF-1.4\n", []
+    for n, obj in enumerate(objetos, start=1):
+        offsets.append(len(cuerpo))
+        cuerpo += f"{n} 0 obj\n{obj}\nendobj\n"
+    xref = len(cuerpo)
+    cuerpo += f"xref\n0 {len(objetos) + 1}\n0000000000 65535 f \n"
+    cuerpo += "".join(f"{o:010d} 00000 n \n" for o in offsets)
+    cuerpo += f"trailer\n<< /Size {len(objetos) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF"
+    return cuerpo.encode("latin-1")
+
+
+def test_el_clasificador_distingue_factura_nota_soporte_e_ilegible():
+    from services.maildigester.clasificador_pdf import clasificar_texto
+
+    f = clasificar_texto(f"SINTEL\nFactura Electronica de Venta No. FST391\nCUFE: {CUFE_96}")
+    assert (f["tipo"], f["numero"], f["cufe"]) == ("FACTURA", "FST391", CUFE_96)
+    # El CUFE partido en dos lineas por el PDF se reconstruye.
+    partido = f"{CUFE_96[:40]}\n{CUFE_96[40:]}"
+    assert clasificar_texto(f"Factura de venta No: FST1\nCUFE {partido}")["cufe"] == CUFE_96
+    # Una nota credito cita la factura que corrige: gana la nota.
+    nc = clasificar_texto(
+        "Nota Credito Electronica No. NC139 corrige la Factura Electronica de Venta FST379"
+    )
+    assert (nc["tipo"], nc["numero"]) == ("NOTA_CREDITO", "NC139")
+    assert (
+        clasificar_texto("Nota Debito Electronica No. ND5 por intereses")["tipo"] == "NOTA_DEBITO"
+    )
+    assert (
+        clasificar_texto("Comprobante de egreso y soporte de pago de nomina de octubre")["tipo"]
+        == "OTRO"
+    )
+    assert (
+        clasificar_texto("")["tipo"] == "ILEGIBLE"
+        and clasificar_texto("   x ")["tipo"] == "ILEGIBLE"
+    )
+
+
+def test_el_clasificador_lee_un_pdf_real_y_no_se_cae_con_basura():
+    from services.maildigester.clasificador_pdf import clasificar_pdf
+
+    clase = clasificar_pdf(
+        pdf_con_texto("Factura Electronica de Venta No. FST391", f"CUFE: {CUFE_96}")
+    )
+    assert (clase["tipo"], clase["numero"], clase["cufe"]) == ("FACTURA", "FST391", CUFE_96)
+    assert clasificar_pdf(b"%PDF-1.4 esto no es un pdf")["tipo"] == "ILEGIBLE"
+    assert clasificar_pdf(b"")["tipo"] == "ILEGIBLE"
+
+
+def test_los_pdf_se_registran_clasificados_sin_crear_facturas(buzon):  # noqa: F811
+    buscar(
+        buzon,
+        {
+            1: [
+                adjunto(
+                    "FST391.pdf",
+                    pdf_con_texto("Factura Electronica de Venta No. FST391", f"CUFE: {CUFE_96}"),
+                    "application/pdf",
+                ),
+                adjunto(
+                    "pago.pdf",
+                    pdf_con_texto("Comprobante de pago bancario transferencia"),
+                    "application/pdf",
+                ),
+                adjunto("escaneo.pdf", b"%PDF-1.4 imagen sin texto", "application/pdf"),
+            ]
+        },
+        "t1",
+    )
+    por = {r.filename: r for r in MailAttachmentRecord.objects.all()}
+    assert por["FST391.pdf"].outcome == R.PDF_FACTURA
+    assert (por["FST391.pdf"].detected_type, por["FST391.pdf"].detected_number) == (
+        "FACTURA",
+        "FST391",
+    )
+    assert por["FST391.pdf"].detected_cufe == CUFE_96
+    assert por["pago.pdf"].outcome == R.PDF_OTRO
+    assert por["escaneo.pdf"].outcome == R.PDF_ILEGIBLE
+    assert MailIngestionCandidate.objects.count() == 0  # un PDF nunca crea nada en la bandeja
+
+
+def test_pdf_factura_sin_xml_lista_solo_lo_que_no_llego_en_xml(buzon):  # noqa: F811
+    solo_pdf = pdf_con_texto("Factura Electronica de Venta No. FST500", f"CUFE: {CUFE_96}")
+    con_xml = pdf_con_texto("Factura Electronica de Venta No. FST501")
+    buscar(
+        buzon,
+        {
+            1: [adjunto("FST500.pdf", solo_pdf, "application/pdf")],
+            2: [adjunto("FST501.pdf", con_xml, "application/pdf"), xml(7)],
+        },
+        "t1",
+    )
+    from apps.facturas.services import mail_inventory_service as inventario
+
+    pendientes = list(inventario.pdfs_sin_xml(buzon))
+    assert [p.filename for p in pendientes] == ["FST500.pdf"]
+    assert inventario.resumen_memoria(buzon)["archivos"]["pdf_factura_sin_xml"] == 1
+    # Otro buzon no ve ni mezcla estos pendientes.
+    assert inventario.pdfs_sin_xml(_segundo_buzon()).count() == 0
+
+
+def test_la_api_de_pdf_sin_xml_valida_buzon_y_permisos(api_admin, api_visor, buzon):  # noqa: F811
+    buscar(
+        buzon,
+        {
+            1: [
+                adjunto(
+                    "FST500.pdf",
+                    pdf_con_texto("Factura Electronica de Venta No. FST500"),
+                    "application/pdf",
+                )
+            ]
+        },
+        "t1",
+    )
+    ok = api_admin.get(f"{BASE}pdf-sin-xml/?config_uuid={buzon.uuid}")
+    assert ok.status_code == 200
+    filas = ok.json()["results"] if isinstance(ok.json(), dict) else ok.json()
+    assert [f["detected_number"] for f in filas] == ["FST500"]
+    assert api_admin.get(f"{BASE}pdf-sin-xml/").status_code == 404
+    assert api_visor.get(f"{BASE}pdf-sin-xml/?config_uuid={buzon.uuid}").status_code == 403
+
+
+def test_reprocesar_reclasifica_los_pdf_registrados_antes_de_f3(buzon):  # noqa: F811
+    buscar(
+        buzon,
+        {
+            1: [
+                adjunto(
+                    "FST391.pdf",
+                    pdf_con_texto("Factura Electronica de Venta No. FST391"),
+                    "application/pdf",
+                )
+            ]
+        },
+        "t1",
+    )
+    MailAttachmentRecord.objects.update(
+        outcome=R.PDF_SIN_PROCESAR, detected_type="", detected_number=""
+    )
+    run = _reprocesar(buzon, "r1")
+    rec = MailAttachmentRecord.objects.get()
+    assert rec.outcome == R.PDF_FACTURA and rec.detected_number == "FST391"
+    assert run.counts["pdf_reviewed"] == 1 and run.counts["pdf_reclassified"] == 1
+
+
+def test_el_clasificador_lee_el_formato_real_de_las_notas_y_facturas_de_siigo_y_de_terceros():
+    from services.maildigester.clasificador_pdf import clasificar_texto
+
+    nc = clasificar_texto(
+        "SINTEL TECNOLOGY SAS\nNIT 901.123.299-1\nNota Cr\u00e9dito\nNo. 1- 39\nFecha Nota Cr\u00e9dito\n"
+        "2026-08-13\nFactura de Venta\nFST-379\nGeneraci\u00f3n"
+    )
+    assert (nc["tipo"], nc["numero"]) == ("NOTA_CREDITO", "NC139")
+    assert "corrige FST379" in nc["motivo"]
+    tercero = clasificar_texto(
+        "USA VIRTUAL MARKET\nFACTURA ELECTRONICA DE VENTA No.\nNo. GS07-000005258\nRES DIAN"
+    )
+    assert (tercero["tipo"], tercero["numero"]) == ("FACTURA", "GS07-000005258")
+    propia = clasificar_texto(
+        "SINTEL\nFactura electr\u00f3nica de venta\nNo. FST 393\nFecha y hora Factura"
+    )
+    assert (propia["tipo"], propia["numero"]) == ("FACTURA", "FST393")
+    # "nota credito" al pie (condiciones de una cotizacion) no la convierte en nota.
+    cotizacion = (
+        "PRE-COTIZACION 749138\n" + "x" * 1500 + "\nlas devoluciones se hacen con nota credito"
+    )
+    assert clasificar_texto(cotizacion)["tipo"] == "OTRO"
+
+
+def test_el_clasificador_con_textos_reales_de_siigo_y_de_terceros():
+    from services.maildigester.clasificador_pdf import clasificar_texto
+
+    # Factura vieja de Siigo: tildes daniadas, numero solo con digitos y la direccion de la empresa con "No D 23".
+    vieja = clasificar_texto(
+        "Factura - iSiigo\nSINTEL TECNOLOGY SAS\nNIT 901.123.299-\ncalle 30 SUR No D 23\nTel: (601) 4490957\n"
+        "Factura electr\u00c3\u00b3nica de venta\nNo. 117\nFecha y hora Factura\n01/08/2023"
+    )
+    assert (vieja["tipo"], vieja["numero"]) == ("FACTURA", "117")
+    # Cotizacion de Siigo: aclara que se emite "a traves de una factura de venta electronica", pero no es una factura.
+    cotizacion = clasificar_texto(
+        "Cotizaci\u00f3n - iSiigo\nGRUPO EMPRESARIAL MULTIMARCAS SAS\nNo. C-1-1298\nPara\nSINTEL TECNOLOGY SAS\n"
+        "Este documento se emite unicamente con fines informativos. Cualquier solicitud de compra debe formalizarse a\n"
+        "traves de una factura de venta electronica.\nItem\nDescripcion\nCantidad"
+    )
+    assert cotizacion["tipo"] == "OTRO"
+    # Factura de un tercero con rotulos y valores separados: sin numero fiable, queda vacio (no inventa uno).
+    tercero = clasificar_texto(
+        "JERONIMO MARTINS COLOMBIA S.A.S.\nResoluci\u00f3n No.18764102221654 de 2025-11-28\n"
+        "FACTURA ELECTR\u00d3NICA DE VENTA N:\nFECHA Y HORA DOCUMENTO:\n395A162702\n08/01/2026 19:42"
+    )
+    assert tercero["tipo"] == "FACTURA" and tercero["numero"] == ""
+
+
+def test_un_pdf_con_numero_solo_de_digitos_no_se_da_por_cubierto_por_ese_numero(buzon):  # noqa: F811
+    from apps.facturas.models import Factura
+    from apps.facturas.services import mail_inventory_service as inventario
+
+    buscar(
+        buzon,
+        {1: [adjunto("117.pdf", pdf_con_texto("Factura electronica de venta", "No. 117"), "application/pdf")]},
+        "t1",
+    )
+    pdf = MailAttachmentRecord.objects.get()
+    assert (pdf.outcome, pdf.detected_number) == (R.PDF_FACTURA, "117")
+    # Aunque exista una factura numero "117" (de otro emisor), el PDF sigue pendiente: falta su XML.
+    assert Factura.objects.filter(numero="117").count() == 0
+    assert list(inventario.pdfs_sin_xml(buzon)) == [pdf]

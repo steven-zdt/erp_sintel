@@ -76,6 +76,9 @@ def registrar_archivo(registro: dict, *, config, run) -> MailAttachmentRecord | 
         "outcome": registro["outcome"],
         "reason": reason[:300],
         "documents_found": registro.get("documents_found") or 0,
+        "detected_type": registro.get("detected_type", "")[:20],
+        "detected_number": registro.get("detected_number", "")[:60],
+        "detected_cufe": registro.get("detected_cufe", "")[:120],
         "scan_version": VERSION_ESCANEO,
     }
     if stored_path:
@@ -99,6 +102,39 @@ def vincular_candidato(config, registro: dict, candidato) -> None:
         attachment_index=registro["attachment_index"],
         member_path=registro.get("member_path", ""),
     ).update(candidate=candidato)
+
+
+def pdfs_sin_xml(config):
+    """
+    PDF de factura o nota (PDF_FACTURA) cuyo documento no llego en XML: ni en el mismo correo ni cargado ya en
+    Facturas (mismo CUFE o mismo numero). Es la lista de lo que hay que pedir al emisor: un PDF no crea facturas.
+    """
+    from apps.facturas.models import Factura
+
+    pdfs = list(
+        MailAttachmentRecord.objects.filter(mailbox_config=config, outcome=Resultado.PDF_FACTURA)
+    )
+    if not pdfs:
+        return MailAttachmentRecord.objects.none()
+    uids_con_xml = set(
+        MailAttachmentRecord.objects.filter(
+            mailbox_config=config, outcome=Resultado.UBL
+        ).values_list("message_uid", flat=True)
+    )
+    cufes = {p.detected_cufe for p in pdfs if p.detected_cufe}
+    # Un numero solo de digitos ("117") no identifica un documento entre emisores distintos: no sirve para dar un
+    # PDF por cubierto; se cruza por CUFE o por tener su XML en el mismo correo.
+    numeros = {p.detected_number for p in pdfs if p.detected_number and not p.detected_number.isdigit()}
+    cufes_erp = set(Factura.objects.filter(cufe__in=cufes).values_list("cufe", flat=True))
+    numeros_erp = set(Factura.objects.filter(numero__in=numeros).values_list("numero", flat=True))
+    sin_xml = [
+        p.pk
+        for p in pdfs
+        if p.message_uid not in uids_con_xml
+        and p.detected_cufe not in cufes_erp
+        and p.detected_number not in numeros_erp
+    ]
+    return MailAttachmentRecord.objects.filter(pk__in=sin_xml)
 
 
 def uids_ya_escaneados(config, uids: list[int]) -> set[int]:
@@ -167,6 +203,7 @@ def resumen_memoria(config) -> dict:
             "por_resultado": por_resultado,
             "exportados": archivos.exclude(stored_path="").count(),
             "huellas_distintas": archivos.exclude(sha256="").values("sha256").distinct().count(),
+            "pdf_factura_sin_xml": pdfs_sin_xml(config).count(),
         },
         "ultimas_ejecuciones": [
             {

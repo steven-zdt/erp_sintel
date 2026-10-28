@@ -16,6 +16,7 @@ from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 from .archives import expand_archive, is_supported_archive
+from .clasificador_pdf import clasificar_pdf
 from .detectors import (
     extract_xml_from_attacheddocument,
     guess_file_kind,
@@ -139,6 +140,13 @@ def _emitir(on_attachment: Callable[[dict], None] | None, ctx: dict, **campos) -
         on_attachment(registro_base(ctx, **campos))
 
 
+RESULTADO_PDF = {
+    "FACTURA": Resultado.PDF_FACTURA,
+    "NOTA_CREDITO": Resultado.PDF_FACTURA,
+    "NOTA_DEBITO": Resultado.PDF_FACTURA,
+    "OTRO": Resultado.PDF_OTRO,
+    "ILEGIBLE": Resultado.PDF_ILEGIBLE,
+}
 MAX_PROFUNDIDAD_ZIP = 3  # adjunto ZIP (1) + hasta dos ZIP anidados
 
 
@@ -311,11 +319,15 @@ def _procesar_hoja(
             **campos,
         )
     elif es_pdf(nombre, campos["content_type"], contenido):
+        clase = clasificar_pdf(contenido)
         _emitir(
             on_attachment,
             ctx,
-            outcome=Resultado.PDF_SIN_PROCESAR,
-            reason="PDF registrado; todavia no se procesa",
+            outcome=RESULTADO_PDF[clase["tipo"]],
+            reason=clase["motivo"],
+            detected_type=clase["tipo"],
+            detected_number=clase["numero"],
+            detected_cufe=clase["cufe"],
             contenido=contenido,
             **campos,
         )

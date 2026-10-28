@@ -1926,7 +1926,10 @@ class MailAttachmentRecord(BaseModel):
         UBL = "UBL", _("Factura / nota extraida")
         XML_NO_FACTURA = "XML_NO_FACTURA", _("XML sin factura")
         XML_ILEGIBLE = "XML_ILEGIBLE", _("XML ilegible")
-        PDF_SIN_PROCESAR = "PDF_SIN_PROCESAR", _("PDF registrado, sin procesar")
+        PDF_SIN_PROCESAR = "PDF_SIN_PROCESAR", _("PDF registrado, sin clasificar")
+        PDF_FACTURA = "PDF_FACTURA", _("PDF de factura o nota")
+        PDF_OTRO = "PDF_OTRO", _("PDF que no es factura")
+        PDF_ILEGIBLE = "PDF_ILEGIBLE", _("PDF sin texto legible")
         ARCHIVO_EXPANDIDO = "ARCHIVO_EXPANDIDO", _("Comprimido abierto")
         ARCHIVO_ANIDADO = "ARCHIVO_ANIDADO", _("Comprimido dentro de comprimido")
         FORMATO_NO_SOPORTADO = "FORMATO_NO_SOPORTADO", _("Formato no soportado")
@@ -1970,6 +1973,14 @@ class MailAttachmentRecord(BaseModel):
     outcome = models.CharField(max_length=25, choices=Outcome.choices, db_index=True)
     reason = models.CharField(max_length=300, blank=True, default="")
     documents_found = models.PositiveIntegerField(default=0)
+    detected_type = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        help_text=_("PDF: FACTURA, NOTA_CREDITO, NOTA_DEBITO, OTRO o ILEGIBLE."),
+    )
+    detected_number = models.CharField(max_length=60, blank=True, default="")
+    detected_cufe = models.CharField(max_length=120, blank=True, default="", db_index=True)
     stored_path = models.CharField(max_length=500, blank=True, default="")
     scan_version = models.PositiveSmallIntegerField(default=1)
     times_seen = models.PositiveIntegerField(default=1)
