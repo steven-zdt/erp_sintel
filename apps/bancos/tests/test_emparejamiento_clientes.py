@@ -173,7 +173,29 @@ class EmparejamientoClientesTests(SintelTestCase):
 
         from apps.usuarios.models import User
 
-        visor = User.objects.create_user(username="visor_emp", email="visor_emp@test.co", password="x", rol="VISOR")
+        visor = User.objects.create_user(
+            username="visor_emp", email="visor_emp@test.co", password="x", rol="VISOR"
+        )
         cliente = APIClient()
         cliente.force_authenticate(user=visor)
         assert cliente.post(URL, {"modo": "aplicar"}, format="json").status_code == 403
+
+    def test_nombre_truncado_por_el_banco(self):
+        self._cartera(self.otro, "FST500", "750000")
+        self._tx("750000", "PAGO INTERBANC FOCUS ELECTRONI")
+        (p,) = self._proponer()
+        assert p["confianza"] == EXACTA and p["cliente"]["documento"] == "800555111"
+
+    def test_nombre_cortado_a_20_letras_por_el_banco(self):
+        largo = Cliente.objects.create(
+            tipo_persona="JURIDICA",
+            tipo_documento="NIT",
+            numero_documento="811222333",
+            razon_social="Focus electronic security sistem S.A.S",
+            regimen_tributario="ORDINARIO",
+            activo=True,
+        )
+        self._cartera(largo, "FST600", "1200000")
+        self._tx("1200000", "PAGO INTERBANC FOCUS ELECTRONI")
+        (p,) = self._proponer()
+        assert p["confianza"] == EXACTA and p["cliente"]["documento"] == "811222333"

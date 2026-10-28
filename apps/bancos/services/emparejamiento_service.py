@@ -75,6 +75,30 @@ def _tokens(nombre: str) -> set[str]:
     }
 
 
+def _palabras_cubiertas(propios: set[str], descripcion: set[str]) -> int:
+    """Cuantas palabras del nombre del cliente aparecen en la descripcion del banco. El banco trunca los
+    nombres (FOCUS ELECTRONI), asi que una palabra de 5+ letras que sea el inicio de la del cliente cuenta."""
+    n = 0
+    for p in propios:
+        if p in descripcion or any(len(d) >= 5 and p.startswith(d) for d in descripcion):
+            n += 1
+    return n
+
+
+_PREFIJO_DESCRIPCION = re.compile(
+    r"^(pago\s+interbanc|pago\s+de\s+prov|pago\s+prov|transferencia|transf|consignacion|abono)\s+"
+)
+
+
+def _nombre_plano(texto: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", _normalizar(texto)).strip()
+
+
+def _resto_de_descripcion(descripcion: str) -> str:
+    """Lo que el banco escribio del nombre del pagador, sin la clase de operacion (PAGO INTERBANC ...)."""
+    return _PREFIJO_DESCRIPCION.sub("", _nombre_plano(descripcion))
+
+
 def _clave_factura(numero: str) -> str:
     return re.sub(r"[\s\-]", "", (numero or "").upper())
 
@@ -303,10 +327,16 @@ class EmparejamientoClientesService:
             if len(documento) >= 7 and documento in descripcion_digitos:
                 _sumar(c, 0.9, f"NIT {c.numero_documento} en la descripcion del movimiento")
                 continue
+            # El banco trunca el nombre a ~20 letras: lo escrito es el INICIO del nombre del cliente.
+            resto = _resto_de_descripcion(tx.descripcion)
+            if len(resto) >= 8 and _nombre_plano(c.razon_social).startswith(resto):
+                _sumar(c, 0.7, f"el banco escribio el inicio del nombre '{c.razon_social}'")
+                continue
             propios = _tokens(c.razon_social)
-            if len(propios) >= 2 and propios <= descripcion_tokens:
+            cubiertas = _palabras_cubiertas(propios, descripcion_tokens)
+            if len(propios) >= 2 and cubiertas == len(propios):
                 _sumar(c, 0.6, f"nombre '{c.razon_social}' en la descripcion del movimiento")
-            elif len(propios) >= 3 and len(propios & descripcion_tokens) / len(propios) >= 0.6:
+            elif len(propios) >= 3 and cubiertas / len(propios) >= 0.6:
                 _sumar(
                     c, 0.5, f"nombre parecido a '{c.razon_social}' en la descripcion del movimiento"
                 )
