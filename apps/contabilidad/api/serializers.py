@@ -587,6 +587,14 @@ class SituacionFinancieraInputSerializer(serializers.Serializer):
     )
 
 
+class EstadosFinancierosExportInputSerializer(serializers.Serializer):
+    """Descarga del paquete de estados financieros (Excel o PDF) del año que termina en `corte`."""
+
+    corte = serializers.DateField()
+    formato = serializers.ChoiceField(choices=["xlsx", "pdf"], default="xlsx")
+    sin_comparativo = serializers.BooleanField(required=False, default=False)
+
+
 class EstadoResultadosNiifInputSerializer(serializers.Serializer):
     """Estado de Resultados NIIF: periodo y, opcionalmente, el periodo del comparativo."""
 

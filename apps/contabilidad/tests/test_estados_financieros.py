@@ -477,3 +477,32 @@ def test_la_api_de_las_notas(api_admin, datos_2025):
     assert cuerpo["periodo"] == {"inicio": "2025-01-01", "fin": "2025-12-31"}
     assert next(n for n in cuerpo["notas"] if n["numero"] == 12)["total"]["valor"] == "267779000.70"
     assert api_admin.get(f"{BASE}reporte-notas-estados-financieros/").status_code in (400, 422)
+
+
+# --- Exportacion a Excel y PDF --------------------------------------------------------------------------------------
+def test_la_exportacion_a_excel_trae_las_mismas_cifras(empresa, datos_2025):
+    import io
+
+    from openpyxl import load_workbook
+
+    from apps.contabilidad.services import estados_financieros_export as exp
+
+    contenido, mime, nombre = exp.exportar(date(2025, 12, 31), "xlsx")
+    assert nombre == "Estados_financieros_2025-12-31.xlsx" and "spreadsheetml" in mime
+    libro = load_workbook(io.BytesIO(contenido))
+    assert len(libro.sheetnames) >= 4
+    valores = {c.value for hoja in libro for fila in hoja.iter_rows() for c in fila}
+    assert 13246522 in valores or float(13246522) in valores or D("13246522") in valores
+
+
+def test_la_api_descarga_excel_y_pdf(api_admin, datos_2025):
+    xlsx = api_admin.get(f"{BASE}reporte-estados-financieros-export/?corte=2025-12-31&formato=xlsx")
+    assert xlsx.status_code == 200
+    assert xlsx.content[:2] == b"PK" and "attachment" in xlsx["Content-Disposition"]
+    pdf = api_admin.get(
+        f"{BASE}reporte-estados-financieros-export/?corte=2025-12-31&formato=pdf&sin_comparativo=true"
+    )
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+    malo = api_admin.get(f"{BASE}reporte-estados-financieros-export/?corte=2025-12-31&formato=doc")
+    assert malo.status_code in (400, 422)
+    assert api_admin.get(f"{BASE}reporte-estados-financieros-export/").status_code in (400, 422)

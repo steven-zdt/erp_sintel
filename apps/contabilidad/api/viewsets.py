@@ -14,7 +14,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -43,6 +43,7 @@ from apps.contabilidad.api.serializers import (
     DocumentoPendienteSerializer,
     EstadoResultadosNiifInputSerializer,
     EstadoResultadosOutputSerializer,
+    EstadosFinancierosExportInputSerializer,
     LibroDiarioSerializer,
     LineaPlantillaSerializer,
     MovimientoContableDetailSerializer,
@@ -73,7 +74,7 @@ from apps.contabilidad.models import (
     Retencion,
     TipoComprobante,
 )
-from apps.contabilidad.services import estados_financieros
+from apps.contabilidad.services import estados_financieros, estados_financieros_export
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
 from apps.contabilidad.services.retenciones_service import RetencionesService
 from apps.contabilidad.services.selectors import (
@@ -706,6 +707,31 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             ),
             status=status.HTTP_200_OK,
         )
+
+    @extend_schema(
+        parameters=[EstadosFinancierosExportInputSerializer], responses={200: OpenApiTypes.BINARY}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-estados-financieros-export",
+        permission_classes=[IsAuthenticated],
+    )
+    def estados_financieros_export(self, request):
+        """
+        Descarga el paquete de estados financieros NIIF (situacion financiera, resultados, flujo de efectivo y
+        notas) del año que termina en `corte`, en Excel o PDF.
+        GET .../reporte-estados-financieros-export/?corte=YYYY-MM-DD&formato=xlsx|pdf
+        """
+        entrada = EstadosFinancierosExportInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        contenido, mime, nombre = estados_financieros_export.exportar(
+            datos["corte"], datos["formato"], comparativo=not datos["sin_comparativo"]
+        )
+        respuesta = HttpResponse(contenido, content_type=mime)
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        return respuesta
 
     @extend_schema(
         parameters=[EstadoResultadosNiifInputSerializer], responses={200: OpenApiTypes.OBJECT}
