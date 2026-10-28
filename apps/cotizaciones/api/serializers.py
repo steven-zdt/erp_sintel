@@ -123,6 +123,8 @@ class CotizacionListSerializer(serializers.ModelSerializer):
 
     # DT-SEDE-04: sede para KPIs por sede
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
+    # Anotado por el listado del dt (subconsulta a Facturas); sin anotar, None.
+    factura_numero = serializers.CharField(read_only=True, default=None)
 
     class Meta:
         model = Cotizacion
@@ -142,8 +144,28 @@ class CotizacionListSerializer(serializers.ModelSerializer):
             "cliente_razon_social",
             "created_at",
             "sede_nombre",  # DT-SEDE-04
+            "factura_numero",
         ]
         read_only_fields = fields
+
+
+class VincularFacturasSerializer(serializers.Serializer):
+    """POST cotizaciones/vincular-facturas/: asocia por valor las facturas de venta a sus cotizaciones."""
+
+    modo = serializers.ChoiceField(choices=["simular", "aplicar"], default="simular")
+    confianza_minima = serializers.ChoiceField(
+        choices=["EXACTA", "PROBABLE"],
+        default="EXACTA",
+        help_text="Solo se asocian las propuestas con esta coincidencia o mejor.",
+    )
+    desde = serializers.DateField(required=False)
+    hasta = serializers.DateField(required=False)
+
+
+class VincularFacturaSerializer(serializers.Serializer):
+    """POST cotizaciones/{uuid}/vincular-factura/."""
+
+    factura_uuid = serializers.UUIDField()
 
 
 class CotizacionSerializer(serializers.ModelSerializer):

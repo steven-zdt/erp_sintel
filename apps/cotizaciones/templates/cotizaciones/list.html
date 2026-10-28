@@ -26,6 +26,11 @@
             </button>
           </li>
           <li>
+            <button type="button" class="dropdown-item" id="btn-vincular-facturas">
+              <i class="bi bi-link-45deg me-2"></i>Asociar facturas por valor
+            </button>
+          </li>
+          <li>
             <button type="button" class="dropdown-item"
               hx-get="/ui/cotizaciones/partials/configuracion/lista/"
               hx-target="#offcanvas-container">
@@ -68,6 +73,46 @@
   {% include 'cotizaciones/partials/tabla_cotizaciones.html' %}
 
   <div id="offcanvas-container" class="offcanvas offcanvas-end" tabindex="-1" aria-labelledby="offcanvas-cotizacion-label" style="width: 90%; max-width: 1200px;"></div>
+</div>
+
+{# Asociar facturas de venta a sus cotizaciones (por valor); lo llena features/vincular_facturas.js #}
+<div class="modal fade" id="modal-vincular-facturas" tabindex="-1" aria-labelledby="modal-vincular-facturas-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-vincular-facturas-titulo">Asociar facturas a sus cotizaciones</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-2">
+          Cada factura de venta se empareja con la cotización de su mismo valor y cliente. Al asociarla, la cotización
+          queda aprobada: si ya se facturó, el cliente la aceptó. Las dudosas («Revisar») no se asocian solas.
+        </p>
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-2">
+          <div>
+            <label class="form-label small mb-0" for="vincular-facturas-minima">Asociar con coincidencia</label>
+            <select id="vincular-facturas-minima" class="form-select form-select-sm">
+              <option value="EXACTA">Exacta (mismo valor y cliente)</option>
+              <option value="PROBABLE">Probable o mejor (hasta 2 % de diferencia)</option>
+            </select>
+          </div>
+          <span id="vincular-facturas-resumen" class="small"></span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle">
+            <thead><tr>
+              <th>Factura</th><th>Cliente</th><th class="text-end">Valor</th><th>Cotización</th><th>Coincidencia</th><th>Por qué</th>
+            </tr></thead>
+            <tbody id="vincular-facturas-cuerpo"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-primary" id="vincular-facturas-aplicar" disabled>Asociar</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 {# Modal de confirmacion de eliminacion #}

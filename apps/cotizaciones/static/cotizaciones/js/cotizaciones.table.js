@@ -167,6 +167,7 @@
     { data: null, title: 'Vence', render: renderVencimiento },
     { data: null, title: 'Estado', render: renderEstado },
     { data: 'total_con_impuestos', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
+    { data: 'factura_numero', title: 'Factura', render: function (v) { return v ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-receipt"></i>' + escapeHtml(v) + '</span>' : '<span class="text-muted">—</span>'; } },
     { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 

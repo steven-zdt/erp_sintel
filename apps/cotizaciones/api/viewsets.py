@@ -3,8 +3,10 @@ ViewSets para Cotizaciones v2.62.0 - SINTEL FSD
 """
 
 import logging
+from decimal import Decimal
 
 from django.http import HttpResponse
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.renderers import JSONRenderer
@@ -27,6 +29,7 @@ from ..services import (
     ServicioServiceMixin,
 )
 from ..services.business_service import CotizacionService
+from ..services.factura_link_service import ORDEN_CONFIANZA, CotizacionFacturaService
 from ..services.selectors import CotizacionSelector
 from .serializers import (
     CotizacionItemSerializer,
@@ -34,6 +37,8 @@ from .serializers import (
     CotizacionSerializer,
     ProductoSerializer,
     ServicioSerializer,
+    VincularFacturaSerializer,
+    VincularFacturasSerializer,
 )
 
 logger = logging.getLogger(__name__)
@@ -176,7 +181,15 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
         filas ya cargadas por Tabulator, incompatible con paginacion
         server-side.
         """
-        base_qs = self.get_qs_list()
+        from django.db.models import OuterRef, Subquery
+
+        from apps.facturas.models import Factura
+
+        base_qs = self.get_qs_list().annotate(
+            factura_numero=Subquery(
+                Factura.objects.filter(cotizacion_uuid=OuterRef("uuid")).values("numero")[:1]
+            )
+        )
 
         spec = DataTableSpec(
             fields_map={
@@ -186,6 +199,7 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
                 3: "fecha_vencimiento",
                 4: "estado",
                 5: "total_con_impuestos",
+                6: "factura_numero",
             },
             search_fields=["numero_cotizacion", "codigo_unico", "cliente__razon_social"],
             base_qs=base_qs,
@@ -371,6 +385,89 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
             for h in filas
         ]
         return Response(payload)
+
+    @extend_schema(request=VincularFacturasSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="vincular-facturas")
+    def vincular_facturas(self, request, **kwargs):
+        """Asocia por VALOR (y cliente/fecha) cada factura de venta a su cotizacion; la cotizacion
+        queda APROBADA. `modo=simular` solo propone; `modo=aplicar` asocia las de la coincidencia pedida."""
+        serializer = VincularFacturasSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        return Response(
+            CotizacionFacturaService.vincular_por_valor(
+                aplicar=d["modo"] == "aplicar",
+                confianza_minima=d["confianza_minima"],
+                desde=d.get("desde"),
+                hasta=d.get("hasta"),
+                usuario=PerfilCRUDService.perfil_de(request.user),
+            )
+        )
+
+    @extend_schema(request=VincularFacturaSerializer, responses={200: dict})
+    @action(detail=True, methods=["post"], url_path="vincular-factura")
+    def vincular_factura(self, request, **kwargs):
+        """Asocia UNA factura de venta a esta cotizacion (debe estar APROBADA)."""
+        from apps.facturas.models import Factura
+
+        instance = self.get_object()
+        serializer = VincularFacturaSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        factura = Factura.objects.filter(uuid=serializer.validated_data["factura_uuid"]).first()
+        if factura is None:
+            return Response(
+                {"error": "not_found", "message": "La factura no existe."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        factura = CotizacionFacturaService.vincular(
+            instance, factura, usuario=PerfilCRUDService.perfil_de(request.user)
+        )
+        return Response(
+            {
+                "factura_uuid": str(factura.uuid),
+                "factura_numero": factura.numero,
+                "cotizacion_uuid": str(instance.uuid),
+                "diferencia": str(abs((instance.total_con_impuestos or 0) - (factura.total or 0))),
+            }
+        )
+
+    @action(detail=True, methods=["post"], url_path="desvincular-factura")
+    def desvincular_factura(self, request, **kwargs):
+        """Quita la asociacion con su factura (la cotizacion conserva su estado)."""
+        from apps.facturas.models import Factura
+
+        instance = self.get_object()
+        factura = Factura.objects.filter(cotizacion_uuid=instance.uuid).first()
+        if factura is None:
+            return Response(
+                {"error": "sin_factura", "message": "Esta cotización no tiene factura asociada."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        CotizacionFacturaService.desvincular(factura)
+        return Response({"factura_numero": factura.numero})
+
+    @action(detail=True, methods=["get"], url_path="facturas-candidatas")
+    def facturas_candidatas(self, request, **kwargs):
+        """Facturas de venta sin cotizacion que encajan (por valor y cliente) con esta cotizacion."""
+        instance = self.get_object()
+        candidatas = []
+        for fac in CotizacionFacturaService.facturas_sin_cotizacion():
+            e = CotizacionFacturaService._evaluar(instance, fac)
+            if e:
+                candidatas.append(
+                    {
+                        "uuid": str(fac.uuid),
+                        "numero": fac.numero,
+                        "fecha": str(CotizacionFacturaService._fecha(fac)),
+                        "cliente": fac.receptor_razon_social,
+                        "total": str(fac.total),
+                        "nivel": e["nivel"],
+                        "diferencia": str(e["diferencia"]),
+                        "motivos": e["motivos"],
+                    }
+                )
+        candidatas.sort(key=lambda c: (-ORDEN_CONFIANZA[c["nivel"]], Decimal(c["diferencia"])))
+        return Response({"candidatas": candidatas})
 
     @action(detail=True, methods=["post"], url_path="convertir-a-venta")
     def convertir_a_venta(self, request, **kwargs):

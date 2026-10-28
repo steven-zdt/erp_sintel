@@ -125,6 +125,18 @@ class VentaCRUDService:
         venta.factura_asociada = factura
         venta.estado = Venta.Estado.FACTURADA_DIAN
         venta.save(update_fields=["factura_asociada", "estado"])
+        # Ciclo comercial: la factura hereda la cotizacion de la que nacio la venta.
+        if venta.cotizacion_uuid and not factura.cotizacion_uuid:
+            from apps.cotizaciones.models import Cotizacion
+
+            numero = (
+                Cotizacion.objects.filter(uuid=venta.cotizacion_uuid)
+                .values_list("numero_cotizacion", flat=True)
+                .first()
+            )
+            factura.cotizacion_uuid = venta.cotizacion_uuid
+            factura.cotizacion_numero = numero
+            factura.save(update_fields=["cotizacion_uuid", "cotizacion_numero", "updated_at"])
         logger.info("[VentaCRUD] Venta id=%s vinculada a Factura id=%s", venta.id, factura.id)
         return venta
 
