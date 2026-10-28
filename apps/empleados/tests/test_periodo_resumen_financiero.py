@@ -94,19 +94,19 @@ class TestPeriodoResumenFinanciero(APITestCase):
         data = res.data
 
         # Salario 2.000.000 x 30/30 dias = 2.000.000 (sin auxilio -- contrato
-        # de prueba no lo pacta), IBC = salario_base (nunca + auxilio).
+        # de prueba no lo pacta), IBC = salario minimo vigente (SMLMV_VIGENTE).
         self.assertEqual(Decimal(data["total_devengado"]), Decimal("2000000.00"))
 
         aportes = data["aportes_patronales"]
-        self.assertEqual(Decimal(aportes["eps_patronal"]), Decimal("170000.00"))  # 8.5%
-        self.assertEqual(Decimal(aportes["pension_patronal"]), Decimal("240000.00"))  # 12%
-        self.assertEqual(Decimal(aportes["arl_patronal"]), Decimal("10440.00"))  # 0.522% (clase I)
-        self.assertEqual(Decimal(aportes["caja_compensacion"]), Decimal("80000.00"))  # 4%
-        self.assertEqual(Decimal(aportes["icbf"]), Decimal("60000.00"))  # 3%
-        self.assertEqual(Decimal(aportes["sena"]), Decimal("40000.00"))  # 2%
+        self.assertEqual(Decimal(aportes["eps_patronal"]), Decimal("148750.00"))  # 8.5% de 1.750.000
+        self.assertEqual(Decimal(aportes["pension_patronal"]), Decimal("210000.00"))  # 12%
+        self.assertEqual(Decimal(aportes["arl_patronal"]), Decimal("9135.00"))  # 0.522% (clase I)
+        self.assertEqual(Decimal(aportes["caja_compensacion"]), Decimal("70000.00"))  # 4%
+        self.assertEqual(Decimal(aportes["icbf"]), Decimal("52500.00"))  # 3%
+        self.assertEqual(Decimal(aportes["sena"]), Decimal("35000.00"))  # 2%
 
-        self.assertEqual(Decimal(data["total_aportes_patronales"]), Decimal("600440.00"))
-        self.assertEqual(Decimal(data["costo_total_empresa"]), Decimal("2600440.00"))
+        self.assertEqual(Decimal(data["total_aportes_patronales"]), Decimal("525385.00"))
+        self.assertEqual(Decimal(data["costo_total_empresa"]), Decimal("2525385.00"))
 
     def test_resumen_sin_devengos_reporta_ceros(self):
         res = self.tget(f"{self.URL_PERIODOS}{self.periodo_uuid}/resumen/")
@@ -137,8 +137,8 @@ class TestPeriodoResumenFinanciero(APITestCase):
         res = self.tget(f"{self.URL_PERIODOS}{self.periodo_uuid}/resumen/")
         self.assertJSONResponse(res, status.HTTP_200_OK)
         self.assertEqual(
-            Decimal(res.data["aportes_patronales"]["arl_patronal"]), Decimal("139200.00")
-        )  # 2.000.000 x 6.96%
+            Decimal(res.data["aportes_patronales"]["arl_patronal"]), Decimal("121800.00")
+        )  # 1.750.000 (salario minimo) x 6.96%
 
     def test_contrato_prestacion_no_genera_aportes_patronales(self):
         empleado = Empleado.objects.create(

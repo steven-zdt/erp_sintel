@@ -251,9 +251,7 @@ class EmpleadoSelector:
             empleado_id=OuterRef("pk"), activo=True, estado="ACTIVO"
         )
 
-        has_payroll = Devengo.objects.filter(
-            empleado_id=OuterRef("pk"), anulado=False
-        )
+        has_payroll = Devengo.objects.filter(empleado_id=OuterRef("pk"), anulado=False)
 
         contrato_activo_uuid = Subquery(
             Contrato.objects.filter(
@@ -324,11 +322,7 @@ class EmpleadoSelector:
     @staticmethod
     def get_by_id(empleado_id: int):
         """Obtiene un empleado por PK interno solo para payloads validados."""
-        return (
-            Empleado.objects.filter(pk=empleado_id)
-            .only("id", "uuid", "estado")
-            .get()
-        )
+        return Empleado.objects.filter(pk=empleado_id).only("id", "uuid", "estado").get()
 
     @staticmethod
     def get_empleados_activos():
@@ -529,9 +523,7 @@ class DevengoSelector:
     """Read-only selectors para modelo Devengo (Nomina)."""
 
     @staticmethod
-    def get_list(
-        search: str = None, empleado_id: int = None, periodo_mes: str = None
-    ):
+    def get_list(search: str = None, empleado_id: int = None, periodo_mes: str = None):
         """QuerySet optimizado para LISTAR Devengos/Nominas."""
         qs = (
             Devengo.objects.all()
@@ -634,9 +626,9 @@ class NominaSummarySelector:
         hoy = timezone.localdate()
         mes_actual = hoy.strftime("%Y-%m")
 
-        qs_mes = Devengo.objects.filter(
-            periodo_mes=mes_actual, anulado=False
-        ).only("id", "neto_pagar")
+        qs_mes = Devengo.objects.filter(periodo_mes=mes_actual, anulado=False).only(
+            "id", "neto_pagar"
+        )
 
         totales = qs_mes.aggregate(
             total_neto=Coalesce(Sum("neto_pagar"), Decimal("0.00")), count_pagos=Count("id")
@@ -753,9 +745,7 @@ class PeriodoNominaSelector:
         liquidar, que es exactamente lo que PeriodoNominaBusinessService.
         cerrar_periodo() ahora bloquea.
         """
-        qs = Devengo.objects.filter(
-            periodo_id=periodo_id, anulado=False
-        ).only(
+        qs = Devengo.objects.filter(periodo_id=periodo_id, anulado=False).only(
             "id",
             "salario_base",
             "auxilio_transporte",
@@ -806,11 +796,11 @@ class PeriodoNominaSelector:
         qs_aportes = (
             Devengo.objects.filter(periodo_id=periodo_id, anulado=False)
             .select_related("empleado", "contrato")
-            .only("id", "salario_base", "empleado__nivel_riesgo_arl", "contrato__tipo")
+            .only("id", "dias_laborados", "empleado__nivel_riesgo_arl", "contrato__tipo")
         )
         for devengo in qs_aportes:
             aportes = NominaCalculationService.calcular_aportes_patronales(
-                ibc=devengo.salario_base,
+                ibc=NominaCalculationService.ibc_por_dias(devengo.dias_laborados),
                 tipo_contrato=devengo.contrato.tipo,
                 nivel_riesgo_arl=devengo.empleado.nivel_riesgo_arl,
             )
@@ -824,11 +814,7 @@ class PeriodoNominaSelector:
             Decimal(resultado["total_devengado"]) + total_aportes
         )
 
-        periodo = (
-            PeriodoNomina.objects.filter(id=periodo_id)
-            .only("id")
-            .first()
-        )
+        periodo = PeriodoNomina.objects.filter(id=periodo_id).only("id").first()
         resultado["pendientes"] = (
             EmpleadoSelector.get_empleados_pendientes_para_periodo(periodo).count()
             if periodo

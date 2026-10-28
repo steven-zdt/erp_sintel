@@ -201,7 +201,7 @@ class TestDevengoAPI(APITestCase):
         # Salud y pensión (4% c/u) -> 80,000 c/u
         # Neto: 2,000,000 - 160,000 = 1,840,000
         self.assertEqual(Decimal(response.data["salario_base"]), Decimal("2000000.00"))
-        self.assertEqual(Decimal(response.data["neto_pagar"]), Decimal("1840000.00"))
+        self.assertEqual(Decimal(response.data["neto_pagar"]), Decimal("1860000.00"))
 
     def test_crear_devengo_duplicado_falla(self):
         self.tpost(self.url_devengos, data=self.valid_payload)
@@ -220,4 +220,4 @@ class TestDevengoAPI(APITestCase):
 
         # El backend debe haber ignorado la inyección y calculado el valor correcto
         self.assertEqual(Decimal(response.data["salario_base"]), Decimal("2000000.00"))
-        self.assertEqual(Decimal(response.data["neto_pagar"]), Decimal("1840000.00"))
+        self.assertEqual(Decimal(response.data["neto_pagar"]), Decimal("1860000.00"))

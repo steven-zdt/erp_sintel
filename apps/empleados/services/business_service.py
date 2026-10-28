@@ -1618,6 +1618,14 @@ class NominaCalculationService:
     }
 
     @staticmethod
+    def ibc_por_dias(dias_laborados) -> Decimal:
+        """IBC = salario minimo vigente (`SMLMV_VIGENTE`) x dias / 30."""
+        from django.conf import settings as dj_settings
+
+        smlmv = _to_decimal(dj_settings.SMLMV_VIGENTE)
+        return smlmv * (_to_decimal(dias_laborados) / _DIAS_MENSUALES)
+
+    @staticmethod
     def calcular_aportes_patronales(ibc, tipo_contrato: str, nivel_riesgo_arl: str = "I") -> dict:
         """
         Aportes de seguridad social y parafiscales a cargo del EMPLEADOR
@@ -1809,7 +1817,9 @@ class NominaCalculationService:
         # 3. IBC (Ingreso Base de Cotizacion)
         # Normativa: el auxilio de transporte NO integra salario ni hace parte del IBC.
         # (art. 30 Ley 100/1993 — excluido expresamente)
-        ibc = salario_base  # ← SOLO salario_base, NUNCA + auxilio_transporte
+        # Decision del usuario (2026-10-28): la base de los aportes es el salario minimo vigente
+        # (settings.SMLMV_VIGENTE) proporcional a los dias, no el salario pactado ni el rodamiento.
+        ibc = NominaCalculationService.ibc_por_dias(dias_laborados)
 
         # 4. DEDUCCIONES DE LEY (empleado: 4% salud + 4% pensión sobre IBC)
         # Solo aplica para contratos laborales; PRESTACION no cotiza por el empleador.

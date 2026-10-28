@@ -420,7 +420,7 @@ CELERY_BEAT_SCHEDULE: dict = {
 # Negocio (valores consumidos por el codigo migrado desde crm_sintel)
 # ============================================================================
 # Nomina: actualizar cada enero (umbral 10 SMLMV de indemnizacion, CST art. 64).
-SMLMV_VIGENTE = os.getenv("SMLMV_VIGENTE", "1423500")
+SMLMV_VIGENTE = os.getenv("SMLMV_VIGENTE", "1750000")
 
 # Pipeline de documentos (document_ingest + document_parser).
 FEATURE_DOCUMENT_PIPELINE = env_bool("FEATURE_DOCUMENT_PIPELINE", True)
