@@ -658,7 +658,19 @@ class OrdenCompraBusinessService:
                     400,
                 )
 
+            estado_anterior = orden.estado
             orden = OrdenCompraCRUDService.cambiar_estado(orden, nuevo_estado)
+
+            if estado_anterior == "PENDIENTE" and nuevo_estado in ("BORRADOR", "ANULADA"):
+                # Retirar o anular una orden en revision cierra su solicitud: sin esto quedaba PENDIENTE
+                # en el Centro (contada en el banner) y, tras editar y reenviar, con el snapshot viejo.
+                from apps.approvals.services.business_service import ApprovalBusinessService
+
+                ApprovalBusinessService.cancelar_pendientes_de_documento(
+                    orden.uuid,
+                    f"La orden paso de PENDIENTE a {nuevo_estado}.",
+                    usuario=usuario,
+                )
 
             if nuevo_estado == "PENDIENTE":
                 ok_sol, error_sol = OrdenCompraBusinessService._crear_solicitud_aprobacion(

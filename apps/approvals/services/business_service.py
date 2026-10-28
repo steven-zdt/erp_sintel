@@ -571,12 +571,25 @@ class ApprovalBusinessService:
             )
             .first()
         )
-        if existente:
-            return True, existente, 200
-
         if snapshot is None:
             snapshot_fn = entry.get("snapshot")
             snapshot = snapshot_fn(objeto) if snapshot_fn else {}
+
+        if existente:
+            # Reenvio sin cambios (doble clic, reintento): se reutiliza. Si el documento CAMBIO desde que
+            # se envio, la solicitud vieja ya no sirve (aprobar() la rechazaria con 409
+            # `documento_modificado` para siempre): se cancela y se crea una nueva con el snapshot actual.
+            # No se "refresca" en sitio a proposito: un admin con la revision abierta aprobaria sin ver
+            # lo nuevo; asi su clic recibe 409 `estado_invalido` y vuelve a revisar.
+            if not existente.snapshot_financiero or existente.snapshot_financiero == snapshot:
+                return True, existente, 200
+            SolicitudAprobacionCRUDService.cambiar_estado(
+                existente,
+                SolicitudAprobacion.Estado.CANCELADA,
+                evento=SolicitudAprobacionHistorial.Evento.CANCELADA,
+                usuario=solicitante,
+                observacion="Reemplazada por un reenvio: el documento cambio despues de enviarse.",
+            )
 
         prioridad_fn = entry.get("prioridad")
         prioridad = prioridad_fn(objeto) if prioridad_fn else SolicitudAprobacion.Prioridad.MEDIA

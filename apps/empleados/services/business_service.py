@@ -43,6 +43,15 @@ _DIAS_MENSUALES = Decimal("30")  # Base comercial Colombia (mes = 30 días)
 _HORAS_MENSUALES = Decimal("200")  # Ley 2101/2021: jornada mensual de referencia
 
 
+def _cancelar_solicitudes_pendientes(objeto_uuid, motivo: str) -> None:
+    """Cierra la solicitud del Centro de Aprobaciones de un devengo/periodo que deja de existir como
+    documento vivo (anulado o eliminado): sin esto quedaba PENDIENTE y contada en el banner. Import local:
+    approvals ya importa empleados (registry), nunca al reves a nivel de modulo."""
+    from apps.approvals.services.business_service import ApprovalBusinessService
+
+    ApprovalBusinessService.cancelar_pendientes_de_documento(objeto_uuid, motivo)
+
+
 def _to_decimal(value, *, allow_negative: bool = False) -> Decimal:
     """
     Convierte cualquier valor numérico entrante a Decimal sin trampa de float.
@@ -952,6 +961,7 @@ class DevengoBusinessService:
                 }
             )
 
+        _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue anulado.")
         return DevengoCRUDService.anular_devengo(devengo)
 
     @staticmethod
@@ -987,6 +997,7 @@ class DevengoBusinessService:
                 -devengo.prestamos,  # Sumar de vuelta (negativo del descuento)
             )
 
+        _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue eliminado.")
         return DevengoCRUDService.eliminar_devengo(devengo)
 
     # ── DEUDA-31: aprobacion/pago INDIVIDUAL por empleado ────────────────
@@ -1546,6 +1557,7 @@ class PeriodoNominaBusinessService:
         PeriodoNominaBusinessService._validar_transicion(periodo, "ANULADO")
         for devengo in periodo.devengos.filter(anulado=False):
             DevengoBusinessService.anular_devengo(devengo)
+        _cancelar_solicitudes_pendientes(periodo.uuid, "El periodo fue anulado.")
         return PeriodoNominaCRUDService.actualizar_estado(periodo, "ANULADO")
 
     @staticmethod

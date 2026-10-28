@@ -246,6 +246,39 @@ def test_n4_bandeja_y_detalle_no_hacen_consultas_por_fila(
     assert len(ctx) <= 10, f"detalle: {len(ctx)} consultas"
 
 
+# ------------------------------------------------------------------ reenvio con el documento cambiado (N5)
+def test_n5_reenvio_sin_cambios_reutiliza_la_solicitud(solicitud):
+    sol, cotizacion = solicitud
+    ok, otra, code = ApprovalBusinessService.crear_solicitud(
+        tipo_documento=T.COTIZACION, objeto_uuid=cotizacion.uuid, solicitante=sol.solicitante
+    )
+    assert ok and code == 200 and otra.pk == sol.pk
+    assert SolicitudAprobacion.objects.filter(objeto_uuid=cotizacion.uuid).count() == 1
+
+
+def test_n5_reenvio_con_el_documento_cambiado_reemplaza_la_solicitud(api_admin, solicitud):
+    """Antes se reutilizaba la solicitud con el snapshot viejo y aprobar daba 409 para siempre."""
+    sol, cotizacion = solicitud
+    Cotizacion.objects.filter(pk=cotizacion.pk).update(total_con_impuestos=Decimal("250000.00"))
+    assert api_admin.post(f"{URL}{sol.uuid}/aprobar/", {}, format="json").status_code == 409
+
+    ok, nueva, code = ApprovalBusinessService.crear_solicitud(
+        tipo_documento=T.COTIZACION, objeto_uuid=cotizacion.uuid, solicitante=sol.solicitante
+    )
+    assert ok and code == 201 and nueva.pk != sol.pk
+    assert nueva.snapshot_financiero["valor"] == "250000.00"
+    sol.refresh_from_db()
+    assert sol.estado == E.CANCELADA
+    assert "Reemplazada" in sol.historial.get(evento="CANCELADA").observacion
+
+    # Un admin con la revision vieja abierta recibe 409 (no aprueba a ciegas lo nuevo)...
+    r = api_admin.post(f"{URL}{sol.uuid}/aprobar/", {}, format="json")
+    assert r.status_code == 409 and r.json()["error"] == "estado_invalido"
+    # ...y la nueva si se puede aprobar.
+    assert api_admin.post(f"{URL}{nueva.uuid}/aprobar/", {}, format="json").status_code == 200
+    assert api_admin.get(f"{URL}resumen/").json()["pendientes"] == 0
+
+
 # ------------------------------------------------------------------ devengo individual
 @pytest.fixture
 def devengo(db):
