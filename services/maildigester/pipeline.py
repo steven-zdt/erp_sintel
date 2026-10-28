@@ -139,6 +139,76 @@ def _emitir(on_attachment: Callable[[dict], None] | None, ctx: dict, **campos) -
         on_attachment(registro_base(ctx, **campos))
 
 
+MAX_PROFUNDIDAD_ZIP = 3  # adjunto ZIP (1) + hasta dos ZIP anidados
+
+
+def _abrir_zip_anidado(
+    file: dict,
+    campos: dict,
+    *,
+    indice: int,
+    ruta: str,
+    ctx: dict,
+    msg_id: str,
+    source_filename: str,
+    naturaleza: str | None,
+    invoice_xmls: list[InvoiceXMLDTO],
+    on_attachment: Callable[[dict], None] | None,
+    profundidad: int,
+) -> int:
+    """Abre un ZIP que venia dentro de otro; sus miembros llevan la ruta `contenedor/miembro`."""
+    omitidos: list[tuple[str, str]] = []
+    try:
+        miembros = expand_archive(file, omitidos)
+    except Exception as exc:
+        _emitir(
+            on_attachment,
+            ctx,
+            outcome=Resultado.ARCHIVO_CORRUPTO,
+            reason=str(exc)[:300],
+            contenido=file.get("content") or b"",
+            **campos,
+        )
+        return 0
+    documentos = 0
+    for miembro in miembros:
+        sub = dict(miembro)
+        sub_ruta = f"{ruta}/{miembro['filename']}"
+        sub["filename"] = sub_ruta
+        documentos += _procesar_hoja(
+            sub,
+            indice=indice,
+            ruta=sub_ruta,
+            ctx=ctx,
+            msg_id=msg_id,
+            source_filename=source_filename,
+            naturaleza=naturaleza,
+            invoice_xmls=invoice_xmls,
+            on_attachment=on_attachment,
+            profundidad=profundidad + 1,
+        )
+    for nombre, motivo in omitidos:
+        _emitir(
+            on_attachment,
+            ctx,
+            attachment_index=indice,
+            member_path=f"{ruta}/{nombre}",
+            filename=nombre.rsplit("/", 1)[-1],
+            outcome=Resultado.MIEMBRO_OMITIDO,
+            reason=motivo,
+        )
+    _emitir(
+        on_attachment,
+        ctx,
+        outcome=Resultado.ARCHIVO_EXPANDIDO,
+        documents_found=documentos,
+        reason=f"zip anidado: {len(miembros)} archivos extraidos",
+        contenido=file.get("content") or b"",
+        **campos,
+    )
+    return documentos
+
+
 def _procesar_hoja(
     file: dict,
     *,
@@ -150,10 +220,11 @@ def _procesar_hoja(
     naturaleza: str | None,
     invoice_xmls: list[InvoiceXMLDTO],
     on_attachment: Callable[[dict], None] | None,
+    profundidad: int = 1,
 ) -> int:
     """
     Un archivo que no es comprimido (adjunto directo o miembro de un ZIP): lo clasifica, extrae sus facturas si es XML
-    y SIEMPRE deja su registro. Devuelve cuantas facturas / notas credito / notas debito extrajo.
+    y SIEMPRE deja su registro. Un ZIP dentro de un ZIP se abre hasta `MAX_PROFUNDIDAD_ZIP` niveles. Devuelve cuantas facturas / notas credito / notas debito extrajo.
     El registro lleva `contenido` (bytes) para que quien lo persiste pueda exportar el original a disco.
     """
     contenido = file.get("content") or b""
@@ -210,8 +281,26 @@ def _procesar_hoja(
             )
         return extraidos
 
+    if (
+        tipo == "zip"
+        and profundidad < MAX_PROFUNDIDAD_ZIP
+        and is_supported_archive(nombre, campos["content_type"])
+    ):
+        return _abrir_zip_anidado(
+            file,
+            campos,
+            indice=indice,
+            ruta=ruta,
+            ctx=ctx,
+            msg_id=msg_id,
+            source_filename=source_filename,
+            naturaleza=naturaleza,
+            invoice_xmls=invoice_xmls,
+            on_attachment=on_attachment,
+            profundidad=profundidad,
+        )
     if tipo in ("zip", "rar", "7z"):
-        # Un comprimido dentro de otro comprimido: hoy no se abre (F2); queda registrado, no perdido.
+        # Comprimido que no se abre (RAR/7z, o ZIP mas alla del tope de profundidad): queda registrado, no perdido.
         outcome = Resultado.ARCHIVO_ANIDADO if tipo == "zip" else Resultado.FORMATO_NO_SOPORTADO
         _emitir(
             on_attachment,

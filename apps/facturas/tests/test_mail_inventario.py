@@ -77,7 +77,8 @@ def test_cada_archivo_del_correo_queda_registrado_con_su_resultado(buzon):  # no
     assert por_nombre["acuse.xml"] == R.XML_NO_FACTURA
     assert por_nombre["paquete.zip"] == R.ARCHIVO_EXPANDIDO
     assert por_nombre["FST1.xml"] == R.UBL and por_nombre["FST1.pdf"] == R.PDF_SIN_PROCESAR
-    assert por_nombre["interno.zip"] == R.ARCHIVO_ANIDADO
+    assert por_nombre["interno.zip"] == R.ARCHIVO_EXPANDIDO  # F2: los ZIP anidados se abren
+    assert por_nombre["x.xml"] == R.XML_NO_FACTURA
     assert por_nombre["roto.zip"] == R.ARCHIVO_CORRUPTO
     assert por_nombre["datos.rar"] == R.FORMATO_NO_SOPORTADO
     omitido = MailAttachmentRecord.objects.get(outcome=R.MIEMBRO_OMITIDO)
@@ -463,3 +464,23 @@ def test_la_api_reprocesar_valida_buzon_y_permisos(api_admin, api_visor, buzon):
         f"{BASE}reprocesar/", {"config_uuid": "00000000-0000-0000-0000-000000000000"}, format="json"
     )
     assert sin.status_code == 404
+
+
+# ------------------------------------------------------------------ F2: ZIP anidados
+def test_una_factura_dentro_de_zip_dentro_de_zip_se_extrae_con_su_ruta(buzon):  # noqa: F811
+    interno = zip_bytes({"FSTN.xml": attached_document(ubl("FSTN", cufe("n1")))})
+    externo = zip_bytes({"carpeta/interno.zip": interno})
+    buscar(buzon, {1: [adjunto("todo.zip", externo, "application/zip")]}, "t1")
+    rec = MailAttachmentRecord.objects.get(outcome=R.UBL)
+    assert rec.member_path == "carpeta/interno.zip/FSTN.xml"
+    assert rec.candidate is not None and MailIngestionCandidate.objects.count() == 1
+    assert not MailAttachmentRecord.objects.filter(outcome=R.ARCHIVO_ANIDADO).exists()
+
+
+def test_un_zip_mas_alla_del_tope_de_profundidad_queda_registrado_sin_abrirse(buzon):  # noqa: F811
+    contenido = zip_bytes({"FSTP.xml": ubl("FSTP", cufe("p1"))})
+    for n in range(3):  # envolver 3 veces: adjunto + 3 niveles supera el tope
+        contenido = zip_bytes({f"nivel{n}.zip": contenido})
+    buscar(buzon, {1: [adjunto("profundo.zip", contenido, "application/zip")]}, "t1")
+    assert MailAttachmentRecord.objects.filter(outcome=R.ARCHIVO_ANIDADO).count() == 1
+    assert not MailAttachmentRecord.objects.filter(outcome=R.UBL).exists()
