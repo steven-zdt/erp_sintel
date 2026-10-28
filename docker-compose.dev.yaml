@@ -12,6 +12,9 @@ x-dev: &dev
   environment:
     DJANGO_SETTINGS_MODULE: config.settings.dev
     DATABASE_HOST: db
+    # runserver abre un hilo por peticion: con conexiones persistentes cada hilo
+    # muerto deja su conexion abierta y Postgres acaba en "too many clients".
+    DATABASE_CONN_MAX_AGE: "0"
     REDIS_URL: redis://redis:6379/0
     REDIS_CACHE_URL: redis://redis:6379/1
   volumes:
