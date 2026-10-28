@@ -170,16 +170,25 @@ def enqueue_mail_search(
     started_by=None,
     after_uid: int | None = None,
     scan: dict | None = None,
+    sender_filter: str | None = None,
+    rescan: bool = False,
 ) -> MailIngestionRun:
     """Busqueda por rango de fechas que solo deja candidatos (nunca persiste facturas).
 
     Cada busqueda registra como maximo MAILDIGESTER_MAX_FILES_PER_BATCH archivos NUEVOS; si hay mas, el run
-    queda con summary.has_more y summary.resume_after_uid: la siguiente busqueda se pide con `after_uid`."""
+    queda con summary.has_more y summary.resume_after_uid: la siguiente busqueda se pide con `after_uid`.
+
+    `sender_filter`: solo los correos cuyo remitente o asunto lo mencionan (p. ej. "siigo"). `rescan`: ignora la
+    memoria de escaneo y vuelve a descargar correos ya escaneados completos."""
     from services.maildigester.tasks import search_billing_mail_candidates
 
     criterios = {"date_from": date_from, "date_to": date_to, "limit_messages": limit_messages}
     if after_uid is not None:
         criterios["after_uid"] = after_uid
+    if sender_filter:
+        criterios["sender_filter"] = sender_filter
+    if rescan:
+        criterios["rescan"] = True
     if scan:
         criterios["scan"] = (
             scan  # escaneo por periodos: el motor encadena el siguiente lote/periodo al terminar
@@ -193,8 +202,29 @@ def enqueue_mail_search(
     )
 
 
+def enqueue_reprocess_exported(*, config_uuid, started_by=None) -> MailIngestionRun:
+    """Etapa 4: analiza DESDE LOS ARCHIVOS EXPORTADOS A DISCO (sin conectarse al correo) lo que el inventario del buzon
+    tiene como factura y aun no esta en la bandeja o quedo FAILED. No carga nada a Facturas."""
+    from services.maildigester.tasks import reprocess_exported_files
+
+    return _encolar(
+        reprocess_exported_files,
+        config=get_config_activa(config_uuid),
+        started_by=started_by,
+        search_criteria={"modo": "reproceso_desde_disco"},
+        kwargs={},
+    )
+
+
 def iniciar_escaneo(
-    *, config_uuid, date_from, date_to, started_by=None, tipo: str = "mes"
+    *,
+    config_uuid,
+    date_from,
+    date_to,
+    started_by=None,
+    tipo: str = "mes",
+    sender_filter: str | None = None,
+    rescan: bool = False,
 ) -> tuple[str, MailIngestionRun]:
     """Escaneo completo de un buzon por periodos (meses por defecto): el MOTOR recorre cada periodo en lotes
     (tope de 20 archivos nuevos y presupuesto de tiempo por lote) y encadena solo el siguiente lote o periodo.
@@ -210,12 +240,16 @@ def iniciar_escaneo(
         date_from=primero[0].isoformat(),
         date_to=primero[1].isoformat(),
         started_by=started_by,
+        sender_filter=sender_filter,
+        rescan=rescan,
         scan={
             "scan_id": scan_id,
             "tipo": tipo,
             "total_periodos": len(periodos),
             "lotes": 0,
             "pendientes": [[d.isoformat(), h.isoformat()] for d, h in resto],
+            "sender_filter": sender_filter,
+            "rescan": rescan,
         },
     )
     return scan_id, run

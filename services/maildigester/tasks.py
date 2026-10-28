@@ -32,6 +32,7 @@ Diferencias con crm_sintel:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import time
 from typing import Any
@@ -427,6 +428,29 @@ def _registrar_item(
     return "nuevo"
 
 
+def _vincular_archivo_con_candidato(inventario, buzon, uid, item, modelo_candidato) -> None:
+    """Enlaza el registro del archivo con el candidato de la bandeja que salio de el. Mejor esfuerzo: el vinculo es
+    informativo, nunca debe tumbar el lote."""
+    import hashlib
+
+    try:
+        meta = item.get("metadata") or {}
+        sha = hashlib.sha256((item.get("xml_text") or "").encode("utf-8")).hexdigest()
+        candidato = modelo_candidato.objects.filter(sha256=sha).first()
+        if candidato is not None:
+            inventario.vincular_candidato(
+                buzon,
+                {
+                    "message_uid": uid,
+                    "attachment_index": meta.get("attachment_index"),
+                    "member_path": meta.get("member_path", ""),
+                },
+                candidato,
+            )
+    except Exception:
+        logger.warning("maildigester.vinculo_candidato_fallo", exc_info=True)
+
+
 def _continuar_escaneo(task_id, config_uuid, date_from, date_to, counts, summary, scan) -> None:
     """Encadena el siguiente lote (mismo periodo, `after_uid`) o el siguiente periodo de un escaneo por periodos.
 
@@ -469,6 +493,8 @@ def _continuar_escaneo(task_id, config_uuid, date_from, date_to, counts, summary
             date_to=siguiente[1],
             after_uid=siguiente[2],
             started_by=run.started_by,
+            sender_filter=scan.get("sender_filter"),
+            rescan=bool(scan.get("rescan")),
             scan={**scan, "pendientes": siguiente[3], "lotes": lotes},
         )
     except svc.IngestaEnCursoError:
@@ -486,9 +512,16 @@ def search_billing_mail_candidates(
     limit_messages: int = 50,
     after_uid: int | None = None,
     scan: dict | None = None,
+    sender_filter: str | None = None,
+    rescan: bool = False,
 ):
     """
     Busqueda por rango de fechas con registro duradero de lo hallado: no importa nada ni mueve el cursor UID.
+
+    `sender_filter` (p. ej. "siigo"): solo se revisan los correos cuyo remitente o asunto lo mencionan (si no se pide,
+    se usa settings.MAILDIGESTER_SENDER_FILTER). Cada archivo -adjunto o miembro de un comprimido- queda en el
+    inventario (MailAttachmentRecord) y su original se exporta a disco sin duplicar. La memoria de escaneo
+    (MailMessageScan) evita volver a descargar los correos ya escaneados completos; `rescan=True` la ignora.
 
     Recorre los mensajes del rango UNO A UNO y en orden de UID (una sola conexion), registrando cada XML
     individualmente. Cada busqueda registra como maximo settings.MAILDIGESTER_MAX_FILES_PER_BATCH archivos NUEVOS
@@ -503,15 +536,20 @@ def search_billing_mail_candidates(
 
     from django.conf import settings
 
-    from apps.empresa.models import Empresa
+    from apps.empresa.models import Empresa, MailInboxConfig
     from apps.empresa.services import get_mailbox_config
-    from apps.facturas.models import MailIngestionRun
+    from apps.facturas.models import MailIngestionCandidate, MailIngestionRun
+    from apps.facturas.services import mail_inventory_service as inventario
     from services.maildigester import pipeline
+    from services.maildigester.registro import Resultado
 
     task_id = self.request.id
     logger.info(
         "maildigester.search_start", extra={"task_id": task_id, "config_uuid": str(config_uuid)}
     )
+    sender_filter = (
+        sender_filter or getattr(settings, "MAILDIGESTER_SENDER_FILTER", "") or ""
+    ).strip() or None
 
     try:
         if not _iniciar_run(task_id):
@@ -525,9 +563,15 @@ def search_billing_mail_candidates(
         }
         empresa = Empresa.get_solo()
         empresa_nit = empresa.nit if empresa else None
-        run_id = MailIngestionRun.objects.only("id").get(task_id=task_id).id
+        run_obj = MailIngestionRun.objects.only("id").get(task_id=task_id)
+        run_id = run_obj.id
+        # El buzon se identifica SIEMPRE por su uuid: cada archivo, correo y carpeta de exportacion pertenece a uno.
+        buzon = MailInboxConfig.objects.get(uuid=config_uuid)
 
         counts: dict[str, Any] = {
+            "attachments_seen": 0,  # archivos registrados en el inventario (adjuntos y miembros de comprimidos)
+            "messages_without_attachments": 0,
+            "skipped_already_scanned": 0,  # correos que la memoria de escaneo ya tenia completos
             "processed": 0,  # mensajes revisados
             "xml_detected": 0,
             "new_candidates": 0,
@@ -545,11 +589,38 @@ def search_billing_mail_candidates(
             unsupported_events.append(detalle)
             counts["unsupported"] += 1
 
+        por_resultado: dict[str, int] = {}
+        # uid -> {primero, files, errors}: alimenta la memoria de escaneo
+        stats: dict[int, dict] = {}
+
+        def _on_attachment(registro: dict) -> None:
+            st = stats.setdefault(
+                registro.get("message_uid"), {"primero": registro, "files": 0, "errors": 0}
+            )
+            if registro["outcome"] == Resultado.SIN_ADJUNTOS:
+                counts["messages_without_attachments"] += 1
+                return
+            st["files"] += 1
+            counts["attachments_seen"] += 1
+            por_resultado[registro["outcome"]] = por_resultado.get(registro["outcome"], 0) + 1
+            if registro["outcome"] == Resultado.ERROR:
+                st["errors"] += 1
+            try:
+                inventario.registrar_archivo(registro, config=buzon, run=run_obj)
+            except Exception:
+                st["errors"] += 1
+                logger.warning("maildigester.inventario_fallo", exc_info=True)
+
         all_uids = pipeline.search_uids_by_date_range(
-            mailbox_config, date_from=date_from, date_to=date_to
+            mailbox_config, date_from=date_from, date_to=date_to, from_contains=sender_filter
         )
         if after_uid is not None:
             all_uids = [u for u in all_uids if u > after_uid]
+        if not rescan:
+            # Memoria de escaneo: lo ya escaneado completo (misma version del motor) no se vuelve a descargar.
+            ya_escaneados = inventario.uids_ya_escaneados(buzon, all_uids)
+            counts["skipped_already_scanned"] = len(ya_escaneados)
+            all_uids = [u for u in all_uids if u not in ya_escaneados]
         max_msgs = getattr(settings, "MAILDIGESTER_SEARCH_MAX_MESSAGES", 2000)
         truncated = len(all_uids) > max_msgs
         all_uids = all_uids[:max_msgs]
@@ -565,12 +636,14 @@ def search_billing_mail_candidates(
                 uids=all_uids,
                 should_abort=lambda: _should_abort(task_id),
                 on_unsupported_archive=_on_unsupported,
+                on_attachment=_on_attachment,
             )
         ) as mensajes:
             for posicion, (uid, xml_items) in enumerate(mensajes):
                 if _should_abort(task_id):
                     return _cancelar(task_id, counts)
                 completo = True
+                error_en_correo = False
                 counts["processed"] += 1
                 counts["xml_detected"] += len(xml_items)
                 for item in xml_items:
@@ -584,12 +657,16 @@ def search_billing_mail_candidates(
                         )
                     except Exception as e:
                         counts["errors"] += 1
+                        error_en_correo = True
                         logger.warning(
                             "maildigester.search_item_error",
                             exc_info=True,
                             extra={"task_id": task_id, "error": str(e)},
                         )
                         continue
+                    _vincular_archivo_con_candidato(
+                        inventario, buzon, uid, item, MailIngestionCandidate
+                    )
                     if resultado == "nuevo":
                         counts["files_registered"] += 1
                     elif resultado == "limite":
@@ -598,6 +675,20 @@ def search_billing_mail_candidates(
                         break
                 if completo:
                     ultimo_completo = uid
+                st = stats.get(uid)
+                if st:
+                    try:
+                        inventario.registrar_correo(
+                            buzon,
+                            run_obj,
+                            uid,
+                            st["primero"],
+                            complete=completo,
+                            files=st["files"],
+                            errors=st["errors"] + (1 if error_en_correo else 0),
+                        )
+                    except Exception:
+                        logger.warning("maildigester.memoria_escaneo_fallo", exc_info=True)
                 _update_run(task_id, status="SEARCHING", counts=counts)
                 if has_more:
                     break
@@ -615,6 +706,13 @@ def search_billing_mail_candidates(
             # Tope de mensajes por busqueda: lo que quedo fuera se pide como un lote mas, no se pierde.
             has_more = True
         summary: dict[str, Any] = {
+            "buzon": {
+                "uuid": str(buzon.uuid),
+                "nombre": buzon.nombre,
+                "email": buzon.email_address,
+            },
+            "sender_filter": sender_filter,
+            "attachments": {"seen": counts["attachments_seen"], "por_resultado": por_resultado},
             "unsupported_events": unsupported_events[:50],
             "max_files_per_batch": max_files,
             "has_more": has_more,
@@ -645,5 +743,136 @@ def search_billing_mail_candidates(
 
     except Exception as e:
         logger.error("maildigester.search_task_failure", exc_info=True, extra={"task_id": task_id})
+        _update_run(task_id, status="FAILED", finished_at=timezone.now(), summary={"error": str(e)})
+        raise
+
+
+@shared_task(bind=True, name="services.maildigester.tasks.reprocess_exported_files", **_RETRY)
+def reprocess_exported_files(self, config_uuid: str):
+    """
+    Etapa 4 del flujo: procesa y analiza DESDE LOS ARCHIVOS EXPORTADOS A DISCO, sin conectarse al correo.
+
+    Recorre el inventario del buzon (MailAttachmentRecord con resultado UBL y original en disco) y:
+    - si el archivo no tiene candidato en la bandeja, lo registra (se analiza igual que en la busqueda);
+    - si su candidato quedo FAILED (p. ej. el parser mejoro desde entonces), lo vuelve a evaluar;
+    - si ya esta registrado y no fallo, no lo toca (sin duplicados).
+    No carga nada a Facturas: deja los hallazgos en la bandeja (la carga sigue siendo una accion aparte).
+    """
+    from email.utils import format_datetime
+
+    from apps.empresa.models import Empresa, MailInboxConfig
+    from apps.facturas.models import MailAttachmentRecord, MailIngestionCandidate, MailIngestionRun
+    from apps.facturas.services import mail_inventory_service as inventario
+    from apps.facturas.services.mail_ingestion_service import evaluar_xml
+    from services.maildigester import almacen, pipeline
+    from services.maildigester.registro import Resultado
+
+    task_id = self.request.id
+    logger.info(
+        "maildigester.reprocess_start", extra={"task_id": task_id, "config_uuid": str(config_uuid)}
+    )
+    try:
+        if not _iniciar_run(task_id):
+            return _cancelar(task_id)
+
+        buzon = MailInboxConfig.objects.get(uuid=config_uuid)
+        run_obj = MailIngestionRun.objects.only("id").get(task_id=task_id)
+        empresa = Empresa.get_solo()
+        empresa_nit = empresa.nit if empresa else None
+        counts: dict[str, Any] = {
+            "processed": 0,  # archivos del inventario revisados
+            "xml_detected": 0,
+            "new_candidates": 0,
+            "revalidated": 0,
+            "already_registered": 0,
+            "missing_files": 0,
+            "errors": 0,
+        }
+        St = MailIngestionCandidate.Status
+
+        registros = MailAttachmentRecord.objects.filter(
+            mailbox_config=buzon, outcome=Resultado.UBL
+        ).exclude(stored_path="")
+        for registro in registros.order_by("id").iterator():
+            if _should_abort(task_id):
+                return _cancelar(task_id, counts)
+            counts["processed"] += 1
+            try:
+                contenido = almacen.leer_original(registro.stored_path)
+            except (OSError, ValueError) as exc:
+                counts["missing_files"] += 1
+                MailAttachmentRecord.objects.filter(pk=registro.pk).update(
+                    reason=f"el original exportado no se puede leer: {exc}"[:300]
+                )
+                continue
+
+            items: list = []
+            pipeline._process_file_for_invoice(
+                {"filename": registro.filename, "guessed_type": "xml", "content": contenido},
+                str(registro.message_uid or ""),
+                registro.filename,
+                registro.asunto,
+                registro.remitente,
+                format_datetime(registro.received_at) if registro.received_at else "",
+                None,
+                items,
+                message_id=registro.message_id_header,
+                attachment_index=registro.attachment_index,
+                member_path=registro.member_path,
+            )
+            counts["xml_detected"] += len(items)
+            for item in items:
+                try:
+                    sha = hashlib.sha256(item["xml_text"].encode("utf-8")).hexdigest()
+                    candidato = MailIngestionCandidate.objects.filter(sha256=sha).first()
+                    if candidato is None:
+                        _registrar_item(
+                            item, run_id=run_obj.id, empresa_nit=empresa_nit, counts=counts
+                        )
+                    elif candidato.status == St.FAILED:
+                        campos = evaluar_xml(item, empresa_nit=empresa_nit, sha256=sha)
+                        for campo, valor in campos.items():
+                            setattr(candidato, campo, valor)
+                        if not candidato.xml_text:
+                            candidato.xml_text = item["xml_text"]
+                        candidato.last_seen_run_id = run_obj.id
+                        candidato.last_seen_at = timezone.now()
+                        candidato.save()
+                        counts["revalidated"] += 1
+                    else:
+                        counts["already_registered"] += 1
+                    _vincular_archivo_con_candidato(
+                        inventario, buzon, registro.message_uid, item, MailIngestionCandidate
+                    )
+                except Exception:
+                    counts["errors"] += 1
+                    logger.warning(
+                        "maildigester.reprocess_item_error",
+                        exc_info=True,
+                        extra={"task_id": task_id, "archivo": registro.filename},
+                    )
+            if counts["processed"] % 25 == 0:
+                _update_run(task_id, status="SEARCHING", counts=counts)
+
+        summary = {
+            "modo": "reproceso_desde_disco",
+            "buzon": {
+                "uuid": str(buzon.uuid),
+                "nombre": buzon.nombre,
+                "email": buzon.email_address,
+            },
+        }
+        _update_run(
+            task_id,
+            status="READY_FOR_REVIEW",
+            counts=counts,
+            summary=summary,
+            finished_at=timezone.now(),
+        )
+        logger.info("maildigester.reprocess_end", extra={"task_id": task_id, "counts": counts})
+        return {"ok": True, "status": "READY_FOR_REVIEW", "counts": counts}
+
+    except Exception as e:
+        logger.error("maildigester.reprocess_failure", exc_info=True, extra={"task_id": task_id})
         _update_run(task_id, status="FAILED", finished_at=timezone.now(), summary={"error": str(e)})
         raise

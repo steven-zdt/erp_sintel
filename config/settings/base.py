@@ -450,6 +450,9 @@ MAILDIGESTER_SCAN_MAX_BATCHES = int(os.getenv("MAILDIGESTER_SCAN_MAX_BATCHES", "
 MAILDIGESTER_RUN_STALE_MINUTES = int(os.getenv("MAILDIGESTER_RUN_STALE_MINUTES", "30"))
 # "Procesar bandeja completa" importa facturas SIN que el usuario las seleccione: apagado por defecto (el flujo es
 # buscar -> revisar -> seleccionar -> Cargar). Solo para uso excepcional y consciente.
+# Solo se escanean los correos cuyo remitente o asunto mencionan este texto (p. ej. "siigo"). Vacio = todos.
+# Una busqueda puede pedir su propio filtro (`sender_filter`).
+MAILDIGESTER_SENDER_FILTER = os.getenv("MAILDIGESTER_SENDER_FILTER", "").strip()
 MAILDIGESTER_ALLOW_DIRECT_IMPORT = env_bool("MAILDIGESTER_ALLOW_DIRECT_IMPORT", False)
 # Clave Fernet de las contrasenas IMAP/SMTP (services/security/crypto.py).
 # Obligatoria en produccion; en DEBUG sin ella se usa una clave local en .cache/.

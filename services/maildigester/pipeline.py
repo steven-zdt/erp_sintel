@@ -11,17 +11,35 @@ WARNING: UID IMAP: Soporta procesamiento por UIDs para histórico completo + inc
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator
 from typing import TYPE_CHECKING
 
 from .archives import expand_archive, is_supported_archive
-from .detectors import extract_xml_from_attacheddocument, guess_file_kind, is_ubl_invoice
+from .detectors import (
+    extract_xml_from_attacheddocument,
+    guess_file_kind,
+    is_ubl_invoice,
+    motivo_xml_sin_factura,
+    tipo_documento_ubl,
+)
 from .exceptions import MailboxConnectionError
 from .inbox_client import RealIMAPClient
+from .registro import (
+    INDICE_ERROR_CORREO,
+    INDICE_PARTE_OMITIDA_BASE,
+    Resultado,
+    es_pdf,
+    extension_de,
+    registro_base,
+    sha256_de,
+)
 from .schemas import InvoiceXMLDTO, MailboxConfigDTO
 
 if TYPE_CHECKING:
     from .inbox_client import InboxClient
+
+logger = logging.getLogger("maildigester")
 
 
 def collect_invoice_xml_from_mailbox(
@@ -97,6 +115,316 @@ def collect_invoice_xml_from_mailbox(
         client.disconnect()
 
 
+def _contexto_mensaje(message: dict) -> dict:
+    """Datos del correo que acompanan a cada registro de archivo."""
+    em = message.get("_email_message")
+    header = (
+        (em.get("Message-ID") if em is not None else None) or message.get("message_id") or ""
+    ).strip()
+    try:
+        uid = int(message.get("uid", message.get("id")))
+    except TypeError, ValueError:
+        uid = None
+    return {
+        "message_uid": uid,
+        "message_id_header": header,
+        "asunto": message.get("subject", ""),
+        "remitente": message.get("from", ""),
+        "fecha_recepcion": message.get("date", ""),
+    }
+
+
+def _emitir(on_attachment: Callable[[dict], None] | None, ctx: dict, **campos) -> None:
+    if on_attachment:
+        on_attachment(registro_base(ctx, **campos))
+
+
+def _procesar_hoja(
+    file: dict,
+    *,
+    indice: int,
+    ruta: str,
+    ctx: dict,
+    msg_id: str,
+    source_filename: str,
+    naturaleza: str | None,
+    invoice_xmls: list[InvoiceXMLDTO],
+    on_attachment: Callable[[dict], None] | None,
+) -> int:
+    """
+    Un archivo que no es comprimido (adjunto directo o miembro de un ZIP): lo clasifica, extrae sus facturas si es XML
+    y SIEMPRE deja su registro. Devuelve cuantas facturas / notas credito / notas debito extrajo.
+    El registro lleva `contenido` (bytes) para que quien lo persiste pueda exportar el original a disco.
+    """
+    contenido = file.get("content") or b""
+    nombre = file.get("filename", "")
+    tipo = file.get("guessed_type")
+    campos = {
+        "attachment_index": indice,
+        "member_path": ruta,
+        "filename": nombre.rsplit("/", 1)[-1] if ruta else nombre,
+        "content_type": file.get("content_type", ""),
+        "size_bytes": len(contenido),
+        "sha256": sha256_de(contenido),
+    }
+
+    if tipo == "xml":
+        antes = len(invoice_xmls)
+        _process_file_for_invoice(
+            file,
+            msg_id,
+            source_filename,
+            ctx["asunto"],
+            ctx["remitente"],
+            ctx["fecha_recepcion"],
+            naturaleza,
+            invoice_xmls,
+            message_id=ctx["message_id_header"],
+            attachment_index=indice,
+            member_path=ruta,
+        )
+        extraidos = len(invoice_xmls) - antes
+        if extraidos:
+            _emitir(
+                on_attachment,
+                ctx,
+                outcome=Resultado.UBL,
+                documents_found=extraidos,
+                reason=f"{extraidos} documento(s)",
+                contenido=contenido,
+                **campos,
+            )
+        elif not contenido.strip():
+            _emitir(
+                on_attachment, ctx, outcome=Resultado.XML_ILEGIBLE, reason="XML vacio", **campos
+            )
+        else:
+            texto = contenido.decode("utf-8", errors="replace")
+            _emitir(
+                on_attachment,
+                ctx,
+                outcome=Resultado.XML_NO_FACTURA,
+                reason=motivo_xml_sin_factura(texto),
+                contenido=contenido,
+                **campos,
+            )
+        return extraidos
+
+    if tipo in ("zip", "rar", "7z"):
+        # Un comprimido dentro de otro comprimido: hoy no se abre (F2); queda registrado, no perdido.
+        outcome = Resultado.ARCHIVO_ANIDADO if tipo == "zip" else Resultado.FORMATO_NO_SOPORTADO
+        _emitir(
+            on_attachment,
+            ctx,
+            outcome=outcome,
+            reason=f"{tipo} dentro de un comprimido",
+            contenido=contenido,
+            **campos,
+        )
+    elif es_pdf(nombre, campos["content_type"], contenido):
+        _emitir(
+            on_attachment,
+            ctx,
+            outcome=Resultado.PDF_SIN_PROCESAR,
+            reason="PDF registrado; todavia no se procesa",
+            contenido=contenido,
+            **campos,
+        )
+    else:
+        _emitir(
+            on_attachment,
+            ctx,
+            outcome=Resultado.IRRELEVANTE,
+            reason=f"no es un formato de factura ({extension_de(nombre)})",
+            **campos,
+        )
+    return 0
+
+
+def _procesar_comprimido(
+    attachment: dict,
+    file_kind: str,
+    *,
+    indice: int,
+    ctx: dict,
+    msg_id: str,
+    naturaleza: str | None,
+    invoice_xmls: list[InvoiceXMLDTO],
+    should_abort: Callable[[], bool] | None,
+    on_event: Callable[[str, dict], None] | None,
+    on_attachment: Callable[[dict], None] | None,
+) -> None:
+    filename = attachment["filename"]
+    campos = {
+        "attachment_index": indice,
+        "filename": filename,
+        "content_type": attachment["content_type"],
+        "size_bytes": attachment["size_bytes"],
+        "sha256": sha256_de(attachment["content"]),
+    }
+    omitidos: list[tuple[str, str]] = []
+    try:
+        miembros = expand_archive(
+            {
+                "filename": filename,
+                "guessed_type": file_kind,
+                "size_bytes": attachment["size_bytes"],
+                "content": attachment["content"],
+            },
+            omitidos,
+        )
+    except Exception as exc:
+        # MD-09: se reporta explicitamente en vez de perder el adjunto (RAR/7z sin libreria, ZIP corrupto).
+        if on_event:
+            on_event(
+                "unsupported_archive",
+                {
+                    "source_email_id": msg_id,
+                    "filename": filename,
+                    "file_kind": file_kind,
+                    "message": str(exc),
+                },
+            )
+        _emitir(
+            on_attachment,
+            ctx,
+            outcome=(
+                Resultado.FORMATO_NO_SOPORTADO
+                if file_kind in ("rar", "7z")
+                else Resultado.ARCHIVO_CORRUPTO
+            ),
+            reason=str(exc)[:300],
+            contenido=attachment[
+                "content"
+            ],  # el original se exporta igual: se puede revisar a mano
+            **campos,
+        )
+        return
+
+    documentos = 0
+    for miembro in miembros:
+        if should_abort and should_abort():
+            break
+        documentos += _procesar_hoja(
+            miembro,
+            indice=indice,
+            ruta=miembro["filename"],
+            ctx=ctx,
+            msg_id=msg_id,
+            source_filename=filename,
+            naturaleza=naturaleza,
+            invoice_xmls=invoice_xmls,
+            on_attachment=on_attachment,
+        )
+    for nombre, motivo in omitidos:
+        _emitir(
+            on_attachment,
+            ctx,
+            attachment_index=indice,
+            member_path=nombre,
+            filename=nombre.rsplit("/", 1)[-1],
+            outcome=Resultado.MIEMBRO_OMITIDO,
+            reason=motivo,
+        )
+    _emitir(
+        on_attachment,
+        ctx,
+        outcome=Resultado.ARCHIVO_EXPANDIDO,
+        documents_found=documentos,
+        reason=f"{len(miembros)} archivos extraidos"
+        + (f", {len(omitidos)} omitidos" if omitidos else ""),
+        **campos,
+    )
+
+
+def _procesar_adjunto(
+    attachment: dict,
+    indice: int,
+    *,
+    config: MailboxConfigDTO,
+    ctx: dict,
+    msg_id: str,
+    naturaleza: str | None,
+    invoice_xmls: list[InvoiceXMLDTO],
+    should_abort: Callable[[], bool] | None,
+    on_event: Callable[[str, dict], None] | None,
+    on_attachment: Callable[[dict], None] | None,
+) -> None:
+    filename = attachment["filename"]
+    content = attachment["content"]
+    content_type = attachment["content_type"]
+    size_bytes = attachment["size_bytes"]
+    campos = {
+        "attachment_index": indice,
+        "filename": filename,
+        "content_type": content_type,
+        "size_bytes": size_bytes,
+        "sha256": sha256_de(content),
+    }
+
+    max_mb = config.get("max_attachment_mb", 50)
+    if size_bytes > max_mb * 1024 * 1024:
+        _emitir(
+            on_attachment,
+            ctx,
+            outcome=Resultado.DEMASIADO_GRANDE,
+            reason=f"{size_bytes / 1024 / 1024:.1f} MB excede el limite de {max_mb} MB",
+            **campos,
+        )
+        return
+
+    file_kind = guess_file_kind(filename, content_type, content)
+    if file_kind in ("zip", "rar", "7z") and is_supported_archive(filename, content_type):
+        _procesar_comprimido(
+            attachment,
+            file_kind,
+            indice=indice,
+            ctx=ctx,
+            msg_id=msg_id,
+            naturaleza=naturaleza,
+            invoice_xmls=invoice_xmls,
+            should_abort=should_abort,
+            on_event=on_event,
+            on_attachment=on_attachment,
+        )
+        return
+
+    # Un "zip" que no es comprimido soportado (p. ej. .xlsx/.docx, que son ZIP por dentro) es un archivo comun.
+    _procesar_hoja(
+        {
+            "filename": filename,
+            "guessed_type": "xml" if file_kind == "xml" else "other",
+            "content_type": content_type,
+            "content": content,
+        },
+        indice=indice,
+        ruta="",
+        ctx=ctx,
+        msg_id=msg_id,
+        source_filename=filename,
+        naturaleza=naturaleza,
+        invoice_xmls=invoice_xmls,
+        on_attachment=on_attachment,
+    )
+
+
+def _emitir_partes_omitidas(message: dict, ctx: dict, on_attachment) -> int:
+    """Partes MIME que el cliente de buzon no pudo entregar como adjunto (sin nombre, vacias, ilegibles)."""
+    omitidas = message.get("_partes_omitidas") or []
+    for n, parte in enumerate(omitidas):
+        _emitir(
+            on_attachment,
+            ctx,
+            attachment_index=INDICE_PARTE_OMITIDA_BASE - n,
+            filename=parte.get("filename", ""),
+            content_type=parte.get("content_type", ""),
+            size_bytes=parte.get("size_bytes", 0),
+            outcome=Resultado.PARTE_OMITIDA,
+            reason=parte.get("reason", ""),
+        )
+    return len(omitidas)
+
+
 def _collect_from_messages(
     client: InboxClient,
     config: MailboxConfigDTO,
@@ -104,27 +432,18 @@ def _collect_from_messages(
     naturaleza: str | None,
     should_abort: Callable[[], bool] | None = None,
     on_event: Callable[[str, dict], None] | None = None,
+    on_attachment: Callable[[dict], None] | None = None,
 ) -> list[InvoiceXMLDTO]:
     """
-    Logica compartida de procesamiento por mensaje: extraer adjuntos, expandir
-    archivos comprimidos, detectar XML UBL y finalizar (marcar leido/mover).
-
-    Extraida para que collect_invoice_xml_from_mailbox(),
-    collect_invoice_xml_from_mailbox_by_uid() y
-    collect_invoice_xml_from_mailbox_by_date_range() no dupliquen la misma
-    logica 3 veces (ya estaba duplicada 2 veces antes de agregar la tercera
-    variante por rango de fechas -- momento natural para unificarla).
+    Logica compartida de procesamiento por mensaje: extraer adjuntos, expandir comprimidos, detectar XML UBL y
+    finalizar (marcar leido/mover).
 
     Args:
-        on_event: callback opcional (evento: str, detalle: dict) -> None, para
-            reportar eventos que de otro modo se pierden en silencio (ej. un
-            adjunto RAR/7z que coincide con is_supported_archive() por
-            extension pero expand_archive() no puede procesar porque la
-            libreria real (rarfile/py7zr) no esta instalada -- HALLAZGO REAL
-            MD-09: antes el "except Exception: continue" de mas abajo hacia
-            desaparecer el adjunto sin dejar rastro). Default None preserva el
-            comportamiento exacto de los 2 llamadores existentes
-            (collect_invoice_xml_from_mailbox/_by_uid), que no lo pasan.
+        on_event: callback (evento, detalle) para comprimidos que no se pudieron abrir (MD-09).
+        on_attachment: callback(registro) invocado UNA VEZ por cada archivo -adjunto o miembro de un comprimido- con
+            su resultado (ver `registro.Resultado`). Es el registro por archivo de F1: ningun archivo se descarta sin
+            que este callback lo vea. Tambien recibe `SIN_ADJUNTOS` (correo sin adjuntos) y `ERROR` (fallo del
+            correo); un fallo en un adjunto ya no aborta los demas adjuntos del mismo correo.
     """
     invoice_xmls: list[InvoiceXMLDTO] = []
 
@@ -134,107 +453,49 @@ def _collect_from_messages(
             break
 
         msg_id = message.get("id", "unknown")
-        # Header Message-ID (RFC 5322): identifica el correo aunque cambie de UID/carpeta. `id` es el UID de IMAP.
-        em = message.get("_email_message")
-        msg_message_id = (
-            (em.get("Message-ID") if em is not None else None) or message.get("message_id") or ""
-        ).strip()
-        msg_subject = message.get("subject", "")
-        msg_from = message.get("from", "")
-        msg_date = message.get("date", "")
+        ctx = _contexto_mensaje(message)
 
         try:
-            # 4) Extraer adjuntos
             attachments = client.get_attachments(message)
+            omitidas = _emitir_partes_omitidas(message, ctx, on_attachment)
 
             if not attachments:
+                if not omitidas:
+                    _emitir(on_attachment, ctx, outcome=Resultado.SIN_ADJUNTOS)
                 continue  # Mensaje sin adjuntos relevantes
 
-            # 5) Procesar cada adjunto
             for attachment_index, attachment in enumerate(attachments):
                 # Verificar cancelación cooperativa entre archivos
                 if should_abort and should_abort():
                     break
-
-                filename = attachment["filename"]
-                content = attachment["content"]
-                content_type = attachment["content_type"]
-                size_bytes = attachment["size_bytes"]
-
-                # Validar tamaño
-                max_mb = config.get("max_attachment_mb", 50)
-                max_bytes = max_mb * 1024 * 1024
-                if size_bytes > max_bytes:
-                    continue  # Saltar adjuntos muy grandes
-
-                # Adivinar tipo de archivo
-                file_kind = guess_file_kind(filename, content_type, content)
-
-                # 6) Si es archivo comprimido, expandirlo
-                if file_kind in ("zip", "rar", "7z"):
-                    if not is_supported_archive(filename, content_type):
-                        continue
-
-                    try:
-                        archive_file = {
-                            "filename": filename,
-                            "guessed_type": file_kind,
-                            "size_bytes": size_bytes,
-                            "content": content,
-                        }
-                        extracted_files = expand_archive(archive_file)
-
-                        # Procesar cada archivo extraído
-                        for extracted in extracted_files:
-                            if should_abort and should_abort():
-                                break
-
-                            _process_file_for_invoice(
-                                extracted,
-                                msg_id,
-                                filename,  # archivo origen
-                                msg_subject,
-                                msg_from,
-                                msg_date,
-                                naturaleza,
-                                invoice_xmls,
-                                message_id=msg_message_id,
-                                attachment_index=attachment_index,
-                            )
-                    except Exception as exc:
-                        # WARNING: MD-09: reportar explicitamente en vez de
-                        # perder el adjunto en silencio (ej. RAR/7z sin la
-                        # libreria real instalada -- ver docstring de on_event).
-                        if on_event:
-                            on_event(
-                                "unsupported_archive",
-                                {
-                                    "source_email_id": msg_id,
-                                    "filename": filename,
-                                    "file_kind": file_kind,
-                                    "message": str(exc),
-                                },
-                            )
-                        continue
-
-                # 7) Si es XML directo, procesarlo
-                elif file_kind == "xml":
-                    _process_file_for_invoice(
-                        {
-                            "filename": filename,
-                            "guessed_type": "xml",
-                            "size_bytes": size_bytes,
-                            "content": content,
-                        },
-                        msg_id,
-                        filename,
-                        msg_subject,
-                        msg_from,
-                        msg_date,
-                        naturaleza,
-                        invoice_xmls,
-                        message_id=msg_message_id,
+                try:
+                    _procesar_adjunto(
+                        attachment,
+                        attachment_index,
+                        config=config,
+                        ctx=ctx,
+                        msg_id=msg_id,
+                        naturaleza=naturaleza,
+                        invoice_xmls=invoice_xmls,
+                        should_abort=should_abort,
+                        on_event=on_event,
+                        on_attachment=on_attachment,
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "maildigester.adjunto_error",
+                        exc_info=True,
+                        extra={"message_uid": ctx["message_uid"], "adjunto": attachment_index},
+                    )
+                    _emitir(
+                        on_attachment,
+                        ctx,
                         attachment_index=attachment_index,
+                        filename=attachment.get("filename", ""),
+                        content_type=attachment.get("content_type", ""),
+                        size_bytes=attachment.get("size_bytes", 0),
+                        outcome=Resultado.ERROR,
+                        reason=f"{type(exc).__name__}: {exc}"[:300],
                     )
 
             # 8) Finalizar mensaje (marcar como leído, mover, etc.)
@@ -245,8 +506,20 @@ def _collect_from_messages(
                     move_to=config.get("move_processed_to"),
                 )
 
-        except Exception:
-            # Log error pero continuar con otros mensajes
+        except Exception as exc:
+            # Un correo que falla no detiene el lote, pero queda registrado (antes se perdia sin rastro).
+            logger.warning(
+                "maildigester.mensaje_error",
+                exc_info=True,
+                extra={"message_uid": ctx["message_uid"]},
+            )
+            _emitir(
+                on_attachment,
+                ctx,
+                attachment_index=INDICE_ERROR_CORREO,
+                outcome=Resultado.ERROR,
+                reason=f"{type(exc).__name__}: {exc}"[:300],
+            )
             continue
 
     return invoice_xmls
@@ -378,6 +651,7 @@ def search_uids_by_date_range(
     *,
     date_from: str | None = None,
     date_to: str | None = None,
+    from_contains: str | None = None,
     inbox_client: InboxClient | None = None,
 ) -> list[int]:
     """
@@ -394,6 +668,7 @@ def search_uids_by_date_range(
         config: Configuración de conexión al buzón
         date_from: Fecha ISO "YYYY-MM-DD" (inclusive). None = sin límite inferior.
         date_to: Fecha ISO "YYYY-MM-DD" (inclusive). None = sin límite superior.
+        from_contains: texto que debe aparecer en el remitente o en el asunto (p. ej. "siigo"). None = sin filtro.
         inbox_client: Cliente de buzón (si None, usa RealIMAPClient)
 
     Returns:
@@ -418,7 +693,8 @@ def search_uids_by_date_range(
     try:
         if not hasattr(client, "search_uids_by_date_range"):
             return []
-        return client.search_uids_by_date_range(date_from=date_from, date_to=date_to)
+        filtro = {"from_contains": from_contains} if from_contains else {}
+        return client.search_uids_by_date_range(date_from=date_from, date_to=date_to, **filtro)
     finally:
         client.disconnect()
 
@@ -431,6 +707,7 @@ def collect_invoice_xml_for_uid_batch(
     inbox_client: InboxClient | None = None,
     should_abort: Callable[[], bool] | None = None,
     on_unsupported_archive: Callable[[str, dict], None] | None = None,
+    on_attachment: Callable[[dict], None] | None = None,
 ) -> list[InvoiceXMLDTO]:
     """
     Procesa un lote EXPLICITO de UIDs (no un rango start_uid/batch_size):
@@ -480,6 +757,7 @@ def collect_invoice_xml_for_uid_batch(
             naturaleza,
             should_abort=should_abort,
             on_event=on_unsupported_archive,
+            on_attachment=on_attachment,
         )
     finally:
         client.disconnect()
@@ -563,6 +841,7 @@ def iter_invoice_xml_by_uid(
     inbox_client: InboxClient | None = None,
     should_abort: Callable[[], bool] | None = None,
     on_unsupported_archive: Callable[[str, dict], None] | None = None,
+    on_attachment: Callable[[dict], None] | None = None,
 ) -> Iterator[tuple[int, list[InvoiceXMLDTO]]]:
     """
     Recorre los mensajes de `uids` UNO A UNO y en el orden dado, con una sola conexion IMAP, y entrega
@@ -585,7 +864,9 @@ def iter_invoice_xml_by_uid(
             if hasattr(client, "fetch_messages_by_uid_list"):
                 messages = client.fetch_messages_by_uid_list([uid])
             else:
-                messages = [m for m in client.fetch_messages(limit=len(uids)) if m.get("uid") == uid]
+                messages = [
+                    m for m in client.fetch_messages(limit=len(uids)) if m.get("uid") == uid
+                ]
             yield (
                 uid,
                 _collect_from_messages(
@@ -595,6 +876,7 @@ def iter_invoice_xml_by_uid(
                     naturaleza,
                     should_abort=should_abort,
                     on_event=on_unsupported_archive,
+                    on_attachment=on_attachment,
                 ),
             )
     finally:
@@ -612,6 +894,7 @@ def _process_file_for_invoice(
     invoice_xmls: list[InvoiceXMLDTO],
     message_id: str = "",
     attachment_index: int | None = None,
+    member_path: str = "",
 ) -> None:
     """
     Procesa un archivo (XML o extraído) para detectar Invoice UBL.
@@ -650,12 +933,10 @@ def _process_file_for_invoice(
     attached_xmls = extract_xml_from_attacheddocument(xml_text)
 
     if attached_xmls:
-        # Procesar cada Invoice/CreditNote extraído del AttachedDocument
+        # Procesar cada Invoice/CreditNote/DebitNote extraído del AttachedDocument
         for invoice_xml in attached_xmls:
             if is_ubl_invoice(invoice_xml):
-                # Determinar si es CreditNote o Invoice
-                xml_lower = invoice_xml.lower()
-                is_creditnote = "<creditnote" in xml_lower or "<credit_note" in xml_lower
+                tipo_doc = tipo_documento_ubl(invoice_xml)
 
                 invoice_xmls.append(
                     InvoiceXMLDTO(
@@ -670,16 +951,15 @@ def _process_file_for_invoice(
                             "tipo_origen": "attached_document",
                             "message_id": message_id,
                             "attachment_index": attachment_index,
-                            "document_type": "creditnote" if is_creditnote else "invoice",
+                            "member_path": member_path,
+                            "document_type": tipo_doc,
                         },
                     )
                 )
     else:
         # XML directo
         if is_ubl_invoice(xml_text):
-            # Determinar si es CreditNote o Invoice
-            xml_lower = xml_text.lower()
-            is_creditnote = "<creditnote" in xml_lower or "<credit_note" in xml_lower
+            tipo_doc = tipo_documento_ubl(xml_text)
 
             invoice_xmls.append(
                 InvoiceXMLDTO(
@@ -692,9 +972,10 @@ def _process_file_for_invoice(
                         "remitente": msg_from,
                         "fecha_recepcion": msg_date,
                         "tipo_origen": "direct_xml",
-                            "message_id": message_id,
-                            "attachment_index": attachment_index,
-                        "document_type": "creditnote" if is_creditnote else "invoice",
+                        "message_id": message_id,
+                        "attachment_index": attachment_index,
+                        "member_path": member_path,
+                        "document_type": tipo_doc,
                     },
                 )
             )

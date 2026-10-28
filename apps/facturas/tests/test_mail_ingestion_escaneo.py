@@ -57,11 +57,13 @@ def _ejecutar_encadenado(callbacks, cliente):
     )
 
 
-def _escanear(buzon, cliente, desde, hasta, django_capture_on_commit_callbacks, tipo="mes"):
+def _escanear(
+    buzon, cliente, desde, hasta, django_capture_on_commit_callbacks, tipo="mes", rescan=False
+):
     p1, p2 = _ejecutar_encadenado(None, cliente)
     with p1, p2, django_capture_on_commit_callbacks(execute=True):
         scan_id, _ = svc.iniciar_escaneo(
-            config_uuid=buzon.uuid, date_from=desde, date_to=hasta, tipo=tipo
+            config_uuid=buzon.uuid, date_from=desde, date_to=hasta, tipo=tipo, rescan=rescan
         )
     return scan_id
 
@@ -111,7 +113,12 @@ def test_repetir_el_escaneo_no_duplica(buzon, django_capture_on_commit_callbacks
         buzon, cliente, date(2026, 1, 1), date(2026, 1, 31), django_capture_on_commit_callbacks
     )
     scan2 = _escanear(
-        buzon, cliente, date(2026, 1, 1), date(2026, 1, 31), django_capture_on_commit_callbacks
+        buzon,
+        cliente,
+        date(2026, 1, 1),
+        date(2026, 1, 31),
+        django_capture_on_commit_callbacks,
+        rescan=True,  # sin memoria de escaneo: ejerce la deduplicacion por huella
     )
     assert MailIngestionCandidate.objects.count() == 5
     r = svc.resumen_escaneo(scan2)

@@ -1911,3 +1911,129 @@ class PropuestaCorreccionEvento(BaseModel):
         verbose_name = _("Evento de propuesta DIAN")
         verbose_name_plural = _("Eventos de propuestas DIAN")
         ordering = ("id",)
+
+
+class MailAttachmentRecord(BaseModel):
+    """Inventario por archivo de la ingesta por correo (F1): UNA fila por adjunto -o por miembro de un comprimido-
+    de cada correo y buzon, con lo que paso con el (`outcome`). Nada se descarta sin dejar rastro.
+
+    Unica por (buzon, correo, adjunto, ruta dentro del comprimido): repetir un escaneo actualiza la fila en vez de
+    duplicarla. `stored_path` apunta al original exportado a disco (relativo a PRIVATE_MEDIA_ROOT); los archivos se
+    guardan por huella dentro de la carpeta de SU buzon, asi que el mismo contenido no se escribe dos veces ni se
+    mezcla entre cuentas."""
+
+    class Outcome(models.TextChoices):
+        UBL = "UBL", _("Factura / nota extraida")
+        XML_NO_FACTURA = "XML_NO_FACTURA", _("XML sin factura")
+        XML_ILEGIBLE = "XML_ILEGIBLE", _("XML ilegible")
+        PDF_SIN_PROCESAR = "PDF_SIN_PROCESAR", _("PDF registrado, sin procesar")
+        ARCHIVO_EXPANDIDO = "ARCHIVO_EXPANDIDO", _("Comprimido abierto")
+        ARCHIVO_ANIDADO = "ARCHIVO_ANIDADO", _("Comprimido dentro de comprimido")
+        FORMATO_NO_SOPORTADO = "FORMATO_NO_SOPORTADO", _("Formato no soportado")
+        ARCHIVO_CORRUPTO = "ARCHIVO_CORRUPTO", _("Archivo corrupto")
+        DEMASIADO_GRANDE = "DEMASIADO_GRANDE", _("Demasiado grande")
+        IRRELEVANTE = "IRRELEVANTE", _("No es formato de factura")
+        PARTE_OMITIDA = "PARTE_OMITIDA", _("Parte del correo omitida")
+        MIEMBRO_OMITIDO = "MIEMBRO_OMITIDO", _("Miembro de comprimido omitido")
+        ERROR = "ERROR", _("Error")
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    mailbox_config = models.ForeignKey(
+        "empresa.MailInboxConfig", on_delete=models.CASCADE, related_name="attachment_records"
+    )
+    run = models.ForeignKey(
+        MailIngestionRun,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="attachment_records",
+        help_text=_("Ultima ejecucion que vio el archivo."),
+    )
+    candidate = models.ForeignKey(
+        "MailIngestionCandidate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="attachment_records",
+    )
+    message_uid = models.BigIntegerField(null=True, blank=True)
+    message_id_header = models.CharField(max_length=255, blank=True, default="")
+    received_at = models.DateTimeField(null=True, blank=True)
+    asunto = models.CharField(max_length=500, blank=True, default="")
+    remitente = models.CharField(max_length=255, blank=True, default="")
+    attachment_index = models.IntegerField()
+    member_path = models.CharField(max_length=500, blank=True, default="")
+    filename = models.CharField(max_length=255, blank=True, default="")
+    content_type = models.CharField(max_length=150, blank=True, default="")
+    size_bytes = models.BigIntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True, default="")
+    outcome = models.CharField(max_length=25, choices=Outcome.choices, db_index=True)
+    reason = models.CharField(max_length=300, blank=True, default="")
+    documents_found = models.PositiveIntegerField(default=0)
+    stored_path = models.CharField(max_length=500, blank=True, default="")
+    scan_version = models.PositiveSmallIntegerField(default=1)
+    times_seen = models.PositiveIntegerField(default=1)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Archivo de correo")
+        verbose_name_plural = _("Archivos de correo")
+        ordering = ("-id",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mailbox_config", "message_uid", "attachment_index", "member_path"],
+                name="uq_mail_attachment_record",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["mailbox_config", "sha256"], name="mail_att_box_sha_idx"),
+            models.Index(fields=["mailbox_config", "outcome"], name="mail_att_box_outcome_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.filename or '(sin nombre)'} [{self.outcome}]"
+
+
+class MailMessageScan(BaseModel):
+    """Memoria de escaneo: UN correo por buzon ya revisado. Sirve para no volver a descargar lo que ya se escaneo
+    completo (con la misma `scan_version` del motor) y como historial de lo que cada buzon ha recorrido. Un correo
+    solo queda `complete` si todos sus archivos se registraron sin error y no se corto por el tope del lote."""
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    mailbox_config = models.ForeignKey(
+        "empresa.MailInboxConfig", on_delete=models.CASCADE, related_name="message_scans"
+    )
+    message_uid = models.BigIntegerField()
+    uid_validity = models.BigIntegerField(
+        null=True, blank=True, help_text=_("UIDVALIDITY de la carpeta (reservado para F4).")
+    )
+    message_id_header = models.CharField(max_length=255, blank=True, default="")
+    received_at = models.DateTimeField(null=True, blank=True)
+    asunto = models.CharField(max_length=500, blank=True, default="")
+    remitente = models.CharField(max_length=255, blank=True, default="")
+    run = models.ForeignKey(
+        MailIngestionRun,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="message_scans",
+        help_text=_("Ultima ejecucion que escaneo el correo."),
+    )
+    complete = models.BooleanField(default=False, db_index=True)
+    files_count = models.PositiveIntegerField(default=0)
+    errors_count = models.PositiveIntegerField(default=0)
+    scan_version = models.PositiveSmallIntegerField(default=1)
+    scanned_at = models.DateTimeField(default=timezone.now)
+    times_scanned = models.PositiveIntegerField(default=1)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Correo escaneado")
+        verbose_name_plural = _("Correos escaneados")
+        ordering = ("-scanned_at",)
+        constraints = [
+            models.UniqueConstraint(
+                fields=["mailbox_config", "message_uid"], name="uq_mail_message_scan"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.mailbox_config_id}:{self.message_uid} ({'completo' if self.complete else 'parcial'})"

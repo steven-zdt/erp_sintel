@@ -54,7 +54,9 @@ def _tiene_segmento_padre(ruta: str) -> bool:
     return ".." in ruta.replace("\\", "/").split("/")
 
 
-def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
+def expand_archive(
+    file: ExtractedFileDTO, skipped: list[tuple[str, str]] | None = None
+) -> list[ExtractedFileDTO]:
     """
     Descomprime un archivo y retorna lista de archivos extraídos.
 
@@ -70,6 +72,8 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
 
     Args:
         file: ExtractedFileDTO con el archivo comprimido
+        skipped: lista opcional donde se anotan (miembro, motivo) los miembros que NO se extrajeron
+            (ruta insegura, demasiado grande, fallo al leerlo): sin ella esas omisiones solo iban al log.
 
     Returns:
         Lista de ExtractedFileDTO con archivos descomprimidos
@@ -128,13 +132,19 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
 
                 # Extraer cada archivo
                 for member_name in file_list:
+                    if member_name.endswith("/"):
+                        continue  # entrada de carpeta: no es un archivo
                     # WARNING: SEGURIDAD: Validar nombre de archivo (path traversal)
                     if _tiene_segmento_padre(member_name) or member_name.startswith("/"):
+                        if skipped is not None:
+                            skipped.append((member_name, "ruta insegura (path traversal)"))
                         continue  # Saltar archivos con path traversal
 
                     # Normalizar ruta
                     normalized = os.path.normpath(member_name).replace("\\", "/")
                     if normalized.startswith("/") or _tiene_segmento_padre(normalized):
+                        if skipped is not None:
+                            skipped.append((member_name, "ruta insegura (path traversal)"))
                         continue  # Saltar rutas normalizadas inválidas
 
                     try:
@@ -147,6 +157,8 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                                 "zip_member_rejected",
                                 extra={"member": normalized, "reason": "file_size_declared"},
                             )
+                            if skipped is not None:
+                                skipped.append((normalized, "excede el tamano maximo por archivo"))
                             continue  # Saltar archivos muy grandes
 
                         # Validar tamaño total acumulado
@@ -164,6 +176,8 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                                 "zip_member_rejected",
                                 extra={"member": normalized, "reason": "size_real_exceeds_limit"},
                             )
+                            if skipped is not None:
+                                skipped.append((normalized, "excede el tamano maximo por archivo"))
                             continue
                         total_size += len(file_content)
 
@@ -187,6 +201,8 @@ def expand_archive(file: ExtractedFileDTO) -> list[ExtractedFileDTO]:
                         logger.warning(
                             "zip_member_failed", extra={"member": member_name}, exc_info=True
                         )
+                        if skipped is not None:
+                            skipped.append((member_name, "no se pudo leer el archivo"))
                         continue
 
         elif file_type == "rar":

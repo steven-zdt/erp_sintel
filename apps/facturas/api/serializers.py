@@ -20,6 +20,7 @@ from apps.facturas.models import (
     FacturaImpuesto,
     ItemFactura,
     ItemNotaCredito,
+    MailAttachmentRecord,
     MailIngestionCandidate,
     MailIngestionRun,
     NotaCredito,
@@ -598,10 +599,29 @@ class MailIngestionRunCreateSerializer(_RangoFechasMixin, serializers.Serializer
     date_to = serializers.DateField(required=False, default=None, allow_null=True)
 
 
+_FILTRO_REMITENTE = serializers.RegexField(
+    r"^[A-Za-z0-9@._ -]{1,100}$",
+    required=False,
+    allow_null=True,
+    allow_blank=True,
+    default=None,
+    help_text=(
+        'Solo correos cuyo remitente o asunto mencionan este texto (p. ej. "siigo"). '
+        "Vacio = el filtro por defecto del sistema (MAILDIGESTER_SENDER_FILTER)."
+    ),
+)
+
+
 class MailIngestionSearchCreateSerializer(_RangoFechasMixin, serializers.Serializer):
     """Busqueda por rango de fechas con staging: las fechas son obligatorias."""
 
     config_uuid = serializers.UUIDField(help_text="uuid de MailInboxConfig (activa)")
+    sender_filter = _FILTRO_REMITENTE
+    rescan = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="Volver a descargar correos que la memoria de escaneo ya tiene completos.",
+    )
     date_from = serializers.DateField()
     date_to = serializers.DateField()
     limit_messages = serializers.IntegerField(
@@ -620,13 +640,63 @@ class MailIngestionSearchCreateSerializer(_RangoFechasMixin, serializers.Seriali
     )
 
 
+class MailIngestionReprocessCreateSerializer(serializers.Serializer):
+    """Reprocesar desde los archivos exportados a disco (sin conectarse al correo)."""
+
+    config_uuid = serializers.UUIDField(help_text="uuid de MailInboxConfig (activa)")
+
+
 class MailIngestionScanCreateSerializer(_RangoFechasMixin, serializers.Serializer):
     """Escaneo completo por periodos: el motor parte el rango en meses y encadena los lotes."""
 
     config_uuid = serializers.UUIDField(help_text="uuid de MailInboxConfig (activa)")
+    sender_filter = _FILTRO_REMITENTE
+    rescan = serializers.BooleanField(
+        required=False,
+        default=False,
+        help_text="Volver a descargar correos que la memoria de escaneo ya tiene completos.",
+    )
     date_from = serializers.DateField()
     date_to = serializers.DateField()
     tipo = serializers.ChoiceField(choices=["mes", "semana"], required=False, default="mes")
+
+
+class MailAttachmentRecordSerializer(serializers.ModelSerializer):
+    """Inventario por archivo de la ingesta por correo. Nunca expone la ruta en disco, solo si esta exportado."""
+
+    buzon_uuid = serializers.UUIDField(source="mailbox_config.uuid", read_only=True)
+    candidato_uuid = serializers.UUIDField(source="candidate.uuid", read_only=True, default=None)
+    exportado = serializers.SerializerMethodField()
+
+    class Meta:
+        model = MailAttachmentRecord
+        fields = (
+            "uuid",
+            "buzon_uuid",
+            "candidato_uuid",
+            "message_uid",
+            "message_id_header",
+            "received_at",
+            "asunto",
+            "remitente",
+            "attachment_index",
+            "member_path",
+            "filename",
+            "content_type",
+            "size_bytes",
+            "sha256",
+            "outcome",
+            "reason",
+            "documents_found",
+            "exportado",
+            "times_seen",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = fields
+
+    def get_exportado(self, obj) -> bool:
+        return bool(obj.stored_path)
 
 
 class MailIngestionRunListSerializer(serializers.ModelSerializer):

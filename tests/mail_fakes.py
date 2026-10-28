@@ -77,10 +77,19 @@ def adjunto(filename: str, content: bytes, content_type: str = "application/xml"
 class FakeIMAPClient:
     """Buzon en memoria: {uid: [adjuntos]}. Registra los mensajes finalizados."""
 
-    def __init__(self, mensajes: dict[int, list[dict]]):
+    def __init__(
+        self,
+        mensajes: dict[int, list[dict]],
+        remitentes: dict[int, str] | None = None,
+        partes_omitidas: dict[int, list[dict]] | None = None,
+    ):
         self.mensajes = mensajes
+        self.remitentes = remitentes or {}  # uid -> remitente (por defecto proveedor@example.com)
+        self.partes_omitidas = partes_omitidas or {}  # uid -> partes que el cliente real no entrego
         self.finalizados: list[int] = []
         self.conexiones = 0
+        self.descargados: list[int] = []  # uids cuyos adjuntos se pidieron: mide la memoria de escaneo
+        self.filtros_pedidos: list[str | None] = []
 
     def __call__(self):  # se usa como fabrica en lugar de la clase RealIMAPClient
         return self
@@ -96,7 +105,7 @@ class FakeIMAPClient:
             "id": str(uid),
             "uid": uid,
             "subject": f"Factura {uid}",
-            "from": "proveedor@example.com",
+            "from": self.remitentes.get(uid, "proveedor@example.com"),
             "date": "Mon, 15 Jan 2024 10:30:00 +0000",
         }
 
@@ -107,13 +116,24 @@ class FakeIMAPClient:
     def fetch_messages_by_date_range(self, date_from=None, date_to=None, limit=200):
         return [self._msg(u) for u in sorted(self.mensajes)[:limit]]
 
-    def search_uids_by_date_range(self, date_from=None, date_to=None):
-        return sorted(self.mensajes)
+    def search_uids_by_date_range(self, date_from=None, date_to=None, from_contains=None):
+        self.filtros_pedidos.append(from_contains)
+        if not from_contains:
+            return sorted(self.mensajes)
+        texto = from_contains.lower()
+        return sorted(
+            u
+            for u in self.mensajes
+            if texto in self._msg(u)["from"].lower() or texto in self._msg(u)["subject"].lower()
+        )
 
     def fetch_messages_by_uid_list(self, uids):
         return [self._msg(u) for u in uids if u in self.mensajes]
 
     def get_attachments(self, message):
+        self.descargados.append(message["uid"])
+        if message["uid"] in self.partes_omitidas:
+            message["_partes_omitidas"] = self.partes_omitidas[message["uid"]]
         return self.mensajes[message["uid"]]
 
     def finalize(self, message, *, mark_as_seen=False, move_to=None):

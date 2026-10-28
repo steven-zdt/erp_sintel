@@ -26,6 +26,7 @@ frontend no tenia llamadores (ver services/mail_ingestion_service.py).
 
 import logging
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
@@ -41,15 +42,22 @@ from apps.empresa.models import MailInboxConfig
 from apps.facturas.api.serializers import (
     DocumentProcessingSerializer,
     ImportSelectedCandidatesSerializer,
+    MailAttachmentRecordSerializer,
     MailIngestionCandidateSerializer,
+    MailIngestionReprocessCreateSerializer,
     MailIngestionRunCreateSerializer,
     MailIngestionRunDetailSerializer,
     MailIngestionRunListSerializer,
     MailIngestionScanCreateSerializer,
     MailIngestionSearchCreateSerializer,
 )
-from apps.facturas.models import DocumentProcessing, MailIngestionCandidate, MailIngestionRun
-from apps.facturas.services import mail_ingestion_service
+from apps.facturas.models import (
+    DocumentProcessing,
+    MailAttachmentRecord,
+    MailIngestionCandidate,
+    MailIngestionRun,
+)
+from apps.facturas.services import mail_ingestion_service, mail_inventory_service
 from apps.facturas.services.selectors import MAX_INLINE_BYTES
 from apps.perfil.services.crud_service import PerfilCRUDService
 
@@ -148,6 +156,29 @@ class MailIngestionSearchAPIView(_MailIngestionBase, APIView):
                 limit_messages=data["limit_messages"],
                 started_by=PerfilCRUDService.perfil_de(request.user),
                 after_uid=data.get("after_uid"),
+                sender_filter=data.get("sender_filter") or None,
+                rescan=data.get("rescan", False),
+            )
+        except MailInboxConfig.DoesNotExist:
+            return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
+        except mail_ingestion_service.IngestaEnCursoError as exc:
+            return self._en_curso(exc)
+        return self._aceptado(run)
+
+
+class MailIngestionReprocessAPIView(_MailIngestionBase, APIView):
+    """Analiza desde los archivos exportados a disco, sin tocar el correo (202). Deja los hallazgos en la bandeja."""
+
+    @extend_schema(
+        request=MailIngestionReprocessCreateSerializer, responses={202: OpenApiTypes.OBJECT}
+    )
+    def post(self, request):
+        serializer = MailIngestionReprocessCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            run = mail_ingestion_service.enqueue_reprocess_exported(
+                config_uuid=serializer.validated_data["config_uuid"],
+                started_by=PerfilCRUDService.perfil_de(request.user),
             )
         except MailInboxConfig.DoesNotExist:
             return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
@@ -171,6 +202,8 @@ class MailIngestionScanAPIView(_MailIngestionBase, APIView):
                 date_to=data["date_to"],
                 tipo=data["tipo"],
                 started_by=PerfilCRUDService.perfil_de(request.user),
+                sender_filter=data.get("sender_filter") or None,
+                rescan=data.get("rescan", False),
             )
         except MailInboxConfig.DoesNotExist:
             return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
@@ -196,6 +229,40 @@ class MailIngestionScanDetailAPIView(_MailIngestionBase, APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         return Response(resumen)
+
+
+class MailAttachmentRecordsAPIView(_MailIngestionBase, generics.ListAPIView):
+    """Inventario por archivo. Filtros: ?config_uuid= (buzon), ?run_uuid=, ?outcome=, ?message_uid=, ?sha256=."""
+
+    serializer_class = MailAttachmentRecordSerializer
+    queryset = MailAttachmentRecord.objects.none()
+
+    def get_queryset(self):
+        qs = MailAttachmentRecord.objects.select_related("mailbox_config", "candidate")
+        p = self.request.query_params
+        if p.get("config_uuid"):
+            qs = qs.filter(mailbox_config__uuid=p["config_uuid"])
+        if p.get("run_uuid"):
+            qs = qs.filter(run__uuid=p["run_uuid"])
+        if p.get("outcome"):
+            qs = qs.filter(outcome=p["outcome"])
+        if p.get("message_uid"):
+            qs = qs.filter(message_uid=p["message_uid"])
+        if p.get("sha256"):
+            qs = qs.filter(sha256=p["sha256"])
+        return qs.order_by("-id")
+
+
+class MailScanMemoryAPIView(_MailIngestionBase, APIView):
+    """Memoria e historial de escaneo de UN buzon (?config_uuid= obligatorio): correos y archivos recorridos."""
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    def get(self, request):
+        try:
+            config = MailInboxConfig.objects.get(uuid=request.query_params.get("config_uuid") or "")
+        except (MailInboxConfig.DoesNotExist, ValueError, DjangoValidationError):
+            return Response(_CONFIG_NO_ENCONTRADA, status=status.HTTP_404_NOT_FOUND)
+        return Response(mail_inventory_service.resumen_memoria(config))
 
 
 class MailIngestionRunsListAPIView(_MailIngestionBase, generics.ListAPIView):

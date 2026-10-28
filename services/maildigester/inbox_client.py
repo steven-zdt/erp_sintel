@@ -11,6 +11,7 @@ WARNING: FASE 2: Implementación real con imaplib (IMAP/IMAPS con STARTTLS).
 import contextlib
 import email
 import imaplib
+import re
 import ssl
 from email.header import decode_header
 from typing import Any, Protocol
@@ -348,8 +349,20 @@ class RealIMAPClient:
         except imaplib.IMAP4.error as e:
             raise MailboxConnectionError(f"Error IMAP al contar mensajes pendientes: {e}") from e
 
+    @staticmethod
+    def _criterio_remitente(texto: str) -> list[str]:
+        """`OR FROM "texto" SUBJECT "texto"`: correos cuyo remitente o asunto mencionan el texto (p. ej. "siigo").
+        Solo ASCII simple: el texto viaja dentro de comillas IMAP, no puede traer comillas ni saltos de linea."""
+        texto = (texto or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9@._ -]{1,100}", texto):
+            raise ValueError("El filtro de remitente solo admite letras, numeros, espacios y @ . _ -")
+        return ["OR", "FROM", f'"{texto}"', "SUBJECT", f'"{texto}"']
+
     def search_uids_by_date_range(
-        self, date_from: str | None = None, date_to: str | None = None
+        self,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        from_contains: str | None = None,
     ) -> list[int]:
         """
         Busca TODOS los UIDs en el rango de fechas (SINCE/BEFORE), SIN descargar
@@ -365,6 +378,8 @@ class RealIMAPClient:
         Args:
             date_from: Fecha ISO "YYYY-MM-DD" (inclusive). None = sin límite inferior.
             date_to: Fecha ISO "YYYY-MM-DD" (inclusive). None = sin límite superior.
+            from_contains: texto que debe aparecer en el remitente o en el asunto (p. ej. "siigo").
+                None = todos los correos del rango.
 
         Returns:
             Lista de UIDs (int) en orden ascendente, SIN truncar.
@@ -387,6 +402,8 @@ class RealIMAPClient:
                 criteria += ["SINCE", self._fecha_imap(date_from)]
             if date_to:
                 criteria += ["BEFORE", self._fecha_imap(date_to, sumar_dias=1)]
+            if from_contains:
+                criteria += self._criterio_remitente(from_contains)
 
             status, uid_list = self._connection.uid("search", None, *criteria)
             if status != "OK":
@@ -700,18 +717,26 @@ class RealIMAPClient:
             return []
 
         attachments = []
+        # Partes que NO se entregan como adjunto pero que no deben perderse sin rastro (F1): el pipeline las registra.
+        omitidas: list[dict[str, Any]] = []
 
         for part in msg_obj.walk():
-            # Verificar si es adjunto
+            if part.is_multipart():
+                continue
             disposition = part.get("Content-Disposition", "")
-            if "attachment" not in disposition.lower():
-                # También considerar partes con filename aunque no tengan Content-Disposition
-                filename = part.get_filename()
-                if not filename:
-                    continue
-
             filename = part.get_filename()
             if not filename:
+                # Una parte adjunta o de tipo aplicacion sin nombre (XML/PDF incrustado) ya no se descarta en silencio.
+                tipo = part.get_content_type()
+                if "attachment" in disposition.lower() or tipo.startswith("application/"):
+                    omitidas.append(
+                        {
+                            "filename": "",
+                            "content_type": tipo,
+                            "size_bytes": len(part.get_payload(decode=True) or b""),
+                            "reason": "parte adjunta sin nombre de archivo",
+                        }
+                    )
                 continue
 
             # Decodificar filename
@@ -721,6 +746,14 @@ class RealIMAPClient:
             try:
                 content = part.get_payload(decode=True)
                 if not content:
+                    omitidas.append(
+                        {
+                            "filename": filename,
+                            "content_type": part.get_content_type(),
+                            "size_bytes": 0,
+                            "reason": "adjunto con contenido vacio",
+                        }
+                    )
                     continue
 
                 content_type = part.get_content_type()
@@ -734,10 +767,20 @@ class RealIMAPClient:
                         "content": content,
                     }
                 )
-            except Exception:
-                # Saltar adjuntos que no se pueden decodificar
+            except Exception as exc:
+                # Un adjunto que no se puede decodificar queda registrado, no se pierde en silencio.
+                omitidas.append(
+                    {
+                        "filename": filename,
+                        "content_type": part.get_content_type(),
+                        "size_bytes": 0,
+                        "reason": f"no se pudo decodificar el adjunto: {exc}"[:200],
+                    }
+                )
                 continue
 
+        if omitidas:
+            message["_partes_omitidas"] = omitidas
         return attachments
 
     def finalize(
@@ -934,7 +977,10 @@ class StubInboxClient:
         return 0
 
     def search_uids_by_date_range(
-        self, date_from: str | None = None, date_to: str | None = None
+        self,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        from_contains: str | None = None,
     ) -> list[int]:
         """Simula la busqueda SIN truncar: el stub siempre expone 5 UIDs (1-5)."""
         if not self._connected:

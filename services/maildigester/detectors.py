@@ -179,7 +179,11 @@ def extract_xml_from_attacheddocument(xml_text: str) -> list[str]:
                 # Validar que el contenido decodificado sea XML válido y contenga Invoice
                 if (
                     decoded_text.strip().startswith("<?xml") or decoded_text.strip().startswith("<")
-                ) and ("<invoice" in decoded_text.lower() or "<creditnote" in decoded_text.lower()):
+                ) and (
+                    "<invoice" in decoded_text.lower()
+                    or "<creditnote" in decoded_text.lower()
+                    or "<debitnote" in decoded_text.lower()
+                ):
                     extracted_xmls.append(decoded_text)
 
             except Exception:
@@ -207,7 +211,11 @@ def extract_xml_from_attacheddocument(xml_text: str) -> list[str]:
                 # Verificar que sea XML válido
                 if (
                     decoded_text.strip().startswith("<?xml") or decoded_text.strip().startswith("<")
-                ) and ("<invoice" in decoded_text.lower() or "<creditnote" in decoded_text.lower()):
+                ) and (
+                    "<invoice" in decoded_text.lower()
+                    or "<creditnote" in decoded_text.lower()
+                    or "<debitnote" in decoded_text.lower()
+                ):
                     extracted_xmls.append(decoded_text)
             except Exception:
                 continue
@@ -245,8 +253,9 @@ def is_ubl_invoice(xml_text: str) -> bool:
     # Heurística 1: Debe contener elemento <Invoice> o <CreditNote>
     has_invoice = "<invoice" in xml_lower
     has_creditnote = "<creditnote" in xml_lower or "<credit_note" in xml_lower
+    has_debitnote = "<debitnote" in xml_lower or "<debit_note" in xml_lower
 
-    if not (has_invoice or has_creditnote):
+    if not (has_invoice or has_creditnote or has_debitnote):
         return False
 
     # Heurística 2: Debe mencionar namespace UBL 2.1
@@ -255,7 +264,54 @@ def is_ubl_invoice(xml_text: str) -> bool:
         "urn:oasis:names:specification:ubl:schema:xsd:invoice",
         "urn:oasis:names:specification:ubl:schema:xsd:creditnote-2",
         "urn:oasis:names:specification:ubl:schema:xsd:creditnote",
+        "urn:oasis:names:specification:ubl:schema:xsd:debitnote-2",
+        "urn:oasis:names:specification:ubl:schema:xsd:debitnote",
         "http://www.dian.gov.co/contratos/facturaelectronica/v1",
     ]
 
     return any(ns in xml_lower for ns in ubl_namespaces)
+
+
+_ETIQUETAS_UBL = (
+    "Invoice",
+    "CreditNote",
+    "DebitNote",
+    "ApplicationResponse",
+    "AttachedDocument",
+)
+
+
+def motivo_xml_sin_factura(xml_text: str) -> str:
+    """
+    Por que un XML no produjo ninguna factura: raiz del documento y, si es un AttachedDocument, los
+    documentos UBL que menciona (p. ej. un acuse `ApplicationResponse` sin la factura). Solo para el registro.
+    """
+    import re
+
+    if not xml_text or not xml_text.strip():
+        return "XML vacio"
+    sin_prologo = re.sub(r"<\?.*?\?>|<!--.*?-->", "", xml_text, flags=re.DOTALL)
+    raiz = re.search(r"<(?:[\w.-]+:)?([A-Za-z_][\w.-]*)", sin_prologo)
+    if not raiz:
+        return "no se encontro un elemento raiz XML"
+    nombre = raiz.group(1)
+    if nombre == "AttachedDocument":
+        presentes = [
+            e
+            for e in _ETIQUETAS_UBL
+            if e != "AttachedDocument" and re.search(rf"<(?:[\w.-]+:)?{e}\b", xml_text)
+        ]
+        return "AttachedDocument sin factura" + (
+            f" (contiene: {', '.join(presentes)})" if presentes else ""
+        )
+    return f"el documento raiz es <{nombre}>, no una factura ni nota credito"
+
+
+def tipo_documento_ubl(xml_text: str) -> str:
+    """`creditnote`, `debitnote` o `invoice` segun el elemento raiz del documento UBL."""
+    xml_lower = (xml_text or "").lower()
+    if "<creditnote" in xml_lower or "<credit_note" in xml_lower:
+        return "creditnote"
+    if "<debitnote" in xml_lower or "<debit_note" in xml_lower:
+        return "debitnote"
+    return "invoice"

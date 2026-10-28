@@ -124,7 +124,7 @@ def test_repetir_el_mismo_rango_no_duplica_ni_cambia_los_estados(buzon):
     run1.save()
     antes = sorted(MailIngestionCandidate.objects.values_list("sha256", "status"))
     for i in (2, 3):
-        run, _ = buscar(buzon, cliente, f"t{i}")
+        run, _ = buscar(buzon, cliente, f"t{i}", rescan=True)  # sin memoria: ejerce la huella
         run.status = "SUCCESS"
         run.save()
         assert run.counts["files_registered"] == 0 and run.counts["still_pending"] == 2
@@ -175,7 +175,7 @@ def test_lo_ya_importado_reaparece_como_ya_importado_no_como_pendiente(buzon, ap
     assert cand.status == "IMPORTED" and cand.factura == Factura.objects.get()
     run1.status = "SUCCESS"
     run1.save()
-    run2, _ = buscar(buzon, cliente, "t2")
+    run2, _ = buscar(buzon, cliente, "t2", rescan=True)  # sin memoria: ejerce la huella
     cand.refresh_from_db()
     assert (
         cand.status == "IMPORTED" and run2.counts["already_registered"] == 1
@@ -194,7 +194,7 @@ def test_una_factura_que_ya_existia_en_facturas_no_es_pendiente(buzon):
     MailIngestionCandidate.objects.all().delete()  # como si el XML nunca se hubiera visto por correo
     run1.status = "SUCCESS"
     run1.save()
-    run2, _ = buscar(buzon, cliente, "t2")
+    run2, _ = buscar(buzon, cliente, "t2", rescan=True)  # sin memoria: el correo se vuelve a leer
     cand = MailIngestionCandidate.objects.get()
     assert cand.status == "ALREADY_IMPORTED" and cand.factura == Factura.objects.get()
     assert run2.counts["already_imported"] == 1
@@ -214,7 +214,9 @@ def test_eliminar_de_la_bandeja_conserva_la_huella_y_no_reaparece(buzon, api_adm
 
     run1.status = "SUCCESS"
     run1.save()
-    run2, _ = buscar(buzon, cliente, "t2", date_from="2026-02-01", date_to="2026-02-28")
+    run2, _ = buscar(
+        buzon, cliente, "t2", date_from="2026-02-01", date_to="2026-02-28", rescan=True
+    )  # sin memoria: ejerce la huella
     assert MailIngestionCandidate.objects.count() == 1
     cand.refresh_from_db()
     assert cand.status == "IGNORED" and run2.counts["already_registered"] == 1

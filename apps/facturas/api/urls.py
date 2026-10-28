@@ -24,6 +24,7 @@ from rest_framework.routers import DefaultRouter
 from apps.facturas.api.conciliacion_views import ConciliacionDianViewSet
 from apps.facturas.api.propuesta_views import PropuestaCorreccionViewSet
 from apps.facturas.api.views_mail_ingestion import (
+    MailAttachmentRecordsAPIView,
     MailIngestionCandidateIgnoreAPIView,
     MailIngestionCandidateRevalidateAPIView,
     MailIngestionCandidateXMLAPIView,
@@ -31,6 +32,7 @@ from apps.facturas.api.views_mail_ingestion import (
     MailIngestionPendingAPIView,
     MailIngestionPendingImportAPIView,
     MailIngestionPendingSummaryAPIView,
+    MailIngestionReprocessAPIView,
     MailIngestionRunCandidatesAPIView,
     MailIngestionRunCreateAPIView,
     MailIngestionRunDetailAPIView,
@@ -39,6 +41,7 @@ from apps.facturas.api.views_mail_ingestion import (
     MailIngestionScanAPIView,
     MailIngestionScanDetailAPIView,
     MailIngestionSearchAPIView,
+    MailScanMemoryAPIView,
 )
 from apps.facturas.api.viewsets import FacturaViewSet, ItemFacturaViewSet, NotaCreditoViewSet
 
@@ -101,9 +104,22 @@ urlpatterns = [
     path(f"{_INGESTA}search/", MailIngestionSearchAPIView.as_view(), name="facturas_mail_search"),
     path(f"{_INGESTA}scan/", MailIngestionScanAPIView.as_view(), name="facturas_mail_scan"),
     path(
+        f"{_INGESTA}reprocesar/",
+        MailIngestionReprocessAPIView.as_view(),
+        name="facturas_mail_reprocess",
+    ),
+    path(
         f"{_INGESTA}scans/<uuid:scan_id>/",
         MailIngestionScanDetailAPIView.as_view(),
         name="facturas_mail_scan_detail",
+    ),
+    path(
+        f"{_INGESTA}attachments/",
+        MailAttachmentRecordsAPIView.as_view(),
+        name="facturas_mail_attachments",
+    ),
+    path(
+        f"{_INGESTA}memoria/", MailScanMemoryAPIView.as_view(), name="facturas_mail_scan_memory"
     ),
     path(f"{_INGESTA}runs/", MailIngestionRunsListAPIView.as_view(), name="facturas_mail_runs"),
     path(

@@ -15,8 +15,8 @@ def test_se_carga_desde_la_bandeja_lo_pendiente_de_cualquier_busqueda(buzon, api
     run1.status = "SUCCESS"
     run1.save()
     run2, _ = buscar(
-        buzon, {**cliente.mensajes, 2: [xml(2)]}, "t2"
-    )  # el F1 ya estaba (de la busqueda 1)
+        buzon, {**cliente.mensajes, 2: [xml(2)]}, "t2", rescan=True
+    )  # el F1 ya estaba (de la busqueda 1); sin memoria, se vuelve a leer y se reconoce por huella
     por = {c.numero: c for c in MailIngestionCandidate.objects.all()}
     assert por["F1"].run == run1 and por["F1"].last_seen_run == run2
     resp = api_admin.post(
