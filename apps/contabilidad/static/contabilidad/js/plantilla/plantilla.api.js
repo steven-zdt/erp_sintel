@@ -31,6 +31,12 @@
       return res.data;
     },
 
+    duplicar: async function (uuid) {
+      const res = await w.Sintel.Core.Http.request('POST', BASE + uuid + '/duplicar/', {});
+      if (!res.ok) throw res;
+      return res.data;
+    },
+
     create: async function (data) {
       const res = await w.Sintel.Core.Http.request('POST', BASE, data);
       if (!res.ok) throw res;

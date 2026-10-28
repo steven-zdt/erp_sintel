@@ -429,7 +429,7 @@ inyectar JS arbitrario.
         plantillas.map(function (p) {
           const sel = (autoSelectUuid && p.uuid === autoSelectUuid) ? ' selected' : '';
           return '<option value="' + p.uuid + '"' + sel + '>' +
-            (p.nombre || p.tipo_transaccion) + ' (' + (p.lineas_count || 0) + ' lineas)</option>';
+            (p.nombre || p.tipo_transaccion) + (p.clase ? ' · ' + p.clase : '') + ' (' + (p.lineas_count || 0) + ' lineas)</option>';
         }).join('');
       const badge = document.getElementById('plantillas-count-badge');
       if (badge) { badge.textContent = plantillas.length + ' plantilla(s)'; badge.style.removeProperty('display'); }

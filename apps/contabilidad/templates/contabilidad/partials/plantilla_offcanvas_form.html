@@ -57,7 +57,20 @@
               <option value="GASTO"  {% if plantilla.tipo_transaccion == 'GASTO'  %}selected{% endif %}>Gasto</option>
               <option value="NOMINA" {% if plantilla.tipo_transaccion == 'NOMINA' %}selected{% endif %}>Nomina</option>
             </select>
-            <div class="form-text">Al seleccionar un tipo, la plantilla pasa a modo automático (genera las lineas por si sola).</div>
+            <div class="form-text">Elige el tipo para que la plantilla aparezca al contabilizar esos documentos; tú la aplicas y revisas.</div>
+          </div>
+
+          <div class="col-md-7">
+            <label class="form-label fw-bold">Clase de documento <span class="text-muted fw-normal">(opcional)</span></label>
+            <input type="text" class="form-control" name="clase" maxlength="60" list="clases-plantilla"
+                   placeholder="Ej: Arriendo, PILA, Compra de inventario"
+                   value="{% if plantilla %}{{ plantilla.clase|default:'' }}{% endif %}">
+            <datalist id="clases-plantilla">
+              <option value="Arriendo"><option value="Seguridad social (PILA)"><option value="Honorarios">
+              <option value="Servicios públicos"><option value="Compra de inventario"><option value="Venta de servicios">
+              <option value="Venta de productos"><option value="Nómina mensual">
+            </datalist>
+            <div class="form-text">Puedes tener una plantilla activa por cada clase. Déjalo vacío para la plantilla general del tipo.</div>
           </div>
 
           <div class="col-md-2 d-flex align-items-end pb-1">

@@ -294,3 +294,40 @@ class TestPlantillasYRetenciones:
             {"app": "gastos", "modelo": "X", "id": "abc"},
         )
         assert resp.status_code == 400, resp.content
+
+
+@pytest.mark.django_db
+class TestPlantillasPorClase:
+    def _crear(self, api_admin, clase, activo=True, tipo="GASTO"):
+        return api_admin.post(
+            PLANTILLAS,
+            {"nombre": f"P {clase}", "tipo_transaccion": tipo, "clase": clase, "activo": activo},
+            format="json",
+        )
+
+    def test_una_activa_por_tipo_y_clase(self, api_admin):
+        assert self._crear(api_admin, "Arriendo").status_code == 201
+        r = self._crear(api_admin, "PILA")
+        assert r.status_code == 201, r.content
+        assert 400 <= self._crear(api_admin, "Arriendo").status_code < 500
+        assert self._crear(api_admin, "Arriendo", activo=False).status_code == 201
+
+    def test_duplicar_copia_lineas_como_borrador(self, api_admin, cuentas):
+        from apps.contabilidad.models import LineaPlantilla, PlantillaContable
+
+        origen = PlantillaContable.objects.create(
+            nombre="Origen", tipo_transaccion="GASTO", clase="Arriendo", activo=True
+        )
+        LineaPlantilla.objects.create(
+            plantilla=origen,
+            cuenta_contable=cuentas[0],
+            naturaleza="DEBE",
+            origen_valor="SALDO_BASE",
+            orden=1,
+        )
+        resp = api_admin.post(f"{PLANTILLAS}{origen.uuid}/duplicar/")
+        assert resp.status_code == 201, resp.content
+        copia = PlantillaContable.objects.get(uuid=resp.json()["uuid"])
+        assert copia.activo is False and copia.clase == "Arriendo"
+        assert copia.lineas.count() == 1
+        assert PlantillaContable.objects.filter(activo=True).count() == 1

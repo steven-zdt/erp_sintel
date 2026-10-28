@@ -1655,7 +1655,7 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
         ctx["plantilla_sugerida_uuid"] = ""
         ctx["sin_plantilla_activa"] = bool(
             tipo_motor and not PlantillaContableSelector.obtener_motor_plantilla(tipo_motor)
-        )
+        )  # hay alguna activa del tipo, de cualquier clase
 
         return Response(
             ctx,
@@ -2176,13 +2176,25 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
             return PlantillaContableSelector.get_qs_list()
         return PlantillaContableSelector.get_qs_detail()
 
+    @action(detail=True, methods=["post"], url_path="duplicar")
+    def duplicar(self, request, uuid=None):
+        """Copia la plantilla (con sus lineas) como borrador inactivo para personalizarla."""
+        try:
+            copia = self.service.duplicar_plantilla(self.get_object().uuid)
+            return Response(
+                {"uuid": str(copia.uuid), "nombre": copia.nombre},
+                status=status.HTTP_201_CREATED,
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
+
     @action(detail=False, methods=["post"], url_path="sugerir-desde-documento")
     def sugerir_desde_documento(self, request):
         """Arma (o reutiliza) una plantilla BORRADOR con las cuentas que las reglas proponen para
         este documento. Solo la crea el usuario al pedirlo; no queda activa hasta que la revise."""
         try:
             documento_id = int(request.data.get("documento_id"))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return Response(
                 {"documento_id": "Debe ser el numero del documento."},
                 status=status.HTTP_400_BAD_REQUEST,
@@ -2232,6 +2244,7 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
             plantilla = PlantillaContable(
                 nombre=data.get("nombre") or None,
                 tipo_transaccion=data.get("tipo_transaccion") or None,
+                clase=(data.get("clase") or "").strip(),
                 activo=_a_bool(data.get("activo", True)),
             )
             if not plantilla.nombre or not plantilla.tipo_transaccion:
@@ -2253,6 +2266,8 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
                 plantilla.nombre = data["nombre"] or None
             if "tipo_transaccion" in data:
                 plantilla.tipo_transaccion = data["tipo_transaccion"] or None
+            if "clase" in data:
+                plantilla.clase = (data["clase"] or "").strip()
             if "activo" in data:
                 plantilla.activo = _a_bool(data["activo"])
             plantilla.full_clean()

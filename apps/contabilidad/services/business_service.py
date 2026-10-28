@@ -10,6 +10,7 @@ Business Service para la app contabilidad (v3.5).
 import calendar
 import contextlib
 import logging
+import uuid as uuid_lib
 from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -1285,6 +1286,26 @@ class ContabilidadBusinessService:
         "NOMINA_POR_PAGAR": "TOTAL_DOCUMENTO",
         "PROVEEDOR_POR_PAGAR": "TOTAL_DOCUMENTO",
     }
+
+    @transaction.atomic
+    def duplicar_plantilla(self, plantilla_uuid):
+        """Copia una plantilla (y sus lineas) como borrador inactivo para personalizarla."""
+        from apps.contabilidad.models import PlantillaContable
+
+        origen = PlantillaContable.objects.get(uuid=plantilla_uuid)
+        copia = PlantillaContable.objects.create(
+            nombre=f"Copia de {origen.nombre or origen.tipo_transaccion or 'plantilla'}"[:100],
+            tipo_transaccion=origen.tipo_transaccion,
+            clase=origen.clase,
+            activo=False,
+        )
+        for linea in origen.lineas.all().order_by("orden"):
+            linea.pk = None
+            linea.id = None
+            linea.uuid = uuid_lib.uuid4()
+            linea.plantilla = copia
+            linea.save(force_insert=True)
+        return copia
 
     @transaction.atomic
     def inferir_y_crear_plantilla_desde_documento(

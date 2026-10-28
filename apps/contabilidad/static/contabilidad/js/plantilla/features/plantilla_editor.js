@@ -114,6 +114,7 @@
     return {
       nombre:           form.querySelector('[name="nombre"]')?.value?.trim() || null,
       tipo_transaccion: form.querySelector('[name="tipo_transaccion"]')?.value || null,
+      clase:            form.querySelector('[name="clase"]')?.value?.trim() || '',
       activo:           form.querySelector('[name="activo"]')?.checked !== false,
     };
   }

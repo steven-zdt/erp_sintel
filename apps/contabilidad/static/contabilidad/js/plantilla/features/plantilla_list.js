@@ -40,11 +40,12 @@
 
   function renderTipo(data, type, row) {
     var cfg = BADGE_TIPO[row.tipo_transaccion] || ['', row.tipo_transaccion || 'Resolver'];
-    return '<span class="erp-badge ' + cfg[0] + '">' + escapeHtml(cfg[1]) + '</span>';
+    var clase = row.clase ? ' <span class="small text-muted">· ' + escapeHtml(row.clase) + '</span>' : '';
+    return '<span class="erp-badge ' + cfg[0] + '">' + escapeHtml(cfg[1]) + '</span>' + clase;
   }
 
   function renderModo(data, type, row) {
-    if (row.modo === 'MOTOR' || row.tipo_transaccion) return '<span class="erp-badge erp-badge--info" title="Contabiliza solo, según estas reglas"><i class="bi bi-cpu"></i>Automática</span>';
+    if (row.modo === 'MOTOR' || row.tipo_transaccion) return '<span class="erp-badge erp-badge--info" title="Guarda las cuentas; tú la aplicas y revisas al contabilizar"><i class="bi bi-journal-check"></i>Cuentas guardadas</span>';
     return '<span class="erp-badge" title="Se elige la cuenta al contabilizar"><i class="bi bi-hand-index"></i>Manual</span>';
   }
 
@@ -70,6 +71,8 @@
       '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
       '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Editar" aria-label="Editar plantilla"><i class="bi bi-pencil"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-duplicar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
+      '" title="Duplicar para personalizar" aria-label="Duplicar plantilla"><i class="bi bi-files"></i></button>' +
       '<button type="button" class="btn btn-outline-danger btn-eliminar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Eliminar" aria-label="Eliminar plantilla"><i class="bi bi-trash"></i></button>' +
       '</div>';
@@ -93,7 +96,7 @@
       order: [[4, 'desc']],
       emptyTable: '<div class="erp-empty"><i class="bi bi-cpu"></i>' +
         '<strong>Aún no hay plantillas</strong>' +
-        'Crea una con «Nueva plantilla» para que un tipo de documento se contabilice solo.</div>',
+        'Crea una con «Nueva plantilla» para tener a mano las cuentas de un tipo de documento.</div>',
       zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
         '<strong>No encontramos plantillas con ese filtro</strong>' +
         'Prueba otro tipo o estado.</div>',
@@ -120,6 +123,7 @@
       const btnVer = ev.target.closest('.btn-ver-plantilla');
       const btnEditar = ev.target.closest('.btn-editar-plantilla');
       const btnEliminar = ev.target.closest('.btn-eliminar-plantilla');
+      const btnDuplicar = ev.target.closest('.btn-duplicar-plantilla');
 
       if (btnVer) {
         ev.preventDefault();
@@ -132,6 +136,21 @@
         ev.preventDefault();
         const uuid = btnEditar.dataset.uuid;
         if (uuid) htmxLoad(`${API_URL}${uuid}/render-offcanvas/editar/`, 'offcanvas-plantilla-editar');
+        return;
+      }
+
+      if (btnDuplicar) {
+        ev.preventDefault();
+        const uuid = btnDuplicar.dataset.uuid;
+        if (!uuid) return;
+        try {
+          const copia = await w.PlantillaAPI.duplicar(uuid);
+          w.notyf?.success('Plantilla duplicada. Edítala y actívala cuando esté lista.');
+          reload();
+          htmxLoad(`${API_URL}${copia.uuid}/render-offcanvas/editar/`, 'offcanvas-plantilla-editar');
+        } catch (e) {
+          w.notyf?.error('No se pudo duplicar la plantilla.');
+        }
         return;
       }
 

@@ -139,6 +139,7 @@ PLANTILLA_LIST_FIELDS = (
     "uuid",
     "nombre",
     "tipo_transaccion",
+    "clase",
     "activo",
     "created_at",
 )
@@ -148,6 +149,7 @@ PLANTILLA_DETAIL_FIELDS = (
     "uuid",
     "nombre",
     "tipo_transaccion",
+    "clase",
     "activo",
     "cuenta_debe_codigo",
     "cuenta_credito_codigo",
@@ -1065,20 +1067,18 @@ class PlantillaContableSelector:
     @staticmethod
     def obtener_motor_plantilla(
         tipo_motor: str,
+        clase: str = "",
     ) -> PlantillaContable | None:
         """
         Motor Fase 3: obtiene la PlantillaContable activa para el motor de
         partida doble completa. Filtra por tipo_transaccion (VENTA/COMPRA/GASTO/NOMINA)
         y hace prefetch de todas las lineas con sus cuentas para evitar N+1 queries.
         """
-        return (
-            PlantillaContable.objects.filter(
-                tipo_transaccion=tipo_motor,
-                activo=True,
-            )
-            .prefetch_related("lineas__cuenta_contable")
-            .first()
-        )
+        base = PlantillaContable.objects.filter(
+            tipo_transaccion=tipo_motor, activo=True
+        ).prefetch_related("lineas__cuenta_contable")
+        # La de la clase pedida; si no existe, la general del tipo y luego cualquiera del tipo.
+        return base.filter(clase=clase).first() or base.order_by("clase", "id").first()
 
     @staticmethod
     def get_qs_list():

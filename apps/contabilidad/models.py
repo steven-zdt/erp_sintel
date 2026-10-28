@@ -1287,6 +1287,16 @@ class PlantillaContable(BaseModel):
         verbose_name=_("Tipo de Transaccion"),
         help_text=_("Tipo de documento que usa esta plantilla: VENTA, COMPRA, GASTO o NOMINA"),
     )
+    clase = models.CharField(
+        max_length=60,
+        blank=True,
+        default="",
+        verbose_name=_("Clase de documento"),
+        help_text=_(
+            "Subtipo dentro del tipo (ej: Arriendo, PILA, Compra de inventario). "
+            "Permite una plantilla activa por cada clase."
+        ),
+    )
 
     class Meta(BaseModel.Meta):
         verbose_name = _("Plantilla Contable")
@@ -1298,9 +1308,9 @@ class PlantillaContable(BaseModel):
                 name="%(class)s_unique_regla_activo",
             ),
             models.UniqueConstraint(
-                fields=["tipo_transaccion"],
+                fields=["tipo_transaccion", "clase"],
                 condition=models.Q(activo=True) & models.Q(tipo_transaccion__isnull=False),
-                name="%(class)s_unique_tipo_transaccion_activo",
+                name="%(class)s_unique_tipo_clase_activo",
             ),
         ]
 
