@@ -58,7 +58,6 @@ class Empleado(BaseModel):
     # UUID Lookup Field (AGENTS.md §14)
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True, editable=False)
 
-
     # Identificación y Datos Personales
     tipo_documento = models.CharField(max_length=5, choices=TIPO_DOC)
     numero_documento = models.CharField(max_length=32, db_index=True)
@@ -186,7 +185,6 @@ class Contrato(BaseModel):
     # UUID Lookup Field (AGENTS.md §14)
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True, editable=False)
 
-
     # WARNING: FK a Empleado (sin limit_choices_to para permitir contratos históricos)
     empleado = models.ForeignKey(Empleado, on_delete=models.CASCADE, related_name="contratos")
 
@@ -288,7 +286,6 @@ class Devengo(BaseModel):
 
     # UUID Lookup Field (AGENTS.md §14)
     uuid = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True, editable=False)
-
 
     # FKs
     empleado = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name="nominas")
@@ -719,10 +716,10 @@ class PeriodoNomina(BaseModel):
             models.Index(fields=["periodo_mes"]),
         ]
         constraints = [
-            # Un solo periodo "vivo" por mes -- permite recrear el
-            # periodo del mismo mes si el anterior fue ANULADO.
+            # Un solo periodo "vivo" por mes y fecha de inicio (un periodo mensual o cada
+            # quincena) -- permite recrearlo si el anterior fue ANULADO.
             models.UniqueConstraint(
-                fields=["periodo_mes"],
+                fields=["periodo_mes", "fecha_inicio"],
                 condition=~Q(estado="ANULADO"),
                 name="uniq_periodo_nomina_activo_mes",
             )
@@ -764,9 +761,7 @@ class EmpleadoImportBatch(BaseModel):
     )
 
     filename = models.CharField(max_length=255, verbose_name=_("Nombre de archivo"))
-    format = models.CharField(
-        max_length=10, verbose_name=_("Formato"), help_text=_("csv|xls|xlsx")
-    )
+    format = models.CharField(max_length=10, verbose_name=_("Formato"), help_text=_("csv|xls|xlsx"))
     sha256 = models.CharField(
         max_length=64,
         db_index=True,
@@ -894,4 +889,6 @@ class EmpleadoImportRow(BaseModel):
         ordering = ["batch", "row_number"]
 
     def __str__(self):
-        return f"EmpleadoImportRow(batch={self.batch_id}, row={self.row_number}, status={self.status})"
+        return (
+            f"EmpleadoImportRow(batch={self.batch_id}, row={self.row_number}, status={self.status})"
+        )

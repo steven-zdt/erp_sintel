@@ -1215,7 +1215,7 @@ class PeriodoNominaBusinessService:
             if "uniq_periodo_nomina_activo_mes" in str(exc):
                 raise ValidationError(
                     {
-                        "periodo_mes": f"Ya existe un periodo de nomina activo para {data.get('periodo_mes')}."
+                        "periodo_mes": f"Ya existe un periodo de nomina activo para {data.get('periodo_mes')} que inicia el {data.get('fecha_inicio')}."
                     }
                 ) from exc
             raise
