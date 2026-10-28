@@ -533,16 +533,26 @@ class CuentasPagarBusinessService:
                 "uuid",
                 "numero",
                 "proveedor_uuid",
+                "emisor_nit",
+                "emisor_razon_social",
                 "total",
                 "fecha_emision",
                 "payment_due_date",
             )
             .first()
         )
-        if not factura or not factura.proveedor_uuid:
+        if not factura:
             return None
 
-        proveedor = Proveedor.objects.filter(uuid=factura.proveedor_uuid).only("id").first()
+        proveedor = None
+        if factura.proveedor_uuid:
+            proveedor = Proveedor.objects.filter(uuid=factura.proveedor_uuid).only("id").first()
+        elif factura.emisor_nit and factura.emisor_razon_social:
+            # La factura aun no esta ligada a un proveedor (ingesta por XML/correo): se resuelve
+            # por el NIT del emisor, o se crea con los datos de la factura.
+            proveedor, _creado = ProveedorBusinessService.resolver_o_crear_desde_factura_compra(
+                factura.emisor_nit, factura.emisor_razon_social
+            )
         if not proveedor:
             return None
 
@@ -795,7 +805,12 @@ class CuentasPagarBusinessService:
         for f in candidatas:
             try:
                 CuentasPagarBusinessService.registrar_abono(
-                    str(f.uuid), f.saldo, nota, fecha=fecha, origen="LOTE", contabilizar=contabilizar
+                    str(f.uuid),
+                    f.saldo,
+                    nota,
+                    fecha=fecha,
+                    origen="LOTE",
+                    contabilizar=contabilizar,
                 )
                 resultado["pagadas"] += 1
             except Exception as exc:  # una fila mala no frena el lote

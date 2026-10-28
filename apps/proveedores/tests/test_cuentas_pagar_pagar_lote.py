@@ -64,3 +64,25 @@ def test_api_simular_aplicar_y_visor_no_escribe(cuentas, api_admin, api_visor):
     assert api_visor.post(URL, {"modo": "aplicar"}, format="json").status_code == 403
     r = api_admin.post(URL, {"modo": "aplicar"}, format="json")
     assert r.status_code == 200 and r.json()["pagadas"] == 2
+
+
+def test_factura_sin_proveedor_vinculado_se_paga_creando_el_proveedor_por_su_nit(empresa):
+    from apps.facturas.models import Factura
+
+    Factura.objects.create(
+        numero="FSP-1",
+        consecutivo=1,
+        fecha_emision=timezone.now(),
+        emisor_nit="900123123",
+        emisor_razon_social="Emisor Sin Vincular SAS",
+        receptor_nit="900000000",
+        receptor_razon_social="Empresa Receptora",
+        naturaleza="COMPRA",
+        total=Decimal("5000.00"),
+        payment_due_date=timezone.now().date(),
+    )
+    r = CuentasPagarBusinessService.pagar_lote(aplicar=True, contabilizar=False)
+    assert r["pagadas"] == 1 and not r["errores"], r
+    assert Proveedor.objects.filter(numero_documento="900123123").exists()
+    assert CuentasPagar.objects.get(numero_factura="FSP-1").estado_pago == "PAGADA"
+    assert CuentasPagarBusinessService.pagar_lote(aplicar=False)["cantidad"] == 0
