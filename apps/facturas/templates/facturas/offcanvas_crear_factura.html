@@ -233,7 +233,7 @@
     fileItems.innerHTML   = files.map((f, i) => `
       <div id="fi-${i}" class="file-item d-flex align-items-center gap-2 px-3 py-2 border-bottom small">
         <i class="bi bi-file-earmark-code text-primary flex-shrink-0"></i>
-        <span class="text-truncate flex-grow-1" title="${f.name}">${f.name}</span>
+        <span class="text-truncate flex-grow-1" title="${esc(f.name)}">${esc(f.name)}</span>
         <span class="text-muted flex-shrink-0">${(f.size/1024).toFixed(0)} KB</span>
         <span id="fs-${i}" class="badge bg-secondary flex-shrink-0">Pendiente</span>
         <button type="button" class="btn btn-link btn-sm text-muted p-0 flex-shrink-0"
@@ -277,8 +277,10 @@
           setStatus(i, 'duplicate', '<i class="bi bi-arrow-repeat text-warning"></i> Duplicada');
         } else {
           err++;
-          const msg = (body.detail || body.error || body.message || `Error ${res.status}`).toString().slice(0,70);
-          setStatus(i, 'error', `<i class="bi bi-x-circle-fill text-danger"></i> ${msg}`);
+          // El mensaje explica el motivo; el codigo (error) solo se usa si no hay mensaje.
+          const detalle = Array.isArray(body.detail) ? body.detail.join('; ') : body.detail;
+          const msg = (body.message || detalle || body.error || `Error ${res.status}`).toString();
+          setStatus(i, 'error', `<i class="bi bi-x-circle-fill text-danger"></i> <span title="${esc(msg)}">${esc(msg.slice(0, 90))}</span>`);
         }
       } catch(e) {
         err++;
@@ -309,6 +311,9 @@
   });
 
   // ── Helpers ────────────────────────────────────────────────────────────
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
   function setStatus(i, cls, html) {
     const item = document.getElementById(`fi-${i}`);
     const st   = document.getElementById(`fs-${i}`);
