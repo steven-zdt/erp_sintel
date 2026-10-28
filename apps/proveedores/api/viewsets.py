@@ -664,6 +664,8 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
                 aplicar=datos["modo"] == "aplicar",
                 observaciones=datos.get("observaciones", ""),
                 proveedor_uuid=datos.get("proveedor_uuid"),
+                fecha=datos.get("fecha"),
+                contabilizar=datos["contabilizar"],
             )
         except Exception as exc:
             return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)

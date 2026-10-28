@@ -19,6 +19,7 @@ _REGISTRO = {
     "facturas": ("apps.facturas", "facturas", "ExtractorFacturas"),
     "nomina": ("apps.empleados", "nomina", "ExtractorNomina"),
     "inventario": ("apps.inventario", "inventario", "ExtractorInventario"),
+    "pagos_proveedor": ("apps.proveedores", "pagos_proveedor", "ExtractorPagosProveedor"),
 }
 
 

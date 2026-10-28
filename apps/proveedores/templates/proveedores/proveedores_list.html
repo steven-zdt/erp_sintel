@@ -159,11 +159,26 @@
             <div class="modal-body">
               <p id="modal-pagar-cxp-resumen" class="mb-2"></p>
               <ul id="modal-pagar-cxp-muestra" class="small text-muted ps-3 mb-2"></ul>
-              <label class="form-label small mb-0" for="modal-pagar-cxp-nota">Nota (opcional)</label>
-              <input type="text" id="modal-pagar-cxp-nota" class="form-control form-control-sm" maxlength="200"
-                     placeholder="Ej: pagado por transferencia en enero">
+              <div class="row g-2 mb-2">
+                <div class="col-sm-5">
+                  <label class="form-label small mb-0" for="modal-pagar-cxp-fecha">Fecha del pago</label>
+                  <input type="date" id="modal-pagar-cxp-fecha" class="form-control form-control-sm">
+                </div>
+                <div class="col-sm-7">
+                  <label class="form-label small mb-0" for="modal-pagar-cxp-nota">Nota (opcional)</label>
+                  <input type="text" id="modal-pagar-cxp-nota" class="form-control form-control-sm" maxlength="200"
+                         placeholder="Ej: pagado por transferencia en enero">
+                </div>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="checkbox" id="modal-pagar-cxp-contabilizar" checked>
+                <label class="form-check-label small" for="modal-pagar-cxp-contabilizar">
+                  Registrar el pago en contabilidad (cancela la deuda contra el banco)
+                </label>
+              </div>
               <p class="small text-muted mt-2 mb-0">
                 La obligación queda en $0. Si después llega el extracto del banco, no se vuelve a descontar.
+                Desmarca la casilla solo si ya estaban pagadas antes de usar el ERP y no conoces la fecha.
               </p>
             </div>
             <div class="modal-footer">

@@ -745,7 +745,9 @@ class ContabilidadBusinessService:
         # periodo (cada extractor ya es la SSoT de "que falta contabilizar"
         # de su propia app -- no se reimplementa esa logica aqui, solo se
         # filtra por fecha del periodo).
-        extractores = extractores_disponibles("facturas", "gastos", "inventario", "nomina")
+        extractores = extractores_disponibles(
+            "facturas", "gastos", "inventario", "nomina", "pagos_proveedor"
+        )
         for nombre_app, ExtractorClass in extractores.items():
             try:
                 pendientes = ExtractorClass().extraer_pendientes()

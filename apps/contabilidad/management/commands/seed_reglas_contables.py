@@ -504,6 +504,19 @@ REGLAS_DEFECTO = [
         "cuenta_codigo": "238030",
         "descripcion": "Obligaciones laborales por pagar",
     },
+    # PAGO A PROVEEDORES (PAGO_PROVEEDOR): cancela la CxP contra el banco (Comprobante de Egreso)
+    {
+        "tipo_transaccion": "PAGO_PROVEEDOR",
+        "concepto": "PASIVO_COMPRA_GASTO",
+        "cuenta_codigo": "233595",
+        "descripcion": "Cancelacion de la cuenta por pagar al proveedor",
+    },
+    {
+        "tipo_transaccion": "PAGO_PROVEEDOR",
+        "concepto": "BANCOS_PAGO_PROVEEDOR",
+        "cuenta_codigo": "111005",
+        "descripcion": "Bancos moneda nacional (salida por pago a proveedor)",
+    },
 ]
 
 # Cuenta de gasto por cada Gasto.categoria_contable (ExtractorGastos la emite

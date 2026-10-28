@@ -451,6 +451,13 @@ class CuentasPagarPagarLoteSerializer(serializers.Serializer):
     )
     proveedor_uuid = serializers.UUIDField(required=False)
     observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+    fecha = serializers.DateField(
+        required=False, help_text="Fecha del pago (la del asiento); por defecto, hoy."
+    )
+    contabilizar = serializers.BooleanField(
+        default=True,
+        help_text="False: el pago baja la deuda pero no genera asiento (p. ej. pagadas antes del ERP).",
+    )
 
 
 class CuentasPagarAbonoSerializer(serializers.Serializer):

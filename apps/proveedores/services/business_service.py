@@ -586,12 +586,22 @@ class CuentasPagarBusinessService:
 
     @staticmethod
     @transaction.atomic
-    def registrar_abono(cuenta_pagar_uuid: str, monto, observaciones: str):
+    def registrar_abono(
+        cuenta_pagar_uuid: str,
+        monto,
+        observaciones: str,
+        fecha=None,
+        origen: str = "MANUAL",
+        contabilizar: bool = True,
+    ):
         """
         Registra un abono sobre una factura en Cuentas por Pagar.
-        Delega el recalculo del saldo y estado de pago al metodo save() del modelo.
+        Delega el recalculo del saldo y estado de pago al metodo save() del modelo y deja el
+        detalle (`PagoProveedor`) que Contabilidad lee para cancelar la deuda contra el banco.
         """
-        from apps.proveedores.models import CuentasPagar
+        from django.utils import timezone
+
+        from apps.proveedores.models import CuentasPagar, PagoProveedor
 
         resuelta = CuentasPagarBusinessService.resolver_cuenta_pagar(cuenta_pagar_uuid)
         cuenta_pagar_obj = (
@@ -625,6 +635,14 @@ class CuentasPagarBusinessService:
         # Se hace un save completo para asegurar que las validaciones y el calculo
         # dinamico de saldo y estado_pago de CuentasPagar.save() se ejecuten adecuadamente.
         cuenta_pagar_obj.save()
+        PagoProveedor.objects.create(
+            cuenta_pagar=cuenta_pagar_obj,
+            fecha=fecha or timezone.localdate(),
+            monto=monto_dec,
+            origen=origen,
+            observaciones=(observaciones or "")[:300],
+            contabilizar=contabilizar,
+        )
 
         return cuenta_pagar_obj
 
@@ -654,6 +672,17 @@ class CuentasPagarBusinessService:
         nota = f"Reverso de abono bancario por {reverso}. {motivo}".strip()
         cuenta.observaciones = f"{cuenta.observaciones} | {nota}" if cuenta.observaciones else nota
         cuenta.save()
+        from django.utils import timezone
+
+        from apps.proveedores.models import PagoProveedor
+
+        PagoProveedor.objects.create(
+            cuenta_pagar=cuenta,
+            fecha=timezone.localdate(),
+            monto=-reverso,
+            origen="BANCOS",
+            observaciones=nota[:300],
+        )
         return cuenta
 
     @staticmethod
@@ -715,10 +744,19 @@ class CuentasPagarBusinessService:
             cuenta_pagar_uuid=str(cuenta_pagar_obj.uuid),
             monto=monto_aplicable,
             observaciones=observaciones or "",
+            fecha=fecha,
+            origen="BANCOS",
         )
 
     @staticmethod
-    def pagar_lote(uuids=None, aplicar: bool = False, observaciones: str = "", proveedor_uuid=None):
+    def pagar_lote(
+        uuids=None,
+        aplicar: bool = False,
+        observaciones: str = "",
+        proveedor_uuid=None,
+        fecha=None,
+        contabilizar: bool = True,
+    ):
         """
         Pago rapido: salda por completo las obligaciones con saldo pendiente (todas, las de un
         proveedor o solo las `uuids` pedidas). Cada una pasa por `registrar_abono` (misma regla de
@@ -756,7 +794,9 @@ class CuentasPagarBusinessService:
         nota = observaciones or "Pago total registrado desde Cuentas por Pagar"
         for f in candidatas:
             try:
-                CuentasPagarBusinessService.registrar_abono(str(f.uuid), f.saldo, nota)
+                CuentasPagarBusinessService.registrar_abono(
+                    str(f.uuid), f.saldo, nota, fecha=fecha, origen="LOTE", contabilizar=contabilizar
+                )
                 resultado["pagadas"] += 1
             except Exception as exc:  # una fila mala no frena el lote
                 resultado["errores"].append({"numero_factura": f.numero, "error": str(exc)})

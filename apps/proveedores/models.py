@@ -345,6 +345,53 @@ class CuentasPagar(BaseModel):
         super().save(*args, **kwargs)
 
 
+class PagoProveedor(BaseModel):
+    """
+    Cada pago (o reverso) aplicado a una factura de compra: el hecho que Contabilidad lee
+    (Modelo Pull, ExtractorPagosProveedor) para cancelar la cuenta por pagar contra el banco.
+
+    `CuentasPagar.valor_pagado` sigue siendo el acumulado; este registro es el detalle con fecha.
+    Un reverso (p. ej. se desconcilia un egreso del banco) es un registro con monto NEGATIVO.
+    `contabilizar=False` deja el pago sin asiento (p. ej. facturas que ya estaban pagadas antes de
+    usar el ERP y cuya fecha real no se conoce): el contador decide si se contabiliza luego.
+    """
+
+    ORIGENES = [
+        ("MANUAL", "Pago o abono registrado a mano"),
+        ("LOTE", "Pago rapido (una o varias facturas)"),
+        ("BANCOS", "Conciliacion bancaria"),
+    ]
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    cuenta_pagar = models.ForeignKey(
+        CuentasPagar,
+        on_delete=models.PROTECT,
+        related_name="pagos",
+        verbose_name="Cuenta por pagar",
+    )
+    fecha = models.DateField(help_text="Fecha en que se pago (la del asiento contable).")
+    monto = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Valor pagado; negativo si es un reverso.",
+    )
+    origen = models.CharField(max_length=10, choices=ORIGENES, default="MANUAL")
+    observaciones = models.CharField(max_length=300, blank=True, default="")
+    contabilizar = models.BooleanField(
+        default=True,
+        help_text="Si es False, este pago no genera asiento contable.",
+    )
+
+    class Meta:
+        verbose_name = "Pago a proveedor"
+        verbose_name_plural = "Pagos a proveedores"
+        ordering = ["-fecha", "-id"]
+        indexes = [models.Index(fields=["contabilizar", "fecha"])]
+
+    def __str__(self):
+        return f"Pago {self.monto} a {self.cuenta_pagar.numero_factura} ({self.fecha})"
+
+
 class Representante(BaseModel):
     """
     Representante legal o encargado autorizado de un Proveedor.

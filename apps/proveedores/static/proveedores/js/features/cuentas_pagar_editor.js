@@ -188,6 +188,8 @@
       lista.appendChild(li);
     }
     modalEl.querySelector('#modal-pagar-cxp-nota').value = '';
+    modalEl.querySelector('#modal-pagar-cxp-fecha').value = new Date().toLocaleDateString('en-CA');
+    modalEl.querySelector('#modal-pagar-cxp-contabilizar').checked = true;
     const btn = modalEl.querySelector('#modal-pagar-cxp-confirmar');
     btn.disabled = false;
     btn.onclick = async function () {
@@ -195,7 +197,9 @@
       try {
         const r = await llamarPagoLote(Object.assign({
           modo: 'aplicar',
-          observaciones: modalEl.querySelector('#modal-pagar-cxp-nota').value
+          observaciones: modalEl.querySelector('#modal-pagar-cxp-nota').value,
+          fecha: modalEl.querySelector('#modal-pagar-cxp-fecha').value || undefined,
+          contabilizar: modalEl.querySelector('#modal-pagar-cxp-contabilizar').checked
         }, cuerpo));
         bootstrap.Modal.getOrCreateInstance(modalEl).hide();
         if (r.errores.length) {
