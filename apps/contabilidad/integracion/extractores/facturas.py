@@ -24,6 +24,32 @@ logger = logging.getLogger(__name__)
 TOLERANCIA_REDONDEO = Decimal("50")
 
 
+def fecha_corte_saldos_iniciales() -> date:
+    """Ultimo dia cubierto por el asiento de saldos iniciales (settings)."""
+    from django.conf import settings
+
+    return date.fromisoformat(str(settings.CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES))
+
+
+def facturas_contabilizables():
+    """Facturas que el Pull contable puede contabilizar (sin excluir las que ya tienen asiento).
+
+    Misma regla para el extractor y para la lista "Por contabilizar", para que no se desalineen:
+    ACEPTADA, tipo FE, no anulada por nota credito total, con valor, con base (no listado DIAN)
+    y emitida despues del corte de saldos iniciales.
+    """
+    return (
+        Factura.objects.filter(
+            estado="ACEPTADA",
+            tipo="FE",
+            fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
+        )
+        .exclude(id__in=ExtractorFacturas._facturas_anuladas_por_notas())
+        .exclude(total=0, subtotal=0)
+        .exclude(source_system="DIAN_LISTADO", subtotal=0)
+    )
+
+
 class ExtractorFacturas(AbstractExtractor):
     """
     Extractor para Facturas Electronicas y Notas de Credito.
@@ -53,20 +79,10 @@ class ExtractorFacturas(AbstractExtractor):
         anuladas = self._facturas_anuladas_por_notas()
 
         facturas = list(
-            Factura.objects.filter(
-                estado="ACEPTADA",
-                tipo="FE",
-            )
+            facturas_contabilizables()
             .exclude(
                 id__in=facturas_contabilizadas,
             )
-            # Factura anulada por notas credito: ni ella ni sus notas se contabilizan (ver abajo).
-            .exclude(id__in=anuladas)
-            # Factura de cero pesos: no genera movimientos, no hay nada que contabilizar.
-            .exclude(total=0, subtotal=0)
-            # Creada desde un listado DIAN (solo total, sin XML): sin base ni IVA no hay asiento correcto;
-            # se contabiliza cuando se cargue su XML.
-            .exclude(source_system="DIAN_LISTADO", subtotal=0)
             .only(
                 "id",
                 "numero",
@@ -91,6 +107,7 @@ class ExtractorFacturas(AbstractExtractor):
         notas = list(
             NotaCredito.objects.filter(
                 factura__estado="ACEPTADA",
+                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
             )
             .exclude(
                 id__in=notas_contabilizadas,

@@ -551,8 +551,12 @@ PENDIENTE_NOMINA_FIELDS = (
 
 
 def qs_facturas_pendientes():
-    """Facturas que aun no tienen AsientoContable asociado."""
-    from apps.facturas.models import Factura
+    """Facturas que el Pull contable contabilizara y aun no tienen AsientoContable asociado.
+
+    Usa la misma regla que el extractor (`facturas_contabilizables`): solo aceptadas, sin las
+    anuladas por nota credito, sin las de cero pesos y sin las anteriores al corte de saldos iniciales.
+    """
+    from apps.contabilidad.integracion.extractores.facturas import facturas_contabilizables
 
     ya_ids = AsientoContable.objects.filter(
         documento_origen_app="facturas",
@@ -560,7 +564,7 @@ def qs_facturas_pendientes():
         documento_origen_id__isnull=False,
     ).values_list("documento_origen_id", flat=True)
     return (
-        Factura.objects.all()
+        facturas_contabilizables()
         .exclude(id__in=ya_ids)
         .only(*PENDIENTE_FACTURA_FIELDS)
         .order_by("-fecha_emision")

@@ -422,6 +422,12 @@ CELERY_BEAT_SCHEDULE: dict = {
 # Nomina: actualizar cada enero (umbral 10 SMLMV de indemnizacion, CST art. 64).
 SMLMV_VIGENTE = os.getenv("SMLMV_VIGENTE", "1750000")
 
+# Contabilidad: los documentos emitidos hasta esta fecha (inclusive) ya estan en el asiento de saldos
+# iniciales; el Pull contable no los contabiliza de nuevo (formato AAAA-MM-DD).
+CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES = os.getenv(
+    "CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES", "2025-12-31"
+)
+
 # Pipeline de documentos (document_ingest + document_parser).
 FEATURE_DOCUMENT_PIPELINE = env_bool("FEATURE_DOCUMENT_PIPELINE", True)
 FEATURE_UPLOAD_DOCUMENT_ENDPOINT = env_bool("FEATURE_UPLOAD_DOCUMENT_ENDPOINT", False)
