@@ -684,6 +684,37 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
     @action(
         methods=["GET"],
         detail=False,
+        url_path="reporte-flujo-efectivo",
+        permission_classes=[IsAuthenticated],
+    )
+    def flujo_efectivo(self, request):
+        """
+        Estado de Flujos de Efectivo (metodo indirecto) con variaciones del balance, comparativo.
+        GET .../reporte-flujo-efectivo/?fecha_inicio=...&fecha_fin=... El flujo neto es el cambio real de efectivo
+        y `verificacion` lo comprueba contra la contabilidad.
+        """
+        entrada = EstadoResultadosNiifInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        return Response(
+            estados_financieros.a_json(
+                estados_financieros.flujo_efectivo(
+                    datos["fecha_inicio"],
+                    datos["fecha_fin"],
+                    datos.get("comparar_inicio"),
+                    datos.get("comparar_fin"),
+                    comparativo=not datos["sin_comparativo"],
+                )
+            ),
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        parameters=[EstadoResultadosNiifInputSerializer], responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
         url_path="reporte-estado-resultados-niif",
         permission_classes=[IsAuthenticated],
     )

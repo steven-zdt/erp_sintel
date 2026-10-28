@@ -313,3 +313,86 @@ def test_la_api_entrega_los_estados_y_valida_los_parametros(api_admin, api_visor
     )
     assert solo_uno.status_code in (400, 422)
     assert api_visor.get(f"{BASE}reporte-situacion-financiera/?corte=2025-12-31").status_code == 200
+
+
+# ------------------------------------------------------------------ flujo de efectivo (fase B)
+def _flujo(r):
+    lineas = {f["clave"]: f for a in r["actividades"] for f in a["lineas"]}
+    totales = {a["clave"]: a["total"] for a in r["actividades"]}
+    return lineas, totales
+
+
+def test_el_flujo_de_efectivo_es_el_cambio_real_de_caja_de_2025(datos_2025):
+    """El PDF presenta como flujo neto el saldo final de caja (13.246.522); el cambio real es -27.047.029."""
+    r = ef.flujo_efectivo(date(2025, 1, 1), date(2025, 12, 31))
+    lineas, totales = _flujo(r)
+    assert lineas["utilidad_ejercicio"]["valor"] == UTILIDAD_2025
+    assert lineas["depreciacion_amortizacion"]["valor"] == D("0.00")
+    # Variaciones, no saldos: la cartera subio 41.443.586 (consume caja) y los inventarios no cambiaron.
+    assert lineas["var_cuentas_por_cobrar"]["valor"] == D("-41443586.00")
+    assert lineas["var_inventarios"]["valor"] == D("0.00")
+    assert lineas["var_cuentas_por_pagar"]["valor"] == D("1190000.00")
+    assert lineas["var_impuestos"]["valor"] == D("-7207911.00")
+    assert lineas["var_beneficios_empleados"]["valor"] == D("5503653.00")
+    assert totales["OPERACION"]["valor"] == D("8207465.01")
+    assert lineas["adquisicion_ppe"]["valor"] == D("-14124520.00")
+    assert lineas["var_otros_activos_no_corrientes"]["valor"] == D("110066.00")
+    assert totales["INVERSION"]["valor"] == D("-14014454.00")
+    # Lo que el patrimonio cambio por encima de la utilidad: el reparto de la utilidad de 2024 y otros ajustes.
+    assert lineas["distribucion_utilidades"]["valor"] == D("-21240040.01")
+    assert lineas["aportes_patrimonio"]["valor"] == D("0.00")
+    resumen = r["resumen"]
+    assert resumen["flujo_neto"]["valor"] == D("-27047029.00")
+    assert (resumen["efectivo_inicial"]["valor"], resumen["efectivo_final"]["valor"]) == (
+        D("40293551.00"),
+        D("13246522.00"),
+    )
+    assert r["verificacion"] == {"cuadra": True, "diferencia": D("0.00")}
+
+
+def test_el_comparativo_del_flujo_tambien_cuadra(datos_2025):
+    r = ef.flujo_efectivo(date(2025, 1, 1), date(2025, 12, 31))
+    assert (r["comparar_inicio"], r["comparar_fin"]) == ("2024-01-01", "2024-12-31")
+    resumen = r["resumen"]
+    # En 2024 la caja pasa de 0 (no hay datos antes de la apertura) a 40.293.551.
+    assert resumen["efectivo_final"]["valor_anterior"] == D("40293551.00")
+    assert resumen["flujo_neto"]["valor_anterior"] == D("40293551.00")
+    assert resumen["flujo_neto"]["variacion_absoluta"] == D("-67340580.00")
+    sin = ef.flujo_efectivo(date(2025, 1, 1), date(2025, 12, 31), comparativo=False)
+    assert sin["comparar_inicio"] is None and sin["resumen"]["flujo_neto"]["valor_anterior"] is None
+
+
+def test_la_depreciacion_se_suma_a_la_utilidad_y_la_compra_de_activos_la_descuenta():
+    """Compra de un activo por 1.000 y depreciacion de 100: la caja baja 1.000, no 1.100 ni 900."""
+    _asiento(date(2025, 2, 1), [("152405", D("1000"), D(0)), ("111005", D(0), D("1000"))])
+    _asiento(date(2025, 3, 1), [("516005", D("100"), D(0)), ("159205", D(0), D("100"))])
+    r = ef.flujo_efectivo(date(2025, 1, 1), date(2025, 12, 31), comparativo=False)
+    lineas, _ = _flujo(r)
+    assert lineas["utilidad_ejercicio"]["valor"] == D("-100.00")
+    assert lineas["depreciacion_amortizacion"]["valor"] == D("100.00")
+    assert lineas["adquisicion_ppe"]["valor"] == D("-1000.00")
+    assert r["resumen"]["flujo_neto"]["valor"] == D("-1000.00")
+    assert r["verificacion"]["cuadra"] is True
+
+
+def test_un_prestamo_y_un_aporte_son_actividades_de_financiacion():
+    _asiento(date(2025, 2, 1), [("111005", D("5000"), D(0)), ("210505", D(0), D("5000"))])
+    _asiento(date(2025, 2, 2), [("111005", D("2000"), D(0)), ("310505", D(0), D("2000"))])
+    r = ef.flujo_efectivo(date(2025, 1, 1), date(2025, 12, 31), comparativo=False)
+    lineas, totales = _flujo(r)
+    assert lineas["var_obligaciones_financieras"]["valor"] == D("5000.00")
+    assert lineas["aportes_patrimonio"]["valor"] == D("2000.00")
+    assert totales["FINANCIACION"]["valor"] == D("7000.00") == r["resumen"]["flujo_neto"]["valor"]
+    assert r["verificacion"]["cuadra"] is True
+
+
+def test_la_api_del_flujo_de_efectivo(api_admin, datos_2025):
+    ok = api_admin.get(
+        f"{BASE}reporte-flujo-efectivo/?fecha_inicio=2025-01-01&fecha_fin=2025-12-31"
+    )
+    assert ok.status_code == 200
+    cuerpo = ok.json()
+    assert cuerpo["resumen"]["flujo_neto"]["valor"] == "-27047029.00"
+    assert cuerpo["verificacion"]["cuadra"] is True
+    assert [a["clave"] for a in cuerpo["actividades"]] == ["OPERACION", "INVERSION", "FINANCIACION"]
+    assert api_admin.get(f"{BASE}reporte-flujo-efectivo/").status_code in (400, 422)

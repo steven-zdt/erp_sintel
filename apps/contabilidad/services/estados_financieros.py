@@ -587,6 +587,186 @@ def estado_resultados(
     }
 
 
+# --------------------------------------------------------------------------------------------------------------------
+# Estado de Flujos de Efectivo (metodo indirecto)
+# --------------------------------------------------------------------------------------------------------------------
+DEPRECIACION_PREFIJOS = (
+    "5160",
+    "5165",
+    "5199",
+)  # gastos que no mueven caja: se suman a la utilidad
+
+OPERACION = "OPERACION"
+INVERSION = "INVERSION"
+FINANCIACION = "FINANCIACION"
+
+# (clave, etiqueta, actividad). Cada valor se calcula en `_flujo_periodo` a partir de las VARIACIONES entre el corte
+# anterior al periodo y el corte final: un aumento de un activo consume caja; un aumento de un pasivo la genera.
+LINEAS_FLUJO = [
+    ("utilidad_ejercicio", "Utilidad (pérdida) del ejercicio", OPERACION),
+    ("depreciacion_amortizacion", "Depreciación, amortización y provisiones", OPERACION),
+    ("var_cuentas_por_cobrar", "(Aumento) disminución en cuentas por cobrar", OPERACION),
+    ("var_inventarios", "(Aumento) disminución en inventarios", OPERACION),
+    (
+        "var_otros_activos_corrientes",
+        "(Aumento) disminución en otros activos corrientes",
+        OPERACION,
+    ),
+    ("var_cuentas_por_pagar", "Aumento (disminución) en cuentas por pagar", OPERACION),
+    ("var_impuestos", "Aumento (disminución) en impuestos por pagar", OPERACION),
+    ("var_beneficios_empleados", "Aumento (disminución) en beneficios a empleados", OPERACION),
+    (
+        "var_otros_pasivos_corrientes",
+        "Aumento (disminución) en otros pasivos corrientes",
+        OPERACION,
+    ),
+    ("adquisicion_ppe", "Adquisición de propiedades, planta y equipo", INVERSION),
+    ("var_inversiones", "(Aumento) disminución en inversiones en sociedades", INVERSION),
+    (
+        "var_otros_activos_no_corrientes",
+        "(Aumento) disminución en otros activos no corrientes",
+        INVERSION,
+    ),
+    (
+        "var_obligaciones_financieras",
+        "Aumento (disminución) en obligaciones financieras",
+        FINANCIACION,
+    ),
+    ("aportes_patrimonio", "Aportes de capital y otros movimientos de patrimonio", FINANCIACION),
+    (
+        "distribucion_utilidades",
+        "Distribución de utilidades y otros movimientos de resultados acumulados",
+        FINANCIACION,
+    ),
+]
+ACTIVIDADES_FLUJO = [
+    (OPERACION, "Actividades de operación", "Efectivo generado por actividades de operación"),
+    (INVERSION, "Actividades de inversión", "Efectivo utilizado en actividades de inversión"),
+    (FINANCIACION, "Actividades de financiación", "Efectivo de actividades de financiación"),
+]
+
+
+def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal, Decimal]:
+    """({linea: valor}, efectivo al inicio, efectivo al final) del periodo."""
+    antes, _, _ = _saldos_esf(inicio - timedelta(days=1))
+    despues, _, _ = _saldos_esf(fin)
+
+    def delta(*claves) -> Decimal:
+        return sum((despues.get(c, CERO) - antes.get(c, CERO) for c in claves), CERO)
+
+    utilidad = _valores_er(inicio, fin)[0]["utilidad_neta"]
+    depreciacion = CERO
+    for codigo, (debe, haber) in _saldos(fin, inicio).items():
+        if codigo.startswith(DEPRECIACION_PREFIJOS):
+            depreciacion += debe - haber
+
+    valores = {
+        "utilidad_ejercicio": utilidad,
+        "depreciacion_amortizacion": depreciacion,
+        "var_cuentas_por_cobrar": -delta("cuentas_por_cobrar"),
+        "var_inventarios": -delta("inventarios"),
+        "var_otros_activos_corrientes": -delta(
+            "otros_activos_financieros_corrientes", "otros_activos_no_financieros_corrientes"
+        ),
+        "var_cuentas_por_pagar": delta("cuentas_por_pagar"),
+        "var_impuestos": delta("pasivos_impuestos_corrientes", "pasivos_impuestos_diferidos"),
+        "var_beneficios_empleados": delta("beneficios_empleados"),
+        "var_otros_pasivos_corrientes": delta("otros_pasivos_no_financieros_corrientes"),
+        # La PPE se presenta neta de depreciacion: lo comprado = variacion neta + depreciacion del periodo.
+        "adquisicion_ppe": -(delta("propiedades_planta_equipo") + depreciacion),
+        "var_inversiones": -delta("inversiones_sociedades"),
+        "var_otros_activos_no_corrientes": -delta("otros_activos", "activos_impuestos_diferidos"),
+        "var_obligaciones_financieras": delta(
+            "otros_pasivos_financieros_corrientes", "otros_pasivos_financieros_no_corrientes"
+        ),
+        "aportes_patrimonio": delta("capital_emitido", "superavit_revaluacion", "otras_reservas"),
+        # Lo que el patrimonio cambio por encima de la utilidad y de los aportes: dividendos, ajustes de periodos
+        # anteriores, etc.
+        "distribucion_utilidades": delta("ganancias_acumuladas", "ganancias_ejercicio") - utilidad,
+    }
+    return valores, antes.get("efectivo", CERO), despues.get("efectivo", CERO)
+
+
+def flujo_efectivo(
+    fecha_inicio: date,
+    fecha_fin: date,
+    comparar_inicio: date | None = None,
+    comparar_fin: date | None = None,
+    *,
+    comparativo: bool = True,
+) -> dict:
+    """
+    Estado de Flujos de Efectivo (indirecto) del periodo, con comparativo (por defecto el mismo rango del año anterior).
+    Se calcula con las variaciones del balance, asi que el flujo neto es el CAMBIO de efectivo y `verificacion` lo
+    comprueba contra el efectivo inicial y final de la contabilidad.
+    """
+    if comparativo:
+        comparar_inicio = comparar_inicio or _hace_un_anio(fecha_inicio)
+        comparar_fin = comparar_fin or _hace_un_anio(fecha_fin)
+    else:
+        comparar_inicio = comparar_fin = None
+    actual, inicial, final = _flujo_periodo(fecha_inicio, fecha_fin)
+    previo, inicial_prev, final_prev = (
+        _flujo_periodo(comparar_inicio, comparar_fin) if comparar_inicio else ({}, None, None)
+    )
+
+    def fila(clave, etiqueta, valor, valor_prev):
+        absoluta, relativa = _variacion(valor, valor_prev)
+        return {
+            "clave": clave,
+            "etiqueta": etiqueta,
+            "valor": _q(valor),
+            "valor_anterior": _q(valor_prev) if valor_prev is not None else None,
+            "variacion_absoluta": absoluta,
+            "variacion_relativa": relativa,
+        }
+
+    actividades = []
+    neto = neto_prev = CERO
+    for actividad, etiqueta, etiqueta_total in ACTIVIDADES_FLUJO:
+        claves = [(c, e) for c, e, a in LINEAS_FLUJO if a == actividad]
+        lineas = [
+            fila(c, e, actual[c], previo.get(c) if comparar_inicio else None) for c, e in claves
+        ]
+        total = sum((actual[c] for c, _ in claves), CERO)
+        total_prev = sum((previo[c] for c, _ in claves), CERO) if comparar_inicio else None
+        neto += total
+        neto_prev += total_prev if comparar_inicio else CERO
+        actividades.append(
+            {
+                "clave": actividad,
+                "etiqueta": etiqueta,
+                "lineas": lineas,
+                "total": fila(f"total_{actividad.lower()}", etiqueta_total, total, total_prev),
+            }
+        )
+
+    diferencia = (final - inicial) - neto
+    resumen = {
+        "flujo_neto": fila(
+            "flujo_neto",
+            "Aumento (disminución) neto de efectivo",
+            neto,
+            neto_prev if comparar_inicio else None,
+        ),
+        "efectivo_inicial": fila(
+            "efectivo_inicial", "Efectivo al inicio del periodo", inicial, inicial_prev
+        ),
+        "efectivo_final": fila(
+            "efectivo_final", "Efectivo al final del periodo", final, final_prev
+        ),
+    }
+    return {
+        "fecha_inicio": fecha_inicio.isoformat(),
+        "fecha_fin": fecha_fin.isoformat(),
+        "comparar_inicio": comparar_inicio.isoformat() if comparar_inicio else None,
+        "comparar_fin": comparar_fin.isoformat() if comparar_fin else None,
+        "actividades": actividades,
+        "resumen": resumen,
+        "verificacion": {"cuadra": abs(diferencia) < CENTAVO, "diferencia": _q(diferencia)},
+    }
+
+
 def a_json(reporte):
     """El mismo reporte con los importes como texto exacto ('142072048.00'): un float perderia centavos."""
     if isinstance(reporte, Decimal):
