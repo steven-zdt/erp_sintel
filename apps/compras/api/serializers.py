@@ -109,11 +109,20 @@ class OrdenCompraListSerializer(serializers.ModelSerializer):
     # sin esto no habia forma de distinguir de donde era cada fila.
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, default="")
     area_nombre = serializers.CharField(source="area.nombre", read_only=True, default="")
+    requisiciones_origen = serializers.SerializerMethodField()
 
     def get_documento_soporte_numero(self, obj) -> str:
         if obj.documento_soporte:
             return obj.documento_soporte.numero_documento_proveedor or ""
         return ""
+
+    def get_requisiciones_origen(self, obj) -> str:
+        """Numeros de las requisiciones que dieron origen a la orden (una orden puede tener varias)."""
+        return ", ".join(
+            v.requisicion.numero_documento
+            for v in obj.requisiciones_vinculadas.all()
+            if v.requisicion.numero_documento
+        )
 
     class Meta:
         model = OrdenCompra
@@ -135,6 +144,7 @@ class OrdenCompraListSerializer(serializers.ModelSerializer):
             "plantilla_nombre",
             "sede_nombre",
             "area_nombre",
+            "requisiciones_origen",
         )
         read_only_fields = fields
 

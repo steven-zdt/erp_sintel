@@ -154,9 +154,7 @@ class OrdenCompraSelector:
     """
 
     @staticmethod
-    def get_list(
-        search: str = None, estado: str = None, sede_ids=None, area_ids=None
-    ):
+    def get_list(search: str = None, estado: str = None, sede_ids=None, area_ids=None):
         """
         Retorna el listado de Ordenes de Compra filtrado y optimizado.
 
@@ -182,6 +180,7 @@ class OrdenCompraSelector:
                 *_SEDE_TRAVERSALS,
                 *_AREA_TRAVERSALS,
             )
+            .prefetch_related("requisiciones_vinculadas__requisicion")
         )
 
         if estado:
@@ -215,16 +214,12 @@ class OrdenCompraSelector:
         """
         Obtiene de manera preliminar el siguiente consecutivo disponible.
         """
-        max_consecutivo = OrdenCompra.objects.all().aggregate(
-            max_val=Max("consecutivo")
-        )["max_val"]
+        max_consecutivo = OrdenCompra.objects.all().aggregate(max_val=Max("consecutivo"))["max_val"]
 
         return (max_consecutivo + 1) if max_consecutivo is not None else 1
 
     @staticmethod
-    def get_disponibles_para_proyecto(
-        search: str = None, sede_ids=None, area_ids=None
-    ):
+    def get_disponibles_para_proyecto(search: str = None, sede_ids=None, area_ids=None):
         """
         Ordenes elegibles para el flujo 'Proyecto -> Agregar Orden de Compra'
         (PLAN_INTEGRACION_PROYECTOS_ORDENES_COMPRA_VENTA_OPCIONAL.md Paso
@@ -232,14 +227,17 @@ class OrdenCompraSelector:
         organizacional. Nunca descarga todas las Ordenes al navegador.
         """
         qs = (
-            filter_by_scope(OrdenCompra.objects.filter(estado="APROBADA", proyecto__isnull=True), sede_ids=sede_ids, area_ids=area_ids)
+            filter_by_scope(
+                OrdenCompra.objects.filter(estado="APROBADA", proyecto__isnull=True),
+                sede_ids=sede_ids,
+                area_ids=area_ids,
+            )
             .select_related("proveedor", "sede")
             .only(*ORDEN_COMPRA_LIST_FIELDS, *_PROVEEDOR_TRAVERSALS, *_SEDE_TRAVERSALS)
         )
         if search:
             qs = qs.filter(
-                Q(numero_documento__icontains=search)
-                | Q(proveedor__razon_social__icontains=search)
+                Q(numero_documento__icontains=search) | Q(proveedor__razon_social__icontains=search)
             )
         return qs.order_by("-fecha", "-consecutivo")
 
@@ -266,9 +264,9 @@ class OrdenCompraSelector:
         ANULADA del compromiso -- unico estado terminal negativo real (ver
         ESTADOS_ORDEN_ACTIVA en budget_control_service.py).
         """
-        ordenes_qs = OrdenCompra.objects.filter(
-            proyecto__uuid=proyecto_uuid
-        ).exclude(estado="ANULADA")
+        ordenes_qs = OrdenCompra.objects.filter(proyecto__uuid=proyecto_uuid).exclude(
+            estado="ANULADA"
+        )
 
         _CENTS = Decimal("0.01")
 

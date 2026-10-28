@@ -204,3 +204,15 @@ class OrdenVariasRequisicionesTests(SintelTestCase):
         a.refresh_from_db()
         self.assertEqual(a.estado, "APROBADA")
         self.assertEqual(a.items.first().cantidad_ordenada, Decimal("0"))
+
+    def test_listado_muestra_las_requisiciones_de_origen(self):
+        from apps.compras.api.serializers import OrdenCompraListSerializer
+        from apps.compras.services.selectors import OrdenCompraSelector
+
+        a = self._requisicion("1000")
+        b = self._requisicion("2000")
+        ok, orden, _ = self._orden([a, b], [(a, "4", "1000"), (b, "5", "2000")])
+        self.assertTrue(ok, orden)
+        fila = OrdenCompraListSerializer(OrdenCompraSelector.get_list(), many=True).data[0]
+        esperado = {a.numero_documento, b.numero_documento}
+        self.assertEqual(set(fila["requisiciones_origen"].split(", ")), esperado)

@@ -254,6 +254,7 @@
         { data: 'sede_nombre', title: 'Sede', visible: false },
         { data: 'total', title: 'Total', className: 'text-end', render: function (v) { return renderTotalOrden(v); } },
         { data: 'estado', title: 'Estado', render: renderEstadoOrden },
+        { data: 'requisiciones_origen', title: 'Requisiciones', orderable: false, searchable: false, className: 'small text-nowrap', render: function (v) { return v ? escapeHtmlOrden(v) : '<span class="text-muted">—</span>'; } },
         { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesOrden },
     ];
 
