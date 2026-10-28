@@ -1328,6 +1328,28 @@ class VentaBusinessService:
 
     @staticmethod
     @transaction.atomic
+    def sincronizar_estado_con_factura(factura) -> bool:
+        """La venta sigue el estado de su factura: si una nota credito la anula (ANULADA), la venta deja de
+        contarse como facturada/por cobrar y pasa a ANULADA; si la anulacion se revierte (se elimina la nota y la
+        factura vuelve a ACEPTADA), la venta vuelve a FACTURADA_DIAN. No toca stock (la nota credito ya devuelve
+        lo que trae en sus items) ni retenciones (conservan su foto, asi la reversion es exacta). Retorna True si
+        cambio la venta."""
+        venta = Venta.objects.filter(factura_asociada_id=factura.id).first()
+        if venta is None:
+            return False
+        if factura.estado == "ANULADA" and venta.estado == Venta.Estado.FACTURADA_DIAN:
+            nuevo = Venta.Estado.ANULADA
+        elif factura.estado == "ACEPTADA" and venta.estado == Venta.Estado.ANULADA:
+            nuevo = Venta.Estado.FACTURADA_DIAN
+        else:
+            return False
+        venta.estado = nuevo
+        venta.save(update_fields=["estado", "updated_at"])
+        logger.info("[VentaBS] Venta id=%s -> %s (factura %s %s)", venta.id, nuevo, factura.numero, factura.estado)
+        return True
+
+    @staticmethod
+    @transaction.atomic
     def anular_venta(venta_uuid: str) -> tuple:
         """Anula una Venta en estado BORRADOR."""
         try:

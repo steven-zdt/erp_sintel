@@ -396,3 +396,44 @@ class NotaCreditoAnulaFacturaTests(NotaCreditoPipelineSmokeTests):
         response = self.api_client.get(f"/api/v1/facturas/{self.factura.uuid}/")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.json()["nota_credito_info"])
+
+    def _venta_facturada(self):
+        from apps.clientes.models import Cliente
+        from apps.ventas.models import Venta
+
+        cliente = Cliente.objects.create(
+            tipo_persona="JURIDICA",
+            tipo_documento="NIT",
+            numero_documento="NC-VENTA-CLI",
+            razon_social="Cliente NC SAS",
+            regimen_tributario="ORDINARIO",
+        )
+        return Venta.objects.create(
+            cliente=cliente,
+            fecha_emision="2026-06-20",
+            numero_factura=self.factura.numero,
+            subtotal=Decimal("50000.00"),
+            total_neto=Decimal("59500.00"),
+            estado=Venta.Estado.FACTURADA_DIAN,
+            factura_asociada=self.factura,
+        )
+
+    @override_settings(FEATURE_XML_PIPELINE=True)
+    def test_la_venta_de_una_factura_anulada_por_nota_pasa_a_anulada_y_se_reactiva(self):
+        Factura.objects.filter(pk=self.factura.pk).update(total=Decimal("59500.00"))
+        venta = self._venta_facturada()
+        payload = self._subir_nota("TEST-CUDE-ANU-VENTA")
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, "ANULADA")
+
+        response = self.api_client.delete(f"/api/v1/facturas/notas-credito/{payload['uuid']}/")
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, "FACTURADA_DIAN")
+
+    @override_settings(FEATURE_XML_PIPELINE=True)
+    def test_la_venta_de_una_factura_con_nota_parcial_sigue_facturada(self):
+        venta = self._venta_facturada()
+        self._subir_nota("TEST-CUDE-ANU-VENTA-PARCIAL")  # 59.500 de 119.000
+        venta.refresh_from_db()
+        self.assertEqual(venta.estado, "FACTURADA_DIAN")

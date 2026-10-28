@@ -116,6 +116,10 @@
     }
 
     function renderACobrar(value, type, row) {
+        // Una venta anulada (p. ej. por la nota credito de su factura) no se cobra.
+        if (row.estado === 'ANULADA') {
+            return '<div class="erp-money erp-num erp-money--soft" title="Venta anulada: no se cobra">&mdash;</div>';
+        }
         // Total menos las retenciones del cliente: si no retiene nada coincide con el total,
         // asi que se atenua para que resalten solo las ventas con retenciones.
         var conRetencion = Number(row.total_retenciones) > 0;

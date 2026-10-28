@@ -239,6 +239,14 @@ class FacturaBusinessService:
             # La anulacion nacio de esta nota: sin ella la factura vuelve a estar vigente.
             factura.estado = Factura.Estado.ACEPTADA
             factura.save(update_fields=["estado", "updated_at"])
+            FacturaBusinessService._sincronizar_venta(factura)
+
+    @staticmethod
+    def _sincronizar_venta(factura) -> None:
+        """Ventas sigue el estado de su factura (import perezoso: ventas ya depende de facturas)."""
+        from apps.ventas.services.business_service import VentaBusinessService
+
+        VentaBusinessService.sincronizar_estado_con_factura(factura)
 
     @staticmethod
     def anular_factura_si_la_nota_cubre_el_total(nota: NotaCredito) -> bool:
@@ -249,6 +257,7 @@ class FacturaBusinessService:
             return False
         factura.estado = Factura.Estado.ANULADA
         factura.save(update_fields=["estado", "updated_at"])
+        FacturaBusinessService._sincronizar_venta(factura)
         return True
 
     @staticmethod
