@@ -29,6 +29,19 @@ from services.document_parser.xml_parser.core import xpath
 
 logger = logging.getLogger(__name__)
 
+# [S3] Tope de bytes ANTES de parsear: huge_tree=True quita los limites de libxml2, asi que
+# sin esto un adjunto de correo (hasta 50 MB) se cargaria entero en memoria. Es mayor que el
+# limite de subida HTTP (20 MB) y que cualquier UBL real con PDF embebido.
+MAX_UBL_BYTES = 25 * 1024 * 1024
+
+
+def _validar_tamano_ubl(size_bytes: int) -> None:
+    if size_bytes > MAX_UBL_BYTES:
+        raise ValueError(
+            f"El XML pesa {size_bytes / 1024 / 1024:.1f} MB y supera el maximo permitido "
+            f"de {MAX_UBL_BYTES // 1024 // 1024} MB."
+        )
+
 
 # --- Pre-validación de Idempotencia (Vía Rápida) ---
 
@@ -130,11 +143,14 @@ def _parse_xml(xml_input: str | bytes) -> etree._Element:
         no_network=True,
     )
     if isinstance(xml_input, bytes):
+        _validar_tamano_ubl(len(xml_input))
         # lxml detecta encoding desde declaración XML automáticamente
         root = etree.fromstring(xml_input, parser=parser)
     else:
         # Si es str, convertir a bytes asumiendo UTF-8 (fallback)
-        root = etree.fromstring(xml_input.encode("utf-8", errors="ignore"), parser=parser)
+        xml_bytes = xml_input.encode("utf-8", errors="ignore")
+        _validar_tamano_ubl(len(xml_bytes))
+        root = etree.fromstring(xml_bytes, parser=parser)
     return root
 
 
@@ -469,6 +485,7 @@ def _extraer_invoice_desde_attached_document(
         use_iterparse = xml_bytes and len(xml_bytes) > 2_000_000  # 2MB
 
         if use_iterparse:
+            _validar_tamano_ubl(len(xml_bytes))
             # Usar iterparse para archivos grandes - procesamiento por chunks
             try:
                 parser = etree.XMLParser(
