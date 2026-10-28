@@ -574,6 +574,44 @@ class ContabilizarManualInputSerializer(serializers.Serializer):
 # ============================================================================
 
 
+class SituacionFinancieraInputSerializer(serializers.Serializer):
+    """Estado de Situacion Financiera: fecha de corte y, opcionalmente, la del comparativo."""
+
+    corte = serializers.DateField()
+    comparar_con = serializers.DateField(
+        required=False, help_text="Por defecto, el mismo dia del año anterior."
+    )
+    sin_comparativo = serializers.BooleanField(required=False, default=False)
+    detalle = serializers.BooleanField(
+        required=False, default=False, help_text="Incluye las cuentas del PUC de cada rubro."
+    )
+
+
+class EstadoResultadosNiifInputSerializer(serializers.Serializer):
+    """Estado de Resultados NIIF: periodo y, opcionalmente, el periodo del comparativo."""
+
+    fecha_inicio = serializers.DateField()
+    fecha_fin = serializers.DateField()
+    comparar_inicio = serializers.DateField(required=False)
+    comparar_fin = serializers.DateField(required=False)
+    sin_comparativo = serializers.BooleanField(required=False, default=False)
+    detalle = serializers.BooleanField(required=False, default=False)
+
+    def validate(self, data):
+        if data["fecha_inicio"] > data["fecha_fin"]:
+            raise serializers.ValidationError("fecha_inicio no puede ser posterior a fecha_fin.")
+        desde, hasta = data.get("comparar_inicio"), data.get("comparar_fin")
+        if bool(desde) != bool(hasta):
+            raise serializers.ValidationError(
+                "El comparativo necesita comparar_inicio y comparar_fin juntos."
+            )
+        if desde and desde > hasta:
+            raise serializers.ValidationError(
+                "comparar_inicio no puede ser posterior a comparar_fin."
+            )
+        return data
+
+
 class ReporteFinancieroInputSerializer(serializers.Serializer):
     """Parámetros para generar reportes (Balance, P&G)."""
 

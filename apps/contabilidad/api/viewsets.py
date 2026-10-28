@@ -41,6 +41,7 @@ from apps.contabilidad.api.serializers import (
     CuentaContableDetailSerializer,
     CuentaContableListSerializer,
     DocumentoPendienteSerializer,
+    EstadoResultadosNiifInputSerializer,
     EstadoResultadosOutputSerializer,
     LibroDiarioSerializer,
     LineaPlantillaSerializer,
@@ -54,6 +55,7 @@ from apps.contabilidad.api.serializers import (
     RetencionDetailSerializer,
     RetencionesDeclaracionOutputSerializer,
     RetencionListSerializer,
+    SituacionFinancieraInputSerializer,
     TipoComprobanteDetailSerializer,
     TipoComprobanteListSerializer,
 )
@@ -71,6 +73,7 @@ from apps.contabilidad.models import (
     Retencion,
     TipoComprobante,
 )
+from apps.contabilidad.services import estados_financieros
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
 from apps.contabilidad.services.retenciones_service import RetencionesService
 from apps.contabilidad.services.selectors import (
@@ -643,6 +646,68 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         # Serialización de salida
         output = EstadoResultadosOutputSerializer(resultado)
         return Response(output.data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        parameters=[SituacionFinancieraInputSerializer], responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-situacion-financiera",
+        permission_classes=[IsAuthenticated],
+    )
+    def situacion_financiera(self, request):
+        """
+        Estado de Situacion Financiera NIIF (Grupo 2), comparativo, con notas, porcentajes y variaciones.
+        GET /api/v1/contabilidad/asientos-contables/reporte-situacion-financiera/?corte=YYYY-MM-DD
+        Solo cuenta asientos APROBADOS. `comparar_con` (por defecto el mismo dia del año anterior),
+        `sin_comparativo=true` y `detalle=true` (cuentas del PUC por rubro) son opcionales.
+        """
+        entrada = SituacionFinancieraInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        return Response(
+            estados_financieros.a_json(
+                estados_financieros.situacion_financiera(
+                    datos["corte"],
+                    datos.get("comparar_con"),
+                    comparativo=not datos["sin_comparativo"],
+                    detalle=datos["detalle"],
+                )
+            ),
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        parameters=[EstadoResultadosNiifInputSerializer], responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-estado-resultados-niif",
+        permission_classes=[IsAuthenticated],
+    )
+    def estado_resultados_niif(self, request):
+        """
+        Estado de Resultados NIIF por funcion (ingresos, costo, gastos de administracion y ventas, financieros,
+        impuesto), comparativo. GET .../reporte-estado-resultados-niif/?fecha_inicio=...&fecha_fin=...
+        """
+        entrada = EstadoResultadosNiifInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        return Response(
+            estados_financieros.a_json(
+                estados_financieros.estado_resultados(
+                    datos["fecha_inicio"],
+                    datos["fecha_fin"],
+                    datos.get("comparar_inicio"),
+                    datos.get("comparar_fin"),
+                    comparativo=not datos["sin_comparativo"],
+                    detalle=datos["detalle"],
+                )
+            ),
+            status=status.HTTP_200_OK,
+        )
 
     @action(
         detail=False,
