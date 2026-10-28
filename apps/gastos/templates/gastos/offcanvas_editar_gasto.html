@@ -283,6 +283,8 @@
                             <option value="LIMPEZA_ASEO" {% if instance.categoria_contable == 'LIMPEZA_ASEO' %}selected{% endif %}>Limpieza y Aseo</option>
                             <option value="TECNOLOGIA_INFORMATICA" {% if instance.categoria_contable == 'TECNOLOGIA_INFORMATICA' %}selected{% endif %}>Tecnología e Informática</option>
                             <option value="GASTOS_LEGALES" {% if instance.categoria_contable == 'GASTOS_LEGALES' %}selected{% endif %}>Gastos Legales</option>
+                            <option value="SEGURIDAD_SOCIAL" {% if instance.categoria_contable == 'SEGURIDAD_SOCIAL' %}selected{% endif %}>Seguridad Social (aportes del empleador)</option>
+                            <option value="PARAFISCALES" {% if instance.categoria_contable == 'PARAFISCALES' %}selected{% endif %}>Parafiscales (Caja, SENA, ICBF)</option>
                             <option value="TRIBUTARIOS" {% if instance.categoria_contable == 'TRIBUTARIOS' %}selected{% endif %}>Gastos Tributarios</option>
                             <option value="OTROS" {% if instance.categoria_contable == 'OTROS' %}selected{% endif %}>Otros Gastos</option>
                         </select>

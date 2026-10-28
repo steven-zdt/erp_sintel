@@ -38,6 +38,8 @@ CATEGORIA_CONTABLE_CHOICES: list[tuple[str, str]] = [
     ("LIMPEZA_ASEO", "Limpieza y Aseo"),
     ("TECNOLOGIA_INFORMATICA", "Tecnologia e Informatica"),
     ("GASTOS_LEGALES", "Gastos Legales"),
+    ("SEGURIDAD_SOCIAL", "Seguridad Social (aportes del empleador)"),
+    ("PARAFISCALES", "Parafiscales (Caja, SENA, ICBF)"),
     ("TRIBUTARIOS", "Gastos Tributarios"),
     ("OTROS", "Otros Gastos"),
 ]
