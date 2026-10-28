@@ -588,9 +588,10 @@ class DevengoBusinessService:
         contrato: Contrato,
         data: dict,
         instance: Devengo = None,
+        historico: bool = False,
     ) -> Devengo:
         """
-        Orquesta el procesamiento completo de un devengo:
+        Orquesta el procesamiento completo de un devengo (`historico=True`: nomina ya pagada, sin DIAN):
         - Validaciones de negocio
         - Calculos de nomina
         - Actualizacion de prestamos
@@ -687,6 +688,12 @@ class DevengoBusinessService:
         # Crear o actualizar — el @transaction.atomic del metodo ya cubre todo el bloque
         if instance:
             devengo = DevengoCRUDService.actualizar_devengo(instance, data)
+        elif historico:
+            # Nomina ya pagada (carga historica): se registra con el calculo del ERP pero sin consumir
+            # consecutivos de la resolucion ni generar el XML de nomina electronica.
+            data_copy = data.copy()
+            data_copy.pop("empleado", None)
+            devengo = DevengoCRUDService.crear_devengo(empleado, data_copy)
         else:
             # FASE 1: Resolucion DIAN
             from django.utils.dateparse import parse_date as _parse_date
