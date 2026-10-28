@@ -140,7 +140,9 @@ class SolicitudAprobacionViewSet(
     @action(detail=True, methods=["post"], url_path="aprobar")
     def aprobar(self, request, uuid=None):
         try:
-            observacion = request.data.get("observacion", "")
+            entrada = AprobarSolicitudInputSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            observacion = entrada.validated_data["observacion"]
             success, result, status_code = self.service_aprobar(uuid, observacion)
             if not success:
                 return Response(result, status=status_code)
@@ -156,7 +158,9 @@ class SolicitudAprobacionViewSet(
         LOOP.md): reemplaza el antiguo endpoint `rechazar/` -- "rechazar"
         definitivo queda fuera de V1 (#5 del plan)."""
         try:
-            comentario = request.data.get("comentario", "")
+            entrada = DevolverCorreccionInputSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            comentario = entrada.validated_data.get("comentario", "")
             if not comentario:
                 return Response(
                     {

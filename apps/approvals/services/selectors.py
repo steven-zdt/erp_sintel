@@ -18,6 +18,10 @@ SOLICITUD_LIST_FIELDS = (
     "snapshot_financiero",
 )
 
+# Los serializers muestran `str(perfil)`, que lee `perfil.user.email`: sin traer el usuario en el mismo
+# JOIN cada fila costaba 1-2 consultas extra (N+1).
+SELECT_RELATED = ("solicitante__user", "aprobador__user")
+
 
 class SolicitudAprobacionSelector:
     """Selectores de solo lectura."""
@@ -30,10 +34,7 @@ class SolicitudAprobacionSelector:
         no asume cual es "la" vista por defecto."""
         qs = (
             SolicitudAprobacion.objects.all()
-            .select_related(
-                "solicitante",
-                "aprobador",
-            )
+            .select_related(*SELECT_RELATED)
             .only(*SOLICITUD_LIST_FIELDS)
         )
         if estado:
@@ -55,7 +56,7 @@ class SolicitudAprobacionSelector:
             SolicitudAprobacion.objects.filter(
                 estado=SolicitudAprobacion.Estado.PENDIENTE,
             )
-            .select_related("solicitante", "aprobador")
+            .select_related(*SELECT_RELATED)
             .only(
                 *SOLICITUD_LIST_FIELDS,
             )
@@ -68,8 +69,8 @@ class SolicitudAprobacionSelector:
             SolicitudAprobacion.objects.filter(
                 uuid=solicitud_uuid,
             )
-            .select_related("solicitante", "aprobador")
-            .prefetch_related("historial")
+            .select_related(*SELECT_RELATED)
+            .prefetch_related("historial__usuario__user")
         )
 
     @staticmethod

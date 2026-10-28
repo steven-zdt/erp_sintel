@@ -184,15 +184,25 @@
         if (_tablaInicializada) return;
         if (typeof DataTable === 'undefined' || !w.Sintel.Core || !w.Sintel.Core.DataTablesFactory) return;
         if (!d.querySelector(TABLA_SELECTOR)) return;
-        w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, w.Sintel.Approvals.API.dtUrl, CA_COLUMNS, {
-            pageLength: 10,
-            order: [[8, 'desc']],
-        });
-        _tablaInicializada = true;
 
         var filtroEstado = d.getElementById('ca-filtro-estado');
         var filtroPrioridad = d.getElementById('ca-filtro-prioridad');
         var filtroTipo = d.getElementById('ca-filtro-tipo');
+
+        // La tabla nace con lo que muestran los <select> (por defecto "Pendientes"): sin esto la primera
+        // peticion iba sin filtro y la bandeja mezclaba todos los estados bajo un filtro que decia otra cosa.
+        var searchCols = CA_COLUMNS.map(function() { return null; });
+        [[0, filtroPrioridad], [1, filtroTipo], [9, filtroEstado]].forEach(function(par) {
+            if (par[1] && par[1].value) searchCols[par[0]] = { search: par[1].value };
+        });
+
+        w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, w.Sintel.Approvals.API.dtUrl, CA_COLUMNS, {
+            pageLength: 10,
+            order: [[8, 'desc']],
+            searchCols: searchCols,
+        });
+        _tablaInicializada = true;
+
         if (filtroEstado) filtroEstado.addEventListener('change', function() {
             w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_SELECTOR, 9, filtroEstado.value);
         });
@@ -222,6 +232,7 @@
         // LOOP 9 (PLAN_MARCO_APROBACIONES_EMPRESARIAL_SINTEL_LOOP.md):
         // nodo "PAGO_NOMINA" del DTO de ApprovalTraceService._trazabilidad_pago_nomina().
         PAGO_NOMINA: 'empleados',
+        PAGO_NOMINA_INDIVIDUAL: 'empleados',
     };
 
     function renderNodo(node) {
@@ -335,6 +346,13 @@
                         w.Sintel?.Compras?.List?.refresh?.();
                     } catch (err) {
                         w.UIManager?.notifyError?.((err.data && err.data.message) || 'Error al aprobar.');
+                        // 409: otra persona ya la decidio (o el documento ya no existe): lo que muestra la
+                        // pantalla quedo viejo.
+                        if (err && err.status === 409) {
+                            var instCerrar = w.bootstrap?.Offcanvas?.getInstance(offcanvasEl);
+                            if (instCerrar) instCerrar.hide();
+                            refrescarTodo();
+                        }
                     }
                 });
                 return;
@@ -367,6 +385,12 @@
                         w.Sintel?.Compras?.List?.refresh?.();
                     } catch (err) {
                         w.UIManager?.notifyError?.((err.data && err.data.message) || 'Error al devolver la solicitud.');
+                        // Mismo criterio que al aprobar: un 409 deja la pantalla desactualizada.
+                        if (err && err.status === 409) {
+                            var instCerrar = w.bootstrap?.Offcanvas?.getInstance(offcanvasEl);
+                            if (instCerrar) instCerrar.hide();
+                            refrescarTodo();
+                        }
                     }
                 })();
                 return;

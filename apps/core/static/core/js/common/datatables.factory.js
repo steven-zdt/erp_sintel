@@ -42,6 +42,7 @@
    * @param {Object} [options]
    * @param {number} [options.pageLength=20]
    * @param {Array}  [options.order]              Orden inicial DataTables (ej. [[1, 'desc']])
+   * @param {Array}  [options.searchCols]         Filtro inicial por columna (ej. [null, null, {search: 'X'}])
    * @param {Function} [options.onDraw]           Callback tras cada draw (para re-bindear acciones de fila si hace falta)
    * @returns {Object} instancia de DataTable
    */
@@ -123,6 +124,9 @@
     // La clave `deferLoading` NO debe existir si no se usa: aunque valga `undefined`, DataTables la toma
     // como definida y no pide los datos iniciales (tablas que nunca cargaban hasta un reload manual).
     if (oculta) opcionesDt.deferLoading = 0;
+    // Filtros de columna con los que nace la tabla (p. ej. [null, null, {search: 'PENDIENTE'}]): viajan
+    // en la PRIMERA peticion como columns[i][search][value]. Solo se define si se usa (ver nota de arriba).
+    if (options.searchCols) opcionesDt.searchCols = options.searchCols;
     var dt = new DataTable(selector, opcionesDt);
 
 

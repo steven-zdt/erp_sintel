@@ -105,6 +105,8 @@ class AprobarSolicitudInputSerializer(serializers.Serializer):
 
 
 class DevolverCorreccionInputSerializer(serializers.Serializer):
+    # `required=False` a proposito: la falta de comentario la responde la vista con el 422
+    # `comentario_requerido` (contrato que ya consume la UI); aqui solo se valida el TIPO.
     comentario = serializers.CharField(
         required=False, allow_blank=True, help_text="Obligatorio: explica que debe corregirse."
     )

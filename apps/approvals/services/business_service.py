@@ -447,6 +447,42 @@ TIPO_DOCUMENTO_REGISTRY = {
 }
 
 
+def _respuesta_si_ya_decidida(solicitud, *, repite: str, accion: str) -> tuple[bool, Any, int]:
+    """Solicitud que ya no esta PENDIENTE. Repetir la MISMA decision es idempotente (200: doble clic o
+    reintento, #28 del plan); pedir una distinta (aprobar una devuelta/cancelada, devolver una aprobada)
+    es 409 `estado_invalido`: el 200 anterior hacia creer al admin que su decision se habia aplicado."""
+    if solicitud.estado == repite:
+        return True, solicitud, 200
+    return (
+        False,
+        {
+            "error": "estado_invalido",
+            "message": (
+                f"No se puede {accion} la solicitud: ya esta en estado "
+                f"'{solicitud.get_estado_display()}'. Actualice la bandeja."
+            ),
+            "estado_actual": solicitud.estado,
+        },
+        409,
+    )
+
+
+def _documento_inexistente(accion: str) -> tuple[bool, Any, int]:
+    """El documento de origen se borro: la solicitud ya quedo CANCELADA (se persiste antes de llamar
+    aqui), pero la accion pedida NO se aplico."""
+    return (
+        False,
+        {
+            "error": "documento_inexistente",
+            "message": (
+                f"No se puede {accion} la solicitud: el documento de origen ya no existe. "
+                "La solicitud fue cancelada."
+            ),
+        },
+        409,
+    )
+
+
 class ApprovalBusinessService:
     @staticmethod
     @transaction.atomic
@@ -578,7 +614,9 @@ class ApprovalBusinessService:
             )
 
         if solicitud.estado != SolicitudAprobacion.Estado.PENDIENTE:
-            return True, solicitud, 200
+            return _respuesta_si_ya_decidida(
+                solicitud, repite=SolicitudAprobacion.Estado.APROBADA, accion="aprobar"
+            )
 
         entry = TIPO_DOCUMENTO_REGISTRY.get(solicitud.tipo_documento)
         if not entry:
@@ -608,8 +646,7 @@ class ApprovalBusinessService:
                 usuario=aprobador,
                 observacion="Cancelada automaticamente: el documento ya no existe.",
             )
-            solicitud.refresh_from_db()
-            return True, solicitud, 200
+            return _documento_inexistente("aprobar")
 
         # #13 del plan: revalidar snapshot antes de aprobar -- recalcula y
         # compara contra el capturado al enviar. Si cambio, BLOQUEA (nunca
@@ -684,7 +721,11 @@ class ApprovalBusinessService:
             )
 
         if solicitud.estado != SolicitudAprobacion.Estado.PENDIENTE:
-            return True, solicitud, 200
+            return _respuesta_si_ya_decidida(
+                solicitud,
+                repite=SolicitudAprobacion.Estado.DEVUELTA_CORRECCION,
+                accion="devolver",
+            )
 
         entry = TIPO_DOCUMENTO_REGISTRY.get(solicitud.tipo_documento)
         if not entry:
@@ -709,8 +750,7 @@ class ApprovalBusinessService:
                 usuario=aprobador,
                 observacion="Cancelada automaticamente: el documento ya no existe.",
             )
-            solicitud.refresh_from_db()
-            return True, solicitud, 200
+            return _documento_inexistente("devolver")
 
         ok, result, status_code = entry["devolver_para_correccion"](
             solicitud.objeto_uuid, aprobador, comentario
