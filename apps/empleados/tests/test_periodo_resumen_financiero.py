@@ -98,7 +98,9 @@ class TestPeriodoResumenFinanciero(APITestCase):
         self.assertEqual(Decimal(data["total_devengado"]), Decimal("2000000.00"))
 
         aportes = data["aportes_patronales"]
-        self.assertEqual(Decimal(aportes["eps_patronal"]), Decimal("148750.00"))  # 8.5% de 1.750.000
+        self.assertEqual(
+            Decimal(aportes["eps_patronal"]), Decimal("148750.00")
+        )  # 8.5% de 1.750.000
         self.assertEqual(Decimal(aportes["pension_patronal"]), Decimal("210000.00"))  # 12%
         self.assertEqual(Decimal(aportes["arl_patronal"]), Decimal("9135.00"))  # 0.522% (clase I)
         self.assertEqual(Decimal(aportes["caja_compensacion"]), Decimal("70000.00"))  # 4%
