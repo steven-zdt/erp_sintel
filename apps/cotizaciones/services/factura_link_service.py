@@ -67,10 +67,13 @@ class CotizacionFacturaService:
 
     @staticmethod
     def facturas_sin_cotizacion(desde: date | None = None, hasta: date | None = None):
-        from apps.facturas.models import Factura
+        from apps.facturas.models import Factura, NotaCredito
 
-        qs = Factura.objects.filter(naturaleza="VENTA", cotizacion_uuid=None).exclude(
-            estado="ANULADA"
+        qs = (
+            Factura.objects.filter(naturaleza="VENTA", cotizacion_uuid=None)
+            .exclude(estado="ANULADA")
+            # Una nota credito cargada tambien como "factura" no se factura: no lleva cotizacion.
+            .exclude(numero__in=NotaCredito.objects.values("numero"))
         )
         if desde:
             qs = qs.filter(fecha_emision__date__gte=desde)
@@ -84,33 +87,51 @@ class CotizacionFacturaService:
         return f.date() if hasattr(f, "date") else f
 
     @classmethod
-    def _evaluar(cls, cot: Cotizacion, fac) -> dict | None:
-        """Como encaja `cot` con `fac`, o None si no pueden ser la misma operacion."""
+    def _evaluar(
+        cls,
+        cot: Cotizacion,
+        fac,
+        *,
+        tolerancia: Decimal = TOLERANCIA_PROBABLE,
+        precio_primero: bool = False,
+    ) -> dict | None:
+        """
+        Como encaja `cot` con `fac`, o None si no pueden ser la misma operacion.
+
+        `precio_primero`: el valor manda. Se acepta la cotizacion aunque tenga otro cliente cargado
+        (si el valor coincide, el cliente de la cotizacion se corrige con el de la factura) y no se
+        castiga que la fecha de la cotizacion sea posterior a la de la factura.
+        """
         total = fac.total or CERO
         diff = abs((cot.total_con_impuestos or CERO) - total)
-        if diff > max(TOLERANCIA_EXACTA, total * TOLERANCIA_PROBABLE):
+        if diff > max(TOLERANCIA_EXACTA, total * tolerancia):
             return None
         doc_cot, doc_fac = _documento_de(cot), fac.receptor_nit
         conocido = bool(_digitos(doc_cot))
-        if conocido and not _mismo_documento(doc_cot, doc_fac):
+        mismo = conocido and _mismo_documento(doc_cot, doc_fac)
+        otro_cliente = conocido and not mismo
+        if otro_cliente and not (precio_primero and diff <= TOLERANCIA_EXACTA):
             return None  # el cliente de la cotizacion es otro
         fecha_f, fecha_c = cls._fecha(fac), cot.fecha_emision
         dias = (fecha_f - fecha_c).days if fecha_f and fecha_c else 0
-        if conocido and diff <= TOLERANCIA_EXACTA:
+        if mismo and diff <= TOLERANCIA_EXACTA:
             nivel = "EXACTA"
-        elif conocido or diff <= TOLERANCIA_EXACTA:
-            nivel = (
-                "PROBABLE"  # mismo cliente con diferencia, o mismo valor sin cliente identificable
-            )
+        elif mismo or otro_cliente or diff <= TOLERANCIA_EXACTA or precio_primero:
+            nivel = "PROBABLE"
         else:
             nivel = "REVISAR"
         motivos = [
             "mismo valor" if diff <= TOLERANCIA_EXACTA else f"diferencia de ${diff:,.0f}",
-            "mismo cliente" if conocido else "la cotización no tiene cliente identificable",
+            "mismo cliente"
+            if mismo
+            else "la cotización tiene otro cliente (se corrige con el de la factura)"
+            if otro_cliente
+            else "la cotización no tiene cliente identificable",
         ]
         if dias < 0:
             motivos.append(f"la cotización es {-dias} días posterior a la factura")
-            nivel = "REVISAR"
+            if not precio_primero:
+                nivel = "REVISAR"
         return {
             "cotizacion": cot,
             "diferencia": diff,
@@ -121,38 +142,71 @@ class CotizacionFacturaService:
 
     # ---------------------------------------------------------------- propuesta
     @classmethod
-    def proponer(cls, desde: date | None = None, hasta: date | None = None) -> list[dict]:
-        """Una propuesta por factura sin cotizacion; cada cotizacion se usa una sola vez."""
+    def proponer(
+        cls,
+        desde: date | None = None,
+        hasta: date | None = None,
+        *,
+        tolerancia: Decimal = TOLERANCIA_PROBABLE,
+        precio_primero: bool = False,
+    ) -> list[dict]:
+        """
+        Una propuesta por factura sin cotizacion. El emparejamiento es GLOBAL: se asignan primero los
+        pares que mejor encajan (mayor coincidencia, menor diferencia) y cada cotizacion se usa una
+        sola vez; lo dudoso queda como REVISAR sin consumir cotizaciones.
+        """
         libres = cls.cotizaciones_libres()
-        usadas: set = set()
-        propuestas = []
-        for fac in cls.facturas_sin_cotizacion(desde, hasta):
-            candidatas = [
+        facturas = cls.facturas_sin_cotizacion(desde, hasta)
+        evaluados = {
+            fac.pk: [
                 e
                 for c in libres
-                if c.uuid not in usadas and (e := cls._evaluar(c, fac)) is not None
+                if (e := cls._evaluar(c, fac, tolerancia=tolerancia, precio_primero=precio_primero))
             ]
-            candidatas.sort(
-                key=lambda e: (
-                    -ORDEN_CONFIANZA[e["nivel"]],
-                    e["diferencia"],
-                    abs(e["dias"]),
-                )
-            )
-            elegida = candidatas[0] if candidatas else None
+            for fac in facturas
+        }
+
+        def clave(par):
+            e = par[1]
+            return (-ORDEN_CONFIANZA[e["nivel"]], e["diferencia"], abs(e["dias"]), par[0].pk)
+
+        pares = sorted(
+            ((fac, e) for fac in facturas for e in evaluados[fac.pk] if e["nivel"] != "REVISAR"),
+            key=clave,
+        )
+        asignadas: dict[int, dict] = {}
+        usadas: set = set()
+        for fac, e in pares:
+            if fac.pk in asignadas or e["cotizacion"].uuid in usadas:
+                continue
+            asignadas[fac.pk] = e
+            usadas.add(e["cotizacion"].uuid)
+
+        propuestas = []
+        for fac in facturas:
+            candidatas = evaluados[fac.pk]
+            elegida = asignadas.get(fac.pk)
+            if elegida is None:
+                libres_f = [e for e in candidatas if e["cotizacion"].uuid not in usadas]
+                libres_f.sort(key=lambda e: (e["diferencia"], abs(e["dias"])))
+                elegida = libres_f[0] if libres_f else None
+                nivel = "REVISAR" if elegida else "SIN_COTIZACION"
+            else:
+                nivel = elegida["nivel"]
             motivos = list(elegida["motivos"]) if elegida else []
-            nivel = elegida["nivel"] if elegida else "SIN_COTIZACION"
-            if elegida and len(candidatas) > 1:
-                otra = candidatas[1]
-                if (
-                    otra["nivel"] == elegida["nivel"]
-                    and abs(otra["diferencia"] - elegida["diferencia"]) <= TOLERANCIA_EXACTA
-                    and abs(otra["dias"]) == abs(elegida["dias"])
-                ):
+            if elegida and nivel != "REVISAR" and not precio_primero:
+                otras = [
+                    e
+                    for e in candidatas
+                    if e is not elegida
+                    and e["nivel"] == elegida["nivel"]
+                    and abs(e["diferencia"] - elegida["diferencia"]) <= TOLERANCIA_EXACTA
+                    and abs(e["dias"]) == abs(elegida["dias"])
+                ]
+                if otras:
                     nivel = "REVISAR"
-                    motivos.append(f"hay {len(candidatas)} cotizaciones igual de parecidas")
-            if elegida and nivel != "SIN_COTIZACION" and nivel != "REVISAR":
-                usadas.add(elegida["cotizacion"].uuid)
+                    asignadas.pop(fac.pk, None)
+                    motivos.append(f"hay {len(otras) + 1} cotizaciones igual de parecidas")
             propuestas.append(
                 {
                     "factura": fac,
@@ -202,7 +256,15 @@ class CotizacionFacturaService:
     # ------------------------------------------------------------------ escritura
     @classmethod
     @transaction.atomic
-    def vincular(cls, cotizacion: Cotizacion, factura, *, usuario=None, aprobar: bool = False):
+    def vincular(
+        cls,
+        cotizacion: Cotizacion,
+        factura,
+        *,
+        usuario=None,
+        aprobar: bool = False,
+        corregir_cliente: bool = False,
+    ):
         """
         Asocia la factura a la cotizacion. Por defecto la cotizacion debe estar APROBADA; con
         `aprobar=True` (vinculacion masiva de lo ya facturado) se aprueba al vincular, porque una
@@ -239,7 +301,7 @@ class CotizacionFacturaService:
                 {"cotizacion": ["Esta cotización ya tiene una factura asociada."]}
             )
         doc = _documento_de(cot)
-        if _digitos(doc) and not _mismo_documento(doc, fac.receptor_nit):
+        if not corregir_cliente and _digitos(doc) and not _mismo_documento(doc, fac.receptor_nit):
             raise ValidationError(
                 {"factura": ["El cliente de la factura no es el de la cotización."]}
             )
@@ -264,7 +326,45 @@ class CotizacionFacturaService:
         fac.cotizacion_uuid = cot.uuid
         fac.cotizacion_numero = cot.numero_cotizacion
         fac.save(update_fields=["cotizacion_uuid", "cotizacion_numero", "updated_at"])
+        fac.cambio_en_cotizacion = cls.completar_datos(cot, fac, corregir=corregir_cliente)
         return fac
+
+    @staticmethod
+    def completar_datos(cot: Cotizacion, fac, *, corregir: bool = False) -> str:
+        """
+        La cotizacion toma el cliente de su factura: el Cliente registrado con ese NIT o, si no existe,
+        el nombre y documento del receptor. Solo pisa un cliente ya cargado con `corregir=True`.
+        Devuelve que cambio ('' si nada).
+        """
+        from apps.clientes.models import Cliente
+
+        doc = _digitos(fac.receptor_nit)
+        if not doc:
+            return ""
+        if cot.cliente_id and _mismo_documento(cot.cliente.numero_documento, doc):
+            return ""
+        if (cot.cliente_id or _digitos(cot.tercero_documento)) and not corregir:
+            if cot.cliente_id or not _mismo_documento(cot.tercero_documento, doc):
+                return ""
+        antes = cot.destinatario_nombre or "sin cliente"
+        cliente = (
+            Cliente.objects.filter(numero_documento__in={doc, doc[:-1]}).order_by("-activo").first()
+        )
+        campos = ["updated_at"]
+        if cliente:
+            cot.cliente = cliente
+            campos.append("cliente")
+            despues = cliente.razon_social
+        else:
+            cot.tercero_nombre = (fac.receptor_razon_social or "")[:200]
+            cot.tercero_documento = (fac.receptor_nit or "")[:30]
+            campos += ["tercero_nombre", "tercero_documento"]
+            despues = cot.tercero_nombre
+        if cot.cliente_id and not cliente:
+            cot.cliente = None
+            campos.append("cliente")
+        cot.save(update_fields=campos)
+        return f"{cot.numero_cotizacion}: {antes} -> {despues}"
 
     @classmethod
     @transaction.atomic
@@ -288,17 +388,33 @@ class CotizacionFacturaService:
         desde: date | None = None,
         hasta: date | None = None,
         usuario=None,
+        tolerancia: Decimal = TOLERANCIA_PROBABLE,
+        precio_primero: bool = False,
     ) -> dict:
-        """Propone (y con `aplicar` ejecuta) las asociaciones de nivel >= `confianza_minima`."""
+        """
+        Propone (y con `aplicar` ejecuta) las asociaciones de nivel >= `confianza_minima`.
+        `precio_primero`: el valor manda sobre el cliente y la fecha de la cotizacion (que pueden estar
+        mal cargados); al asociar, la cotizacion toma el cliente de la factura.
+        """
         minimo = ORDEN_CONFIANZA.get(confianza_minima, 3)
-        propuestas = cls.proponer(desde, hasta)
-        vinculadas, errores = 0, []
+        propuestas = cls.proponer(
+            desde, hasta, tolerancia=tolerancia, precio_primero=precio_primero
+        )
+        vinculadas, errores, clientes_completados = 0, [], []
         if aplicar:
             for p in propuestas:
                 if p["cotizacion"] is None or ORDEN_CONFIANZA.get(p["nivel"], 0) < minimo:
                     continue
                 try:
-                    cls.vincular(p["cotizacion"], p["factura"], usuario=usuario, aprobar=True)
+                    fac = cls.vincular(
+                        p["cotizacion"],
+                        p["factura"],
+                        usuario=usuario,
+                        aprobar=True,
+                        corregir_cliente=precio_primero,
+                    )
+                    if fac.cambio_en_cotizacion:
+                        clientes_completados.append(fac.cambio_en_cotizacion)
                     vinculadas += 1
                     p["aplicada"] = True
                 except ValidationError as exc:
@@ -311,6 +427,7 @@ class CotizacionFacturaService:
             "facturas_revisadas": len(propuestas),
             "por_nivel": conteo,
             "vinculadas": vinculadas,
+            "clientes_completados": clientes_completados,
             "errores": errores,
             "propuestas": cls.resumen(propuestas),
         }

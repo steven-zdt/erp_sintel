@@ -401,6 +401,8 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
                 desde=d.get("desde"),
                 hasta=d.get("hasta"),
                 usuario=PerfilCRUDService.perfil_de(request.user),
+                tolerancia=d["tolerancia"],
+                precio_primero=d["precio_primero"],
             )
         )
 

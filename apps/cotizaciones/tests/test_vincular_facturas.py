@@ -133,3 +133,53 @@ class VincularFacturasTests(APITestCase):
         VentaCRUDService.vincular_factura(venta, fac)
         fac.refresh_from_db()
         assert fac.cotizacion_uuid == cot.uuid
+
+    def test_precio_primero_corrige_el_cliente_y_ignora_la_fecha(self):
+        otro = Cliente.objects.create(
+            tipo_persona="JURIDICA",
+            tipo_documento="NIT",
+            numero_documento="111222333",
+            razon_social="OTRO CLIENTE SAS",
+            regimen_tributario="ORDINARIO",
+            activo=True,
+        )
+        cot_otro = self._cot("2000000.00", cliente=otro)  # mismo valor pero cliente distinto
+        cot_sin = self._cot(
+            "1000000.00", cliente=None, dias_antes=-30
+        )  # fecha posterior, 1 % menos
+        f1 = self._fac("2000000.00")
+        f2 = self._fac("1010000.00")
+        r = self.tpost(
+            URL + "vincular-facturas/", {"modo": "aplicar", "confianza_minima": "PROBABLE"}
+        )
+        assert r.json()["vinculadas"] == 0  # modo normal: no se asocia
+        r = self.tpost(
+            URL + "vincular-facturas/",
+            {"modo": "aplicar", "confianza_minima": "PROBABLE", "precio_primero": True},
+        )
+        assert r.json()["vinculadas"] == 2, r.content
+        assert len(r.json()["clientes_completados"]) == 2
+        cot_otro.refresh_from_db()
+        cot_sin.refresh_from_db()
+        f1.refresh_from_db()
+        assert f1.cotizacion_uuid == cot_otro.uuid and cot_otro.cliente == self.cliente
+        assert cot_sin.cliente == self.cliente and cot_sin.estado == "APROBADA"
+        assert Factura.objects.get(pk=f2.pk).cotizacion_uuid == cot_sin.uuid
+
+    def test_una_nota_credito_cargada_como_factura_no_se_asocia(self):
+        from apps.facturas.models import NotaCredito
+
+        self._cot("400000.00")
+        fac = self._fac("400000.00", numero="NC900")
+        base = self._fac("999.00", numero="FBASE")
+        NotaCredito.objects.create(
+            factura=base,
+            numero="NC900",
+            fecha_emision=timezone.now(),
+            subtotal=D("400000.00"),
+            impuestos=D("0"),
+            total=D("400000.00"),
+        )
+        r = self.tpost(URL + "vincular-facturas/", {"modo": "simular"})
+        numeros = [p["factura"]["numero"] for p in r.json()["propuestas"]]
+        assert fac.numero not in numeros

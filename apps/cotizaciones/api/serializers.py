@@ -3,6 +3,7 @@ Serializadores para Cotizaciones v2.62.0 - SINTEL FSD
 """
 
 import logging
+from decimal import Decimal
 
 from rest_framework import serializers
 
@@ -160,6 +161,21 @@ class VincularFacturasSerializer(serializers.Serializer):
     )
     desde = serializers.DateField(required=False)
     hasta = serializers.DateField(required=False)
+    precio_primero = serializers.BooleanField(
+        default=False,
+        help_text=(
+            "El valor manda: asocia aunque la cotizacion tenga otro cliente o una fecha posterior, "
+            "y la cotizacion toma el cliente de la factura."
+        ),
+    )
+    tolerancia = serializers.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        default=Decimal("0.02"),
+        min_value=Decimal("0.00"),
+        max_value=Decimal("0.05"),
+        help_text="Diferencia maxima de valor como fraccion de la factura (0.02 = 2 %).",
+    )
 
 
 class VincularFacturaSerializer(serializers.Serializer):
