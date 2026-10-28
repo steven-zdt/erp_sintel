@@ -587,6 +587,13 @@ class SituacionFinancieraInputSerializer(serializers.Serializer):
     )
 
 
+class AprobarAsientosMesInputSerializer(serializers.Serializer):
+    """Aprobacion masiva de los asientos en BORRADOR de un mes. Sin `confirmar` solo muestra lo que se aprobaria."""
+
+    periodo = serializers.RegexField(r"^\d{4}-(0[1-9]|1[0-2])$", help_text="Mes, formato AAAA-MM.")
+    confirmar = serializers.BooleanField(required=False, default=False)
+
+
 class EstadosFinancierosExportInputSerializer(serializers.Serializer):
     """Descarga del paquete de estados financieros (Excel o PDF) del año que termina en `corte`."""
 

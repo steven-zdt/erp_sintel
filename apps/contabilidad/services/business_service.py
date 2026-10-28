@@ -7,8 +7,10 @@ Business Service para la app contabilidad (v3.5).
 - Fachada para operaciones complejas y materialización.
 """
 
+import calendar
 import contextlib
 import logging
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -380,6 +382,81 @@ class ContabilidadBusinessService:
         self._recalcular_totales(asiento)
 
         return {"id": asiento.id, "estado": "APROBADO"}
+
+    @staticmethod
+    def _cuadra(asiento: AsientoContable) -> bool:
+        """True si tiene movimientos y sus debitos igualan sus creditos (la regla de `aprobar_asiento`)."""
+        sumas = asiento.movimientos.aggregate(debe=Sum("debe"), haber=Sum("haber"))
+        debe, haber = sumas["debe"], sumas["haber"]
+        return debe is not None and abs(debe - (haber or Decimal("0"))) < Decimal("0.01")
+
+    @classmethod
+    def _motivo_legible(cls, detalle: Any) -> str:
+        """Texto para mostrar de un ValidationError de DRF (dict con `message`, lista o texto)."""
+        if isinstance(detalle, dict):
+            if detalle.get("message"):
+                return str(detalle["message"])
+            return " ".join(cls._motivo_legible(v) for v in detalle.values())
+        if isinstance(detalle, (list, tuple)):
+            return " ".join(cls._motivo_legible(v) for v in detalle)
+        return str(detalle)
+
+    @staticmethod
+    def _rango_del_mes(periodo: str) -> tuple[date, date]:
+        """'AAAA-MM' -> (primer dia, ultimo dia) del mes."""
+        try:
+            anio, mes = (int(p) for p in str(periodo).split("-"))
+            return date(anio, mes, 1), date(anio, mes, calendar.monthrange(anio, mes)[1])
+        except ValueError, TypeError:
+            raise ValidationError({"periodo": "Use el formato AAAA-MM (p. ej. 2026-03)."}) from None
+
+    def aprobar_asientos_del_mes(
+        self, periodo: str, aprobado_por: Any = None, confirmar: bool = False
+    ) -> dict[str, Any]:
+        """
+        Aprobacion masiva de los asientos en BORRADOR de un mes ('AAAA-MM').
+
+        Sin `confirmar` solo informa que se aprobaria (cantidad, total y los que no cuadran) y no cambia nada.
+        Con `confirmar` aprueba cada asiento en su propia transaccion con las mismas reglas que `aprobar_asiento`
+        (cuadre y periodo abierto): el que falle se informa con su motivo y no impide aprobar los demas.
+        """
+        desde, hasta = self._rango_del_mes(periodo)
+        borradores = list(
+            AsientoContable.objects.filter(
+                estado="BORRADOR", fecha__gte=desde, fecha__lte=hasta
+            ).order_by("fecha", "id")
+        )
+        cerrado, _ = verificar_periodo_cerrado(desde)
+        no_cuadran = [a.numero for a in borradores if not self._cuadra(a)]
+        resumen: dict[str, Any] = {
+            "periodo": f"{desde:%Y-%m}",
+            "desde": desde,
+            "hasta": hasta,
+            "periodo_cerrado": cerrado,
+            "borradores": len(borradores),
+            "total": MovimientoContable.objects.filter(
+                asiento_id__in=[a.id for a in borradores]
+            ).aggregate(t=Sum("debe"))["t"]
+            or Decimal("0.00"),
+            "no_cuadran": no_cuadran,
+            "confirmado": bool(confirmar),
+            "aprobados": 0,
+            "fallidos": [],
+        }
+        if not confirmar:
+            return resumen
+        if cerrado:
+            raise ValidationError({"periodo": f"El periodo {desde:%Y-%m} esta cerrado."})
+        for asiento in borradores:
+            try:
+                with transaction.atomic():
+                    self.aprobar_asiento(asiento.id, aprobado_por=aprobado_por)
+                resumen["aprobados"] += 1
+            except ValidationError as exc:
+                resumen["fallidos"].append(
+                    {"numero": asiento.numero, "motivo": self._motivo_legible(exc.detail)}
+                )
+        return resumen
 
     # ------------------------------------------------------------------
     # Movimientos individuales (API /movimientos-contables/)

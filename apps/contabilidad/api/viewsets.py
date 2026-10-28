@@ -27,6 +27,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.contabilidad.api.serializers import (
+    AprobarAsientosMesInputSerializer,
     AsientoContableDetailSerializer,
     AsientoContableListSerializer,
     AuxiliarTercerosOutputSerializer,
@@ -513,6 +514,34 @@ class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             asiento = AsientoContableSelector.get_qs_detail().get(id=asiento.id)
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(serializer.data)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(request=AprobarAsientosMesInputSerializer, responses={200: OpenApiTypes.OBJECT})
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="aprobar-mes",
+        permission_classes=[IsAdminRole],
+    )
+    def aprobar_mes(self, request):
+        """
+        Aprobacion masiva de los asientos en BORRADOR de un mes (solo ADMIN).
+        POST {"periodo": "2026-03"} solo informa que se aprobaria; con "confirmar": true los aprueba, cada uno con
+        las reglas de `aprobar/` (cuadre y periodo abierto), e informa los que fallen.
+        """
+        try:
+            entrada = AprobarAsientosMesInputSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            datos = entrada.validated_data
+            resultado = self.service.aprobar_asientos_del_mes(
+                datos["periodo"],
+                aprobado_por=PerfilCRUDService.perfil_de(request.user),
+                confirmar=datos["confirmar"],
+            )
+            resultado["desde"] = resultado["desde"].isoformat()
+            resultado["hasta"] = resultado["hasta"].isoformat()
+            return Response(estados_financieros.a_json(resultado), status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
 

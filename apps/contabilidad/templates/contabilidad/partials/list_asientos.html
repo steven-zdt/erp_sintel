@@ -23,6 +23,12 @@
     </button>
 
     <div id="actions-contabilidad-asiento" class="ms-auto d-flex gap-2">
+      {% if request.user.rol == "ADMIN" %}
+      <button class="btn btn-sm btn-outline-success" id="btn-aprobar-mes" type="button"
+              data-bs-toggle="modal" data-bs-target="#ctb-am-modal">
+        <i class="bi bi-check2-all me-1"></i>Aprobar un mes
+      </button>
+      {% endif %}
       <button class="btn btn-sm btn-primary" id="btn-crear-asiento" type="button"
               hx-get="/api/v1/contabilidad/asientos-contables/render-offcanvas/crear/"
               hx-target="#offcanvas-container-asiento"
@@ -45,6 +51,40 @@
   <!-- Tabla -- esqueleto estatico, poblado via ajax por asiento_list.js -->
   {% include 'contabilidad/partials/tabla_asientos.html' %}
 </div>
+
+{% if request.user.rol == "ADMIN" %}
+<div class="modal fade" id="ctb-am-modal" tabindex="-1" aria-labelledby="ctb-am-titulo" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="ctb-am-titulo">Aprobar los asientos de un mes</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="small text-muted mb-3">
+          Elige el mes y revisa cuántos asientos en borrador se aprobarían. Cada uno se valida igual que al aprobarlo
+          a mano (que cuadre y que el período esté abierto); los que no pasen quedan en borrador y se te informan.
+          Una vez aprobados ya cuentan en los reportes y no se pueden editar.
+        </p>
+        <label for="ctb-am-mes" class="form-label form-label-sm fw-semibold">Mes</label>
+        <div class="d-flex gap-2 mb-3">
+          <input type="month" id="ctb-am-mes" class="form-control form-control-sm" style="width: 170px;">
+          <button type="button" id="ctb-am-revisar" class="btn btn-sm btn-outline-primary">
+            <i class="bi bi-search me-1"></i>Revisar el mes
+          </button>
+        </div>
+        <div id="ctb-am-resultado" aria-live="polite"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button>
+        <button type="button" id="ctb-am-aprobar" class="btn btn-sm btn-success" disabled>
+          <i class="bi bi-check2-all me-1"></i>Aprobar asientos
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
 
 {# Contenedor HTMX para Offcanvas — assets cargados por workspace extra_js #}
 <div id="offcanvas-container-asiento"></div>
