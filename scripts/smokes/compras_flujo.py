@@ -1,7 +1,7 @@
 """
 Flujo de Compras por la API, de punta a punta (lo que crud_api.py omite por ser flujo):
 
-    requisicion (POST) -> enviar-aprobacion -> aprobar -> crear-orden (OC en BORRADOR)
+    requisicion (POST, como OPERADOR: nace PENDIENTE_APROBACION) -> aprobar (ADMIN) -> crear-orden (OC en BORRADOR)
     -> OC cambiar-estado PENDIENTE (crea la SolicitudAprobacion) -> Centro de Aprobaciones
     (dashboard/aprobaciones/<uuid>/aprobar/) -> OC APROBADA -> recepcion parcial y total
     (POST + confirmar) -> OC RECIBIDA, stock del producto, requisicion ATENDIDA.
@@ -74,13 +74,13 @@ def _limpiar(datos: dict, uuids: dict):
     """Hijos antes que padres; varias vueltas por los PROTECT entre modelos."""
     producto = datos.get("producto")
     orden = uuids.get("orden")
-    req = uuids.get("requisicion")
+    reqs = [u for u in (uuids.get("requisicion"), uuids.get("requisicion_admin")) if u]
     consultas = [
         lambda: _modelo("inventario.MovimientoInventario").filter(producto=producto),
         lambda: _modelo("compras.RecepcionCompra").filter(orden_compra__uuid=orden),
-        lambda: _modelo("approvals.SolicitudAprobacion").filter(objeto_uuid__in=[orden, req]),
+        lambda: _modelo("approvals.SolicitudAprobacion").filter(objeto_uuid__in=[orden, *reqs]),
         lambda: _modelo("compras.OrdenCompra").filter(uuid=orden),
-        lambda: _modelo("compras_requisiciones.RequisicionCompra").filter(uuid=req),
+        lambda: _modelo("compras_requisiciones.RequisicionCompra").filter(uuid__in=reqs),
     ]
     consultas += [
         (lambda obj=obj: type(obj)._default_manager.filter(pk=obj.pk)) for obj in datos.values()
@@ -129,21 +129,37 @@ def run(ctx):
     }
     r = ctx.api("post", REQ, ctx.visor, json=payload)
     ctx.check("requisicion VISOR POST 403", r.status_code == 403, r.status_code)
+    # Politica de aprobacion (2026-10-24): lo que crea un ADMIN queda aprobado solo, asi que el flujo
+    # BORRADOR -> enviar -> aprobar se recorre con un OPERADOR; el ADMIN es quien aprueba.
     r = ctx.api("post", REQ, ctx.admin, json=payload)
-    if not ctx.check("requisicion POST 201", r.status_code == 201, r.text[:300]):
+    if ctx.check("requisicion de ADMIN POST 201", r.status_code == 201, r.text[:300]):
+        uuids["requisicion_admin"] = r.json()["uuid"]
+        ctx.check(
+            "requisicion creada por ADMIN nace APROBADA (politica)",
+            r.json().get("estado") == "APROBADA",
+            r.json().get("estado"),
+        )
+    r = ctx.api("post", REQ, ctx.operador, json=payload)
+    if not ctx.check("requisicion de OPERADOR POST 201", r.status_code == 201, r.text[:300]):
         return
     req = r.json()
     uuids["requisicion"] = req["uuid"]
     url_req = f"{REQ}{req['uuid']}/"
-    ctx.check("requisicion en BORRADOR", req.get("estado") == "BORRADOR", req.get("estado"))
+    ctx.check(
+        "requisicion creada por OPERADOR nace PENDIENTE_APROBACION (politica)",
+        req.get("estado") == "PENDIENTE_APROBACION",
+        req.get("estado"),
+    )
 
     r = ctx.api("post", url_req + "crear-orden/", ctx.admin, json={"orden": {}, "items": []})
-    ctx.check("crear-orden desde BORRADOR rechazado (422)", r.status_code == 422, r.status_code)
+    ctx.check("crear-orden sin aprobar rechazado (422)", r.status_code == 422, r.status_code)
 
     r = ctx.api("post", url_req + "enviar-aprobacion/", ctx.visor)
     ctx.check("enviar-aprobacion VISOR 403", r.status_code == 403, r.status_code)
-    r = ctx.api("post", url_req + "enviar-aprobacion/", ctx.admin)
-    ctx.check("enviar-aprobacion 200", r.status_code == 200, r.text[:300])
+    r = ctx.api("post", url_req + "enviar-aprobacion/", ctx.operador)
+    ctx.check("enviar-aprobacion repetido 200 (idempotente)", r.status_code == 200, r.text[:300])
+    r = ctx.api("post", url_req + "aprobar/", ctx.operador, json={"comentario": TAG})
+    ctx.check("OPERADOR no aprueba su requisicion (403)", r.status_code == 403, r.status_code)
     r = ctx.api("post", url_req + "aprobar/", ctx.admin, json={"comentario": TAG})
     ctx.check("requisicion aprobar 200", r.status_code == 200, r.text[:300])
     req = ctx.api("get", url_req, ctx.admin).json()

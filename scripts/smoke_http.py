@@ -16,7 +16,8 @@ Opciones: --port=8765 (por defecto) | --keep-server (no apagar el runserver al f
 Que hace:
 1. Si no hay nada escuchando en el puerto, levanta `manage.py runserver --noreload`
    (settings dev) y espera a /health/. Si ya hay uno, lo reutiliza (y no lo apaga).
-2. Crea usuarios temporales ADMIN y VISOR con clave aleatoria (nunca se imprime).
+2. Crea usuarios temporales ADMIN, OPERADOR y VISOR con clave aleatoria (nunca se imprime).
+   `ctx.operador` sirve para los flujos donde lo que crea un ADMIN queda aprobado solo.
 3. Por cada archivo, ejecuta su funcion `run(ctx)` (ver SmokeContext).
 4. Siempre, en `finally`: corre los cleanups registrados (orden inverso), borra los
    usuarios y apaga el runserver que levanto.
@@ -72,8 +73,11 @@ class _SesionTrasProxy(requests.Session):
 class SmokeContext:
     """Lo que recibe `run(ctx)`."""
 
-    def __init__(self, base: str, admin, visor, clave: str, proxy_https: bool = False):
+    def __init__(
+        self, base: str, admin, visor, clave: str, proxy_https: bool = False, operador=None
+    ):
         self.base = base
+        self.operador = operador
         self.proxy_https = proxy_https
         # Origen que ve Django (Referer de CSRF): https si hay proxy TLS simulado.
         self.origen = base.replace("http://", "https://", 1) if proxy_https else base
@@ -232,7 +236,10 @@ def main(argv: list[str]) -> int:
     visor = User.objects.create_user(
         email=f"smk-{sufijo}-visor@sintel.local", password=clave, rol="VISOR"
     )
-    ctx = SmokeContext(base, admin, visor, clave, proxy_https)
+    operador = User.objects.create_user(
+        email=f"smk-{sufijo}-operador@sintel.local", password=clave, rol="OPERADOR"
+    )
+    ctx = SmokeContext(base, admin, visor, clave, proxy_https, operador=operador)
     try:
         for archivo in archivos:
             print(f"\n== {archivo}")
