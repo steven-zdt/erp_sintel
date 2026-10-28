@@ -447,15 +447,10 @@ def import_selected_candidates(
                     )
                     continue
                 if candidate.status not in CANDIDATO_IMPORTABLE:
-                    motivo = {
-                        MailIngestionCandidate.Status.REQUIRES_REVIEW: (
-                            "Requiere revision (tercero o NIT ambiguo): no se carga automaticamente; retirelo de la bandeja."
-                        ),
-                    }.get(
-                        candidate.status,
+                    _omitido(
+                        candidate_uuid,
                         f"No se puede cargar un documento en estado {candidate.status}.",
                     )
-                    _omitido(candidate_uuid, motivo)
                     continue
 
                 dto = candidate.dto or {}
@@ -466,6 +461,8 @@ def import_selected_candidates(
                     mime_type="application/xml",
                     document_type=dto.get("type") or dto.get("document_type") or "",
                     message_id=str(candidate.message_uid) if candidate.message_uid else None,
+                    # El usuario eligio cargarlo: tambien se acepta uno de un tercero (sin naturaleza).
+                    metadata={"aceptado_por_usuario": True},
                 )
                 result = dispatcher.dispatch(document)
 

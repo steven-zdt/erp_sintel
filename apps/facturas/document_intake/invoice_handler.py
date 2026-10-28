@@ -87,6 +87,7 @@ class InvoiceHandler:
                 xml_text=content_bytes.decode("utf-8"),
                 file_bytes=content_bytes,
                 file_type="xml",
+                aceptar_ajena=bool(document.metadata.get("aceptado_por_usuario")),
             )
         except DjangoValidationError as exc:
             # Rechazo de negocio lanzado como excepcion (ej. NIT ajeno al emisor y al receptor).

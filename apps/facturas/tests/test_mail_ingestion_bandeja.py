@@ -260,17 +260,34 @@ def test_la_bandeja_solo_muestra_pendientes_y_los_contadores_son_reales(buzon, a
     assert len(por_config) == 2
 
 
-def test_cada_fila_dice_si_se_puede_cargar_y_por_que_no(buzon, api_admin):
+def test_cada_fila_dice_si_se_puede_cargar_y_avisa_si_es_de_un_tercero(buzon, api_admin):
     ajeno = adjunto("ajeno.xml", ubl("X1", cufe("x0001"), emisor=AJENO, receptor="811000111"))
     buscar(buzon, {1: [xml(1)], 2: [ajeno]}, "t1")
     filas = {c["numero"]: c for c in api_admin.get(f"{BASE}pending/").json()["results"]}
     assert filas["F1"]["cargable"] is True and filas["F1"]["motivo_no_cargable"] is None
-    assert (
-        filas["X1"]["cargable"] is False
-        and "Requiere revisión" in filas["X1"]["motivo_no_cargable"]
-    )
+    assert filas["F1"]["aviso"] is None
+    # Un tercero tambien se puede cargar (decide el usuario); solo se le avisa.
+    assert filas["X1"]["cargable"] is True and filas["X1"]["motivo_no_cargable"] is None
+    assert "Usted decide" in filas["X1"]["aviso"]
     assert filas["F1"]["message_uid"] == 1 and filas["F1"]["attachment_index"] == 0
     assert all("xml_text" not in f and "dto" not in f for f in filas.values())
+
+
+def test_el_usuario_puede_cargar_un_tercero_de_la_bandeja(buzon, api_admin):
+    """Un documento que no es de la empresa se carga si el usuario lo elige: queda sin naturaleza."""
+    ajeno = adjunto("ajeno.xml", ubl("X1", cufe("x0001"), emisor=AJENO, receptor="811000111"))
+    buscar(buzon, {1: [ajeno]}, "t1")
+    cand = MailIngestionCandidate.objects.get()
+    assert cand.status == "REQUIRES_REVIEW"
+    resp = api_admin.post(
+        f"{BASE}pending/import-selected/", {"candidate_uuids": [str(cand.uuid)]}, format="json"
+    )
+    assert resp.status_code == 200, resp.json()
+    assert resp.json()["imported"] == 1
+    cand.refresh_from_db()
+    assert cand.status == "IMPORTED" and cand.factura is not None
+    assert not cand.factura.naturaleza
+    assert api_admin.get(f"{BASE}pending/").json()["results"] == []
 
 
 def test_validar_vuelve_a_analizar_el_xml_con_la_misma_logica(buzon, api_admin, empresa):
@@ -303,7 +320,7 @@ def test_validar_un_resuelto_o_sin_contenido_se_rechaza(buzon, api_admin):
 
 
 # ------------------------------------------------------------------ Cargar: elegibilidad, parciales, reintentos, vinculos
-def test_cargar_informa_cada_documento_y_no_carga_lo_no_elegible(buzon, api_admin):
+def test_cargar_informa_cada_documento_y_salta_lo_ya_resuelto(buzon, api_admin):
     ajeno = adjunto("ajeno.xml", ubl("X1", cufe("x0001"), emisor=AJENO, receptor="811000111"))
     run, _ = buscar(buzon, {1: [xml(1)], 2: [xml(2)], 3: [ajeno]}, "t1")
     por = {c.numero: c for c in MailIngestionCandidate.objects.all()}
@@ -314,15 +331,15 @@ def test_cargar_informa_cada_documento_y_no_carga_lo_no_elegible(buzon, api_admi
         format="json",
     )
     data = resp.json()
-    assert (data["imported"], data["skipped"], data["errors"]) == (1, 2, 0)
+    assert (data["imported"], data["skipped"], data["errors"]) == (2, 1, 0)
     por_uuid = {r["candidate_uuid"]: r for r in data["results"]}
     assert (
         por_uuid[str(por["F1"].uuid)]["status"] == "IMPORTED"
         and por_uuid[str(por["F1"].uuid)]["factura_uuid"]
     )
     assert "estado IGNORED" in por_uuid[str(por["F2"].uuid)]["error"]
-    assert "Requiere revision" in por_uuid[str(por["X1"].uuid)]["error"]
-    assert Factura.objects.count() == 1
+    assert por_uuid[str(por["X1"].uuid)]["status"] == "IMPORTED"  # tercero: lo decide el usuario
+    assert Factura.objects.count() == 2
 
 
 def test_un_fallo_entre_crear_la_factura_y_guardar_el_registro_se_revierte_y_se_reintenta_sin_duplicar(
@@ -375,7 +392,7 @@ def test_compra_recibida_por_la_empresa_de_busqueda_a_factura(buzon):
     assert cand.status == "IMPORTED" and cand.factura.naturaleza == Factura.Naturaleza.COMPRA
 
 
-def test_un_documento_de_un_tercero_no_se_carga_automaticamente(buzon):
+def test_un_documento_de_un_tercero_se_carga_solo_si_el_usuario_lo_elige(buzon):
     run, _ = buscar(
         buzon,
         {1: [adjunto("t.xml", ubl("T1", cufe("t0001"), emisor=AJENO, receptor="811000111"))]},
@@ -383,8 +400,10 @@ def test_un_documento_de_un_tercero_no_se_carga_automaticamente(buzon):
     )
     cand = MailIngestionCandidate.objects.get()
     assert cand.status == "REQUIRES_REVIEW" and cand.belongs_to_tenant is False
-    assert svc.import_selected_candidates(run=run, candidate_uuids=[cand.uuid])["skipped"] == 1
+    # Buscar no lo carga (queda en la bandeja); elegirlo si.
     assert not Factura.objects.exists()
+    assert svc.import_selected_candidates(run=run, candidate_uuids=[cand.uuid])["imported"] == 1
+    assert Factura.objects.get().naturaleza in (None, "")
 
 
 # ------------------------------------------------------------------ exclusion por buzon

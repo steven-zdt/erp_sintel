@@ -281,13 +281,12 @@ def test_busqueda_e_importacion_selectiva(api_admin, buzon, django_capture_on_co
     )
     assert resp.status_code == 200, resp.json()
     data = resp.json()
-    # N1 se importa; A1 (tercero, REQUIRES_REVIEW) NO se carga: se informa omitido con su motivo; NIL no existe.
-    assert (data["imported"], data["errors"], data["skipped"]) == (1, 0, 2)
-    motivos = {r["candidate_uuid"]: r for r in data["results"]}
-    assert motivos[por_numero["A1"]]["status"] == "SKIPPED"
-    assert "Requiere revision" in motivos[por_numero["A1"]]["error"]
+    # N1 y A1 (tercero, REQUIRES_REVIEW) se importan: cargarlo es decision del usuario; NIL no existe.
+    assert (data["imported"], data["errors"], data["skipped"]) == (2, 0, 1)
     assert Factura.objects.filter(numero="N1").exists()
-    assert not Factura.objects.filter(numero__in=["N2", "A1"]).exists()
+    ajena = Factura.objects.get(numero="A1")
+    assert not ajena.naturaleza  # sin naturaleza ("Revisar"): nunca se inventa
+    assert not Factura.objects.filter(numero="N2").exists()
 
     n1 = MailIngestionCandidate.objects.get(uuid=por_numero["N1"])
     a1 = MailIngestionCandidate.objects.get(uuid=por_numero["A1"])
@@ -295,7 +294,8 @@ def test_busqueda_e_importacion_selectiva(api_admin, buzon, django_capture_on_co
     assert (
         n1.factura == Factura.objects.get(numero="N1") and n1.acted_at is not None
     )  # vinculo archivo -> factura
-    assert a1.status == "REQUIRES_REVIEW" and a1.document_processing is None
+    assert a1.status == "IMPORTED" and a1.document_processing.status == "SUCCESS"
+    assert a1.factura == ajena
 
     # Doble clic: el ya importado se salta, no se duplica.
     resp = api_admin.post(
@@ -349,7 +349,11 @@ def test_procesar_bandeja_completa_de_punta_a_punta(
 def test_modulo_maildigester_muestra_los_botones(client, usuario_admin, settings):
     client.force_login(usuario_admin)
     pagina = client.get("/").content.decode()
-    assert 'id="btn-sync-mail"' in pagina and 'id="btn-bandeja-correo"' in pagina and 'id="btn-escanear-correo"' in pagina
+    assert (
+        'id="btn-sync-mail"' in pagina
+        and 'id="btn-bandeja-correo"' in pagina
+        and 'id="btn-escanear-correo"' in pagina
+    )
     # "Procesar toda la bandeja" importaba sin seleccion del usuario: ya no esta en la pantalla.
     assert "btn-sync-mail-full" not in pagina
     settings.MAILDIGESTER_ENABLED = False

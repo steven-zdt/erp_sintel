@@ -1633,8 +1633,9 @@ class MailIngestionCandidate(BaseModel):
 
     # Pendientes de accion del usuario (lo que muestra la bandeja). Lo demas esta resuelto.
     PENDIENTES = ("READY", "REQUIRES_REVIEW", "FAILED", "DETECTED")
-    # Se pueden cargar a Facturas (los de REQUIRES_REVIEW -terceros, NIT ambiguo- no: hay que revisarlos o retirarlos).
-    CARGABLES = ("READY", "FAILED", "DETECTED")
+    # Se pueden cargar a Facturas. REQUIRES_REVIEW (tercero o NIT ambiguo) tambien: cargarlo o retirarlo es
+    # decision del usuario; si el documento no es de la empresa queda sin naturaleza ("Revisar").
+    CARGABLES = ("READY", "REQUIRES_REVIEW", "FAILED", "DETECTED")
 
     uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True)
     run = models.ForeignKey(

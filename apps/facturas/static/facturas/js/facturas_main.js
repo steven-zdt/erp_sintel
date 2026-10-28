@@ -790,18 +790,18 @@
 
             const filasHtml = results.map((c) => {
                 const checked = estado.seleccionados.has(c.uuid) ? 'checked' : '';
-                const motivo = c.motivo_no_cargable ? ` title="${esc(c.motivo_no_cargable)}"` : '';
+                const motivo = (c.motivo_no_cargable || c.aviso) ? ` title="${esc(c.motivo_no_cargable || c.aviso)}"` : '';
                 return `
-                    <tr ${c.cargable ? '' : 'class="table-warning"'}>
+                    <tr ${(c.cargable && !c.aviso) ? '' : 'class="table-warning"'}>
                         <td><input type="checkbox" class="form-check-input candidato-checkbox" data-uuid="${c.uuid}" ${checked} ${c.cargable ? '' : 'disabled'}${motivo}></td>
                         <td>${fecha(c.received_at)}</td>
                         <td>${esc(c.source_filename || 'N/A')}</td>
                         <td>${esc(c.numero || 'N/A')}</td>
                         <td>${fecha(c.fecha_emision)}</td>
-                        <td>${esc(c.emisor_razon_social || 'N/A')}<div class="text-muted small">${esc(c.emisor_nit || '')}</div></td>
+                        <td>${esc(c.emisor_razon_social || 'N/A')}<div class="text-muted small">${esc(c.emisor_nit || '')}</div>${c.aviso ? `<div class="text-muted small">Receptor: ${esc(c.receptor_razon_social || 'N/A')} ${esc(c.receptor_nit || '')}</div>` : ''}</td>
                         <td>${tipoDe(c)}</td>
                         <td class="text-end">${moneda(c.total, c.moneda)}</td>
-                        <td>${badgeEstado(c)}${c.motivo_no_cargable ? `<div class="small text-muted">${esc(c.motivo_no_cargable)}</div>` : ''}</td>
+                        <td>${badgeEstado(c)}${(c.motivo_no_cargable || c.aviso) ? `<div class="small text-muted">${esc(c.motivo_no_cargable || c.aviso)}</div>` : ''}</td>
                         <td class="text-nowrap text-end">
                             <button type="button" class="btn btn-sm btn-outline-secondary btn-ver-xml" data-uuid="${c.uuid}" title="Ver XML"><i class="bi bi-file-earmark-code"></i></button>
                             <button type="button" class="btn btn-sm btn-outline-primary btn-validar" data-uuid="${c.uuid}" title="Procesar / validar de nuevo"><i class="bi bi-arrow-repeat"></i></button>

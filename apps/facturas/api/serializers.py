@@ -754,14 +754,24 @@ class MailIngestionCandidateSerializer(serializers.ModelSerializer):
     motivo_no_cargable = serializers.SerializerMethodField()
     factura_uuid = serializers.SerializerMethodField()
 
+    aviso = serializers.SerializerMethodField(
+        help_text="Advertencia para el usuario (no impide cargar): p. ej. documento de un tercero"
+    )
+
+    def get_aviso(self, obj) -> str | None:
+        if obj.status == MailIngestionCandidate.Status.REQUIRES_REVIEW:
+            return (
+                "No se pudo confirmar que sea de la empresa (tercero o NIT ambiguo). "
+                "Usted decide: si lo carga queda sin naturaleza (Revisar); si no, retírelo."
+            )
+        return None
+
     def get_cargable(self, obj) -> bool:
         return obj.status in MailIngestionCandidate.CARGABLES
 
     def get_motivo_no_cargable(self, obj) -> str | None:
         if obj.status in MailIngestionCandidate.CARGABLES:
             return None
-        if obj.status == MailIngestionCandidate.Status.REQUIRES_REVIEW:
-            return "Requiere revisión (tercero o NIT ambiguo): revíselo o retírelo de la bandeja."
         return f"No se puede cargar un documento en estado {obj.status}."
 
     def get_factura_uuid(self, obj) -> str | None:
@@ -771,6 +781,7 @@ class MailIngestionCandidateSerializer(serializers.ModelSerializer):
         model = MailIngestionCandidate
         fields = (
             "uuid",
+            "aviso",
             "message_uid",
             "message_id_header",
             "attachment_index",

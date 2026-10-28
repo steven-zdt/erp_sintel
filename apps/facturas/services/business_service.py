@@ -543,9 +543,13 @@ class FacturaBusinessService:
         xml_text: str = None,
         file_bytes: bytes = None,
         file_type: str = "xml",
+        aceptar_ajena: bool = False,
     ) -> tuple[dict[str, Any], int]:
         """
         Persiste factura desde DTO canonico (v3.5).
+
+        `aceptar_ajena=True` (el usuario eligio cargarlo desde la bandeja del correo): se admite un documento
+        cuyo emisor y receptor no son la empresa; queda sin naturaleza ("Revisar"), nunca inventada.
 
         Soporta el DTO del pipeline universal (nested: emisor.nit, totales.subtotal, etc.)
         y el DTO legacy (flat: emisor_nit, subtotal, etc.).
@@ -598,8 +602,10 @@ class FacturaBusinessService:
             }, 422
 
         # Validar pertenencia del NIT (DIAN) - Fase 1
-        if not same_nit(emisor_nit_raw, empresa_instance.nit) and not same_nit(
-            receptor_nit_raw, empresa_instance.nit
+        if (
+            not aceptar_ajena
+            and not same_nit(emisor_nit_raw, empresa_instance.nit)
+            and not same_nit(receptor_nit_raw, empresa_instance.nit)
         ):
             from django.core.exceptions import ValidationError as DjangoValidationError
 
@@ -613,7 +619,7 @@ class FacturaBusinessService:
         )
 
         # Cascading Security
-        if naturaleza == Factura.Naturaleza.COMPRA and not is_credit_note:
+        if naturaleza == Factura.Naturaleza.COMPRA and not is_credit_note and not aceptar_ajena:
             nit_empresa = FacturaBusinessService.normalize_document_number(empresa_instance.nit)
             if receptor_nit != nit_empresa:
                 return {
