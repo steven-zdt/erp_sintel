@@ -1,4 +1,5 @@
 {# offcanvas_detalle_compras.html - Offcanvas para VER DETALLE de Orden de Compra v3.10.5 #}
+{% load currency_filters %}
 <style>
   #offcanvas-compra-detalle {
     width: 800px !important;
@@ -187,7 +188,7 @@
                 <div class="d-flex align-items-center justify-content-between border rounded p-2 mb-2">
                     <div>
                         <div class="fw-semibold">{{ vinculo.requisicion.numero_documento }}</div>
-                        <div class="text-muted small">Monto asignado: ${{ vinculo.monto_asignado }}</div>
+                        <div class="text-muted small">Monto asignado: {{  vinculo.monto_asignado|currency_cop }}</div>
                     </div>
                     {% if instance.estado == 'BORRADOR' or instance.estado == 'PENDIENTE' %}
                     <button type="button" class="btn btn-outline-danger btn-sm" data-compra-requisicion-action="quitar" data-requisicion-uuid="{{ vinculo.requisicion.uuid }}" data-requisicion-numero="{{ vinculo.requisicion.numero_documento }}">
@@ -288,9 +289,9 @@
                         <tr>
                             <td class="text-wrap">{{ item.descripcion }}</td>
                             <td class="text-end">{{ item.cantidad }}</td>
-                            <td class="text-end">${{ item.valor_unitario }}</td>
+                            <td class="text-end">{{  item.valor_unitario|currency_cop }}</td>
                             <td class="text-end">{{ item.porcentaje_iva }}%</td>
-                            <td class="text-end fw-semibold">${{ item.total }}</td>
+                            <td class="text-end fw-semibold">{{  item.total|currency_cop }}</td>
                         </tr>
                         {% empty %}
                         <tr>
@@ -320,16 +321,16 @@
                         <div class="card-body p-3">
                             <div class="d-flex justify-content-between mb-2 small text-muted">
                                 <span>Subtotal:</span>
-                                <span>${{ instance.subtotal }}</span>
+                                <span>{{  instance.subtotal|currency_cop }}</span>
                             </div>
                             <div class="d-flex justify-content-between mb-2 small text-muted">
                                 <span>Impuestos (IVA):</span>
-                                <span>${{ instance.impuestos }}</span>
+                                <span>{{  instance.impuestos|currency_cop }}</span>
                             </div>
                             <hr class="my-2">
                             <div class="d-flex justify-content-between align-items-center">
                                 <span class="fw-bold text-dark">Total Neto:</span>
-                                <h4 class="mb-0 fw-bold text-primary">${{ instance.total }}</h4>
+                                <h4 class="mb-0 fw-bold text-primary">{{  instance.total|currency_cop }}</h4>
                             </div>
                         </div>
                     </div>

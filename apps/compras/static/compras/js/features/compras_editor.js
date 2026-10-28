@@ -92,6 +92,8 @@
         // El pie del formulario repite el total para que siempre este a la vista.
         const totalPie = d.getElementById('compra-footer-total');
         if (totalPie) totalPie.textContent = formatCurrency(totalAcumulado);
+        // Los montos que consume cada requisicion salen de estas lineas: avisar al widget.
+        form.dispatchEvent(new CustomEvent('compras:totales', { bubbles: true }));
     }
 
     // ─── Errores junto al campo (ademas del aviso general) ────────────────────

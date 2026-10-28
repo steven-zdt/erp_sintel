@@ -495,6 +495,13 @@
         // 'plantilla-changed' lo dispara tanto el toggle de arriba como el
         // formulario de creacion/edicion (mas abajo) -- antes disparaba el
         // hx-trigger del panel HTMX retirado; ahora recarga la tabla directo.
+        // El detalle de items cambio (cantidad, valor, filas sincronizadas): el monto que
+        // consume cada requisicion de una orden nueva se recalcula en vivo.
+        d.body.addEventListener('compras:totales', function (ev) {
+            const widget = ev.target.querySelector && ev.target.querySelector('#compra-requisicion-widget');
+            if (widget && !widget.getAttribute('data-compra-uuid')) renderRequisicionesPendientes(widget);
+        });
+
         d.body.addEventListener('plantilla-changed', function () {
             if (w.Sintel.Core && w.Sintel.Core.DataTablesFactory) {
                 w.Sintel.Core.DataTablesFactory.reload(TABLA_PLANTILLAS_SELECTOR);
@@ -742,7 +749,7 @@
             <div class="d-flex align-items-center justify-content-between border-bottom py-2 px-1">
               <div>
                 <div class="fw-semibold">${r.numero_documento}</div>
-                <div class="text-muted" style="font-size:0.78rem;">Saldo disponible: $${r.saldo}</div>
+                <div class="text-muted" style="font-size:0.78rem;">Saldo disponible: ${_fmtMoneyCompra(r.saldo)}</div>
               </div>
               <button type="button" class="btn btn-sm btn-primary flex-shrink-0"
                       data-requisicion-uuid="${r.uuid}" data-requisicion-numero="${r.numero_documento}" data-requisicion-saldo="${r.saldo}">
@@ -775,6 +782,31 @@
             ? w.DOMUtils.formatCurrency(n) : ('$' + n.toLocaleString('es-CO'));
     }
 
+    // Monto que el backend asignara a cada requisicion pendiente: el total de las lineas del
+    // detalle que vienen de ella (data-requisicion-uuid); lo que la orden agrega sin requisicion
+    // de origen se reparte en proporcion a los saldos (mismo criterio que RequisicionConsumoService).
+    function _montosAsignadosPendientes(widget, pendientes) {
+        const form = widget.closest('form');
+        const montos = {};
+        pendientes.forEach((r) => { montos[r.uuid] = 0; });
+        let sinOrigen = 0;
+        if (form) {
+            form.querySelectorAll('.item-row').forEach((row) => {
+                const total = parseFloat(row.querySelector('.item-total')?.value) || 0;
+                const origen = row.dataset.requisicionUuid;
+                if (origen && origen in montos) montos[origen] += total;
+                else sinOrigen += total;
+            });
+        }
+        const base = pendientes.reduce((acc, r) => acc + (parseFloat(r.saldo) || 0), 0);
+        if (sinOrigen > 0 && pendientes.length) {
+            pendientes.forEach((r) => {
+                montos[r.uuid] += base > 0 ? sinOrigen * (parseFloat(r.saldo) || 0) / base : sinOrigen / pendientes.length;
+            });
+        }
+        return montos;
+    }
+
     // Modo creacion: renderiza la lista de requisiciones PENDIENTES (aun no
     // guardadas) -- mismo widget que usa la Orden ya existente, pero sin
     // tocar el backend hasta handleFormSubmit() (compras_editor.js).
@@ -783,6 +815,7 @@
         const totalEl = widget.querySelector('#compra-requisicion-total-seleccionado');
         if (!lista) return;
         const pendientes = widget._requisicionesPendientes || [];
+        const montos = _montosAsignadosPendientes(widget, pendientes);
 
         if (!pendientes.length) {
             lista.innerHTML = '<div class="text-muted small mb-2">Sin requisiciones agregadas.</div>';
@@ -791,7 +824,9 @@
                 <div class="d-flex align-items-center justify-content-between border rounded p-2 mb-2">
                   <div>
                     <div class="fw-semibold">${r.numero}</div>
-                    <div class="text-muted small">Monto asignado: ${_fmtMoneyCompra(r.saldo)}</div>
+                    <div class="text-muted small">Monto asignado: ${_fmtMoneyCompra(montos[r.uuid])} de ${_fmtMoneyCompra(r.saldo)} disponibles</div>
+                    ${montos[r.uuid] > (parseFloat(r.saldo) || 0) + 0.005
+                        ? '<div class="text-danger small">Excede el saldo de la requisicion: baja la cantidad o el valor de sus lineas.</div>' : ''}
                   </div>
                   <button type="button" class="btn btn-outline-danger btn-sm" data-compra-requisicion-action="quitar-pendiente" data-requisicion-uuid="${r.uuid}">
                     <i class="bi bi-x-lg"></i>
@@ -801,8 +836,8 @@
         }
 
         if (totalEl) {
-            const total = pendientes.reduce((acc, r) => acc + (parseFloat(r.saldo) || 0), 0);
-            totalEl.textContent = 'Total seleccionado: ' + _fmtMoneyCompra(total);
+            const total = pendientes.reduce((acc, r) => acc + (montos[r.uuid] || 0), 0);
+            totalEl.textContent = 'Total asignado a las requisiciones: ' + _fmtMoneyCompra(total);
         }
     }
 
