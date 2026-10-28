@@ -388,6 +388,9 @@
                     porcentaje_iva: pctIva
                 };
                 if (itemUuid) item.uuid = itemUuid;
+                // Fila traida de una requisicion: el backend descuenta su cantidad de esa
+                // requisicion y le asigna el monto de esta linea.
+                if (row.dataset.requisicionItemUuid) item.requisicion_item_uuid = row.dataset.requisicionItemUuid;
                 items.push(item);
             }
         });

@@ -407,6 +407,14 @@ class OrdenCompraBusinessService:
             data.pop("es_excepcional", None)
             data.pop("motivo_excepcion", None)
 
+            # Las lineas que vienen de una requisicion deben ser de ALGUNA de las
+            # requisiciones elegidas y no exceder lo pendiente por ordenar.
+            from apps.compras.services.requisicion_consumo_service import (
+                RequisicionConsumoService,
+            )
+
+            RequisicionConsumoService.validar_cantidades(requisiciones, items_data)
+
             # 6. Crear la orden (sin persistir aun las requisiciones vinculadas
             # -- el total de la orden solo se conoce despues de que CRUD
             # calcula subtotal/impuestos/total a partir de items_data).
@@ -420,9 +428,9 @@ class OrdenCompraBusinessService:
             if montos_explicitos:
                 montos = {r: Decimal(str(montos_explicitos[str(r.uuid)])) for r in requisiciones}
             else:
-                montos = ProcurementBudgetControlService.repartir_monto_proporcional(
-                    requisiciones, orden.total
-                )
+                # Cada requisicion consume lo que sus lineas aportan a la orden; lo que la
+                # orden agrega sin requisicion de origen se prorratea (ver el servicio).
+                montos = RequisicionConsumoService.calcular_montos(orden, requisiciones)
 
             ok_budget, mensaje_budget = ProcurementBudgetControlService.validar_consolidacion_oc(
                 montos
@@ -442,6 +450,8 @@ class OrdenCompraBusinessService:
                     for requisicion, monto in montos.items()
                 ]
             )
+            # Cantidad ordenada de cada linea y estado (parcialmente atendida / atendida).
+            RequisicionConsumoService.reconciliar(requisiciones, "Orden de compra generada.")
 
             return True, orden, 201
 
@@ -591,9 +601,27 @@ class OrdenCompraBusinessService:
                     data["area"] = None
 
             orden = OrdenCompraCRUDService.actualizar_orden(orden, data, items_data)
+            if items_data is not None:
+                from apps.compras.services.requisicion_consumo_service import (
+                    RequisicionConsumoService,
+                )
+
+                vinculadas = [v.requisicion for v in orden.requisiciones_vinculadas.all()]
+                RequisicionConsumoService.validar_cantidades(
+                    vinculadas,
+                    list(
+                        orden.items.filter(requisicion_item_uuid__isnull=False).values(
+                            "requisicion_item_uuid", "cantidad"
+                        )
+                    ),
+                    orden,
+                )
+                RequisicionConsumoService.reasignar_montos(orden)
+                RequisicionConsumoService.reconciliar(vinculadas, "Orden de compra editada.")
             return True, orden, 200
 
         except ValidationError as e:
+            transaction.set_rollback(True)
             return False, e.detail, 400
         except Exception as e:
             logger.error(f"Error en actualizar_orden_compra: {e}", exc_info=True)
@@ -660,6 +688,17 @@ class OrdenCompraBusinessService:
 
             estado_anterior = orden.estado
             orden = OrdenCompraCRUDService.cambiar_estado(orden, nuevo_estado)
+
+            if nuevo_estado == "ANULADA" and estado_anterior != "ANULADA":
+                # Anular libera lo que la orden consumia de sus requisiciones.
+                from apps.compras.services.requisicion_consumo_service import (
+                    RequisicionConsumoService,
+                )
+
+                RequisicionConsumoService.reconciliar(
+                    [v.requisicion for v in orden.requisiciones_vinculadas.all()],
+                    f"Orden {orden.numero_documento} anulada.",
+                )
 
             if estado_anterior == "PENDIENTE" and nuevo_estado in ("BORRADOR", "ANULADA"):
                 # Retirar o anular una orden en revision cierra su solicitud: sin esto quedaba PENDIENTE
@@ -911,7 +950,14 @@ class OrdenCompraBusinessService:
                     404,
                 )
 
+            vinculadas = [v.requisicion for v in orden.requisiciones_vinculadas.all()]
             OrdenCompraCRUDService.eliminar_orden(orden)
+            if vinculadas:
+                from apps.compras.services.requisicion_consumo_service import (
+                    RequisicionConsumoService,
+                )
+
+                RequisicionConsumoService.reconciliar(vinculadas, "Orden de compra eliminada.")
             return True, {"message": "Orden de compra eliminada correctamente."}, 204
         except ValidationError as e:
             return False, e.detail, 400

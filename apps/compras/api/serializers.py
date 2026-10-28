@@ -30,7 +30,7 @@ class UUIDOrPKRelatedField(serializers.PrimaryKeyRelatedField):
             queryset = self.get_queryset()
             try:
                 return queryset.get(uuid=data_str)
-            except (TypeError, ValueError, queryset.model.DoesNotExist):
+            except TypeError, ValueError, queryset.model.DoesNotExist:
                 self.fail("does_not_exist", pk_value=data)
         return super().to_internal_value(data)
 
@@ -72,6 +72,9 @@ class ItemOrdenCompraSerializer(serializers.ModelSerializer):
     """
 
     uuid = serializers.UUIDField(required=False)
+    # Linea de la requisicion de la que sale este item: define cuanto consume cada requisicion de
+    # una orden que consolida varias (ver RequisicionConsumoService).
+    requisicion_item_uuid = serializers.UUIDField(required=False, allow_null=True)
 
     class Meta:
         model = ItemOrdenCompra
@@ -80,6 +83,7 @@ class ItemOrdenCompraSerializer(serializers.ModelSerializer):
             "uuid",
             "descripcion",
             "item_inventario_uuid",
+            "requisicion_item_uuid",
             "cantidad",
             "valor_unitario",
             "porcentaje_iva",

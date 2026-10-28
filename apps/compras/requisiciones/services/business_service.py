@@ -989,7 +989,6 @@ class RequisicionCompraBusinessService:
             )
 
         oc_items_data = []
-        items_a_acumular = []
         for linea in items_ordenados:
             req_item = (
                 requisicion.items.select_for_update()
@@ -1036,7 +1035,6 @@ class RequisicionCompraBusinessService:
                     "porcentaje_iva": linea.get("porcentaje_iva", req_item.porcentaje_iva),
                 }
             )
-            items_a_acumular.append((req_item, cantidad))
 
         if not oc_items_data:
             return (
@@ -1057,17 +1055,8 @@ class RequisicionCompraBusinessService:
         if not success:
             return False, orden_o_error, status_code
 
-        for req_item, cantidad in items_a_acumular:
-            RequisicionCompraCRUDService.acumular_cantidad_ordenada(req_item, cantidad)
-
-        if requisicion.estado == RequisicionCompra.Estado.APROBADA:
-            requisicion = RequisicionCompraCRUDService.cambiar_estado(
-                requisicion,
-                RequisicionCompra.Estado.EN_PROCESO_COMPRA,
-                comentario="Primera orden de compra generada.",
-            )
-
-        RequisicionCompraBusinessService.recalcular_estado(requisicion)
+        # crear_orden_compra ya dejo la cantidad ordenada y el estado de la requisicion al dia.
+        requisicion.refresh_from_db()
         return True, orden_o_error, status_code
 
     @staticmethod
