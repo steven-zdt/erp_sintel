@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.deletion import ProtectedError
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
@@ -63,6 +63,8 @@ from apps.empleados.services.business_service import (
     PeriodoNominaBusinessService,
     aplicar_politica_de_aprobacion,
 )
+from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
+from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
 from apps.empleados.services.selectors import (
     ContratoSelector,
     DevengoSelector,
@@ -1129,6 +1131,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
                 dias_salario_pendiente=dias_salario_pendiente,
                 indemnizacion=indemnizacion,
             )
+            resultados.pop("formal", None)
             if indemnizacion_info:
                 resultados["indemnizacion_detalle"] = indemnizacion_info
 
@@ -2298,6 +2301,10 @@ _LIQUIDACION_LIST_FIELDS = (
     "base_salarial",
     "valor_total",
     "estado",
+    "causa_liquidacion",
+    "cargo",
+    "elaborado_por",
+    *LiquidacionFormalService.CAMPOS_MODELO,
 )
 _LIQUIDACION_LIST_TRAVERSALS = (
     "empleado__id",
@@ -2451,7 +2458,9 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             fecha_corte=fecha_corte,
             dias_salario_pendiente=dias_salario_pendiente,
             indemnizacion=indemnizacion,
+            opciones=LiquidacionFormalService.opciones_desde(request.data),
         )
+        formal = resultados.pop("formal", None)
 
         if tipo_liq == "PRIMA_SERVICIOS":
             dias = resultados["dias_primas"]
@@ -2500,6 +2509,16 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         full_data["valor_total"] = str(valor)
         full_data["desglose_conceptos"] = desglose
         full_data["observaciones"] = observaciones
+        if formal:
+            # La hoja oficial: lo calculado manda sobre lo que haya enviado el cliente.
+            full_data.update(
+                LiquidacionFormalService.campos_modelo(
+                    formal,
+                    causa=str(request.data.get("causa_liquidacion") or "").strip(),
+                    cargo=str(request.data.get("cargo") or contrato.cargo or "").strip(),
+                    elaborado_por=str(request.data.get("elaborado_por") or "").strip(),
+                )
+            )
 
         serializer = LiquidacionPrestacionSerializer(
             data=full_data,
@@ -2695,7 +2714,9 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 fecha_corte=fecha_corte,
                 dias_salario_pendiente=dias_salario_pendiente,
                 indemnizacion=indemnizacion,
+                opciones=LiquidacionFormalService.opciones_desde(request.query_params),
             )
+            formal = resultados.pop("formal", None)
             if indemnizacion_info:
                 resultados["indemnizacion_detalle"] = {
                     k: (str(v) if isinstance(v, Decimal) else v)
@@ -2745,6 +2766,14 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 "base_salarial": str(salario_base_liq),
                 "valor_total": str(valor),
                 "total_neto": str(resultados["total_neto"]),
+                "hoja": (
+                    {
+                        k: (v.isoformat() if hasattr(v, "isoformat") else str(v))
+                        for k, v in formal.items()
+                    }
+                    if formal
+                    else None
+                ),
             }
             return Response(response_data, status=200)
         except Exception as e:
@@ -2798,14 +2827,16 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 {"error": "Liquidacion no encontrada"}, status=status.HTTP_404_NOT_FOUND
             )
 
-        context = {
-            "liquidacion": liquidacion,
-            "empleado": liquidacion.empleado,
-            "contrato": liquidacion.contrato,
-            "desglose": liquidacion.desglose_conceptos or {},
-            "empresa": Empresa.get_solo(),
-        }
-        return Response(context, template_name="empleados/liquidacion_pdf.html")
+        if request.query_params.get("formato") == "pdf":
+            pdf = LiquidacionPDFService.generar_pdf(liquidacion)
+            respuesta = HttpResponse(pdf, content_type="application/pdf")
+            nombre = f"Liquidacion {liquidacion.empleado.nombre_completo}.pdf"
+            respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+            return respuesta
+        return Response(
+            LiquidacionPDFService.contexto(liquidacion, para_pdf=False),
+            template_name="empleados/liquidacion_pdf.html",
+        )
 
 
 class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):

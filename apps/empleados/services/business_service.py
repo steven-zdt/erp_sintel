@@ -30,6 +30,7 @@ from apps.empleados.services.crud_service import (
     EmpleadoCRUDService,
     PeriodoNominaCRUDService,
 )
+from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.selectors import ContratoSelector, EmpleadoSelector
 
 logger = logging.getLogger(__name__)
@@ -266,6 +267,7 @@ class EmpleadoBusinessService:
                 # JSONField sin encoder Decimal-safe (igual que el patron ya
                 # usado en LiquidacionPrestacionViewSet.create()) -- stringificar
                 # todo Decimal antes de guardar o falla con TypeError en save().
+                formal = resultado_calc.pop("formal", None)  # un contrato PRESTACION no liquida
                 desglose = {
                     k: (str(v) if isinstance(v, Decimal) else v) for k, v in resultado_calc.items()
                 }
@@ -285,6 +287,15 @@ class EmpleadoBusinessService:
                     estado="PROYECTADO",
                     desglose_conceptos=desglose,
                     observaciones=f"Generada automaticamente por retiro (motivo: {motivo_retiro}).",
+                    **(
+                        LiquidacionFormalService.campos_modelo(
+                            formal,
+                            causa=str(motivo_retiro or "").replace("_", " ").capitalize(),
+                            cargo=contrato.cargo or "",
+                        )
+                        if formal
+                        else {}
+                    ),
                 )
             except ValidationError as exc:
                 logger.warning(
@@ -1900,10 +1911,12 @@ class NominaCalculationService:
         fecha_corte,
         dias_salario_pendiente=0,
         indemnizacion=0,
+        opciones: dict | None = None,
     ) -> dict:
         """
         Calcula liquidacion de prestaciones sociales (Primas, Cesantias, Intereses, Vacaciones)
-        y liquidacion definitiva.
+        y liquidacion definitiva. `opciones` pasa a LiquidacionFormalService los datos de la hoja
+        oficial (cortes por prestacion, promedio variable, horas extras, vacaciones tomadas...).
         """
         from datetime import date
 
@@ -1945,90 +1958,55 @@ class NominaCalculationService:
                 "fecha_inicio_vacaciones": contrato.fecha_inicio.strftime("%Y-%m-%d"),
             }
 
-        # Calcular dias de primas
-        # Primas se liquidan por semestre comercial
-        if fecha_corte.month <= 6:
-            inicio_sem = date(fecha_corte.year, 1, 1)
-        else:
-            inicio_sem = date(fecha_corte.year, 7, 1)
+        # El calculo vive en LiquidacionFormalService (SSoT de la hoja oficial de liquidacion).
 
-        start_primas = max(contrato.fecha_inicio, inicio_sem)
-        dias_primas = NominaCalculationService.calcular_dias_360(start_primas, fecha_corte)
-
-        # Calcular dias de cesantias, intereses y vacaciones
-        # Cesantias se liquidan por ano calendario
-        inicio_ano = date(fecha_corte.year, 1, 1)
-        start_cesantias = max(contrato.fecha_inicio, inicio_ano)
-        dias_cesantias = NominaCalculationService.calcular_dias_360(start_cesantias, fecha_corte)
-
-        dias_intereses = dias_cesantias
-
-        if tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
-            start_vacaciones = contrato.fecha_inicio
-            dias_vacaciones = NominaCalculationService.calcular_dias_360(
-                start_vacaciones, fecha_corte
+        opciones = dict(opciones or {})
+        prestamos = (
+            Decimal(str(contrato.prestamos_empresa or "0.00"))
+            if tipo_liquidacion == "LIQUIDACION_DEFINITIVA"
+            else Decimal("0.00")
+        )
+        try:
+            f = LiquidacionFormalService.calcular(
+                fecha_inicio=contrato.fecha_inicio,
+                fecha_terminacion=fecha_corte,
+                sueldo_basico=opciones.pop("sueldo_basico", contrato.salario_mensual),
+                auxilio_transporte=opciones.pop("auxilio_transporte", contrato.auxilio_transporte),
+                tipo_liquidacion=tipo_liquidacion,
+                dias_salario_pendientes=dias_salario_pendiente,
+                indemnizacion=indemnizacion,
+                otras_deducciones=prestamos,
+                **opciones,
             )
-        else:
-            start_vacaciones = start_cesantias
-            dias_vacaciones = dias_cesantias
-
-        # Salario Base para Prestaciones: Salario + Auxilio de Transporte
-        salario_base_liq = Decimal(str(contrato.salario_mensual)) + Decimal(
-            str(contrato.auxilio_transporte)
+        except ValueError as exc:
+            raise ValidationError({"detail": str(exc)}) from None
+        total_prestaciones = (
+            f["valor_prima"]
+            + f["valor_cesantias"]
+            + f["valor_intereses_cesantias"]
+            + f["valor_vacaciones"]
         )
-        salario_basico = Decimal(str(contrato.salario_mensual))
-
-        # Formulas legales colombianas
-        valor_primas = (salario_base_liq * Decimal(str(dias_primas))) / Decimal("360")
-        valor_cesantias = (salario_base_liq * Decimal(str(dias_cesantias))) / Decimal("360")
-
-        # Intereses de cesantias = (Cesantias * dias * 0.12) / 360
-        valor_intereses = (
-            valor_cesantias * Decimal(str(dias_intereses)) * Decimal("0.12")
-        ) / Decimal("360")
-
-        # Vacaciones = (Salario Basico * dias) / 720
-        valor_vacaciones = (salario_basico * Decimal(str(dias_vacaciones))) / Decimal("720")
-
-        total_prestaciones = valor_primas + valor_cesantias + valor_intereses + valor_vacaciones
-
-        # Definir salario pendiente
-        dias_sal_pend = _to_decimal(dias_salario_pendiente)
-        salario_pendiente = dias_sal_pend * (salario_basico / Decimal("30"))
-
-        # Definir indemnizacion
-        val_indemnizacion = _to_decimal(indemnizacion)
-
-        # Prestamos deducidos
-        if tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
-            prestamos_deducidos = Decimal(str(contrato.prestamos_empresa or "0.00"))
-        else:
-            prestamos_deducidos = Decimal("0.00")
-
-        total_neto = (
-            total_prestaciones + salario_pendiente + val_indemnizacion - prestamos_deducidos
-        )
-
         return {
-            "dias_primas": dias_primas,
-            "dias_cesantias": dias_cesantias,
-            "dias_intereses": dias_intereses,
-            "dias_vacaciones": dias_vacaciones,
-            "valor_primas": valor_primas.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "valor_cesantias": valor_cesantias.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "valor_intereses": valor_intereses.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "valor_vacaciones": valor_vacaciones.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "total_prestaciones": total_prestaciones.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "dias_salario_pendiente": int(dias_sal_pend),
-            "salario_pendiente": salario_pendiente.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "indemnizacion": val_indemnizacion.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "prestamos_deducidos": prestamos_deducidos.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
-            "total_neto": total_neto.quantize(MONEY_Q, rounding=ROUND_HALF_UP),
+            "dias_primas": f["dias_prima"],
+            "dias_cesantias": f["dias_cesantias"],
+            "dias_intereses": f["dias_intereses"],
+            "dias_vacaciones": f["dias_vacaciones"],
+            "valor_primas": f["valor_prima"],
+            "valor_cesantias": f["valor_cesantias"],
+            "valor_intereses": f["valor_intereses_cesantias"],
+            "valor_vacaciones": f["valor_vacaciones"],
+            "total_prestaciones": total_prestaciones,
+            "dias_salario_pendiente": f["dias_salario_pendientes"],
+            "salario_pendiente": f["salario_pendiente"],
+            "indemnizacion": f["indemnizacion"],
+            "prestamos_deducidos": f["otras_deducciones"],
+            "total_neto": f["valor_liquidacion"],
             "fecha_inicio_contrato": contrato.fecha_inicio.strftime("%Y-%m-%d"),
             "fecha_corte": fecha_corte.strftime("%Y-%m-%d"),
-            "fecha_inicio_primas": start_primas.strftime("%Y-%m-%d"),
-            "fecha_inicio_cesantias": start_cesantias.strftime("%Y-%m-%d"),
-            "fecha_inicio_vacaciones": start_vacaciones.strftime("%Y-%m-%d"),
+            "fecha_inicio_primas": f["fecha_corte_prima"].strftime("%Y-%m-%d"),
+            "fecha_inicio_cesantias": f["fecha_corte_cesantias"].strftime("%Y-%m-%d"),
+            "fecha_inicio_vacaciones": f["fecha_corte_vacaciones"].strftime("%Y-%m-%d"),
+            "formal": f,
         }
 
     # Motivos que NO generan indemnizacion por despido (CST art. 64): la ley

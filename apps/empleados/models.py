@@ -621,6 +621,49 @@ class LiquidacionPrestacion(BaseModel):
     desglose_conceptos = models.JSONField(null=True, blank=True)
     observaciones = models.TextField(null=True, blank=True)
 
+    # --- Hoja oficial "Liquidacion de contrato de trabajo" (formato SINTEL) ---
+    # Las filas anteriores a la hoja quedan con estos campos vacios (su detalle sigue en desglose_conceptos).
+    causa_liquidacion = models.CharField(max_length=120, blank=True, default="")
+    cargo = models.CharField(max_length=120, blank=True, default="")
+    fecha_inicio_contrato = models.DateField(null=True, blank=True)
+    fecha_terminacion = models.DateField(null=True, blank=True)
+    # Factores salariales
+    sueldo_basico = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    auxilio_transporte = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    promedio_salario_variable = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total_base_liquidacion = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    sanciones_dias = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    # Tiempos
+    tiempo_laborado_dias = models.PositiveIntegerField(default=0)
+    fecha_corte_prima = models.DateField(null=True, blank=True)
+    fecha_corte_cesantias = models.DateField(null=True, blank=True)
+    fecha_corte_vacaciones = models.DateField(null=True, blank=True)
+    dias_prima = models.PositiveIntegerField(default=0)
+    dias_cesantias = models.PositiveIntegerField(default=0)
+    dias_intereses = models.PositiveIntegerField(default=0)
+    dias_vacaciones = models.PositiveIntegerField(default=0)
+    dias_vacaciones_tomadas = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    dias_vacaciones_pendientes = models.DecimalField(max_digits=7, decimal_places=2, default=0)
+    # Conceptos
+    valor_vacaciones = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    valor_cesantias = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    valor_intereses_cesantias = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    valor_prima = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    horas_extras_pendientes = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    dias_salario_pendientes = models.PositiveIntegerField(default=0)
+    salario_pendiente = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    indemnizacion = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    # Deducciones
+    base_deducciones = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    deduccion_salud = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    deduccion_pension = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    otras_deducciones = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    # Totales
+    total_devengos = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    total_deducciones = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    valor_en_letras = models.CharField(max_length=300, blank=True, default="")
+    elaborado_por = models.CharField(max_length=120, blank=True, default="")
+
     class Meta:
         verbose_name = "Liquidacion de Prestacion"
         verbose_name_plural = "Liquidaciones de Prestaciones"

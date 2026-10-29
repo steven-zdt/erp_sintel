@@ -27,6 +27,7 @@ from apps.empleados.models import (
     PeriodoNomina,
     ResolucionDIAN,
 )
+from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empresa.models import Area, Sede
 
 from ..choices import (
@@ -1086,6 +1087,11 @@ class LiquidacionPrestacionSerializer(BaseMixin, serializers.ModelSerializer):
             "observaciones",
             "created_at",
             "updated_at",
+            # Hoja oficial de liquidacion (la calcula el servicio al crear)
+            "causa_liquidacion",
+            "cargo",
+            "elaborado_por",
+            *LiquidacionFormalService.CAMPOS_MODELO,
         ]
         read_only_fields = ["id", "uuid", "created_at", "updated_at", "estado"]
 

@@ -21,9 +21,9 @@
 
     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
     const COP = (v) => (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-        ? w.DOMUtils.formatCurrency(parseFloat(v) || 0, { minimumFractionDigits: 0 })
+        ? w.DOMUtils.formatCurrency(parseFloat(v) || 0, { minimumFractionDigits: 0, maximumFractionDigits: 0 })
         : new Intl.NumberFormat('es-CO', {
-            style: 'currency', currency: 'COP', minimumFractionDigits: 0,
+            style: 'currency', currency: 'COP', minimumFractionDigits: 0, maximumFractionDigits: 0,
         }).format(parseFloat(v) || 0);
 
     // ── Abrir offcanvas crear ─────────────────────────────────────────────────
@@ -94,6 +94,14 @@
 
             if (txtCargo) txtCargo.textContent = `${contrato.cargo || '—'} (${contrato.tipo || '—'})`;
             if (txtValores) txtValores.textContent = `Salario: ${COP(contrato.salario_mensual)}`;
+            const sueldo = offcanvasEl.querySelector(ID('sueldo'));
+            const auxilio = offcanvasEl.querySelector(ID('auxilio'));
+            const inicio = offcanvasEl.querySelector(ID('fecha-inicio'));
+            const corte = offcanvasEl.querySelector(ID('fecha-corte'));
+            if (sueldo) sueldo.value = contrato.salario_mensual ?? '';
+            if (auxilio) auxilio.value = contrato.auxilio_transporte ?? '';
+            if (inicio) inicio.value = contrato.fecha_inicio || '';
+            if (corte) corte.dataset.inicio = contrato.fecha_inicio || '';
             colInfo?.classList.remove('d-none');
         } catch (err) {
             console.error(`${MOD} cargarInfoEmpleado:`, err);
@@ -103,103 +111,161 @@
         }
     }
 
-    // ── Simular liquidación (skill: vanilla-js.md §2) ─────────────────────────
-    async function simularLiquidacion(offcanvasEl) {
-        const inputContratoId = offcanvasEl.querySelector('#liquidacion-crear-contrato-id');
-        const contratoId  = inputContratoId?.value;
-        const contratoUuid = inputContratoId?.dataset?.uuid || '';
-        const fechaCorte  = offcanvasEl.querySelector('#liquidacion-crear-fecha-corte')?.value;
-        const tipoLiq     = offcanvasEl.querySelector('#liquidacion-crear-tipo')?.value;
+    // ── Validacion en vivo de numeros y fechas ───────────────────────────────
+    const ID = (s) => `#liquidacion-crear-${s}`;
 
-        // Nuevos campos
-        const diasSalario = offcanvasEl.querySelector('#liquidacion-crear-dias-salario')?.value || 0;
-        const indemnizacion = offcanvasEl.querySelector('#liquidacion-crear-indemnizacion')?.value || 0;
+    function _marcar(el, msg) {
+        if (!el) return true;
+        const ok = !msg;
+        el.classList.toggle('is-invalid', !ok);
+        const fb = el.parentNode.querySelector('.invalid-feedback');
+        if (fb) fb.textContent = msg || '';
+        return ok;
+    }
 
-        if (!contratoId && !contratoUuid) {
-            w.UIManager?.notifyError('Seleccione un empleado con contrato activo.');
+    // Devuelve true si el formulario esta coherente (marca cada campo con su mensaje).
+    function validarFormulario(oc) {
+        const q = (s) => oc.querySelector(ID(s));
+        let ok = true;
+
+        const num = (el, { max = Infinity, entero = false } = {}) => {
+            if (!el || el.value === '') return;
+            const v = Number(el.value);
+            let msg = '';
+            if (!Number.isFinite(v)) msg = 'Escribe un número.';
+            else if (v < 0) msg = 'No puede ser negativo.';
+            else if (v > max) msg = `No puede pasar de ${max}.`;
+            else if (entero && !Number.isInteger(v)) msg = 'Debe ser un número entero.';
+            ok = _marcar(el, msg) && ok;
+        };
+        num(q('dias-salario'), { max: 31, entero: true });
+        num(q('vac-tomadas'));
+        num(q('variable'));
+        num(q('extras'));
+        num(q('indemnizacion'));
+        num(q('sanciones'));
+
+        // Fechas: la terminacion no puede ser anterior al inicio del contrato y ningun corte posterior a ella.
+        const fin = q('fecha-corte');
+        const inicio = fin?.dataset.inicio || '';
+        if (fin && fin.value) {
+            ok = _marcar(fin, inicio && fin.value < inicio
+                ? 'No puede ser anterior al inicio del contrato.' : '') && ok;
+        }
+        oc.querySelectorAll('.liq-corte').forEach((c) => {
+            if (!c.value) { _marcar(c, ''); return; }
+            let msg = '';
+            if (fin && fin.value && c.value > fin.value) msg = 'No puede ser posterior a la terminación.';
+            else if (inicio && c.value < inicio) msg = 'No puede ser anterior al inicio del contrato.';
+            ok = _marcar(c, msg) && ok;
+        });
+        return ok;
+    }
+
+    // Parametros de la hoja tal como los espera el backend (solo los que tienen valor).
+    function _parametros(oc) {
+        const form = oc.querySelector(`#${FORM_ID}`);
+        const params = new URLSearchParams();
+        new FormData(form).forEach((val, key) => {
+            if (key === 'csrfmiddlewaretoken' || val === '') return;
+            params.set(key, val);
+        });
+        const inputContrato = oc.querySelector(ID('contrato-id'));
+        if (inputContrato?.dataset?.uuid) params.set('contrato_uuid', inputContrato.dataset.uuid);
+        else if (inputContrato?.value) params.set('contrato_id', inputContrato.value);
+        return params;
+    }
+
+    let _temporizador = null;
+    function _recalcularPronto(oc) {
+        clearTimeout(_temporizador);
+        _temporizador = setTimeout(() => {
+            if (oc.querySelector(ID('fecha-corte'))?.value) simularLiquidacion(oc, { silencioso: true });
+        }, 500);
+    }
+
+    // ── Simular liquidacion (hoja oficial) ────────────────────────────────────
+    async function simularLiquidacion(offcanvasEl, { silencioso = false } = {}) {
+        const inputContrato = offcanvasEl.querySelector(ID('contrato-id'));
+        const fechaCorte = offcanvasEl.querySelector(ID('fecha-corte'))?.value;
+
+        if (!inputContrato?.value && !inputContrato?.dataset?.uuid) {
+            if (!silencioso) w.UIManager?.notifyError('Seleccione un empleado con contrato activo.');
             return;
         }
         if (!fechaCorte) {
-            w.UIManager?.notifyError('Ingrese la fecha de corte.');
+            if (!silencioso) w.UIManager?.notifyError('Ingrese la fecha de terminación.');
+            return;
+        }
+        if (!validarFormulario(offcanvasEl)) {
+            if (!silencioso) w.UIManager?.notifyError('Revise los campos marcados en rojo.');
             return;
         }
 
-        const loader  = offcanvasEl.querySelector('#sim-loader-msg');
+        const loader = offcanvasEl.querySelector('#sim-loader-msg');
         const content = offcanvasEl.querySelector('#sim-data-content');
-
-        if (loader) {
-            loader.innerHTML = '<span class="spinner-border spinner-border-sm text-info mb-2"></span><span class="text-info"> Calculando...</span>';
+        if (!silencioso && loader) {
+            loader.textContent = 'Calculando…';
             loader.classList.remove('d-none');
+            content?.classList.add('d-none');
         }
-        content?.classList.add('d-none');
 
         try {
-            // Preferir UUID (AGENTS.md §14), fallback a ID entero
-            const param = contratoUuid ? `contrato_uuid=${contratoUuid}` : `contrato_id=${contratoId}`;
-            const url = `${API_BASE}simular/?${param}&fecha_corte=${fechaCorte}&tipo_liquidacion=${tipoLiq}&dias_salario_pendiente=${diasSalario}&indemnizacion=${indemnizacion}`;
-            const res = await w.Sintel.Core.Http.request('GET', url);
+            const res = await w.Sintel.Core.Http.request('GET', `${API_BASE}simular/?${_parametros(offcanvasEl)}`);
+            if (!res.ok) throw new Error(res.data?.error || res.data?.detail || 'Error al calcular la liquidación');
 
-            if (!res.ok) throw new Error(res.data?.error || 'Error al calcular simulación');
+            const h = res.data.hoja;
+            if (!h) throw new Error('Este tipo de contrato no genera liquidación de prestaciones.');
+            const set = (sel, val) => { const el = offcanvasEl.querySelector(sel); if (el) el.textContent = val; };
+            const n = (v) => parseFloat(v) || 0;
 
-            const data = res.data;
-            const r    = data.resultados || {};
+            set('#sim-tiempo', `${h.tiempo_laborado_dias} días`);
+            set('#sim-val-salario-base', COP(h.total_base_liquidacion));
+            set('#sim-sanciones', n(h.sanciones_dias).toLocaleString('es-CO'));
 
-            const set = (id, val) => { const el = offcanvasEl.querySelector(id); if (el) el.textContent = val; };
-            set('#sim-val-primas',      COP(r.valor_primas));
-            set('#sim-dias-primas',     `${r.dias_primas || 0} días`);
-            set('#sim-val-cesantias',   COP(r.valor_cesantias));
-            set('#sim-dias-cesantias',  `${r.dias_cesantias || 0} días`);
-            set('#sim-val-intereses',   COP(r.valor_intereses));
-            set('#sim-dias-intereses',  `${r.dias_intereses || 0} días`);
-            set('#sim-val-vacaciones',  COP(r.valor_vacaciones));
-            set('#sim-dias-vacaciones', `${r.dias_vacaciones || 0} días`);
-            
-            // Campos de la liquidación definitiva
-            set('#sim-val-salario-base', COP(data.base_salarial));
-            set('#sim-val-total-prestaciones', COP(r.total_prestaciones));
-            set('#sim-val-total-neto',   COP(r.total_neto));
+            const filas = [
+                ['Vacaciones', `${COP(h.sueldo_basico)} / 720 × ${n(h.dias_vacaciones_pendientes)}`, h.valor_vacaciones],
+                ['Cesantías', `${COP(h.total_base_liquidacion)} / 360 × ${h.dias_cesantias}`, h.valor_cesantias],
+                ['Intereses de cesantías', `${COP(h.valor_cesantias)} / 360 × ${h.dias_intereses} × 12 %`, h.valor_intereses_cesantias],
+                ['Prima de servicios', `${COP(h.total_base_liquidacion)} / 360 × ${h.dias_prima}`, h.valor_prima],
+            ];
+            if (n(h.salario_pendiente)) filas.push(['Salario pendiente', `${COP(h.sueldo_basico)} / 30 × ${h.dias_salario_pendientes}`, h.salario_pendiente]);
+            if (n(h.horas_extras_pendientes)) filas.push(['Horas extras pendientes', 'Según reporte', h.horas_extras_pendientes]);
+            if (n(h.indemnizacion)) filas.push(['Indemnización', 'Valor ingresado', h.indemnizacion]);
 
-            // Desglose granular
-            set('#sim-dias-salario-pend', `${r.dias_salario_pendiente || 0} días`);
-            set('#sim-val-salario-pend', COP(r.salario_pendiente));
-            set('#sim-val-indemnizacion', COP(r.indemnizacion));
-            set('#sim-val-prestamos-deducidos', COP(r.prestamos_deducidos));
+            const tbody = offcanvasEl.querySelector('#detalle-liquidacion-items');
+            tbody.textContent = '';
+            filas.forEach(([concepto, calculo, total]) => {
+                const tr = d.createElement('tr');
+                [concepto, calculo, COP(total)].forEach((txt, i) => {
+                    const td = d.createElement('td');
+                    td.textContent = txt;
+                    if (i === 1) td.className = 'text-muted';
+                    if (i === 2) td.className = 'text-end fw-semibold font-monospace';
+                    tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+            });
 
-            // Rangos y bases
-            set('#sim-rango-primas', r.fecha_inicio_primas && r.fecha_corte ? `${r.fecha_inicio_primas} a ${r.fecha_corte}` : '—');
-            set('#sim-rango-cesantias', r.fecha_inicio_cesantias && r.fecha_corte ? `${r.fecha_inicio_cesantias} a ${r.fecha_corte}` : '—');
-            set('#sim-rango-intereses', r.fecha_inicio_cesantias && r.fecha_corte ? `${r.fecha_inicio_cesantias} a ${r.fecha_corte}` : '—');
-            set('#sim-rango-vacaciones', r.fecha_inicio_vacaciones && r.fecha_corte ? `${r.fecha_inicio_vacaciones} a ${r.fecha_corte}` : '—');
+            set('#sim-val-devengos', COP(h.total_devengos));
+            set('#sim-val-salud', COP(h.deduccion_salud));
+            set('#sim-val-pension', COP(h.deduccion_pension));
+            set('#sim-val-prestamos-deducidos', COP(h.otras_deducciones));
+            set('#sim-val-deducciones', COP(h.total_deducciones));
+            set('#sim-val-total-neto', COP(h.valor_liquidacion));
+            set('#sim-letras', h.valor_en_letras);
 
-            set('#sim-base-primas', COP(data.base_salarial));
-            set('#sim-base-cesantias', COP(data.base_salarial));
-            set('#sim-base-intereses', COP(r.valor_cesantias));
-            
-            // Vacaciones base: salario ordinario únicamente (sin auxilio de transporte si lo tiene)
-            // Se calcula restando el auxilio de transporte proporcional o se estima a partir del salario
-            const baseSalarial = parseFloat(data.base_salarial) || 0;
-            const auxTransporte = baseSalarial > 2000000 ? 0 : 162000; // Estimación o valor base
-            set('#sim-base-vacaciones', COP(Math.max(0, baseSalarial - auxTransporte)));
-
-            // Alerta de deudas
-            const deudas = parseFloat(r.prestamos_deducidos) || 0;
-            const alertDeudas = offcanvasEl.querySelector('#sim-alert-deudas');
-            if (deudas > 0) {
-                set('#sim-val-deudas-alerta', COP(deudas));
-                alertDeudas?.classList.remove('d-none');
-            } else {
-                alertDeudas?.classList.add('d-none');
-            }
+            const deudas = n(h.otras_deducciones);
+            offcanvasEl.querySelector('#sim-alert-deudas')?.classList.toggle('d-none', deudas <= 0);
+            if (deudas > 0) set('#sim-val-deudas-alerta', COP(deudas));
 
             loader?.classList.add('d-none');
             content?.classList.remove('d-none');
         } catch (err) {
             console.error(`${MOD} simularLiquidacion:`, err);
-            if (loader) {
-                loader.innerHTML = '<i class="bi bi-exclamation-triangle-fill text-danger fs-3 mb-2"></i><span class="text-danger"></span>';
-                loader.querySelector('span').textContent = err.message;
-            }
-            w.UIManager?.notifyError(err.message || 'Error al calcular simulación.');
+            if (loader) { loader.textContent = err.message; loader.classList.remove('d-none'); }
+            content?.classList.add('d-none');
+            if (!silencioso) w.UIManager?.notifyError(err.message || 'Error al calcular la liquidación.');
         }
     }
 
@@ -209,6 +275,10 @@
         const btn  = offcanvasEl.querySelector(`#${BTN_ID}`);
         if (!form || !btn) return;
         if (!form.checkValidity()) { form.reportValidity(); return; }
+        if (!validarFormulario(offcanvasEl)) {
+            _mostrarError('Revise los campos marcados en rojo.');
+            return;
+        }
 
         const fd = new FormData(form);
         const payload = {};
@@ -269,6 +339,15 @@
         if (btnSim && !btnSim.dataset.bound) {
             btnSim.dataset.bound = '1';
             btnSim.addEventListener('click', () => simularLiquidacion(offcanvasEl));
+        }
+
+        // Validacion en vivo + recalculo automatico al cambiar cualquier dato de la hoja
+        const form = offcanvasEl.querySelector(`#${FORM_ID}`);
+        if (form && !form.dataset.liqBound) {
+            form.dataset.liqBound = '1';
+            const alCambiar = () => { validarFormulario(offcanvasEl); _recalcularPronto(offcanvasEl); };
+            form.addEventListener('input', alCambiar);
+            form.addEventListener('change', alCambiar);
         }
 
         // Botón guardar — reemplaza hx-post por window.http

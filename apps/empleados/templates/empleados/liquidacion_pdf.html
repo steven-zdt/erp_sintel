@@ -1,260 +1,211 @@
-{% load static %}
-<!DOCTYPE html>
-{# liquidacion_pdf.html — Documento de Liquidación de Prestaciones Sociales #}
-{# Endpoint: GET /api/v1/empleados/liquidaciones-prestaciones/<uuid>/pdf/ #}
-{# Diseño optimizado para impresión / guardar como PDF #}
-{% load currency_filters %}
+{% load currency_filters %}<!DOCTYPE html>
+{# Liquidacion de contrato de trabajo (formato oficial SINTEL). GET .../liquidaciones-prestaciones/<uuid>/pdf/ (HTML) y ?formato=pdf (PDF). #}
 <html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Liquidación — {{ empleado.nombre_completo }} — {{ liquidacion.fecha_corte }}</title>
-  <link rel="stylesheet"
-        href="{% static 'core/vendor/bootstrap/css/bootstrap.min.css' %}">
-  <link rel="stylesheet"
-        href="{% static 'core/vendor/bootstrap-icons/bootstrap-icons.css' %}">
+  <title>Liquidación — {{ empleado.nombre_completo }} — {{ h.fecha_terminacion|date:"d-m-Y" }}</title>
   <style>
-    body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; color: #212529; }
-
-    .doc-header { background: linear-gradient(135deg, #1e3a5f 0%, #0d6efd 100%); color: #fff; padding: 24px 32px; }
-    .doc-header h1 { font-size: 1.4rem; font-weight: 700; margin: 0; }
-    .doc-header .sub { font-size: .82rem; opacity: .85; margin-top: 2px; }
-
-    .section-label {
-      font-size: .62rem; font-weight: 700; text-transform: uppercase;
-      letter-spacing: .07em; color: #6c757d; margin-bottom: 4px;
+    @page {
+      size: letter;
+      margin: 1.1cm;
+      margin-bottom: 1.6cm;
+      @frame footer {
+        -pdf-frame-content: pie;
+        bottom: 0.6cm;
+        left: 1.3cm;
+        right: 1.3cm;
+        height: 0.8cm;
+      }
     }
-    .info-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 16px 32px; border-bottom: 1px solid #dee2e6; }
-    .info-cell { }
-    .info-cell .val { font-weight: 600; font-size: .9rem; }
+    body { font-family: Helvetica, Arial, sans-serif; font-size: 8pt; color: #333333; line-height: 1.2; }
+    table { width: 100%; border-collapse: collapse; }
+    td, th { vertical-align: top; }
+    .right { text-align: right; }
+    .center { text-align: center; }
+    .bold { font-weight: bold; }
+    .azul { color: #0b2a4a; }
+    .muted { color: #6b7280; }
 
-    table.liq-table { width: 100%; border-collapse: collapse; margin: 0; }
-    table.liq-table thead tr { background: #1e3a5f; color: #fff; }
-    table.liq-table th { padding: 9px 14px; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
-    table.liq-table td { padding: 8px 14px; border-bottom: 1px solid #f0f0f0; font-size: .85rem; }
-    table.liq-table tr:nth-child(even) td { background: #fafafa; }
-    table.liq-table .subtotal td { background: #e8f0fe !important; font-weight: 600; }
-    table.liq-table .deduccion td { background: #fff0f0 !important; color: #dc3545; }
-    table.liq-table tfoot tr { background: #1e3a5f; color: #fff; }
-    table.liq-table tfoot td { padding: 12px 14px; font-weight: 700; font-size: .95rem; }
+    .titulo { text-align: center; padding-bottom: 4px; border-bottom: 2px solid #0b2a4a; margin-bottom: 6px; }
+    .titulo .empresa { font-size: 15pt; font-weight: bold; color: #0b2a4a; }
+    .titulo .nit { font-size: 8pt; color: #6b7280; }
+    .titulo .doc { font-size: 10.5pt; font-weight: bold; color: #0b2a4a; margin-top: 4px; text-transform: uppercase; }
 
-    .badge-tipo { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: .65rem; font-weight: 600; }
-    .badge-prima { background: #cff4fc; color: #055160; }
-    .badge-ces { background: #fff3cd; color: #664d03; }
-    .badge-int { background: #fff3cd; color: #664d03; }
-    .badge-vac { background: #d1e7dd; color: #0a3622; }
-    .badge-sal { background: #cfe2ff; color: #084298; }
-    .badge-ind { background: #f8d7da; color: #842029; }
+    .ficha td { padding: 1px 6px; font-size: 8pt; }
+    .ficha .etq { width: 24%; font-weight: bold; color: #0b2a4a; text-transform: uppercase; font-size: 7.5pt; }
 
-    .total-box { background: linear-gradient(135deg, #1e3a5f, #0d6efd); color: #fff; padding: 18px 32px; margin: 0; }
-    .total-box .label { font-size: .72rem; opacity: .8; text-transform: uppercase; letter-spacing: .06em; }
-    .total-box .amount { font-size: 1.8rem; font-weight: 700; font-family: monospace; }
+    .bloque { margin-top: 5px; }
+    .bloque th { background-color: #0b2a4a; color: #ffffff; font-size: 7.5pt; text-transform: uppercase; padding: 4px 6px; text-align: left; }
+    .bloque td { padding: 2px 6px; border-bottom: 1px solid #e5e7eb; font-size: 8pt; }
+    .bloque .etq { color: #6b7280; text-transform: uppercase; font-size: 6.5pt; }
+    .bloque .val { width: 26%; }
+    .bloque .val { text-align: right; font-weight: bold; }
 
-    .firma-section { padding: 32px 32px 24px; }
-    .firma-line { border-top: 1px solid #333; width: 200px; margin-top: 40px; padding-top: 4px; font-size: .75rem; color: #666; text-align: center; }
+    .tabla th { background-color: #1f3f63; color: #ffffff; font-size: 7.5pt; text-transform: uppercase; padding: 5px 6px; }
+    .tabla td { padding: 2px 6px; border-bottom: 1px solid #e5e7eb; font-size: 8pt; }
+    .tabla tr.par td { background-color: #f8f9fa; }
+    .tabla tr.total td { background-color: #eef2f7; font-weight: bold; color: #0b2a4a; border-top: 1px solid #0b2a4a; }
+    .tabla tr.neto td { background-color: #0b2a4a; color: #ffffff; font-weight: bold; font-size: 10pt; }
 
-    .legal-footer { padding: 12px 32px; background: #f8f9fa; border-top: 1px solid #dee2e6; font-size: .68rem; color: #888; }
+    .letras { margin-top: 6px; border: 1px solid #c9ced6; background-color: #f8f9fa; padding: 6px 8px; }
+    .clausulas { margin-top: 6px; font-size: 7pt; text-align: justify; line-height: 1.25; }
+    .clausulas p { margin: 0 0 3px 0; }
+    .clausulas .tit { font-weight: bold; color: #0b2a4a; text-transform: uppercase; margin-bottom: 3px; }
 
-    .no-print { /* visible on screen only */ }
+    .firmas { margin-top: 4px; }
+    .firmas td { width: 33%; padding-right: 14px; }
+    .firma-espacio { height: 0.8cm; }
+    .firma-linea { border-top: 1px solid #333333; padding-top: 3px; font-size: 8pt; }
 
-    @media print {
-      .no-print { display: none !important; }
-      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      .doc-header, .total-box { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      table.liq-table thead tr, table.liq-table tfoot tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-      @page { margin: 12mm 10mm; size: A4; }
-    }
+    #pie { text-align: center; font-size: 7pt; color: #6b7280; border-top: 1px solid #c9ced6; padding-top: 3px; }
+    .barra { background-color: #f1f3f5; padding: 8px 12px; margin-bottom: 10px; text-align: right; }
   </style>
 </head>
 <body>
+{% if not para_pdf %}
+  <div class="barra">
+    <a href="?formato=pdf">Descargar PDF</a> &nbsp;|&nbsp; <a href="javascript:window.print()">Imprimir</a>
+  </div>
+{% endif %}
 
-  {# ── Barra superior (solo pantalla) ─────────────────────────── #}
-  <div class="no-print d-flex justify-content-between align-items-center px-4 py-2 border-bottom bg-white" style="position:sticky;top:0;z-index:10;box-shadow:0 1px 4px rgba(0,0,0,.1);">
-    <div class="fw-semibold" style="font-size:.85rem;">
-      <i class="bi bi-file-earmark-pdf text-danger me-2"></i>
-      Vista previa del documento — {{ liquidacion.get_tipo_liquidacion_display }}
-    </div>
-    <div class="d-flex gap-2">
-      <button onclick="window.print()" class="btn btn-danger btn-sm">
-        <i class="bi bi-printer me-1"></i>Imprimir / Guardar PDF
-      </button>
-      <button onclick="window.close()" class="btn btn-outline-secondary btn-sm">
-        <i class="bi bi-x-lg me-1"></i>Cerrar
-      </button>
-    </div>
+  <div class="titulo">
+    <div class="empresa">{{ empresa.razon_social }}</div>
+    <div class="nit">NIT. {{ nit_completo }}</div>
+    <div class="doc">Liquidación de contrato de trabajo{% if tipo_contrato_texto %} {{ tipo_contrato_texto }}{% endif %}</div>
   </div>
 
-  {# ── Documento ────────────────────────────────────────────── #}
-  <div id="documento-pdf" style="max-width:860px;margin:0 auto;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.08);">
+  <table class="ficha">
+    <tr><td class="etq">Nombre:</td><td>{{ empleado.nombre_completo }}</td></tr>
+    <tr><td class="etq">{{ empleado.tipo_documento|default:"C.C." }}:</td><td>{{ empleado.numero_documento }}</td></tr>
+    <tr><td class="etq">Cargo:</td><td>{{ h.cargo|default:"—" }}</td></tr>
+    <tr><td class="etq">Causa de la liquidación:</td><td>{{ h.causa_liquidacion|default:liquidacion.get_tipo_liquidacion_display }}</td></tr>
+  </table>
 
-    {# ── Encabezado ────────────────────────────────────────── #}
-    <div class="doc-header">
-      <div class="d-flex justify-content-between align-items-start">
-        <div>
-          <div style="font-size:.72rem;opacity:.7;text-transform:uppercase;letter-spacing:.08em;">
-            Documento de Liquidación de Prestaciones Sociales
-          </div>
-          <h1 class="mt-1">{{ liquidacion.get_tipo_liquidacion_display }}</h1>
-          <div class="sub">{{ empresa.razon_social|default:"Empresa" }} &mdash; NIT: {{ empresa.nit|default:"—" }}</div>
-        </div>
-        <div class="text-end" style="opacity:.9;">
-          <div style="font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;">Fecha de corte</div>
-          <div style="font-size:1.2rem;font-weight:700;font-family:monospace;">{{ liquidacion.fecha_corte|date:"d/m/Y" }}</div>
-          <div style="font-size:.68rem;margin-top:4px;">
-            {% if liquidacion.estado == 'PAGADO' %}
-              <span style="background:rgba(255,255,255,.25);padding:2px 8px;border-radius:4px;">✓ PAGADO</span>
-            {% else %}
-              <span style="background:rgba(255,200,0,.3);color:#ffe066;padding:2px 8px;border-radius:4px;">⏳ PROYECTADO</span>
-            {% endif %}
-          </div>
-        </div>
-      </div>
-    </div>
+  <table class="bloque">
+    <tr>
+      <td width="50%" style="padding: 0 6px 0 0;">
+        <table>
+          <tr><th colspan="2">Periodo de liquidación</th></tr>
+          <tr><td class="etq">Fecha terminación de contrato</td><td class="val">{{ h.fecha_terminacion|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Fecha de inicio contrato</td><td class="val">{{ h.fecha_inicio_contrato|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Tiempo total laborado (días)</td><td class="val">{{ h.tiempo_laborado_dias }}</td></tr>
+          <tr><td class="etq">Valor horas extras pendiente de pago</td><td class="val">${{ h.horas_extras_pendientes|format_cop }}</td></tr>
+          <tr><td class="etq">Días de salario pendientes por cancelar</td><td class="val">{{ h.dias_salario_pendientes }}</td></tr>
+        </table>
+      </td>
+      <td width="50%" style="padding: 0 0 0 6px;">
+        <table>
+          <tr><th colspan="2">Salario base de liquidación</th></tr>
+          <tr><td class="etq">Sueldo básico</td><td class="val">${{ h.sueldo_basico|format_cop }}</td></tr>
+          <tr><td class="etq">Auxilio de transporte</td><td class="val">${{ h.auxilio_transporte|format_cop }}</td></tr>
+          <tr><td class="etq">Promedio salario variable</td><td class="val">${{ h.promedio_salario_variable|format_cop }}</td></tr>
+          <tr><td class="etq">Total base de liquidación</td><td class="val azul">${{ h.total_base_liquidacion|format_cop }}</td></tr>
+          <tr><td class="etq">Sanciones en días</td><td class="val">{{ h.sanciones_dias|floatformat:2 }}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 
-    {# ── Info Empleado / Contrato ────────────────────────── #}
-    <div class="info-grid">
-      <div class="info-cell">
-        <div class="section-label">Empleado</div>
-        <div class="val">{{ empleado.nombre_completo }}</div>
-        <div style="font-size:.75rem;color:#6c757d;">{{ empleado.tipo_documento }}: {{ empleado.numero_documento }}</div>
-      </div>
-      <div class="info-cell">
-        <div class="section-label">Cargo</div>
-        <div class="val">{{ contrato.cargo }}</div>
-        <div style="font-size:.75rem;color:#6c757d;">{{ contrato.get_tipo_display }}</div>
-      </div>
-      <div class="info-cell">
-        <div class="section-label">Ingreso — Corte</div>
-        <div class="val" style="font-family:monospace;">{{ desglose.fecha_inicio_contrato|default:contrato.fecha_inicio }}</div>
-        <div style="font-size:.75rem;color:#6c757d;">al {{ liquidacion.fecha_corte }}</div>
-      </div>
-      <div class="info-cell">
-        <div class="section-label">Salario / Aux. Transp.</div>
-        <div class="val">{{ contrato.salario_mensual|currency_cop }}</div>
-        <div style="font-size:.75rem;color:#6c757d;">+ {{ contrato.auxilio_transporte|currency_cop }}</div>
-      </div>
-    </div>
+  <table class="bloque">
+    <tr>
+      <td width="50%" style="padding: 0 6px 0 0;">
+        <table>
+          <tr><th colspan="2">Prima</th></tr>
+          <tr><td class="etq">Fecha de liquidación</td><td class="val">{{ h.fecha_terminacion|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Fecha de corte</td><td class="val">{{ h.fecha_corte_prima|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Días prima pendiente</td><td class="val">{{ h.dias_prima }}</td></tr>
+        </table>
+      </td>
+      <td width="50%" style="padding: 0 0 0 6px;">
+        <table>
+          <tr><th colspan="2">Cesantías</th></tr>
+          <tr><td class="etq">Fecha de liquidación</td><td class="val">{{ h.fecha_terminacion|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Fecha de corte</td><td class="val">{{ h.fecha_corte_cesantias|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Días cesantías pendientes</td><td class="val">{{ h.dias_cesantias }}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 
-    {# ── Tabla de conceptos ──────────────────────────────── #}
-    <div style="padding: 0 0 0 0;">
-      <table class="liq-table">
-        <thead>
-          <tr>
-            <th>Concepto</th>
-            <th class="text-center" style="width:110px;">Desde</th>
-            <th class="text-center" style="width:70px;">Días</th>
-            <th class="text-end" style="width:100px;">Base Liq.</th>
-            <th class="text-end" style="width:130px;">Valor</th>
-          </tr>
-        </thead>
-        <tbody>
-          {# Prima #}
-          <tr>
-            <td><span class="badge-tipo badge-prima me-2">Prima</span>Prima de Servicios</td>
-            <td class="text-center" style="font-family:monospace;font-size:.78rem;color:#666;">{{ desglose.fecha_inicio_primas|default:"—" }}</td>
-            <td class="text-center font-monospace">{{ desglose.dias_primas|default:"0" }}</td>
-            <td class="text-end font-monospace" style="color:#666;">{{ liquidacion.base_salarial|currency_cop }}</td>
-            <td class="text-end font-monospace fw-semibold">{{ desglose.valor_primas|default:"0.00"|currency_cop }}</td>
-          </tr>
-          {# Cesantías #}
-          <tr>
-            <td><span class="badge-tipo badge-ces me-2">Ces.</span>Cesantías</td>
-            <td class="text-center" style="font-family:monospace;font-size:.78rem;color:#666;">{{ desglose.fecha_inicio_cesantias|default:"—" }}</td>
-            <td class="text-center font-monospace">{{ desglose.dias_cesantias|default:"0" }}</td>
-            <td class="text-end font-monospace" style="color:#666;">{{ liquidacion.base_salarial|currency_cop }}</td>
-            <td class="text-end font-monospace fw-semibold">{{ desglose.valor_cesantias|default:"0.00"|currency_cop }}</td>
-          </tr>
-          {# Intereses #}
-          <tr>
-            <td><span class="badge-tipo badge-int me-2">Int.</span>Intereses sobre Cesantías (12% anual)</td>
-            <td class="text-center" style="font-family:monospace;font-size:.78rem;color:#666;">—</td>
-            <td class="text-center font-monospace">{{ desglose.dias_intereses|default:"0" }}</td>
-            <td class="text-end font-monospace" style="color:#666;">{{ desglose.valor_cesantias|default:"0.00"|currency_cop }}</td>
-            <td class="text-end font-monospace fw-semibold">{{ desglose.valor_intereses|default:"0.00"|currency_cop }}</td>
-          </tr>
-          {# Vacaciones #}
-          <tr>
-            <td><span class="badge-tipo badge-vac me-2">Vac.</span>Vacaciones (base 720 días — art. 192 CST)</td>
-            <td class="text-center" style="font-family:monospace;font-size:.78rem;color:#666;">{{ desglose.fecha_inicio_vacaciones|default:"—" }}</td>
-            <td class="text-center font-monospace">{{ desglose.dias_vacaciones|default:"0" }}</td>
-            <td class="text-end font-monospace" style="color:#666;">{{ contrato.salario_mensual|currency_cop }}</td>
-            <td class="text-end font-monospace fw-semibold">{{ desglose.valor_vacaciones|default:"0.00"|currency_cop }}</td>
-          </tr>
+  <table class="bloque">
+    <tr>
+      <td width="50%" style="padding: 0 6px 0 0;">
+        <table>
+          <tr><th colspan="2">Vacaciones</th></tr>
+          <tr><td class="etq">Fecha de liquidación</td><td class="val">{{ h.fecha_terminacion|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Fecha de corte</td><td class="val">{{ h.fecha_corte_vacaciones|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Días vacaciones</td><td class="val">{{ h.dias_vacaciones }}</td></tr>
+          <tr><td class="etq">Días tomados de vacaciones</td><td class="val">{{ h.dias_vacaciones_tomadas|floatformat:"-2" }}</td></tr>
+          <tr><td class="etq">Días pendientes</td><td class="val">{{ h.dias_vacaciones_pendientes|floatformat:2 }}</td></tr>
+        </table>
+      </td>
+      <td width="50%" style="padding: 0 0 0 6px;">
+        <table>
+          <tr><th colspan="2">Intereses a las cesantías</th></tr>
+          <tr><td class="etq">Fecha de liquidación</td><td class="val">{{ h.fecha_terminacion|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Fecha de corte</td><td class="val">{{ h.fecha_corte_cesantias|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Días intereses pendientes</td><td class="val">{{ h.dias_intereses }}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 
-          {# Subtotal prestaciones #}
-          <tr class="subtotal">
-            <td colspan="4"><i class="bi bi-dash-circle me-1" style="color:#0d6efd;"></i>Subtotal Prestaciones Sociales</td>
-            <td class="text-end font-monospace">{{ desglose.total_prestaciones|default:"0.00"|currency_cop }}</td>
-          </tr>
+  <div class="bold azul center" style="margin-top: 12px; text-transform: uppercase; font-size: 9pt;">Resumen liquidación pagos</div>
+  <table class="tabla" style="margin-top: 4px;">
+    <thead>
+      <tr><th align="left" width="38%">Concepto</th><th align="left" width="38%">Cálculo</th><th align="right" width="24%">Total</th></tr>
+    </thead>
+    <tbody>
+      {% for c in conceptos %}
+      <tr class="{% cycle 'impar' 'par' %}">
+        <td>{{ c.concepto }}</td>
+        <td class="muted">{{ c.calculo }}</td>
+        <td class="right bold">${{ c.total|format_cop }}</td>
+      </tr>
+      {% endfor %}
+      <tr class="total"><td colspan="2" class="right">TOTAL DEVENGOS</td><td class="right">${{ h.total_devengos|format_cop }}</td></tr>
+    </tbody>
+  </table>
 
-          {# Liquidación definitiva: conceptos adicionales #}
-          {% if liquidacion.tipo_liquidacion == 'LIQUIDACION_DEFINITIVA' %}
-          {% if desglose.salario_pendiente and desglose.salario_pendiente != '0.00' %}
-          <tr>
-            <td><span class="badge-tipo badge-sal me-2">Sal.</span>Salario Días Pendientes</td>
-            <td class="text-center" style="color:#666;">—</td>
-            <td class="text-center font-monospace">{{ desglose.dias_salario_pendiente|default:"0" }}</td>
-            <td class="text-end font-monospace" style="color:#666;">{{ contrato.salario_mensual|currency_cop }}</td>
-            <td class="text-end font-monospace fw-semibold" style="color:#0d6efd;">{{ desglose.salario_pendiente|currency_cop }}</td>
-          </tr>
-          {% endif %}
-          {% if desglose.indemnizacion and desglose.indemnizacion != '0.00' %}
-          <tr>
-            <td><span class="badge-tipo badge-ind me-2">Ind.</span>Indemnización por Terminación de Contrato</td>
-            <td class="text-center" style="color:#666;">—</td>
-            <td class="text-center font-monospace">—</td>
-            <td class="text-end font-monospace" style="color:#666;">—</td>
-            <td class="text-end font-monospace fw-semibold" style="color:#dc3545;">{{ desglose.indemnizacion|currency_cop }}</td>
-          </tr>
-          {% endif %}
-          {% if desglose.prestamos_deducidos and desglose.prestamos_deducidos != '0.00' %}
-          <tr class="deduccion">
-            <td colspan="4"><i class="bi bi-dash-circle me-1"></i>Préstamos / Deudas deducidas</td>
-            <td class="text-end font-monospace fw-semibold">-{{ desglose.prestamos_deducidos|currency_cop }}</td>
-          </tr>
-          {% endif %}
-          {% endif %}
-        </tbody>
-        <tfoot>
-          <tr>
-            <td colspan="4">
-              <i class="bi bi-calculator-fill me-2" style="opacity:.8;"></i>
-              {% if liquidacion.tipo_liquidacion == 'LIQUIDACION_DEFINITIVA' %}TOTAL NETO A PAGAR{% else %}TOTAL LIQUIDACIÓN{% endif %}
-            </td>
-            <td class="text-end font-monospace">{{ liquidacion.valor_total|currency_cop }}</td>
-          </tr>
-        </tfoot>
-      </table>
-    </div>
+  <div class="bold azul center" style="margin-top: 10px; text-transform: uppercase; font-size: 9pt;">Resumen descuentos liquidación</div>
+  <table class="tabla" style="margin-top: 4px;">
+    <thead>
+      <tr><th align="left" width="38%">Concepto</th><th align="left" width="38%">Porcentaje / base</th><th align="right" width="24%">Total</th></tr>
+    </thead>
+    <tbody>
+      <tr><td>Salud</td><td class="muted">4 % sobre ${{ h.base_deducciones|format_cop }}</td><td class="right bold">${{ h.deduccion_salud|format_cop }}</td></tr>
+      <tr class="par"><td>Pensión</td><td class="muted">4 % sobre ${{ h.base_deducciones|format_cop }}</td><td class="right bold">${{ h.deduccion_pension|format_cop }}</td></tr>
+      {% if h.otras_deducciones %}<tr><td>Préstamos y otras deducciones</td><td class="muted">Descuento acordado</td><td class="right bold">${{ h.otras_deducciones|format_cop }}</td></tr>{% endif %}
+      <tr class="total"><td colspan="2" class="right">TOTAL DEDUCCIONES</td><td class="right">${{ h.total_deducciones|format_cop }}</td></tr>
+      <tr class="neto"><td colspan="2" class="right">VALOR LIQUIDACIÓN</td><td class="right">${{ liquidacion.valor_total|format_cop }}</td></tr>
+    </tbody>
+  </table>
 
-    {# ── Observaciones ────────────────────────────────────── #}
-    {% if liquidacion.observaciones %}
-    <div style="padding:16px 32px;border-top:1px solid #dee2e6;background:#fafafa;">
-      <div class="section-label">Observaciones</div>
-      <div style="font-size:.82rem;color:#555;margin-top:4px;">{{ liquidacion.observaciones|linebreaksbr }}</div>
-    </div>
-    {% endif %}
+  <div class="letras"><span class="bold azul">LA SUMA DE:</span> {{ h.valor_en_letras }}</div>
 
-    {# ── Firmas ────────────────────────────────────────────── #}
-    <div class="firma-section d-flex justify-content-around">
-      <div class="text-center">
-        <div class="firma-line">{{ empleado.nombre_completo }}</div>
-        <div style="font-size:.68rem;color:#888;">Empleado — {{ empleado.numero_documento }}</div>
-      </div>
-      <div class="text-center">
-        <div class="firma-line">Representante Legal</div>
-        <div style="font-size:.68rem;color:#888;">{{ empresa.razon_social|default:"Empresa" }}</div>
-      </div>
-    </div>
-
-    {# ── Footer legal ─────────────────────────────────────── #}
-    <div class="legal-footer">
-      Documento generado por <strong>SINTEL CRM</strong> el {% now "d/m/Y H:i" %} ·
-      Ref. UUID: {{ liquidacion.uuid }} ·
-      Normativa: Arts. 249, 192, 306 CST · Decreto 116/1976 · Ley 100/1993 Art. 30.
-    </div>
-
+  <div class="clausulas">
+    <div class="tit">Se hace constar:</div>
+    <p>1. Que el patrono ha incorporado en la presente liquidación los importes correspondientes a salarios, horas extras, descansos compensatorios, cesantías, vacaciones, prima de servicios, y en sí, todo concepto relacionado con salarios, prestaciones o indemnizaciones causadas al quedar extinguido el contrato de trabajo.</p>
+    <p>2. Que con el pago del dinero anotado en la presente liquidación, queda transada cualquier diferencia relativa al contrato de trabajo extinguido, o a cualquier diferencia anterior. Por lo tanto, esta transacción tiene como efecto la terminación de las obligaciones provenientes de la relación laboral que existió entre {{ empresa.razon_social }} y el trabajador, quienes declaran estar a paz y salvo por todo concepto.</p>
   </div>
 
+  <table class="firmas">
+    <tr>
+      <td>
+        <div class="firma-espacio">&nbsp;</div>
+        <div class="firma-linea"><span class="bold">{{ empleado.nombre_completo }}</span><br>{{ empleado.tipo_documento|default:"C.C." }}: {{ empleado.numero_documento }}<br>Trabajador</div>
+      </td>
+      <td>
+        <div class="firma-espacio">&nbsp;</div>
+        <div class="firma-linea"><span class="bold">{{ empresa.razon_social }}</span><br>{% if empresa.representante_legal_nombre %}{{ empresa.representante_legal_nombre }}<br>{% endif %}Empleador</div>
+      </td>
+      <td>
+        <div class="firma-espacio">&nbsp;</div>
+        <div class="firma-linea"><span class="bold">{% if h.elaborado_por %}{{ h.elaborado_por }}{% else %}&nbsp;{% endif %}</span><br>Elaboró<br>Contador</div>
+      </td>
+    </tr>
+  </table>
+
+  <div id="pie">{{ empresa.razon_social }} · NIT {{ nit_completo }} · Liquidación de {{ empleado.nombre_completo }} · Página <pdf:pagenumber> de <pdf:pagecount></div>
 </body>
 </html>

@@ -79,14 +79,14 @@
         {% endif %}
       </div>
       
-      {# Parametros de Liquidacion #}
+      {# 1. Datos generales #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">
-          <i class="bi bi-sliders me-2"></i>Parametros de Liquidacion
+          <i class="bi bi-card-list me-2"></i>1. Datos generales
         </h6>
         <div class="row g-3">
           <div class="col-md-6">
-            <label for="liquidacion-crear-tipo" class="form-label">Motivo de la liquidación <span class="text-danger">*</span></label>
+            <label for="liquidacion-crear-tipo" class="form-label">Tipo de liquidación <span class="text-danger">*</span></label>
             <select class="form-select" id="liquidacion-crear-tipo" name="tipo_liquidacion" required>
               {% for val, label in tipos_liquidacion %}
                 <option value="{{ val }}" {% if val == 'LIQUIDACION_DEFINITIVA' %}selected{% endif %}>{{ label }}</option>
@@ -94,131 +94,185 @@
             </select>
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-fecha-corte" class="form-label">Fecha de corte <span class="text-danger">*</span></label>
-            <input type="date" class="form-control" id="liquidacion-crear-fecha-corte" name="fecha_corte" required>
+            <label for="liquidacion-crear-causa" class="form-label">Causa de la liquidación</label>
+            <input type="text" class="form-control" id="liquidacion-crear-causa" name="causa_liquidacion" maxlength="120"
+                   list="liquidacion-causas" placeholder="Ej: Terminación contrato">
+            <datalist id="liquidacion-causas">
+              <option value="Terminación contrato"></option>
+              <option value="Renuncia voluntaria"></option>
+              <option value="Terminación de obra o labor"></option>
+              <option value="Terminación sin justa causa"></option>
+              <option value="Mutuo acuerdo"></option>
+            </datalist>
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-dias-salario" class="form-label text-dark">Días de salario pendientes</label>
-            <input type="number" class="form-control" id="liquidacion-crear-dias-salario" name="dias_salario_pendiente" value="0" min="0" step="1">
+            <label for="liquidacion-crear-elaboro" class="form-label">Elaboró (Contador)</label>
+            <input type="text" class="form-control" id="liquidacion-crear-elaboro" name="elaborado_por" maxlength="120"
+                   placeholder="Nombre de quien elabora">
           </div>
           <div class="col-md-6">
-            <label for="liquidacion-crear-indemnizacion" class="form-label text-dark">Indemnización (COP)</label>
-            <input type="number" class="form-control" id="liquidacion-crear-indemnizacion" name="indemnizacion" value="0.00" min="0" step="0.01">
-          </div>
-          <div class="col-md-12">
-            <label for="liquidacion-crear-observaciones" class="form-label text-dark">Observaciones</label>
-            <textarea class="form-control" id="liquidacion-crear-observaciones" name="observaciones" rows="2" placeholder="Detalles de la liquidación..."></textarea>
+            <label for="liquidacion-crear-observaciones" class="form-label">Observaciones</label>
+            <input type="text" class="form-control" id="liquidacion-crear-observaciones" name="observaciones"
+                   placeholder="Opcional">
           </div>
         </div>
       </div>
 
-      {# Panel de Simulacion Dinamica #}
+      {# 2. Periodos y fechas #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-calendar-range me-2"></i>2. Períodos y fechas
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label for="liquidacion-crear-fecha-corte" class="form-label">Fecha de terminación <span class="text-danger">*</span></label>
+            <input type="date" class="form-control" id="liquidacion-crear-fecha-corte" name="fecha_corte" required
+                   data-inicio="{{ contrato.fecha_inicio|date:'Y-m-d' }}">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Inicio del contrato</label>
+            <input type="text" class="form-control" id="liquidacion-crear-fecha-inicio" readonly
+                   value="{{ contrato.fecha_inicio|date:'d-m-Y' }}" placeholder="—">
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-dias-salario" class="form-label">Días de salario pendientes</label>
+            <input type="number" class="form-control" id="liquidacion-crear-dias-salario" name="dias_salario_pendiente"
+                   value="0" min="0" max="31" step="1">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-corte-prima" class="form-label">Corte de prima</label>
+            <input type="date" class="form-control liq-corte" id="liquidacion-crear-corte-prima" name="fecha_corte_prima">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-corte-cesantias" class="form-label">Corte de cesantías e intereses</label>
+            <input type="date" class="form-control liq-corte" id="liquidacion-crear-corte-cesantias" name="fecha_corte_cesantias">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-corte-vacaciones" class="form-label">Corte de vacaciones</label>
+            <input type="date" class="form-control liq-corte" id="liquidacion-crear-corte-vacaciones" name="fecha_corte_vacaciones">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-vac-tomadas" class="form-label">Días de vacaciones tomados</label>
+            <input type="number" class="form-control" id="liquidacion-crear-vac-tomadas" name="dias_vacaciones_tomadas"
+                   value="0" min="0" step="0.5">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-8 d-flex align-items-end">
+            <div class="form-text mb-2">Si dejas un corte vacío se usa el período legal: el semestre para la prima, el año para las cesantías y todo el contrato para las vacaciones. Pon la fecha desde la que se debe cuando no se pagó antes.</div>
+          </div>
+        </div>
+      </div>
+
+      {# 3. Factores salariales #}
+      <div class="mb-4">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-cash-coin me-2"></i>3. Factores salariales
+        </h6>
+        <div class="row g-3">
+          <div class="col-md-4">
+            <label class="form-label">Sueldo básico</label>
+            <input type="text" class="form-control" id="liquidacion-crear-sueldo" readonly
+                   value="{% if contrato %}{{ contrato.salario_mensual }}{% endif %}" placeholder="Del contrato">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Auxilio de transporte</label>
+            <input type="text" class="form-control" id="liquidacion-crear-auxilio" readonly
+                   value="{% if contrato %}{{ contrato.auxilio_transporte }}{% endif %}" placeholder="Del contrato">
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-variable" class="form-label">Promedio salario variable</label>
+            <input type="number" class="form-control" id="liquidacion-crear-variable" name="promedio_salario_variable"
+                   value="0" min="0" step="1">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-extras" class="form-label">Horas extras pendientes (COP)</label>
+            <input type="number" class="form-control" id="liquidacion-crear-extras" name="horas_extras"
+                   value="0" min="0" step="1">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-indemnizacion" class="form-label">Indemnización (COP)</label>
+            <input type="number" class="form-control" id="liquidacion-crear-indemnizacion" name="indemnizacion"
+                   value="0" min="0" step="1">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-4">
+            <label for="liquidacion-crear-sanciones" class="form-label">Sanciones en días</label>
+            <input type="number" class="form-control" id="liquidacion-crear-sanciones" name="sanciones_dias"
+                   value="0" min="0" step="0.5">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="liquidacion-crear-ss" name="aplicar_deducciones_ss">
+              <label class="form-check-label" for="liquidacion-crear-ss">
+                Descontar salud (4 %) y pensión (4 %) sobre el salario pendiente y las horas extras
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# 4. Cuadro de conceptos y 5. Resumen de pagos (se calculan al cambiar cualquier dato) #}
       <div class="mb-4">
         <div class="d-flex justify-content-between align-items-center mb-3">
           <h6 class="text-primary border-bottom pb-2 mb-0 flex-grow-1">
-            <i class="bi bi-file-earmark-spreadsheet me-2"></i>Simulacion de Liquidacion
+            <i class="bi bi-table me-2"></i>4. Cuadro de conceptos
           </h6>
-          <button type="button" class="btn btn-outline-info btn-sm ms-3" id="btn-simular-liquidacion" title="Calcula cuánto se le debe sin guardar nada" style="margin-bottom: 6px;">
-            <i class="bi bi-play-circle me-1"></i>Calcular
+          <button type="button" class="btn btn-outline-primary btn-sm ms-3" id="btn-simular-liquidacion"
+                  title="Calcula la liquidación sin guardar nada" style="margin-bottom: 6px;">
+            <i class="bi bi-calculator me-1"></i>Calcular
           </button>
         </div>
-        
-        <div class="card bg-dark text-white border-0 shadow-sm overflow-hidden" id="panel-resultados-simulacion" style="min-height: 120px;">
-          <div class="card-body d-flex flex-column justify-content-center align-items-center text-center p-4" id="sim-loader-msg">
-            <i class="bi bi-calculator fs-2 text-info mb-2 opacity-50"></i>
-            <span class="text-muted small">Haga clic en 'Calcular' para simular la liquidación en base a las fórmulas vigentes en Colombia.</span>
+
+        <div id="panel-resultados-simulacion">
+          <div class="text-center text-muted small py-4" id="sim-loader-msg">
+            <i class="bi bi-calculator fs-2 opacity-50 d-block mb-2"></i>
+            Completa la fecha de terminación y pulsa «Calcular». Se recalcula solo al cambiar un dato.
           </div>
-          
-          <div class="card-body p-4 d-none" id="sim-data-content">
-            <!-- Alerta de Deudas Pendientes -->
-            <div id="sim-alert-deudas" class="alert alert-warning border-0 bg-warning bg-opacity-10 text-warning d-none mb-3 py-2 px-3 small d-flex align-items-center" role="alert">
-              <i class="bi bi-exclamation-triangle-fill me-2 fs-5"></i>
-              <div>
-                El empleado tiene deudas pendientes con la empresa por valor de <strong id="sim-val-deudas-alerta">$ 0</strong>, las cuales serán deducidas de su liquidación definitiva de contrato.
-              </div>
+
+          <div class="d-none" id="sim-data-content">
+            <div id="sim-alert-deudas" class="alert alert-warning d-none py-2 small" role="alert">
+              El empleado tiene deudas con la empresa por <strong id="sim-val-deudas-alerta">$ 0</strong>; se descuentan de esta liquidación.
             </div>
 
-            <!-- Resumen principal / Totales -->
-            <div class="row g-3 mb-4 text-center">
-              <div class="col-md-4 border-end border-secondary">
-                <span class="text-muted small d-block mb-1">Salario Base Liquidación</span>
-                <span class="fw-semibold text-secondary font-monospace fs-5" id="sim-val-salario-base">$ 0</span>
-              </div>
-              <div class="col-md-4 border-end border-secondary">
-                <span class="text-info small fw-semibold d-block mb-1">Total Prestaciones</span>
-                <span class="fw-bold text-info fs-5 font-monospace" id="sim-val-total-prestaciones">$ 0</span>
-              </div>
-              <div class="col-md-4">
-                <span class="text-success small fw-semibold d-block mb-1">TOTAL NETO A PAGAR</span>
-                <span class="fw-bold text-success fs-4 font-monospace" id="sim-val-total-neto">$ 0</span>
-              </div>
+            <div class="row g-2 mb-3 text-center small">
+              <div class="col-4"><span class="text-muted d-block">Tiempo laborado</span><strong id="sim-tiempo">0 días</strong></div>
+              <div class="col-4"><span class="text-muted d-block">Total base de liquidación</span><strong id="sim-val-salario-base">$ 0</strong></div>
+              <div class="col-4"><span class="text-muted d-block">Sanciones</span><strong id="sim-sanciones">0</strong></div>
             </div>
 
-            <!-- Tabla de desglose granular -->
             <div class="table-responsive">
-              <table class="table table-dark table-hover table-sm border-secondary mb-0 align-middle">
-                <thead>
-                  <tr class="text-secondary small">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
                     <th>Concepto</th>
-                    <th class="text-center">Período (Desde - Hasta)</th>
-                    <th class="text-center">Días</th>
-                    <th class="text-end">Base Liquidación</th>
-                    <th class="text-end">Valor (COP)</th>
+                    <th>Cálculo</th>
+                    <th class="text-end">Total</th>
                   </tr>
                 </thead>
-                <tbody class="small font-monospace" id="detalle-liquidacion-items">
-                  <tr>
-                    <td>Prima de Servicios</td>
-                    <td class="text-center text-muted"><span id="sim-rango-primas">—</span></td>
-                    <td class="text-center"><span id="sim-dias-primas">0</span></td>
-                    <td class="text-end text-muted" id="sim-base-primas">$ 0</td>
-                    <td class="text-end text-info fw-bold" id="sim-val-primas">$ 0</td>
-                  </tr>
-                  <tr>
-                    <td>Cesantías</td>
-                    <td class="text-center text-muted"><span id="sim-rango-cesantias">—</span></td>
-                    <td class="text-center"><span id="sim-dias-cesantias">0</span></td>
-                    <td class="text-end text-muted" id="sim-base-cesantias">$ 0</td>
-                    <td class="text-end text-warning fw-bold" id="sim-val-cesantias">$ 0</td>
-                  </tr>
-                  <tr>
-                    <td>Intereses s/ Cesantías</td>
-                    <td class="text-center text-muted"><span id="sim-rango-intereses">—</span></td>
-                    <td class="text-center"><span id="sim-dias-intereses">0</span></td>
-                    <td class="text-end text-muted" id="sim-base-intereses">$ 0</td>
-                    <td class="text-end text-warning fw-bold" id="sim-val-intereses">$ 0</td>
-                  </tr>
-                  <tr>
-                    <td>Vacaciones</td>
-                    <td class="text-center text-muted"><span id="sim-rango-vacaciones">—</span></td>
-                    <td class="text-center"><span id="sim-dias-vacaciones">0</span></td>
-                    <td class="text-end text-muted" id="sim-base-vacaciones">$ 0</td>
-                    <td class="text-end text-info fw-bold" id="sim-val-vacaciones">$ 0</td>
-                  </tr>
-                  <tr>
-                    <td>Salario Pendiente</td>
-                    <td class="text-center text-muted">Días laborados</td>
-                    <td class="text-center"><span id="sim-dias-salario-pend">0</span></td>
-                    <td class="text-end text-muted" id="sim-base-salario-pend">$ 0</td>
-                    <td class="text-end text-light" id="sim-val-salario-pend">$ 0</td>
-                  </tr>
-                  <tr>
-                    <td>Indemnización por Despido</td>
-                    <td class="text-center text-muted">Legal / Convencional</td>
-                    <td class="text-center">—</td>
-                    <td class="text-end text-muted">—</td>
-                    <td class="text-end text-light" id="sim-val-indemnizacion">$ 0</td>
-                  </tr>
-                  <tr class="text-danger">
-                    <td>Préstamos / Deudas Deducidas</td>
-                    <td class="text-center text-muted">Descuento de nómina</td>
-                    <td class="text-center">—</td>
-                    <td class="text-end text-muted">—</td>
-                    <td class="text-end fw-bold" id="sim-val-prestamos-deducidos">$ 0</td>
-                  </tr>
-                </tbody>
+                <tbody class="small" id="detalle-liquidacion-items"></tbody>
               </table>
             </div>
+
+            <h6 class="text-primary border-bottom pb-2 mt-4 mb-3"><i class="bi bi-receipt me-2"></i>5. Resumen de pagos</h6>
+            <table class="table table-sm mb-2">
+              <tbody class="small">
+                <tr><td>Total devengos</td><td class="text-end fw-semibold" id="sim-val-devengos">$ 0</td></tr>
+                <tr><td>Salud (4 %)</td><td class="text-end" id="sim-val-salud">$ 0</td></tr>
+                <tr><td>Pensión (4 %)</td><td class="text-end" id="sim-val-pension">$ 0</td></tr>
+                <tr class="text-danger"><td>Préstamos y otras deducciones</td><td class="text-end" id="sim-val-prestamos-deducidos">$ 0</td></tr>
+                <tr><td>Total deducciones</td><td class="text-end fw-semibold" id="sim-val-deducciones">$ 0</td></tr>
+                <tr class="table-primary"><td class="fw-bold">VALOR LIQUIDACIÓN</td><td class="text-end fw-bold fs-5" id="sim-val-total-neto">$ 0</td></tr>
+              </tbody>
+            </table>
+            <div class="small"><span class="text-muted">La suma de:</span> <span id="sim-letras" class="fw-semibold"></span></div>
           </div>
         </div>
       </div>
