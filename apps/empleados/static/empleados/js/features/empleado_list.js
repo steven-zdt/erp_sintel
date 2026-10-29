@@ -27,8 +27,14 @@
 
     var BADGE_ESTADO_EMPLEADO = {
         ACTIVO: ['erp-badge--ok', 'bi-check-circle-fill', 'Activo'],
-        RETIRADO: ['', 'bi-box-arrow-right', 'Retirado'],
+        // Rediseño 2026-10-29: el retirado queda inactivo, fuera de nuevas nominas, en la cola de borrado del Admin.
+        RETIRADO: ['', 'bi-archive', 'Inactivo · espera borrado'],
     };
+
+    function esAdmin() {
+        var raiz = d.getElementById('ui-empleados-list');
+        return !!raiz && raiz.dataset.rol === 'ADMIN';
+    }
 
     function escapeHtmlEmpleado(str) {
         var div = d.createElement('div');
@@ -61,7 +67,8 @@
 
     function renderEstadoEmpleado(value) {
         var cfg = BADGE_ESTADO_EMPLEADO[value] || ['', 'bi-question-circle', value || 'N/A'];
-        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtmlEmpleado(cfg[2]) + '</span>';
+        var titulo = value === 'RETIRADO' ? ' title="Contrato terminado: no entra en nuevas nóminas. Solo el Admin puede borrarlo."' : '';
+        return '<span class="erp-badge ' + cfg[0] + '"' + titulo + '><i class="bi ' + cfg[1] + '"></i>' + escapeHtmlEmpleado(cfg[2]) + '</span>';
     }
 
     function renderIngresoEmpleado(value) {
@@ -92,11 +99,14 @@
         var btnRetiro = row.estado === 'ACTIVO'
             ? '<button type="button" class="btn btn-outline-warning btn-retirar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Finalizar relación laboral" aria-label="Finalizar relación laboral"><i class="bi bi-box-arrow-right"></i></button>'
             : '';
+        // Purga protegida: solo el Admin y solo sobre inactivos (el backend lo exige igual).
+        var btnBorrar = (row.estado === 'RETIRADO' && esAdmin())
+            ? '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Borrar definitivamente (en espera de borrado)" aria-label="Borrar colaborador"><i class="bi bi-trash"></i></button>'
+            : '';
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-ver-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Ver ficha" aria-label="Ver ficha"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn btn-outline-secondary btn-editar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar" aria-label="Editar colaborador"><i class="bi bi-pencil"></i></button>' +
-            btnRetiro +
-            '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Eliminar permanentemente" aria-label="Eliminar colaborador"><i class="bi bi-trash"></i></button>' +
+            btnRetiro + btnBorrar +
             '</div>';
     }
 
@@ -352,6 +362,17 @@
     function setup() {
         initEmpleadosTabla();
         attachTableListeners();
+
+        const filtroEstado = d.getElementById('empleados-filtro-estado-colaborador');
+        if (filtroEstado && !filtroEstado.dataset.bound) {
+            filtroEstado.dataset.bound = '1';
+            filtroEstado.addEventListener('change', function () {
+                if (w.Sintel.Core && w.Sintel.Core.DataTablesFactory) {
+                    // indice 2 = Estado (ColumnFilter EXACT en EmpleadoViewSet.dt())
+                    w.Sintel.Core.DataTablesFactory.columnSearch(TABLA_EMPLEADOS_SELECTOR, 2, filtroEstado.value);
+                }
+            });
+        }
 
         const btnConfirmar = document.getElementById('btn-confirmar-eliminar');
         if (btnConfirmar && !btnConfirmar.dataset.bound) {

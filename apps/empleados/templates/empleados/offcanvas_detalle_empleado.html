@@ -37,6 +37,17 @@
       </div>
     </div>
 
+    {% if empleado.estado == 'RETIRADO' %}
+    {# Rediseño 2026-10-29: inactivo -> fuera de nuevas nominas y en la cola de borrado del Admin #}
+    <div class="alert alert-secondary small d-flex gap-2 align-items-start" role="status">
+      <i class="bi bi-archive mt-1"></i>
+      <div>
+        <div class="fw-semibold">Inactivo{% if empleado.fecha_retiro %} desde el {{ empleado.fecha_retiro|date:"d/m/Y" }}{% endif %}{% if empleado.motivo_retiro %} · {{ empleado.get_motivo_retiro_display }}{% endif %}</div>
+        Ya no se puede incluir en nuevos períodos ni nóminas. Queda <strong>en espera de borrado por el Admin</strong>; su historial de pagos y liquidaciones se conserva hasta entonces.
+      </div>
+    </div>
+    {% endif %}
+
     {# ── Cifras clave ──────────────────────────────────────────── #}
     <div class="erp-stat-row mb-4">
       <div class="erp-stat">

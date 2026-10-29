@@ -33,6 +33,13 @@
 </div>
 
 {% if periodo %}
+{# Rediseño 2026-10-29: mientras haya nominas esperando al Admin, el panel se recarga #}
+{# solo cada 30 s y muestra la devolucion (con su motivo) o la aprobacion.            #}
+{% if table.hay_en_revision %}
+<div class="d-none" aria-hidden="true"
+     hx-get="{% url 'empleados:nomina-periodo-detalle-tabla' %}?periodo_uuid={{ periodo.uuid }}"
+     hx-trigger="every 30s" hx-target="#nomina-detail-panel" hx-swap="innerHTML"></div>
+{% endif %}
 <div class="flex-grow-1" style="overflow-y:auto;">
   {% render_table table %}
 </div>

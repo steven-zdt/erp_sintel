@@ -88,6 +88,13 @@
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar resolución"><i class="bi bi-trash"></i></button>';
     }
 
+    // Rediseño 2026-10-29: aviso calculado en el servidor (ResolucionDIANSerializer.alerta).
+    function renderAlerta(data, type, row) {
+        var a = row.alerta || {};
+        var cfg = { danger: ['erp-badge--danger', 'bi-exclamation-octagon-fill'], warning: ['erp-badge--pending', 'bi-exclamation-triangle-fill'], ok: ['erp-badge--ok', 'bi-check-circle'] }[a.nivel] || ['', 'bi-info-circle'];
+        return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(a.mensaje || '—') + '</span>';
+    }
+
     var COLUMNS = [
         { data: 'numero_resolucion', title: 'Resolución', render: function (v) { return renderNumeroResolucion(v); } },
         { data: 'prefijo', title: 'Prefijo', render: function (v) { return renderPrefijo(v); } },
@@ -95,6 +102,7 @@
         { data: null, title: 'Por cuál número va', render: renderConsecutivo },
         { data: null, title: 'Vigencia', orderable: false, render: renderVigencia },
         { data: 'vigente', title: 'Estado', render: renderVigente },
+        { data: null, title: 'Aviso', orderable: false, searchable: false, render: renderAlerta },
         { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
     ];
 

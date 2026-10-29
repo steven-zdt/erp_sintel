@@ -13,6 +13,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
+from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
 from apps.core.api.permissions import get_rol
@@ -28,6 +29,7 @@ from apps.empleados.models import (
     ResolucionDIAN,
 )
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
+from apps.empleados.services.resolucion_alertas import alerta_resolucion
 from apps.empresa.models import Area, Sede
 
 from ..choices import (
@@ -1017,6 +1019,22 @@ class EmpleadoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
 
 class ResolucionDIANSerializer(BaseMixin, serializers.ModelSerializer):
     uuid = serializers.UUIDField(read_only=True)
+    # Rediseño UI (2026-10-29): aviso de vencimiento / consecutivos por agotarse.
+    alerta = serializers.SerializerMethodField()
+
+    @extend_schema_field(
+        inline_serializer(
+            "AlertaResolucionDIAN",
+            {
+                "nivel": serializers.CharField(),
+                "mensaje": serializers.CharField(),
+                "numeros_disponibles": serializers.IntegerField(),
+                "dias_para_vencer": serializers.IntegerField(),
+            },
+        )
+    )
+    def get_alerta(self, obj) -> dict:
+        return alerta_resolucion(obj)
 
     class Meta:
         model = ResolucionDIAN
@@ -1032,6 +1050,7 @@ class ResolucionDIANSerializer(BaseMixin, serializers.ModelSerializer):
             "fecha_inicio",
             "fecha_fin",
             "vigente",
+            "alerta",
             "created_at",
             "updated_at",
         ]

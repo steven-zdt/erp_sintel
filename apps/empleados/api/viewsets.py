@@ -11,6 +11,7 @@ from django.db.models import Count, OuterRef, Q, Subquery, Sum
 from django.db.models.deletion import ProtectedError
 from django.http import Http404, HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
 from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -66,6 +67,7 @@ from apps.empleados.services.business_service import (
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
 from apps.empleados.services.liquidacion_service import LiquidacionService
+from apps.empleados.services.resolucion_alertas import alerta_resolucion_vigente
 from apps.empleados.services.selectors import (
     ContratoSelector,
     DevengoSelector,
@@ -151,6 +153,39 @@ class EmpleadoViewSet(
 
     def get_serializer_class(self):
         return EmpleadoListSerializer if self.action == "list" else EmpleadoDetailSerializer
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("numero_documento", str, required=True),
+            OpenApiParameter("tipo_documento", str),
+            OpenApiParameter("excluir_uuid", str, description="Colaborador que se esta editando"),
+        ],
+        responses=inline_serializer(
+            "VerificarDocumentoEmpleado",
+            {
+                "existe": serializers.BooleanField(),
+                "coincidencias": serializers.ListField(child=serializers.DictField()),
+            },
+        ),
+    )
+    @action(detail=False, methods=["get"], url_path="verificar-documento")
+    def verificar_documento(self, request):
+        """
+        Rediseño UI (2026-10-29): validacion en tiempo real del formulario de colaborador.
+        `existe` = mismo tipo y numero (el guardado lo rechazaria); `coincidencias` incluye
+        tambien el mismo numero con otro tipo de documento (solo advertencia).
+        """
+        coincidencias = EmpleadoSelector.buscar_por_documento(
+            request.query_params.get("numero_documento"),
+            excluir_uuid=request.query_params.get("excluir_uuid"),
+        )
+        tipo = request.query_params.get("tipo_documento") or ""
+        return Response(
+            {
+                "existe": any(c["tipo_documento"] == tipo for c in coincidencias),
+                "coincidencias": coincidencias,
+            }
+        )
 
     @action(detail=False, methods=["post"], url_path="dt")
     def dt(self, request):
@@ -2161,6 +2196,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                 "empleado": instance.empleado,
                 "contrato": instance.contrato,
                 "total_devengado": total_devengado,
+                "revision": DevengoSelector.revision_por_devengo([instance])[instance.id],
             },
             template_name="empleados/offcanvas_detalle_devengo.html",
         )
@@ -2276,6 +2312,24 @@ class ResolucionDIANViewSet(ServiceErrorMixin, BaseModelViewSet):
             },
         )
         return DataTableServer(spec).handle(request)
+
+    @extend_schema(
+        responses=inline_serializer(
+            "AlertaResolucionVigente",
+            {
+                "nivel": serializers.CharField(),
+                "mensaje": serializers.CharField(),
+                "numeros_disponibles": serializers.IntegerField(required=False),
+                "dias_para_vencer": serializers.IntegerField(required=False),
+                "resolucion": serializers.DictField(allow_null=True),
+            },
+        )
+    )
+    @action(detail=False, methods=["get"], url_path="alerta-vigente")
+    def alerta_vigente(self, request):
+        """Rediseño UI (2026-10-29): aviso de la resolucion que numera hoy (vencimiento o
+        consecutivos por agotarse) para el banner de Periodos y Pagos de nomina."""
+        return Response(alerta_resolucion_vigente())
 
     @action(
         detail=False,

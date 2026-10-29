@@ -237,6 +237,8 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
             prestamos=D("50000.00"),
             descuentos_operativos=D("30000.00"),
             neto_pagar=D("2060000.00"),
+            # La nomina se contabiliza solo aprobada (rediseño de Empleados, Fase D).
+            estado_pago="APROBADO",
         )
 
         # Salidas sin costo: KardexService las valora al costo promedio.

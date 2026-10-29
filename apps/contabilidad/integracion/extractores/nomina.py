@@ -3,6 +3,8 @@ import logging
 from datetime import date
 from decimal import Decimal
 
+from django.db.models import Q
+
 from apps.contabilidad.models import AsientoContable
 from apps.empleados.models import Devengo
 
@@ -17,6 +19,13 @@ from ..dtos import (
 from .base import AbstractExtractor, DocumentoEnriquecido, MovimientoResumen
 
 logger = logging.getLogger(__name__)
+
+# Rediseño de Empleados (2026-10-29, Fase D): la nomina se causa al aprobarse. Un borrador o una
+# nomina enviada/devuelta por el Admin aun puede cambiar, asi que no entra al Libro Diario.
+# Aprobada = individual (estado_pago) o con su periodo aprobado en lote.
+NOMINA_APROBADA = Q(estado_pago__in=("APROBADO", "PAGADO")) | Q(
+    periodo__estado__in=("APROBADO", "PAGADO", "CERRADO")
+)
 
 
 class ExtractorNomina(AbstractExtractor):
@@ -40,9 +49,7 @@ class ExtractorNomina(AbstractExtractor):
         )
 
         registros = (
-            Devengo.objects.filter(
-                anulado=False,
-            )
+            Devengo.objects.filter(NOMINA_APROBADA, anulado=False)
             .exclude(
                 id__in=nomina_contabilizada,
             )

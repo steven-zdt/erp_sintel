@@ -97,6 +97,66 @@
     }
 
     /**
+     * Rediseño 2026-10-29: aviso en tiempo real de documento ya registrado
+     * (GET verificar-documento/). El guardado lo valida igual en el servidor.
+     */
+    function setupVerificacionDocumento(offcanvasEl, form) {
+        const numeroEl = form.querySelector('[name="numero_documento"]');
+        const tipoEl = form.querySelector('[name="tipo_documento"]');
+        if (!numeroEl || numeroEl.dataset.verificaDoc) return;
+        numeroEl.dataset.verificaDoc = '1';
+
+        let aviso = numeroEl.parentElement.querySelector('.empleado-doc-aviso');
+        if (!aviso) {
+            aviso = document.createElement('div');
+            aviso.className = 'empleado-doc-aviso small mt-1';
+            aviso.setAttribute('aria-live', 'polite');
+            numeroEl.insertAdjacentElement('afterend', aviso);
+        }
+        let timer = null;
+        let ultimaConsulta = 0;
+
+        function pintar(texto, clase) {
+            aviso.textContent = texto;
+            aviso.className = 'empleado-doc-aviso small mt-1 ' + (clase || '');
+            numeroEl.classList.toggle('is-invalid', clase === 'text-danger');
+        }
+
+        async function verificar() {
+            const numero = numeroEl.value.trim();
+            if (numero.length < 4) { pintar('', ''); return; }
+            const consulta = ++ultimaConsulta;
+            const params = new URLSearchParams({ numero_documento: numero, tipo_documento: tipoEl ? tipoEl.value : '' });
+            const editando = offcanvasEl.dataset.empleadoUuid;
+            if (editando) params.set('excluir_uuid', editando);
+            try {
+                const res = await fetch(`${API_URL}verificar-documento/?${params}`, { credentials: 'same-origin' });
+                if (!res.ok || consulta !== ultimaConsulta) return;
+                const data = await res.json();
+                const otro = (data.coincidencias || [])[0];
+                if (data.existe) {
+                    const mismo = data.coincidencias.find((c) => c.tipo_documento === (tipoEl ? tipoEl.value : ''));
+                    pintar(mismo.estado === 'RETIRADO'
+                        ? `Ya existe: ${mismo.nombre} (inactivo). Reactívalo en vez de crear otro.`
+                        : `Ya está registrado para ${mismo.nombre}.`, 'text-danger');
+                } else if (otro) {
+                    pintar(`Ojo: ${otro.nombre} tiene este mismo número con otro tipo de documento (${otro.tipo_documento}).`, 'text-warning-emphasis');
+                } else {
+                    pintar('Documento disponible.', 'text-success');
+                }
+            } catch (err) {
+                console.warn(`${MOD} No se pudo verificar el documento:`, err);
+            }
+        }
+
+        numeroEl.addEventListener('input', () => {
+            clearTimeout(timer);
+            timer = setTimeout(verificar, 400);
+        });
+        if (tipoEl) tipoEl.addEventListener('change', verificar);
+    }
+
+    /**
      * Listener para activar offcanvas tras inyección HTMX
      */
     function setupOffcanvasLoadListener() {
@@ -116,6 +176,7 @@
                 const form = offcanvasEl.querySelector('form');
                 if (form) {
                     form.addEventListener('submit', handleSubmit);
+                    setupVerificacionDocumento(offcanvasEl, form);
 
                     // ── Listeners para botones de guardar ────────────────────
                     const btnGuardar = offcanvasEl.querySelector('[id="btn-guardar-empleado"]');

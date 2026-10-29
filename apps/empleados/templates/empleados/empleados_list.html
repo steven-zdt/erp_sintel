@@ -7,10 +7,21 @@
     flex-direction: column;
     flex-grow: 1;
   }
+  /* Rediseño 2026-10-29: pestanas con scroll horizontal y paneles apilados a 390 px */
+  #empleados-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+  #empleados-tabs .nav-link { white-space: nowrap; }
+  .erp-devolucion summary { cursor: pointer; }
+  @media (max-width: 767.98px) {
+    .nomina-split { flex-direction: column; }
+    .nomina-split__master { width: 100% !important; min-width: 0 !important; max-height: 240px;
+      border-right: 0 !important; border-bottom: 1px solid var(--bs-border-color); }
+    #nomina-detail-panel { min-height: 360px; }
+    #nomina-detail-panel .table { font-size: .8rem; }
+  }
 </style>
 
 <div id="ui-empleados-list" class="ui-module ui-empleados h-100 d-flex flex-column" role="region"
-  aria-label="Módulo de Colaboradores">
+  aria-label="Módulo de Colaboradores" data-rol="{{ request.user.rol }}">
 
   <div class="erp-page-header">
     <div class="erp-page-header__text">
@@ -147,6 +158,13 @@
               </p>
             </div>
             <div class="erp-page-header__actions">
+              {# Rediseño 2026-10-29: activos / inactivos en espera de borrado por el Admin #}
+              <select id="empleados-filtro-estado-colaborador" class="form-select form-select-sm" style="max-width: 260px;"
+                aria-label="Filtrar colaboradores por estado">
+                <option value="">Todos</option>
+                <option value="ACTIVO">Activos</option>
+                <option value="RETIRADO">Inactivos · en espera de borrado</option>
+              </select>
               <div class="dropdown">
                 <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
                   Más acciones
@@ -203,6 +221,8 @@
         {# TAB 5: NOMINAS — Master-Detail (Fase 5-BIS: django-tables2 + HTMX) #}
         <div class="tab-pane fade" id="tab-pane-nominas" role="tabpanel" aria-labelledby="tab-nominas" tabindex="0">
 
+          <div data-alerta-resolucion></div>
+
           {# Toolbar #}
           <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom">
             <h6 class="mb-0 text-muted fw-semibold">
@@ -210,13 +230,13 @@
             </h6>
           </div>
 
-          {# Split-pane Master-Detail #}
-          <div class="d-flex" style="gap: 0; min-height: 480px; border: 1px solid var(--bs-border-color); border-radius: 0.5rem; overflow: hidden;">
+          {# Split-pane Master-Detail (se apila en pantallas angostas, ver estilos abajo) #}
+          <div class="d-flex nomina-split" style="gap: 0; min-height: 480px; border: 1px solid var(--bs-border-color); border-radius: 0.5rem; overflow: hidden;">
 
             {# PANEL IZQUIERDO — Master: periodos de nomina (PLAN_REDISENO_UX_NOMINA: #}
             {# antes listaba empleados-con-nomina; ahora lista periodos, consistente #}
             {# con la pestaña "Periodos de Nomina") #}
-            <div style="width: 280px; min-width: 220px; border-right: 1px solid var(--bs-border-color); background: var(--bs-body-bg); display: flex; flex-direction: column;">
+            <div class="nomina-split__master" style="width: 280px; min-width: 220px; border-right: 1px solid var(--bs-border-color); background: var(--bs-body-bg); display: flex; flex-direction: column;">
               <div class="px-3 pt-3 pb-2 border-bottom" style="background: var(--bs-tertiary-bg);">
                 <p class="mb-1 small fw-semibold text-muted text-uppercase" style="letter-spacing:.05em;">
                   <i class="bi bi-calendar-week me-1"></i>Períodos
@@ -319,6 +339,12 @@
             #tab-pane-liquidaciones .btn-group-sm .btn {
               font-size: .68rem;
             }
+            /* Rediseño 2026-10-29: legible a 390 px (maestro arriba, detalle abajo) */
+            @media (max-width: 767.98px) {
+              #tab-pane-liquidaciones .liq-master-detail { flex-direction: column; height: auto; }
+              #tab-pane-liquidaciones .liq-master-panel { flex: 0 0 auto; max-height: 260px; }
+              #tab-pane-liquidaciones .liq-detail-panel { min-height: 360px; }
+            }
           </style>
 
           {# Liquidacion por lote: un mismo concepto a todos los empleados activos segun su contrato #}
@@ -391,6 +417,8 @@
         {% if request.user.rol != "VISOR" %}
         {# TAB 4: PERIODOS DE NOMINA #}
         <div class="tab-pane fade show active" id="tab-pane-periodos" role="tabpanel" aria-labelledby="tab-periodos" tabindex="0">
+
+          <div data-alerta-resolucion></div>
 
           <div class="erp-page-header" data-module="periodos">
             <div class="erp-page-header__text">

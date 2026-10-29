@@ -22,6 +22,7 @@ from django.utils.safestring import mark_safe
 
 from apps.core.formatting import formatear_cop, formatear_numero_cop
 from apps.empleados.models import Devengo, LiquidacionPrestacion
+from apps.empleados.services.selectors import DevengoSelector
 
 _BADGE_TIPO_LIQUIDACION = {
     "PRIMA_SERVICIOS": ("erp-badge--info", "bi-award", "Prima de servicios"),
@@ -100,13 +101,43 @@ class DevengoDetailTable(tables.Table):
             '<span class="erp-money erp-num">${}</span>', formatear_numero_cop(record.neto_pagar, 0)
         )
 
-    def render_anulado(self, value):
-        if value:
-            return mark_safe(
-                '<span class="erp-badge erp-badge--danger"><i class="bi bi-x-octagon-fill"></i>Anulado</span>'
-            )
-        return mark_safe(
-            '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Vigente</span>'
+    def revision(self, record) -> dict:
+        """Estado del ciclo de aprobacion (Borrador / Pendiente Admin / Devuelta / Aprobada /
+        Pagada / Anulada) de las filas de la tabla, calculado una vez para todas."""
+        if not hasattr(self, "_revision"):
+            self._revision = DevengoSelector.revision_por_devengo(self.data.data)
+        return (
+            self._revision.get(record.id)
+            or DevengoSelector.revision_por_devengo([record])[record.id]
+        )
+
+    def hay_en_revision(self) -> bool:
+        """Alguna fila espera la decision del Admin: el panel se refresca solo (HTMX)
+        para mostrar la devolucion o la aprobacion sin recargar la pagina."""
+        if not hasattr(self, "_revision"):
+            self._revision = DevengoSelector.revision_por_devengo(self.data.data)
+        return any(r["estado"] == "EN_REVISION" for r in self._revision.values())
+
+    def render_anulado(self, record):
+        return self.render_revision(record)
+
+    def render_revision(self, record):
+        rev = self.revision(record)
+        badge = format_html(
+            '<span class="erp-badge {}"><i class="bi {}"></i>{}</span>',
+            rev["clase"],
+            rev["icono"],
+            rev["etiqueta"],
+        )
+        if rev["estado"] != "DEVUELTO":
+            return badge
+        # Devuelta con novedad: el motivo del Admin queda a la vista, desplegable.
+        return format_html(
+            '{}<details class="erp-devolucion mt-1 small text-danger" open>'
+            '<summary class="fw-semibold">Motivo de la devolución</summary>'
+            '<div class="erp-devolucion__texto">{}</div></details>',
+            badge,
+            rev["comentario"] or "El Admin no dejó comentario.",
         )
 
     def render_acciones(self, record):
@@ -130,7 +161,8 @@ class DevengoDetailTable(tables.Table):
             '<i class="bi bi-trash"></i></button>',
             record.uuid,
         )
-        if record.anulado:
+        if record.anulado or record.estado_pago != "PENDIENTE":
+            # Aprobada o pagada: bloqueada para edicion (solo ver, PDF y, si no se pago, anular).
             return format_html('<div class="btn-group btn-group-sm">{}</div>', botones)
         return format_html(
             '<div class="btn-group btn-group-sm">{0}'
@@ -178,9 +210,9 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
             "valor_horas_extras",
             "neto_pagar",
             "estado_pago",
-            "anulado",
             "acciones",
         )
+        exclude = ("anulado",)
         empty_text = "Aún no hay pagos de nómina en este período"
 
     def render_empleado(self, record):
@@ -192,15 +224,7 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
         )
 
     def render_estado_pago(self, record):
-        badges = {
-            "PENDIENTE": ("erp-badge--pending", "bi-hourglass-split", "Por aprobar"),
-            "APROBADO": ("erp-badge--info", "bi-hand-thumbs-up", "Aprobado: falta pagar"),
-            "PAGADO": ("erp-badge--ok", "bi-cash-coin", "Pagado"),
-        }
-        clase, icono, etiqueta = badges.get(record.estado_pago, badges["PENDIENTE"])
-        return format_html(
-            '<span class="erp-badge {}"><i class="bi {}"></i>{}</span>', clase, icono, etiqueta
-        )
+        return self.render_revision(record)
 
     def render_acciones(self, record):
         # Reutiliza los botones ya probados de la clase base (Ver/PDF/
@@ -210,12 +234,20 @@ class DevengoPeriodoDetailTable(DevengoDetailTable):
         if record.anulado:
             return base
         acciones_pago = ""
-        if record.estado_pago == "PENDIENTE":
+        estado = self.revision(record)["estado"]
+        if estado in ("BORRADOR", "DEVUELTO"):
+            titulo = (
+                "Reenviar al Admin ya corregida"
+                if estado == "DEVUELTO"
+                else ("Enviar a revisión del Admin (Centro de Aprobaciones)")
+            )
             acciones_pago = format_html(
                 '<button type="button" class="btn btn-outline-secondary btn-enviar-revision-individual" '
-                'data-uuid="{}" title="Enviar a revisión (Centro de Aprobaciones)" aria-label="Enviar a revisión">'
+                'data-uuid="{}" title="{}" aria-label="{}">'
                 '<i class="bi bi-send-check"></i></button>',
                 record.uuid,
+                titulo,
+                titulo,
             )
         elif record.estado_pago == "APROBADO":
             acciones_pago = format_html(

@@ -22,6 +22,7 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.apps import apps
+from django.conf import settings
 
 TAG = "EMPSMK"
 ANIO = 2097
@@ -231,6 +232,32 @@ def run(ctx):
     chk("empleado nace ACTIVO", e1.get("estado") == "ACTIVO", e1.get("estado"))
     r = api("post", BASE, ctx.admin, json=e1_payload)
     chk("empleado documento duplicado 400", r.status_code == 400, r.text[:200])
+    # Rediseño UI 2026-10-29: aviso en vivo de duplicado y alerta de la resolucion DIAN.
+    doc = e1_payload["numero_documento"]
+    r = api(
+        "get", f"{BASE}verificar-documento/?numero_documento={doc}&tipo_documento=CC", ctx.operador
+    )
+    chk(
+        "verificar-documento avisa el duplicado",
+        r.status_code == 200 and r.json()["existe"],
+        r.text[:200],
+    )
+    r = api(
+        "get",
+        f"{BASE}verificar-documento/?numero_documento={doc}&tipo_documento=CC&excluir_uuid={e1['uuid']}",
+        ctx.admin,
+    )
+    chk(
+        "verificar-documento excluye al que se edita",
+        r.status_code == 200 and not r.json()["existe"],
+        r.text[:200],
+    )
+    r = api("get", f"{BASE}resoluciones-dian/alerta-vigente/", ctx.admin)
+    chk(
+        "alerta de resolucion vigente 200",
+        r.status_code == 200 and "nivel" in r.json(),
+        r.text[:200],
+    )
     r = api("get", f"{BASE}?search={e1_payload['numero_documento']}", ctx.admin)
     chk(
         "empleado en el listado (search)",
@@ -464,8 +491,13 @@ def run(ctx):
         _dec(d1["salario_base"]) == Decimal("750000.00"),
         d1["salario_base"],
     )
-    chk("salud 4%", _dec(d1["salud_empleado"]) == Decimal("30000.00"), d1["salud_empleado"])
-    chk("pension 4%", _dec(d1["pension_empleado"]) == Decimal("30000.00"), d1["pension_empleado"])
+    # Decision 2026-10-28: la base de aportes (IBC) es el salario minimo vigente proporcional a
+    # los dias, no el salario pactado (NominaCalculationService.ibc_por_dias).
+    aporte = (Decimal(str(settings.SMLMV_VIGENTE)) * 15 / 30 * Decimal("0.04")).quantize(
+        Decimal("0.01")
+    )
+    chk("salud 4% del IBC", _dec(d1["salud_empleado"]) == aporte, d1["salud_empleado"])
+    chk("pension 4% del IBC", _dec(d1["pension_empleado"]) == aporte, d1["pension_empleado"])
     esperado = (
         _dec(d1["salario_base"])
         + _dec(d1["auxilio_transporte"])

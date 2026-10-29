@@ -7,6 +7,7 @@ WARNING: SINTEL v2.61.4: Arquitectura Service Layer Modular.
 - Usa .only() para cargar solo campos necesarios (Zero Waste).
 """
 
+import uuid as uuid_mod
 from datetime import date
 from decimal import Decimal
 
@@ -101,6 +102,7 @@ DEVENGO_LIST_FIELDS = (
     # Totales y estado
     "neto_pagar",
     "anulado",
+    "estado_pago",
 )
 
 _DEVENGO_LIST_TRAVERSALS = (
@@ -234,6 +236,31 @@ _DEVENGO_DETAIL_TRAVERSALS = (
 
 class EmpleadoSelector:
     """Read-only selectors para modelo Empleado."""
+
+    @staticmethod
+    def buscar_por_documento(numero_documento: str, excluir_uuid=None) -> list[dict]:
+        """Colaboradores con ese numero de documento (cualquier tipo), para avisar de un
+        duplicado mientras se llena el formulario. `excluir_uuid`: el que se esta editando."""
+        numero = " ".join((numero_documento or "").split())
+        if not numero:
+            return []
+        qs = Empleado.objects.filter(numero_documento__iexact=numero).only(
+            "uuid", "tipo_documento", "primer_nombre", "primer_apellido", "estado"
+        )
+        if excluir_uuid:
+            try:
+                qs = qs.exclude(uuid=uuid_mod.UUID(str(excluir_uuid)))
+            except ValueError:
+                pass
+        return [
+            {
+                "uuid": str(e.uuid),
+                "tipo_documento": e.tipo_documento,
+                "nombre": e.nombre_completo,
+                "estado": e.estado,
+            }
+            for e in qs[:5]
+        ]
 
     @staticmethod
     def get_list(search: str = None, sede_ids=None, area_ids=None):
@@ -601,6 +628,78 @@ class DevengoSelector:
             .only("id")
             .exists()
         )
+
+    # Rediseño UI de Empleados (2026-10-29, Fase C): estado_pago solo distingue
+    # PENDIENTE/APROBADO/PAGADO; "enviada al Admin" y "devuelta con novedad" viven en la
+    # SolicitudAprobacion individual. (etiqueta, clase erp-badge, icono)
+    REVISION_ESTADOS = {
+        "BORRADOR": ("Borrador", "", "bi-pencil"),
+        "EN_REVISION": (
+            "Pendiente de aprobación del Admin",
+            "erp-badge--pending",
+            "bi-hourglass-split",
+        ),
+        "DEVUELTO": ("Devuelta con novedad", "erp-badge--danger", "bi-exclamation-triangle-fill"),
+        "APROBADO": ("Aprobada: falta pagar", "erp-badge--info", "bi-hand-thumbs-up"),
+        "PAGADO": ("Pagada", "erp-badge--ok", "bi-cash-coin"),
+        "ANULADO": ("Anulada", "erp-badge--danger", "bi-x-octagon-fill"),
+    }
+
+    @staticmethod
+    def revision_por_devengo(devengos) -> dict:
+        """
+        {devengo.id: {estado, etiqueta, clase, icono, comentario, fecha}} con el estado del ciclo
+        de aprobacion de cada nomina individual: BORRADOR (sin enviar), EN_REVISION (solicitud
+        PENDIENTE), DEVUELTO (la ultima solicitud fue devuelta: trae el comentario del Admin),
+        APROBADO, PAGADO o ANULADO. Una sola consulta a approvals para todo el lote.
+        """
+        from apps.approvals.models import SolicitudAprobacion
+
+        devengos = list(devengos)
+        ultimas = {}
+        if devengos:
+            solicitudes = (
+                SolicitudAprobacion.objects.filter(
+                    tipo_documento=SolicitudAprobacion.TipoDocumento.PAGO_NOMINA_INDIVIDUAL,
+                    objeto_uuid__in=[d.uuid for d in devengos],
+                )
+                .only(
+                    "objeto_uuid",
+                    "estado",
+                    "comentario_devolucion",
+                    "fecha_envio",
+                    "fecha_decision",
+                )
+                .order_by("objeto_uuid", "-fecha_envio", "-id")
+            )
+            for s in solicitudes:
+                ultimas.setdefault(s.objeto_uuid, s)
+
+        resultado = {}
+        for d in devengos:
+            sol = ultimas.get(d.uuid)
+            comentario, fecha = "", None
+            if d.anulado:
+                estado = "ANULADO"
+            elif d.estado_pago in ("APROBADO", "PAGADO"):
+                estado = d.estado_pago
+            elif sol and sol.estado == SolicitudAprobacion.Estado.PENDIENTE:
+                estado, fecha = "EN_REVISION", sol.fecha_envio
+            elif sol and sol.estado == SolicitudAprobacion.Estado.DEVUELTA_CORRECCION:
+                estado = "DEVUELTO"
+                comentario, fecha = sol.comentario_devolucion, sol.fecha_decision
+            else:
+                estado = "BORRADOR"
+            etiqueta, clase, icono = DevengoSelector.REVISION_ESTADOS[estado]
+            resultado[d.id] = {
+                "estado": estado,
+                "etiqueta": etiqueta,
+                "clase": clase,
+                "icono": icono,
+                "comentario": comentario,
+                "fecha": fecha,
+            }
+        return resultado
 
     @staticmethod
     def get_ultima_for_empleado(empleado_id: int):

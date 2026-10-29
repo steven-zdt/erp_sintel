@@ -640,6 +640,16 @@ class DevengoBusinessService:
         if instance and instance.anulado:
             raise ValidationError({"anulado": "No se puede actualizar una nomina anulada."})
 
+        # Rediseño UI (2026-10-29): aprobada o pagada queda bloqueada; para corregirla se anula
+        # (si aun no se pago) y se recalcula.
+        if instance and instance.estado_pago != "PENDIENTE":
+            raise ValidationError(
+                {
+                    "estado_pago": "No se puede editar una nomina ya aprobada o pagada: "
+                    "quedo bloqueada al aprobarse."
+                }
+            )
+
         # WARNING: mision PERIODOS-NOMINA-01 (2026-09-11): lock de fila para
         # serializar creaciones concurrentes del mismo empleado -- sin esto,
         # dos requests simultaneos pueden pasar ambos la validacion de

@@ -104,7 +104,37 @@
 
     // ── Sub-tabs ───────────────────────────────────────────────────────────────
 
+    // Rediseño 2026-10-29: aviso de la resolucion DIAN (vencida, por vencer o con pocos
+    // consecutivos) arriba de Periodos y Pagos de nomina, antes de emitir nominas.
+    async function cargarAlertaResolucion() {
+        const cajas = d.querySelectorAll('[data-alerta-resolucion]');
+        if (!cajas.length || !w.Sintel.Core?.Http) return;
+        try {
+            const res = await w.Sintel.Core.Http.request('GET', '/api/v1/empleados/resoluciones-dian/alerta-vigente/');
+            if (!res.ok) return;
+            const a = res.data || {};
+            cajas.forEach((caja) => {
+                caja.replaceChildren();
+                if (a.nivel !== 'warning' && a.nivel !== 'danger') return;
+                const div = d.createElement('div');
+                div.className = 'alert py-2 px-3 small mb-3 d-flex gap-2 align-items-start ' + (a.nivel === 'danger' ? 'alert-danger' : 'alert-warning');
+                div.setAttribute('role', a.nivel === 'danger' ? 'alert' : 'status');
+                const icono = d.createElement('i');
+                icono.className = 'bi bi-file-earmark-lock2 mt-1';
+                const texto = d.createElement('div');
+                const titulo = d.createElement('strong');
+                titulo.textContent = 'Resolución DIAN de nómina' + (a.resolucion ? ' ' + (a.resolucion.prefijo || '') + ' ' + (a.resolucion.numero_resolucion || '') : '') + ': ';
+                texto.append(titulo, d.createTextNode(a.mensaje || ''), d.createTextNode(' Revísala en «Numeración DIAN».'));
+                div.append(icono, texto);
+                caja.appendChild(div);
+            });
+        } catch (err) {
+            console.warn(`${MOD} No se pudo leer la alerta de la resolucion DIAN:`, err);
+        }
+    }
+
     async function initSubTab(tabName) {
+        if (tabName === 'periodos' || tabName === 'nominas') cargarAlertaResolucion();
         if (state.subTabsInitialized[tabName]) {
             // Ya inicializado, recargar datos en lugar de recrear
             if (tabName === 'empleados' && w.Sintel.Empleados.EmpleadoList) {
