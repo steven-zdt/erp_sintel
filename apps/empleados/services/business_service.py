@@ -1605,6 +1605,60 @@ class PeriodoNominaBusinessService:
 
     @staticmethod
     @transaction.atomic
+    def eliminar_periodo_inactivo(periodo: PeriodoNomina) -> None:
+        """Borra un periodo inactivo (ANULADO) con sus devengos, que la anulacion ya dejo anulados.
+
+        Solo el ADMIN llega aqui (viewset). Tambien se borra un periodo ABIERTO sin devengos (un
+        error de captura que aun no tiene nada). Un periodo que alguna vez fue evidencia no se
+        borra: si Contabilidad ya registro un asiento de alguno de sus devengos o la DIAN acepto su
+        documento electronico, el periodo queda como historial anulado.
+        """
+        vacio_abierto = periodo.estado == "ABIERTO" and not periodo.devengos.exists()
+        if periodo.estado != "ANULADO" and not vacio_abierto:
+            raise ValidationError(
+                {
+                    "estado": f'El periodo esta "{periodo.get_estado_display()}": solo se elimina un '
+                    "periodo inactivo (anulado) o uno abierto sin nominas. Anulelo primero si ya no "
+                    "se va a usar."
+                }
+            )
+        from apps.contabilidad.models import AsientoContable
+        from apps.empleados.models import TransmisionNominaDIAN
+
+        devengos = list(periodo.devengos.all())
+        ids = [d.id for d in devengos]
+        if any(not d.anulado for d in devengos):
+            raise ValidationError(
+                {"devengos": "El periodo tiene nominas sin anular: no se puede eliminar."}
+            )
+        if AsientoContable.objects.filter(
+            documento_origen_app="empleados",
+            documento_origen_modelo="Devengo",
+            documento_origen_id__in=ids,
+        ).exists():
+            raise ValidationError(
+                {
+                    "asiento": "Contabilidad ya registro un asiento de este periodo: "
+                    "queda como historial anulado."
+                }
+            )
+        if TransmisionNominaDIAN.objects.filter(
+            devengo_id__in=ids, estado_dian="ACEPTADO"
+        ).exists():
+            raise ValidationError(
+                {"transmision": "La DIAN acepto un documento electronico de este periodo."}
+            )
+
+        _cancelar_solicitudes_pendientes(periodo.uuid, "El periodo fue eliminado.")
+        for devengo in devengos:
+            DevengoCRUDService.eliminar_devengo(devengo)
+        logger.info(
+            "[PeriodoNomina] Eliminado periodo inactivo %s (%s devengos)", periodo.uuid, len(ids)
+        )
+        periodo.delete()
+
+    @staticmethod
+    @transaction.atomic
     def bloquear_periodo(periodo: PeriodoNomina) -> PeriodoNomina:
         """Pausa reversible -- guarda el estado previo en observaciones para
         que desbloquear_periodo() pueda restaurarlo sin exigir que el

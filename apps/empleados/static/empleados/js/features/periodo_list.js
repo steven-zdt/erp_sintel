@@ -79,9 +79,37 @@
         return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(row.estado_display || row.estado) + '</span>';
     }
 
+    function esAdmin() {
+        var raiz = d.getElementById('ui-empleados-list');
+        return !!raiz && raiz.dataset.rol === 'ADMIN';
+    }
+
     function renderAcciones(data, type, row) {
-        return '<button type="button" class="btn btn-primary btn-sm btn-gestionar-periodo text-nowrap" ' +
+        var gestionar = '<button type="button" class="btn btn-primary btn-sm btn-gestionar-periodo text-nowrap" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Abrir el período para liquidar, aprobar y pagar"><i class="bi bi-arrow-right-circle me-1"></i>Gestionar</button>';
+        // Un período inactivo (anulado) lo borra el Admin; los demás se anulan primero.
+        if (row.estado !== 'ANULADO' || !esAdmin()) return gestionar;
+        return '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-periodo me-1" ' +
+            'data-uuid="' + escapeHtml(row.uuid) + '" data-mes="' + escapeHtml(row.periodo_mes || '') + '" ' +
+            'title="Borrar este período inactivo y sus nóminas anuladas" aria-label="Borrar período inactivo"><i class="bi bi-trash"></i></button>' + gestionar;
+    }
+
+    async function eliminarPeriodo(uuid, mes) {
+        if (!(await w.UIManager?.confirm('¿Borrar el período ' + mes + '? Está anulado; se borrarán también sus nóminas anuladas. Esta acción no se puede deshacer.'))) return;
+        try {
+            var res = await w.Sintel.Core.Http.request('DELETE', w.Sintel.Empleados.API.periodos.detail(uuid));
+            if (res.ok) {
+                w.UIManager?.notifySuccess('Período borrado');
+                reload();
+                return;
+            }
+            var detalle = res.data && (res.data.detail || res.data.error || res.data);
+            var msg = detalle && typeof detalle === 'object' ? Object.values(detalle).flat().join(' ') : String(detalle || 'No se pudo borrar el período');
+            w.UIManager?.notifyError(msg);
+        } catch (err) {
+            console.error('[PeriodoList] Error borrando período:', err);
+            w.UIManager?.notifyError('Error de conexión al borrar el período');
+        }
     }
 
     var COLUMNS = [
@@ -137,6 +165,12 @@
             const fila = ev.target.closest('tbody tr');
             if (fila && fila.dataset.uuid && !ev.target.closest('button, a')) {
                 fila.querySelector('.btn-gestionar-periodo')?.click();
+                return;
+            }
+            const borrar = ev.target.closest('.btn-eliminar-periodo');
+            if (borrar) {
+                ev.preventDefault();
+                eliminarPeriodo(borrar.dataset.uuid, borrar.dataset.mes);
                 return;
             }
             const btn = ev.target.closest('.btn-gestionar-periodo');

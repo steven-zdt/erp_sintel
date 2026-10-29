@@ -3161,6 +3161,13 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
             PeriodoNominaSerializer(periodo, context=self.get_serializer_context()).data
         )
 
+    def destroy(self, request, *args, **kwargs):
+        """DELETE: borra un periodo inactivo (ANULADO) y sus devengos anulados; solo ADMIN. Un
+        periodo en cualquier otro estado se anula primero."""
+        periodo = self._get_periodo_or_404()
+        PeriodoNominaBusinessService.eliminar_periodo_inactivo(periodo)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
     @action(detail=True, methods=["post"])
     def bloquear(self, request, **kwargs):
         periodo = self._get_periodo_or_404()

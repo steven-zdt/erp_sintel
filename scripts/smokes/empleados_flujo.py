@@ -1261,6 +1261,16 @@ def run(ctx):
             r.status_code == 201,
             f"{r.status_code} {r.text[:150]}",
         )
+        # Periodo inactivo (ANULADO): solo el ADMIN lo borra; el mes ya recreado sigue en pie
+        r_op = api("delete", url_p2, ctx.operador)
+        chk("periodo ANULADO DELETE OPERADOR 403", r_op.status_code == 403, r_op.status_code)
+        r_adm = api("delete", url_p2, ctx.admin)
+        chk(
+            "periodo ANULADO DELETE ADMIN 204",
+            r_adm.status_code == 204,
+            f"{r_adm.status_code} {r_adm.text[:150]}",
+        )
+        chk("periodo anulado borrado: GET 404", api("get", url_p2, ctx.admin).status_code == 404)
         if r.status_code == 201:
             url_p2b = f"{PER}{r.json()['uuid']}/"
             r = api("patch", url_p2b, ctx.admin, json={"observaciones": f"{TAG} nota"})
