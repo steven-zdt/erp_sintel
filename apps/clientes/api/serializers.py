@@ -4,6 +4,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.clientes.models import Cartera, Cliente, ContactoCliente
+from apps.clientes.services.vencimiento import dias_de_atraso, vencimiento_efectivo
 from apps.core.api.utils import NormalizationMixin
 from apps.core.api.validadores_rut import CamposRutValidacionMixin, DvDelNitMixin
 
@@ -303,6 +304,7 @@ class ClienteDetailSerializer(
             "autoretenedor",
             "activo",
             "observaciones",
+            "dias_credito",
             "rut_verificado_en",
             "datos_rut",
         ]
@@ -493,7 +495,10 @@ class FacturaCxCListSerializer(serializers.Serializer):
     cliente_documento = serializers.CharField(source="receptor_nit")
     cliente_uuid = serializers.UUIDField(allow_null=True)
     fecha_emision = serializers.DateTimeField()
-    fecha_vencimiento = serializers.DateField(source="payment_due_date", allow_null=True)
+    fecha_vencimiento = serializers.SerializerMethodField()
+    vencimiento_origen = serializers.SerializerMethodField()
+    dias_atraso = serializers.SerializerMethodField()
+    vencida = serializers.SerializerMethodField()
     valor_total = serializers.DecimalField(source="total", max_digits=15, decimal_places=2)
     valor_pagado = serializers.SerializerMethodField()
     saldo = serializers.SerializerMethodField()
@@ -506,6 +511,31 @@ class FacturaCxCListSerializer(serializers.Serializer):
 
     def _cartera(self, obj):
         return (self.context.get("cartera_map") or {}).get(str(obj.uuid))
+
+    def _vencimiento(self, obj):
+        """(fecha, origen): la de la factura o, si no trae, emision + plazo del cliente."""
+        return vencimiento_efectivo(
+            obj.fecha_emision, obj.payment_due_date, getattr(obj, "dias_credito_cliente", None)
+        )
+
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_fecha_vencimiento(self, obj):
+        return self._vencimiento(obj)[0]
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_vencimiento_origen(self, obj):
+        """FACTURA = fecha declarada en el documento; CLIENTE = calculada con el plazo del cliente."""
+        return self._vencimiento(obj)[1]
+
+    @extend_schema_field(serializers.IntegerField())
+    def get_dias_atraso(self, obj):
+        if self.get_estado_pago(obj) == "PAGADA":
+            return 0
+        return dias_de_atraso(self._vencimiento(obj)[0])
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_vencida(self, obj):
+        return self.get_dias_atraso(obj) > 0
 
     def get_estado_pago(self, obj):
         cartera = self._cartera(obj)

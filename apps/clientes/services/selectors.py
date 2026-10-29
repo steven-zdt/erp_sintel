@@ -4,6 +4,7 @@ from decimal import Decimal
 from django.db.models import Case, Count, DecimalField, F, IntegerField, Q, Sum, When
 
 from ..models import Cartera, Cliente, ContactoCliente
+from .vencimiento import anotar_vencimiento
 
 LIST_FIELDS = (
     "id",
@@ -48,6 +49,7 @@ DETAIL_FIELDS = (
     "ciudad",
     "activo",
     "observaciones",
+    "dias_credito",
 )
 
 CONTACT_FIELDS = (
@@ -372,7 +374,9 @@ class CarteraSelector:
             "payment_due_date",
         )
 
-        qs = Factura.objects.filter(naturaleza="VENTA").only(*FACTURA_LIST_FIELDS)
+        qs = anotar_vencimiento(
+            Factura.objects.filter(naturaleza="VENTA").only(*FACTURA_LIST_FIELDS)
+        )
 
         if cliente_uuid:
             qs = qs.filter(cliente_uuid=cliente_uuid)
@@ -402,10 +406,7 @@ class CarteraSelector:
             )
 
         if solo_vencidas:
-            qs = qs.filter(
-                payment_due_date__isnull=False,
-                payment_due_date__lt=tz.now().date(),
-            ).filter(
+            qs = qs.filter(vence__lt=tz.localdate()).filter(
                 Q(cartera_estado__in=("SIN_PAGO", "PARCIAL"))
                 | Q(cartera_estado__isnull=True, estado_pago__in=("NO_PAGADA", "PAGO_PARCIAL"))
             )
@@ -474,7 +475,7 @@ class CarteraSelector:
         from ..models import Cartera
 
         PENDIENTE = ("NO_PAGADA", "PAGO_PARCIAL")
-        hoy = tz.now().date()
+        hoy = tz.localdate()
 
         cartera_saldo_sq = Cartera.objects.filter(
             factura_uuid=OuterRef("uuid"),
@@ -483,7 +484,7 @@ class CarteraSelector:
             factura_uuid=OuterRef("uuid"),
         ).values("estado_pago")[:1]
 
-        qs = Factura.objects.filter(naturaleza="VENTA").annotate(
+        qs = anotar_vencimiento(Factura.objects.filter(naturaleza="VENTA")).annotate(
             cartera_saldo=Subquery(
                 cartera_saldo_sq, output_field=DecimalField(max_digits=18, decimal_places=2)
             ),
@@ -546,15 +547,13 @@ class CarteraSelector:
                     Case(
                         When(
                             cartera_estado__in=("SIN_PAGO", "PARCIAL"),
-                            payment_due_date__isnull=False,
-                            payment_due_date__lt=hoy,
+                            vence__lt=hoy,
                             then="cartera_saldo",
                         ),
                         When(
                             cartera_estado__isnull=True,
                             estado_pago__in=PENDIENTE,
-                            payment_due_date__isnull=False,
-                            payment_due_date__lt=hoy,
+                            vence__lt=hoy,
                             then="total",
                         ),
                         output_field=DecimalField(max_digits=18, decimal_places=2),
@@ -566,15 +565,13 @@ class CarteraSelector:
                 Case(
                     When(
                         cartera_estado__in=("SIN_PAGO", "PARCIAL"),
-                        payment_due_date__isnull=False,
-                        payment_due_date__lt=hoy,
+                        vence__lt=hoy,
                         then=1,
                     ),
                     When(
                         cartera_estado__isnull=True,
                         estado_pago__in=PENDIENTE,
-                        payment_due_date__isnull=False,
-                        payment_due_date__lt=hoy,
+                        vence__lt=hoy,
                         then=1,
                     ),
                     output_field=IntegerField(),

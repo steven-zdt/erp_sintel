@@ -194,7 +194,11 @@
             nota = faltan === 0 ? '<div class="erp-date__rel" style="color:var(--erp-pending);font-weight:600">vence hoy</div>'
                 : `<div class="erp-date__rel">en ${faltan} ${faltan === 1 ? 'día' : 'días'}</div>`;
         }
-        return `<div class="erp-date"><div class="erp-date__main">${texto}</div>${nota}</div>`;
+        // Sin fecha propia en la factura: se calculo con el plazo de pago del cliente.
+        const calculada = row.vencimiento_origen === 'CLIENTE'
+            ? ' <i class="bi bi-calculator text-muted" title="Calculada: emisión + plazo de pago del cliente" aria-label="Fecha calculada con el plazo del cliente"></i>'
+            : '';
+        return `<div class="erp-date"><div class="erp-date__main">${texto}${calculada}</div>${nota}</div>`;
     }
 
     const COLUMNS = [

@@ -49,7 +49,8 @@
             gran_contribuyente: '#cliente-gran_contribuyente',
             autoretenedor:      '#cliente-autoretenedor',
             observaciones:      '#cliente-observaciones',
-            activo:             '#cliente-activo',
+            dias_credito:       '#cliente-dias_credito',
+            activo:            '#cliente-activo',
             // [v3.5.0] Retenciones
             es_retenedor:       '#cliente-es_retenedor',
             aplica_retefuente:  '#cliente-aplica_retefuente',
@@ -149,6 +150,10 @@
             aplica_reteiva:     getBool(DOM.fields.aplica_reteiva),
             reteiva_porcentaje: parseFloat(getText(DOM.fields.reteiva_porcentaje)) || 0,
         };
+
+        // Plazo de pago: vacio = sin plazo declarado (null), 0 = de contado.
+        const dias = getText(DOM.fields.dias_credito);
+        data.dias_credito = dias === '' ? null : parseInt(dias, 10);
 
         // Remover campos de texto opcionales vacios
         ['nombre_comercial', 'email', 'telefono', 'telefono_alterno', 'direccion', 'ciudad', 'departamento', 'codigo_postal', 'digito_verificacion', 'ciiu_principal', 'ciiu_secundario', 'otras_actividades_ciiu', 'observaciones'].forEach(key => {

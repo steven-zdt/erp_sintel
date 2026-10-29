@@ -728,3 +728,105 @@ class CarteraBusinessService:
             monto=monto_aplicable,
         )
         return cartera
+
+    @staticmethod
+    def registrar_factura_vencida(factura):
+        """
+        Registra en Cartera una factura de VENTA sin pagar cuyo plazo ya vencio: la fecha que ella
+        declara o, si no trae, emision + `Cliente.dias_credito`. Deja una nota con el atraso
+        detectado. Idempotente (una factura que ya tiene Cartera no se toca: sus abonos mandan) y
+        nunca propaga una excepcion al caller (la ingesta de facturas no debe fallar por esto).
+
+        Devuelve la Cartera creada o None (no vence, sin plazo declarado, pagada o ya registrada).
+        """
+        from django.db import IntegrityError
+
+        from apps.facturas.models import Factura
+
+        from ..models import Cartera, CarteraNota
+        from .vencimiento import dias_de_atraso, vencimiento_efectivo
+
+        try:
+            if (
+                factura.naturaleza != Factura.Naturaleza.VENTA
+                or not factura.cliente_uuid
+                or factura.estado_pago != Factura.EstadoPago.NO_PAGADA
+            ):
+                return None
+            cliente = (
+                Cliente.objects.filter(uuid=factura.cliente_uuid).only("id", "dias_credito").first()
+            )
+            if not cliente:
+                return None
+            vence, origen = vencimiento_efectivo(
+                factura.fecha_emision, factura.payment_due_date, cliente.dias_credito
+            )
+            atraso = dias_de_atraso(vence)
+            if not atraso:
+                return None
+            if Cartera.objects.filter(factura_uuid=factura.uuid).exists():
+                return None
+            emision = factura.fecha_emision
+            emision = timezone.localtime(emision).date() if hasattr(emision, "date") else emision
+            with transaction.atomic():
+                cartera = Cartera.objects.create(
+                    cliente=cliente,
+                    numero_factura=factura.numero[:50],
+                    factura_uuid=factura.uuid,
+                    fecha_emision=emision,
+                    fecha_vencimiento=vence,
+                    valor_total=factura.total,
+                )
+                detalle = (
+                    "la fecha de vencimiento de la factura"
+                    if origen == "FACTURA"
+                    else f"el plazo de {cliente.dias_credito} dias del cliente"
+                )
+                CarteraNota.objects.create(
+                    cartera=cartera,
+                    tipo="OTRO",
+                    texto=(
+                        f"Vencida automaticamente: vencio el {vence:%d/%m/%Y} segun {detalle}; "
+                        f"lleva {atraso} dias de atraso."
+                    ),
+                )
+            return cartera
+        except IntegrityError:
+            return None  # otra ejecucion la registro al mismo tiempo
+        except Exception:
+            logger.exception(
+                "cartera: no se pudo evaluar el vencimiento de la factura %s", factura.pk
+            )
+            return None
+
+    @staticmethod
+    def sincronizar_facturas_vencidas() -> dict:
+        """
+        Recorre las facturas de VENTA sin pagar, vinculadas a un cliente y vencidas que aun no
+        tienen Cartera, y las registra. La corre la tarea diaria: una factura puede vencer sin que
+        nadie la toque, o el cliente pudo cambiar su plazo despues de cargada.
+        """
+        from apps.facturas.models import Factura
+
+        from ..models import Cartera
+        from .vencimiento import anotar_vencimiento
+
+        hoy = timezone.localdate()
+        con_cartera = Cartera.objects.filter(factura_uuid__isnull=False).values("factura_uuid")
+        candidatas = (
+            anotar_vencimiento(
+                Factura.objects.filter(
+                    naturaleza=Factura.Naturaleza.VENTA,
+                    estado_pago=Factura.EstadoPago.NO_PAGADA,
+                    cliente_uuid__isnull=False,
+                )
+            )
+            .filter(vence__lt=hoy)
+            .exclude(uuid__in=con_cartera)
+        )
+        revisadas = registradas = 0
+        for factura in candidatas.iterator():
+            revisadas += 1
+            if CarteraBusinessService.registrar_factura_vencida(factura):
+                registradas += 1
+        return {"revisadas": revisadas, "registradas": registradas}

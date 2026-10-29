@@ -1010,6 +1010,13 @@ class FacturaBusinessService:
 
         factura = FacturaCRUDService.crear(factura_data, anexos_data)
 
+        # Cartera: si la factura de venta ya llega vencida (segun su fecha o el plazo del cliente)
+        # queda registrada con su atraso. Nunca bloquea la carga.
+        if cliente_uuid and naturaleza == Factura.Naturaleza.VENTA:
+            from apps.clientes.services.business_service import CarteraBusinessService
+
+            CarteraBusinessService.registrar_factura_vencida(factura)
+
         # Guardar impuestos desglosados - Fase 2
         from apps.facturas.models import FacturaImpuesto
 

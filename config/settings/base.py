@@ -401,6 +401,12 @@ CELERY_BEAT_SCHEDULE: dict = {
         "kwargs": {"dias": 7},
         "options": {"expires": 3600},
     },
+    # Clientes: registra en Cartera las facturas de venta que ya pasaron su plazo de pago.
+    "clientes-sincronizar-cartera-vencida": {
+        "task": "apps.clientes.tasks.sincronizar_cartera_vencida",
+        "schedule": crontab(hour=5, minute=0),
+        "options": {"expires": 3600},
+    },
     # Dashboard: snapshot diario de metricas y retencion de 90 dias.
     "dashboard-crear-snapshots-diarios": {
         "task": "apps.dashboard.tasks.crear_snapshot_metricas_diarias",
