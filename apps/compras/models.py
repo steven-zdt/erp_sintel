@@ -56,11 +56,50 @@ class PlantillaOrdenCompra(BaseModel):
     )
     vigente = models.BooleanField(default=True, db_index=True, verbose_name=_("Vigente (Activa)"))
 
+    # --- Gobernanza (regla de plantilla centralizada) -------------------------------------
+    # La plantilla ya no solo numera: define el etiquetado completo y las reglas de calculo,
+    # retenciones y limites que heredan la Requisicion y la Orden de Compra (ver
+    # services/plantilla_parametros.py y services/gobernanza_service.py).
+    descripcion = models.CharField(max_length=255, blank=True, default="")
+    sufijo = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        verbose_name=_("Sufijo"),
+        help_text=_("Se agrega al final del numero. Ej: -2026."),
+    )
+    relleno_ceros = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name=_("Digitos del consecutivo"),
+        help_text=_("Rellena con ceros a la izquierda. 0 = sin relleno (OC-7); 5 = OC-00007."),
+    )
+    por_defecto = models.BooleanField(
+        default=False,
+        db_index=True,
+        verbose_name=_("Por defecto"),
+        help_text=_("Plantilla que se preselecciona al crear el documento de este tipo."),
+    )
+    parametros = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Reglas de gobernanza"),
+        help_text=_("Calculo, retenciones y limites (ver services/plantilla_parametros.py)."),
+    )
+
+    @property
+    def reglas_json(self) -> str:
+        """Reglas completas (con los valores por defecto) para que el formulario las resuma."""
+        import json
+
+        from apps.compras.services.plantilla_parametros import ReglasCompra
+
+        return json.dumps(ReglasCompra(self.parametros).datos)
+
     def formar_numero(self):
-        """Retorna el numero de orden completo: prefijo-consecutivo_actual."""
-        if self.prefijo:
-            return f"{self.prefijo}-{self.consecutivo_actual}"
-        return str(self.consecutivo_actual)
+        """Retorna el numero completo: prefijo-consecutivo(con relleno)sufijo."""
+        consecutivo = str(self.consecutivo_actual).zfill(self.relleno_ceros or 0)
+        base = f"{self.prefijo}-{consecutivo}" if self.prefijo else consecutivo
+        return f"{base}{self.sufijo}"
 
     def esta_en_rango(self):
         """Verifica que el consecutivo_actual no haya superado el rango_hasta."""
@@ -90,6 +129,11 @@ class PlantillaOrdenCompra(BaseModel):
             models.CheckConstraint(
                 condition=models.Q(consecutivo_actual__gte=models.F("rango_desde")),
                 name="plantilla_oc_consecutivo_gte_rango_desde",
+            ),
+            models.UniqueConstraint(
+                fields=["tipo_documento"],
+                condition=models.Q(por_defecto=True),
+                name="uniq_plantilla_compras_por_defecto_por_tipo",
             ),
         ]
 
@@ -235,6 +279,41 @@ class OrdenCompra(SedeAwareModel):
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0.00"))],
     )
+
+    # Gobernanza: descuento y retenciones se calculan con las reglas de la plantilla; el documento
+    # guarda copia de esas reglas. total = subtotal - descuento + impuestos;
+    # total_a_pagar = total - retenciones (es lo que nace como Cuenta por Pagar).
+    descuento = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    retefuente = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    reteica = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    reteiva = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    total_a_pagar = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     observaciones = models.TextField(blank=True, verbose_name=_("Observaciones"))
 

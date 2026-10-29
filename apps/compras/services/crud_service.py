@@ -2,6 +2,7 @@ import logging
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
+from django.db.models import Sum
 from rest_framework.exceptions import ValidationError
 
 from apps.compras.models import (
@@ -11,6 +12,12 @@ from apps.compras.models import (
     RecepcionCompra,
     RecepcionCompraItem,
 )
+from apps.compras.services.gobernanza_service import (
+    GobernanzaCompra,
+    reglas_del_documento,
+    snapshot,
+)
+from apps.compras.services.plantilla_parametros import ReglasCompra, validar_parametros
 
 _TWO = Decimal("0.01")
 logger = logging.getLogger(__name__)
@@ -65,8 +72,14 @@ class PlantillaOrdenCompraCRUDService:
             rango_hasta=data["rango_hasta"],
             consecutivo_actual=data.get("consecutivo_actual", data.get("rango_desde", 1)),
             vigente=data.get("vigente", True),
+            descripcion=data.get("descripcion", ""),
+            sufijo=data.get("sufijo", ""),
+            relleno_ceros=data.get("relleno_ceros", 0),
+            parametros=validar_parametros(data.get("parametros")),
         )
         plantilla.full_clean()
+        if data.get("por_defecto"):
+            PlantillaOrdenCompraCRUDService._marcar_por_defecto(plantilla)
         plantilla.save()
         logger.info(
             "[PlantillaCRUD] PlantillaOrdenCompra id=%s creada",
@@ -87,14 +100,36 @@ class PlantillaOrdenCompraCRUDService:
             "rango_hasta",
             "consecutivo_actual",
             "vigente",
+            "descripcion",
+            "sufijo",
+            "relleno_ceros",
         ]
         for campo in campos:
             if campo in data:
                 setattr(plantilla, campo, data[campo])
+        if "parametros" in data:
+            plantilla.parametros = validar_parametros(data["parametros"])
+        if "por_defecto" in data:
+            if data["por_defecto"]:
+                PlantillaOrdenCompraCRUDService._marcar_por_defecto(plantilla)
+            else:
+                plantilla.por_defecto = False
         plantilla.full_clean()
         plantilla.save()
         logger.info("[PlantillaCRUD] PlantillaOrdenCompra id=%s actualizada", plantilla.id)
         return plantilla
+
+    @staticmethod
+    def _marcar_por_defecto(plantilla: PlantillaOrdenCompra) -> None:
+        """Una sola plantilla por defecto por tipo de documento; debe estar vigente."""
+        if not plantilla.vigente:
+            raise ValidationError(
+                {"por_defecto": "Una plantilla inactiva no puede ser la predeterminada."}
+            )
+        PlantillaOrdenCompra.objects.filter(
+            tipo_documento=plantilla.tipo_documento, por_defecto=True
+        ).exclude(pk=plantilla.pk).update(por_defecto=False)
+        plantilla.por_defecto = True
 
     @staticmethod
     @transaction.atomic
@@ -136,7 +171,12 @@ class OrdenCompraCRUDService:
         consecutivo = data.pop("consecutivo")
         numero_documento = data.pop("numero_documento")
         plantilla = data.pop("plantilla")
+        descuento = data.pop("descuento", None)
         data.pop("items", None)
+
+        # Gobernanza: la plantilla define IVA por defecto, descuento, retenciones y limites.
+        reglas = ReglasCompra(plantilla.parametros)
+        items_data = GobernanzaCompra.aplicar_iva_defecto(reglas, items_data)
 
         # Fase 7 (PLAN_OPTIMIZACION_COMPRAS...): totales calculados ANTES de
         # crear la cabecera -- evita el patron "crear en 0 -> recalcular ->
@@ -145,16 +185,20 @@ class OrdenCompraCRUDService:
         calculos = [_calcular_item(item_data) for item_data in items_data]
         subtotal = sum((c["subtotal"] for c in calculos), Decimal("0.00"))
         impuestos = sum((c["iva"] for c in calculos), Decimal("0.00"))
-        total = sum((c["total"] for c in calculos), Decimal("0.00"))
+        subtotal = subtotal.quantize(_TWO, rounding=ROUND_HALF_UP)
+        totales = GobernanzaCompra.calcular(reglas, subtotal, impuestos, descuento)
+        GobernanzaCompra.validar_reglas(
+            reglas, total=totales["total"], proyecto=data.get("proyecto")
+        )
 
         orden = OrdenCompra(
             sede=sede,
             consecutivo=consecutivo,
             numero_documento=numero_documento,
             plantilla=plantilla,
-            subtotal=subtotal.quantize(_TWO, rounding=ROUND_HALF_UP),
-            impuestos=impuestos.quantize(_TWO, rounding=ROUND_HALF_UP),
-            total=total.quantize(_TWO, rounding=ROUND_HALF_UP),
+            plantilla_snapshot=snapshot(plantilla, reglas),
+            subtotal=subtotal,
+            **totales,
             **data,
         )
         orden.full_clean()
@@ -196,13 +240,20 @@ class OrdenCompraCRUDService:
 
         data = data.copy()
         data.pop("items", None)
+        descuento = data.pop("descuento", None)
+        # La plantilla ya determino el numero y las reglas: no se reemplaza al editar.
+        data.pop("plantilla", None)
         # Actualizar campos de cabecera proporcionados
         for field, val in data.items():
             setattr(orden, field, val)
 
+        # Gobernanza: se edita bajo las reglas con las que la orden se creo.
+        reglas = reglas_del_documento(orden)
+
         if items_data is not None:
             if not items_data:
                 raise ValidationError("Una orden de compra debe contener al menos un item.")
+            items_data = GobernanzaCompra.aplicar_iva_defecto(reglas, items_data)
 
             # Fase 6 (PLAN_OPTIMIZACION_COMPRAS...): sincronizacion
             # diferencial por UUID en vez de DELETE-todos + INSERT-todos.
@@ -276,9 +327,21 @@ class OrdenCompraCRUDService:
                     ],
                 )
 
-            orden.subtotal = subtotal.quantize(_TWO, rounding=ROUND_HALF_UP)
-            orden.impuestos = impuestos.quantize(_TWO, rounding=ROUND_HALF_UP)
-            orden.total = total.quantize(_TWO, rounding=ROUND_HALF_UP)
+            subtotal_total = subtotal.quantize(_TWO, rounding=ROUND_HALF_UP)
+            iva_total = impuestos
+        else:
+            sumas = orden.items.aggregate(s=Sum("subtotal"), i=Sum("valor_iva"))
+            subtotal_total = sumas["s"] or Decimal("0.00")
+            iva_total = sumas["i"] or Decimal("0.00")
+
+        # El descuento no cambia si no se envia uno nuevo (el por defecto solo rige al crear).
+        totales = GobernanzaCompra.calcular(
+            reglas, subtotal_total, iva_total, orden.descuento if descuento is None else descuento
+        )
+        GobernanzaCompra.validar_reglas(reglas, total=totales["total"], proyecto=orden.proyecto)
+        orden.subtotal = subtotal_total
+        for campo, valor in totales.items():
+            setattr(orden, campo, valor)
 
         orden.full_clean()
         orden.save()

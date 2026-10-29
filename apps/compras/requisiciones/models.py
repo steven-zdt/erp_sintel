@@ -163,9 +163,7 @@ class RequisicionCompra(SedeAwareModel):
         blank=True,
         related_name="requisiciones_por_aprobar",
         verbose_name=_("Responsable de Aprobacion"),
-        help_text=_(
-            "Asignado al enviar a aprobacion. Opcional: puede aprobar cualquier admin."
-        ),
+        help_text=_("Asignado al enviar a aprobacion. Opcional: puede aprobar cualquier admin."),
     )
 
     tipo = models.CharField(
@@ -245,6 +243,22 @@ class RequisicionCompra(SedeAwareModel):
         validators=[MinValueValidator(Decimal("0.00"))],
         verbose_name=_("Impuestos Estimados"),
     )
+    descuento_estimado = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name=_("Descuento Estimado"),
+    )
+    retenciones_estimadas = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name=_("Retenciones Estimadas"),
+    )
+    # total_estimado = subtotal - descuento + impuestos (las retenciones no lo reducen: se
+    # informan aparte). Copia de las reglas de gobernanza con las que se calculo.
     total_estimado = models.DecimalField(
         max_digits=15,
         decimal_places=2,
@@ -252,6 +266,7 @@ class RequisicionCompra(SedeAwareModel):
         validators=[MinValueValidator(Decimal("0.00"))],
         verbose_name=_("Total Estimado"),
     )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta(BaseModel.Meta):
         verbose_name = _("Requisicion de Compra")

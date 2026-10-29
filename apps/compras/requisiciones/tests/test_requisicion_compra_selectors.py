@@ -74,9 +74,7 @@ class RequisicionCompraSelectorTests(SintelTestCase):
     def test_get_list_filtra_por_estado(self):
         req = self._crear()
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
-        qs_pendientes = RequisicionCompraSelector.get_list(
-            estado="PENDIENTE_APROBACION"
-        )
+        qs_pendientes = RequisicionCompraSelector.get_list(estado="PENDIENTE_APROBACION")
         self.assertEqual(qs_pendientes.count(), 1)
         qs_borrador = RequisicionCompraSelector.get_list(estado="BORRADOR")
         self.assertEqual(qs_borrador.count(), 0)
@@ -98,9 +96,7 @@ class RequisicionCompraSelectorTests(SintelTestCase):
 
     def test_get_available_for_purchase_solo_aprobadas_o_en_proceso(self):
         req = self._crear()
-        self.assertEqual(
-            RequisicionCompraSelector.get_available_for_purchase().count(), 0
-        )
+        self.assertEqual(RequisicionCompraSelector.get_available_for_purchase().count(), 0)
 
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
         RequisicionCompraBusinessService.aprobar_requisicion(str(req.uuid))

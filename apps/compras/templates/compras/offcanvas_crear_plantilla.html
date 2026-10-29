@@ -1,6 +1,6 @@
 {# offcanvas_crear_plantilla.html - Crear Plantilla de Numeracion v1.0 #}
 <style>
-  #offcanvas-plantilla-crear { width: 480px !important; }
+  #offcanvas-plantilla-crear { width: min(560px, 100vw) !important; }
   #offcanvas-plantilla-crear .offcanvas-footer {
     border-top: 1px solid #dee2e6;
     padding: 1rem 1.5rem;
@@ -30,9 +30,9 @@
   <div class="offcanvas-header border-bottom py-3 px-4">
     <h5 class="offcanvas-title fw-semibold" id="offcanvas-plantilla-crear-label">
       {% if plantilla %}
-        Editar plantilla de numeración
+        Editar plantilla de gobernanza
       {% else %}
-        Nueva plantilla de numeración
+        Nueva plantilla de gobernanza
       {% endif %}
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
@@ -72,12 +72,33 @@
                  value="{% if plantilla %}{{ plantilla.prefijo }}{% endif %}">
           <div class="form-text">Opcional. Ej: OC-001</div>
         </div>
-        <div class="col-6 d-flex align-items-center pt-4">
+        <div class="col-6 d-flex flex-column justify-content-center pt-4">
           <div class="form-check form-switch ms-2">
             <input class="form-check-input" type="checkbox" id="plt-vigente"
                    {% if plantilla %}{% if plantilla.vigente %}checked{% endif %}{% else %}checked{% endif %}>
             <label class="form-check-label fw-semibold" for="plt-vigente">Plantilla vigente</label>
           </div>
+          <div class="form-check form-switch ms-2 mt-2">
+            <input class="form-check-input" type="checkbox" id="plt-por-defecto"
+                   {% if plantilla.por_defecto %}checked{% endif %}>
+            <label class="form-check-label fw-semibold" for="plt-por-defecto">Por defecto</label>
+          </div>
+        </div>
+        <div class="col-6">
+          <label for="plt-sufijo" class="form-label">Sufijo</label>
+          <input type="text" class="form-control" id="plt-sufijo" placeholder="Ej: -2026" maxlength="10"
+                 value="{% if plantilla %}{{ plantilla.sufijo }}{% endif %}">
+        </div>
+        <div class="col-6">
+          <label for="plt-relleno" class="form-label">Dígitos del consecutivo</label>
+          <input type="number" class="form-control" id="plt-relleno" min="0" max="12"
+                 value="{% if plantilla %}{{ plantilla.relleno_ceros }}{% else %}0{% endif %}">
+          <div class="form-text">0 = sin ceros a la izquierda.</div>
+        </div>
+        <div class="col-12">
+          <label for="plt-descripcion" class="form-label">Descripción / motivo</label>
+          <input type="text" class="form-control" id="plt-descripcion" maxlength="255"
+                 value="{% if plantilla %}{{ plantilla.descripcion }}{% endif %}">
         </div>
       </div>
 
@@ -100,6 +121,12 @@
         Primer numero: <strong id="plt-preview-num">OC-1</strong>
         &nbsp;|&nbsp; Rango: <strong id="plt-preview-rango">1 – 9999</strong>
       </div>
+
+      {# Reglas de gobernanza: el formulario se arma desde GET plantillas/esquema/ (compras_list.js) #}
+      <p class="section-title mt-4"><i class="bi bi-sliders me-1"></i>Reglas de cálculo y retenciones</p>
+      <p class="small text-muted">Los documentos que nacen de esta plantilla heredan estas reglas y conservan una copia: editarla no cambia los ya creados.</p>
+      <div id="plt-gobernanza" class="mb-3"></div>
+      {{ parametros|json_script:"plt-parametros-data" }}
     </form>
   </div>
 

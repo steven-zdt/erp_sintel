@@ -1064,19 +1064,95 @@
         const rangoDesde = offcanvasEl.querySelector('#plt-rango-desde');
         const rangoHasta = offcanvasEl.querySelector('#plt-rango-hasta');
         const btnGuardar = offcanvasEl.querySelector('#btn-guardar-plantilla');
+        const sufijoEl = offcanvasEl.querySelector('#plt-sufijo');
+        const rellenoEl = offcanvasEl.querySelector('#plt-relleno');
+        const descripcionEl = offcanvasEl.querySelector('#plt-descripcion');
+        const porDefectoEl = offcanvasEl.querySelector('#plt-por-defecto');
+        const gobernanzaEl = offcanvasEl.querySelector('#plt-gobernanza');
 
         if (!form) return;
+
+        // ── Reglas de gobernanza: formulario generado desde el esquema de la API ──
+        const valoresIniciales = (function () {
+            try { return JSON.parse(offcanvasEl.querySelector('#plt-parametros-data').textContent); } catch (e) { return {}; }
+        })();
+        const UNIDAD = { pct: '%', pesos: '$' };
+
+        function crear(tag, clase, texto) {
+            const e = d.createElement(tag);
+            if (clase) e.className = clase;
+            if (texto != null) e.textContent = texto;
+            return e;
+        }
+
+        async function armarGobernanza() {
+            if (!gobernanzaEl) return;
+            const res = await w.Sintel.Core.Http.request('GET', '/api/v1/compras/plantillas/esquema/');
+            if (!res.ok) { gobernanzaEl.textContent = 'No se pudo cargar el esquema de reglas.'; return; }
+            gobernanzaEl.textContent = '';
+            res.data.esquema.forEach((sec, i) => {
+                const det = crear('details', 'border rounded mb-2');
+                det.open = i === 0;
+                det.appendChild(crear('summary', 'px-3 py-2 fw-semibold small', sec.titulo));
+                const fila = crear('div', 'row g-3 px-3 pb-3 pt-1');
+                sec.campos.forEach((campo) => {
+                    const valor = (valoresIniciales[sec.seccion] || {})[campo.clave];
+                    const id = 'plt-p-' + sec.seccion + '-' + campo.clave;
+                    const col = crear('div', 'col-sm-6');
+                    if (campo.tipo === 'bool') {
+                        const sw = crear('div', 'form-check form-switch pt-3');
+                        const inp = crear('input', 'form-check-input');
+                        inp.type = 'checkbox'; inp.id = id; inp.checked = !!valor;
+                        inp.dataset.seccion = sec.seccion; inp.dataset.clave = campo.clave; inp.dataset.tipo = 'bool';
+                        const lab = crear('label', 'form-check-label', campo.etiqueta);
+                        lab.htmlFor = id;
+                        sw.append(inp, lab);
+                        col.appendChild(sw);
+                    } else {
+                        const lab = crear('label', 'form-label small mb-1', campo.etiqueta);
+                        lab.htmlFor = id;
+                        const grupo = crear('div', 'input-group input-group-sm');
+                        const inp = crear('input', 'form-control');
+                        inp.type = 'number'; inp.id = id; inp.step = 'any'; inp.min = 0;
+                        inp.value = valor == null ? '' : valor;
+                        inp.dataset.seccion = sec.seccion; inp.dataset.clave = campo.clave; inp.dataset.tipo = campo.tipo;
+                        grupo.appendChild(inp);
+                        if (UNIDAD[campo.tipo]) grupo.appendChild(crear('span', 'input-group-text', UNIDAD[campo.tipo]));
+                        col.append(lab, grupo);
+                    }
+                    if (campo.ayuda) col.appendChild(crear('div', 'form-text', campo.ayuda));
+                    fila.appendChild(col);
+                });
+                det.appendChild(fila);
+                gobernanzaEl.appendChild(det);
+            });
+        }
+
+        function leerParametros() {
+            const out = {};
+            offcanvasEl.querySelectorAll('#plt-gobernanza [data-seccion]').forEach((inp) => {
+                const sec = inp.dataset.seccion;
+                out[sec] = out[sec] || {};
+                if (inp.dataset.tipo === 'bool') out[sec][inp.dataset.clave] = inp.checked;
+                else if (inp.value !== '') out[sec][inp.dataset.clave] = Number(inp.value);
+            });
+            return out;
+        }
+        armarGobernanza();
 
         function updatePreview() {
             const prefijo = prefijoEl?.value?.trim() || '';
             const desde = parseInt(rangoDesde?.value, 10) || 1;
             const hasta = parseInt(rangoHasta?.value, 10) || 9999;
-            const primerNum = prefijo ? `${prefijo}-${desde}` : String(desde);
+            const relleno = parseInt(rellenoEl?.value, 10) || 0;
+            const consecutivo = String(desde).padStart(relleno, '0');
+            const sufijo = sufijoEl?.value?.trim() || '';
+            const primerNum = (prefijo ? `${prefijo}-${consecutivo}` : consecutivo) + sufijo;
             if (previewNum) previewNum.textContent = primerNum;
             if (previewRango) previewRango.textContent = `${desde} – ${hasta}`;
         }
 
-        [prefijoEl, rangoDesde, rangoHasta].forEach((el) => {
+        [prefijoEl, rangoDesde, rangoHasta, sufijoEl, rellenoEl].forEach((el) => {
             if (el) el.addEventListener('input', updatePreview);
         });
         updatePreview();
@@ -1111,7 +1187,17 @@
             if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = esEdicion ? 'Guardando...' : 'Creando...'; }
 
             try {
-                const payload = { nombre, rango_desde: desde, rango_hasta: hasta, vigente: esVigente };
+                const payload = {
+                    nombre,
+                    rango_desde: desde,
+                    rango_hasta: hasta,
+                    vigente: esVigente,
+                    sufijo: sufijoEl?.value?.trim() || '',
+                    relleno_ceros: parseInt(rellenoEl?.value, 10) || 0,
+                    descripcion: descripcionEl?.value?.trim() || '',
+                    por_defecto: porDefectoEl ? porDefectoEl.checked : false,
+                    parametros: leerParametros(),
+                };
                 if (prefijo) payload.prefijo = prefijo;
                 // El tipo de documento se fija solo al crear -- en edicion el
                 // <select> queda disabled (nunca se puede reasignar una

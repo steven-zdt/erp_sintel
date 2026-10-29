@@ -68,12 +68,13 @@
             <select class="form-select shadow-sm" id="req-plantilla" name="plantilla" required>
               <option value="" disabled selected>Seleccione plantilla...</option>
               {% for p in plantillas %}
-                <option value="{{ p.uuid }}" data-prefijo="{{ p.prefijo }}" data-actual="{{ p.consecutivo_actual }}" data-hasta="{{ p.rango_hasta }}">
+                <option value="{{ p.uuid }}" data-prefijo="{{ p.prefijo }}" data-actual="{{ p.consecutivo_actual }}" data-hasta="{{ p.rango_hasta }}" data-sufijo="{{ p.sufijo }}" data-relleno="{{ p.relleno_ceros }}" data-por-defecto="{{ p.por_defecto|yesno:'1,0' }}" data-reglas="{{ p.reglas_json }}">
                   {{ p.nombre }} {% if p.prefijo %}({{ p.prefijo }}){% endif %}
                 </option>
               {% endfor %}
             </select>
             <div id="req-plantilla-info" class="form-text mt-1 text-muted" style="min-height: 1.25rem;"></div>
+                        <div id="req-plantilla-reglas" class="form-text mt-0 text-primary" aria-live="polite"></div>
           </div>
           {% else %}
           <div class="col-md-6">
@@ -93,6 +94,13 @@
                 </option>
               {% endfor %}
             </select>
+          </div>
+        </div>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="req-descuento" class="form-label">Descuento estimado ($)</label>
+            <input type="number" class="form-control" id="req-descuento" name="descuento_estimado" min="0" step="any" placeholder="Según la plantilla" value="{% if instance and instance.descuento_estimado %}{{ instance.descuento_estimado|stringformat:'s' }}{% endif %}">
+            <div class="form-text">Opcional. Reduce la base del IVA y de las retenciones.</div>
           </div>
         </div>
         <div class="row g-3 mb-3">

@@ -15,6 +15,11 @@ PLANTILLA_LIST_FIELDS = (
     "rango_hasta",
     "consecutivo_actual",
     "vigente",
+    "descripcion",
+    "sufijo",
+    "relleno_ceros",
+    "por_defecto",
+    "parametros",
     "created_at",
     "updated_at",
 )
@@ -31,8 +36,13 @@ ORDEN_COMPRA_LIST_FIELDS = (
     "fecha_entrega",
     "estado",
     "subtotal",
+    "descuento",
     "impuestos",
+    "retefuente",
+    "reteica",
+    "reteiva",
     "total",
+    "total_a_pagar",
     "sede_id",
     "area_id",
     "proveedor_id",
@@ -50,9 +60,15 @@ ORDEN_COMPRA_DETAIL_FIELDS = (
     "fecha_entrega",
     "estado",
     "subtotal",
+    "descuento",
     "impuestos",
+    "retefuente",
+    "reteica",
+    "reteiva",
     "total",
+    "total_a_pagar",
     "observaciones",
+    "plantilla_snapshot",
     "sede_id",
     "area_id",
     "proveedor_id",
@@ -125,7 +141,7 @@ class PlantillaOrdenCompraSelector:
             qs = qs.filter(vigente=True)
         if tipo_documento:
             qs = qs.filter(tipo_documento=tipo_documento)
-        return qs.order_by("-vigente", "-created_at")
+        return qs.order_by("-vigente", "-por_defecto", "-created_at")
 
     @staticmethod
     def get_detail(plantilla_uuid: str):

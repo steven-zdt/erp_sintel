@@ -190,9 +190,7 @@ class RecepcionIdempotenciaTests(RecepcionCompraF21TestsBase):
 
     def test_anular_recepcion_confirmada_es_rechazado(self):
         recepcion = self._crear_y_confirmar(Decimal("10"))
-        ok, result, code = RecepcionCompraBusinessService.anular_recepcion(
-            recepcion.uuid
-        )
+        ok, result, code = RecepcionCompraBusinessService.anular_recepcion(recepcion.uuid)
         self.assertFalse(ok)
         self.assertEqual(code, 422)
         recepcion.refresh_from_db()
@@ -219,14 +217,10 @@ class RecepcionSinReferenciaCatalogoTests(RecepcionCompraF21TestsBase):
             self.perfil,
         )
         self.assertTrue(ok, recepcion)
-        ok, recepcion, code = RecepcionCompraBusinessService.confirmar_recepcion(
-            recepcion.uuid
-        )
+        ok, recepcion, code = RecepcionCompraBusinessService.confirmar_recepcion(recepcion.uuid)
         self.assertTrue(ok, recepcion)
         self.assertEqual(recepcion.estado, RecepcionCompra.Estado.CONFIRMADA)
 
         item_libre.refresh_from_db()
         self.assertEqual(item_libre.cantidad_recibida, Decimal("5.00"))
         self.assertEqual(MovimientoInventario.objects.all().count(), 0)
-
-

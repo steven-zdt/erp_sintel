@@ -53,11 +53,7 @@ class ProjectOrderAssignmentService:
         # LEFT OUTER JOIN. Se bloquea solo OrdenCompra (sin el join) y, si
         # hace falta el nombre del proyecto actual (Regla F, mensaje de
         # error), se resuelve aparte mas abajo.
-        orden = (
-            OrdenCompra.objects.select_for_update()
-            .filter(uuid=orden_uuid)
-            .first()
-        )
+        orden = OrdenCompra.objects.select_for_update().filter(uuid=orden_uuid).first()
         if not orden:
             return (
                 False,

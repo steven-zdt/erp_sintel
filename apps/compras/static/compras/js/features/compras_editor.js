@@ -354,6 +354,7 @@
         const proveedorVal = form.querySelector('#proveedor')?.value || null;
         const proyectoVal = form.querySelector('#proyecto')?.value || null;
         const observacionesVal = form.querySelector('#observaciones')?.value || '';
+        const descuentoVal = form.querySelector('#compra-descuento')?.value;
         // Widget "Vincular requisición" (compras_list.js) -- en modo
         // creacion acumula las requisiciones elegidas en
         // widget._requisicionesPendientes (nunca llama al backend hasta
@@ -405,6 +406,8 @@
             observaciones: observacionesVal,
             items: items
         };
+        // Vacio = el descuento por defecto de la plantilla (al editar, el que ya tenia).
+        if (descuentoVal !== undefined && descuentoVal !== '') payload.descuento = descuentoVal;
 
         if (mode === 'create') {
             payload.plantilla = plantillaVal;
@@ -595,6 +598,29 @@
 
         infoEl.textContent = msg;
         infoEl.className = `form-text mt-1 ${textClass}`;
+        actualizarReglasPlantilla(sel);
+    }
+
+    // Gobernanza: la plantilla elegida define IVA por defecto, descuento, retenciones y limites.
+    // Se resume bajo el selector y el IVA por defecto se aplica a las filas que el usuario no
+    // cambio a mano. El calculo y la validacion siguen siendo del servidor.
+    function actualizarReglasPlantilla(sel) {
+        const U = w.Sintel?.Compras?.Utils;
+        const reglas = U?.reglasDeOpcion(sel);
+        const caja = d.getElementById('plantilla-reglas');
+        if (caja) caja.textContent = U ? U.resumenReglas(reglas) : '';
+        const form = sel.closest('form');
+        const ivaDefecto = reglas?.calculo?.iva_defecto_pct;
+        if (form && ivaDefecto > 0) {
+            form.querySelectorAll('.item-row').forEach((row) => {
+                const ivaSel = row.querySelector('.item-iva');
+                if (!ivaSel || row.dataset.ivaManual === '1') return;
+                if ([...ivaSel.options].some((o) => parseFloat(o.value) === ivaDefecto)) {
+                    ivaSel.value = String(ivaDefecto);
+                    ivaSel.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            });
+        }
     }
 
     // ─── Inicializacion del Editor ───────────────────────────────────────────
@@ -653,9 +679,16 @@
         // Configurar dropdown de plantilla de numeracion
         const plantillaSel = form.querySelector('#plantilla');
         if (plantillaSel) {
+            w.Sintel?.Compras?.Utils?.preseleccionarPorDefecto(plantillaSel);
             plantillaSel.addEventListener('change', actualizarInfoPlantilla);
             actualizarInfoPlantilla();
         }
+        // Una fila cuyo IVA se cambio a mano ya no sigue el IVA por defecto de la plantilla.
+        form.addEventListener('change', (ev) => {
+            if (ev.isTrusted && ev.target.classList?.contains('item-iva')) {
+                ev.target.closest('.item-row').dataset.ivaManual = '1';
+            }
+        });
 
         // Agregar Item
         const btnAgregar = form.querySelector('#btn-agregar-item');

@@ -115,12 +115,8 @@ class RequisicionDocumentosVinculosTests(SintelTestCase):
             numero_cotizacion="COT-REQ-2",
             fecha_vencimiento=date.today() + timedelta(days=30),
         )
-        RequisicionCompraBusinessService.vincular_cotizacion(
-            str(self.req.uuid), str(cot.uuid)
-        )
-        RequisicionCompraBusinessService.vincular_cotizacion(
-            str(self.req.uuid), str(cot.uuid)
-        )
+        RequisicionCompraBusinessService.vincular_cotizacion(str(self.req.uuid), str(cot.uuid))
+        RequisicionCompraBusinessService.vincular_cotizacion(str(self.req.uuid), str(cot.uuid))
         self.assertEqual(
             RequisicionCotizacion.objects.filter(requisicion=self.req, cotizacion=cot).count(), 1
         )
@@ -329,9 +325,7 @@ class RequisicionTrazabilidadDesdeProyectoTests(SintelTestCase):
     def test_proyecto_sin_codigo_prj_cot_ni_factura_costo_no_vincula_nada(self):
         from apps.proyectos.models import Proyecto
 
-        proyecto = Proyecto.objects.create(
-            nombre="Proyecto Sin Origen", codigo="PRJ-2026-999"
-        )
+        proyecto = Proyecto.objects.create(nombre="Proyecto Sin Origen", codigo="PRJ-2026-999")
         ok, req, code = self._crear_con_proyecto(proyecto)
         self.assertTrue(ok, req)
         # La sincronizacion automatica desde Proyecto no encuentra nada

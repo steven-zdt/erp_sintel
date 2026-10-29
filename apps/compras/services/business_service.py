@@ -925,7 +925,9 @@ class OrdenCompraBusinessService:
                 "numero_factura": numero,
                 "fecha_emision": orden.fecha,
                 "fecha_vencimiento": fecha_vencimiento,
-                "valor_total": orden.total,
+                # La obligacion con el proveedor es el total menos las retenciones de la plantilla
+                # (sin retenciones coincide con el total; ordenes historicas sin dato usan el total).
+                "valor_total": orden.total_a_pagar or orden.total,
                 "observaciones": f"Generado automaticamente al aprobar Orden de Compra {numero}.",
                 "orden_compra_uuid": orden.uuid,
                 # PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS Fase 20: si la Orden ya

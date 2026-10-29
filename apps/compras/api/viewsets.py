@@ -2,7 +2,8 @@ import logging
 
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
-from rest_framework import filters, status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
@@ -17,6 +18,7 @@ from apps.compras.services import (
     RecepcionCompraBusinessService,
     RecepcionCompraServiceMixin,
 )
+from apps.compras.services.plantilla_parametros import ESQUEMA, ReglasCompra, parametros_defecto
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
@@ -469,6 +471,29 @@ class PlantillaOrdenCompraViewSet(
         out = self.get_serializer(plantilla)
         return Response(out.data, status=status.HTTP_200_OK)
 
+    @extend_schema(
+        responses=inline_serializer(
+            "EsquemaGobernanzaCompras",
+            {
+                "esquema": serializers.ListField(child=serializers.DictField()),
+                "defecto": serializers.DictField(),
+            },
+        )
+    )
+    @action(detail=False, methods=["get"], url_path="esquema")
+    def esquema(self, request):
+        """Campos de gobernanza editables (etiquetas, unidades) y sus valores por defecto: la
+        pantalla arma el formulario a partir de esto."""
+        return Response({"esquema": ESQUEMA, "defecto": parametros_defecto()})
+
+    @extend_schema(request=None, responses=PlantillaOrdenCompraSerializer)
+    @action(detail=True, methods=["post"], url_path="por-defecto")
+    def por_defecto(self, request, uuid=None):
+        """La deja como la plantilla preseleccionada de su tipo de documento."""
+        plantilla = self.get_object()
+        plantilla = self.service_actualizar_plantilla(str(plantilla.uuid), {"por_defecto": True})
+        return Response(self.get_serializer(plantilla).data, status=status.HTTP_200_OK)
+
     @action(
         detail=False,
         methods=["get"],
@@ -495,7 +520,11 @@ class PlantillaOrdenCompraViewSet(
         if plantilla_uuid:
             plantilla = PlantillaOrdenCompra.objects.filter(uuid=plantilla_uuid).first()
         return Response(
-            {"offcanvas_id": "offcanvas-plantilla-crear", "plantilla": plantilla},
+            {
+                "offcanvas_id": "offcanvas-plantilla-crear",
+                "plantilla": plantilla,
+                "parametros": ReglasCompra(plantilla.parametros if plantilla else None).datos,
+            },
             template_name="compras/offcanvas_crear_plantilla.html",
         )
 

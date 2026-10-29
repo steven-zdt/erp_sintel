@@ -2,7 +2,7 @@ import logging
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
 from rest_framework.exceptions import ValidationError
 
 from apps.compras.requisiciones.models import (
@@ -10,6 +10,12 @@ from apps.compras.requisiciones.models import (
     RequisicionCompraItem,
     RequisicionHistorialEstado,
 )
+from apps.compras.services.gobernanza_service import (
+    GobernanzaCompra,
+    reglas_del_documento,
+    snapshot,
+)
+from apps.compras.services.plantilla_parametros import ReglasCompra
 
 _TWO = Decimal("0.01")
 logger = logging.getLogger(__name__)
@@ -52,6 +58,17 @@ def _calcular_item(item_data: dict) -> dict:
     }
 
 
+def _totales_requisicion(totales: dict) -> dict:
+    """Traduce los totales de la gobernanza a los campos de la requisicion. Las retenciones se
+    informan aparte: el total estimado no las descuenta."""
+    return {
+        "descuento_estimado": totales["descuento"],
+        "impuestos_estimados": totales["impuestos"],
+        "retenciones_estimadas": totales["retefuente"] + totales["reteica"] + totales["reteiva"],
+        "total_estimado": totales["total"],
+    }
+
+
 class RequisicionCompraCRUDService:
     """Operaciones CRUD puras y persistencia transaccional para RequisicionCompra."""
 
@@ -64,9 +81,7 @@ class RequisicionCompraCRUDService:
 
     @staticmethod
     @transaction.atomic
-    def crear_requisicion(
-        data: dict, items_data: list, sede
-    ) -> RequisicionCompra:
+    def crear_requisicion(data: dict, items_data: list, sede) -> RequisicionCompra:
         """Crea la cabecera + items dentro de una transaccion. `data` ya trae
         `numero_documento`/`consecutivo` asignados por el BusinessService."""
         if not items_data:
@@ -75,7 +90,13 @@ class RequisicionCompraCRUDService:
         data = data.copy()
         numero_documento = data.pop("numero_documento")
         consecutivo = data.pop("consecutivo")
+        descuento = data.pop("descuento_estimado", None)
         data.pop("items", None)
+
+        # Gobernanza: la plantilla define IVA por defecto, descuento, retenciones y limites.
+        plantilla = data["plantilla"]
+        reglas = ReglasCompra(plantilla.parametros)
+        items_data = GobernanzaCompra.aplicar_iva_defecto(reglas, items_data)
 
         # Fase 7 (PLAN_OPTIMIZACION_COMPRAS...): totales calculados ANTES de
         # crear la cabecera -- un solo save(), sin el segundo update()
@@ -83,15 +104,23 @@ class RequisicionCompraCRUDService:
         calculos = [_calcular_item(item_data) for item_data in items_data]
         subtotal = sum((c["subtotal"] for c in calculos), Decimal("0.00"))
         impuestos = sum((c["iva"] for c in calculos), Decimal("0.00"))
-        total = sum((c["total"] for c in calculos), Decimal("0.00"))
+        subtotal = subtotal.quantize(_TWO, rounding=ROUND_HALF_UP)
+        totales = GobernanzaCompra.calcular(reglas, subtotal, impuestos, descuento)
+        GobernanzaCompra.validar_reglas(
+            reglas,
+            total=totales["total"],
+            proyecto=data.get("proyecto"),
+            justificacion=data.get("justificacion"),
+            requisicion=True,
+        )
 
         requisicion = RequisicionCompra(
             sede=sede,
             numero_documento=numero_documento,
             consecutivo=consecutivo,
-            subtotal_estimado=subtotal.quantize(_TWO, rounding=ROUND_HALF_UP),
-            impuestos_estimados=impuestos.quantize(_TWO, rounding=ROUND_HALF_UP),
-            total_estimado=total.quantize(_TWO, rounding=ROUND_HALF_UP),
+            plantilla_snapshot=snapshot(plantilla, reglas),
+            subtotal_estimado=subtotal,
+            **_totales_requisicion(totales),
             **data,
         )
         requisicion.full_clean()
@@ -140,13 +169,18 @@ class RequisicionCompraCRUDService:
 
         data = data.copy()
         data.pop("items", None)
+        descuento = data.pop("descuento_estimado", None)
         for campo in _CAMPOS_EDITABLES_CABECERA:
             if campo in data:
                 setattr(requisicion, campo, data[campo])
 
+        # Gobernanza: se edita bajo las reglas con las que la requisicion se creo.
+        reglas = reglas_del_documento(requisicion)
+
         if items_data is not None:
             if not items_data:
                 raise ValidationError("Una requisicion de compra debe contener al menos un item.")
+            items_data = GobernanzaCompra.aplicar_iva_defecto(reglas, items_data)
 
             # Fase 6 (PLAN_OPTIMIZACION_COMPRAS...): sincronizacion
             # diferencial por UUID -- mismo patron que
@@ -228,9 +262,32 @@ class RequisicionCompraCRUDService:
                     ],
                 )
 
-            requisicion.subtotal_estimado = subtotal.quantize(_TWO, rounding=ROUND_HALF_UP)
-            requisicion.impuestos_estimados = impuestos.quantize(_TWO, rounding=ROUND_HALF_UP)
-            requisicion.total_estimado = total.quantize(_TWO, rounding=ROUND_HALF_UP)
+            subtotal_total = subtotal.quantize(_TWO, rounding=ROUND_HALF_UP)
+            iva_total = impuestos
+        else:
+            sumas = requisicion.items.aggregate(
+                s=Sum("subtotal_estimado"), i=Sum("valor_iva_estimado")
+            )
+            subtotal_total = sumas["s"] or Decimal("0.00")
+            iva_total = sumas["i"] or Decimal("0.00")
+
+        # El descuento no cambia si no se envia uno nuevo (el por defecto solo rige al crear).
+        totales = GobernanzaCompra.calcular(
+            reglas,
+            subtotal_total,
+            iva_total,
+            requisicion.descuento_estimado if descuento is None else descuento,
+        )
+        GobernanzaCompra.validar_reglas(
+            reglas,
+            total=totales["total"],
+            proyecto=requisicion.proyecto,
+            justificacion=requisicion.justificacion,
+            requisicion=True,
+        )
+        requisicion.subtotal_estimado = subtotal_total
+        for campo, valor in _totales_requisicion(totales).items():
+            setattr(requisicion, campo, valor)
 
         requisicion.full_clean()
         requisicion.save()

@@ -214,15 +214,11 @@ class RequisicionCompraServiceTests(SintelTestCase):
         req = self._crear_requisicion()
         self.assertEqual(req.estado, RequisicionCompra.Estado.BORRADOR)
 
-        ok, req, code = RequisicionCompraBusinessService.enviar_a_aprobacion(
-            str(req.uuid)
-        )
+        ok, req, code = RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
         self.assertTrue(ok, req)
         self.assertEqual(req.estado, RequisicionCompra.Estado.PENDIENTE_APROBACION)
 
-        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(
-            str(req.uuid)
-        )
+        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(str(req.uuid))
         self.assertTrue(ok, req)
         self.assertEqual(req.estado, RequisicionCompra.Estado.APROBADA)
         item = req.items.first()
@@ -230,18 +226,14 @@ class RequisicionCompraServiceTests(SintelTestCase):
 
     def test_enviar_a_aprobacion_sin_justificacion_es_rechazado(self):
         req = self._crear_requisicion(justificacion="")
-        ok, result, code = RequisicionCompraBusinessService.enviar_a_aprobacion(
-            str(req.uuid)
-        )
+        ok, result, code = RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
         self.assertFalse(ok)
         self.assertEqual(code, 422)
 
     def test_rechazar_sin_motivo_es_rechazado(self):
         req = self._crear_requisicion()
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
-        ok, result, code = RequisicionCompraBusinessService.rechazar_requisicion(
-            str(req.uuid), ""
-        )
+        ok, result, code = RequisicionCompraBusinessService.rechazar_requisicion(str(req.uuid), "")
         self.assertFalse(ok)
         self.assertEqual(code, 422)
 
@@ -292,13 +284,10 @@ class RequisicionCompraServiceTests(SintelTestCase):
     def test_cancelar_estado_terminal_no_permite_mas_transiciones(self):
         req = self._crear_requisicion()
         RequisicionCompraBusinessService.cancelar_requisicion(str(req.uuid))
-        ok, result, code = RequisicionCompraBusinessService.enviar_a_aprobacion(
-            str(req.uuid)
-        )
+        ok, result, code = RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
         self.assertFalse(ok)
 
     # ── Multitenant / DSV ────────────────────────────────────────────────
-
 
     # ── Actualizar / Eliminar (§45 del plan: casos de rechazo obligatorios) ──
 
@@ -332,18 +321,14 @@ class RequisicionCompraServiceTests(SintelTestCase):
             self.sede,
         )
 
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(
-            str(req.uuid)
-        )
+        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
         self.assertFalse(ok)
         self.assertEqual(code, 400)
         self.assertTrue(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
 
     def test_eliminar_requisicion_borrador_sin_ordenes_permitido(self):
         req = self._crear_requisicion()
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(
-            str(req.uuid)
-        )
+        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
         self.assertTrue(ok, result)
         self.assertEqual(code, 204)
         self.assertFalse(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
@@ -362,9 +347,7 @@ class RequisicionCompraServiceTests(SintelTestCase):
             str(req.uuid),
             str(otra_cotizacion.uuid),
         )
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(
-            str(req.uuid)
-        )
+        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
         self.assertFalse(ok)
         self.assertEqual(code, 400)
         self.assertTrue(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
@@ -386,12 +369,8 @@ class RequisicionCompraServiceTests(SintelTestCase):
             impuestos=Decimal("19000.00"),
             total=Decimal("119000.00"),
         )
-        RequisicionCompraBusinessService.vincular_factura(
-            str(req.uuid), str(factura.uuid)
-        )
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(
-            str(req.uuid)
-        )
+        RequisicionCompraBusinessService.vincular_factura(str(req.uuid), str(factura.uuid))
+        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
         self.assertFalse(ok)
         self.assertEqual(code, 400)
         self.assertTrue(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
@@ -401,9 +380,7 @@ class RequisicionCompraServiceTests(SintelTestCase):
     def _requisicion_aprobada(self, cantidad="3"):
         req = self._crear_requisicion(**{})
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
-        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(
-            str(req.uuid)
-        )
+        ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(str(req.uuid))
         self.assertTrue(ok, req)
         return req
 

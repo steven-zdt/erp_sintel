@@ -39,6 +39,11 @@
                         <label for="fecha_entrega" class="form-label">Fecha Entrega</label>
                         <input type="date" class="form-control" id="fecha_entrega" name="fecha_entrega" value="{% if instance.fecha_entrega %}{{ instance.fecha_entrega|date:'Y-m-d' }}{% endif %}">
                     </div>
+                    <div class="col-md-4">
+                        <label for="compra-descuento" class="form-label">Descuento ($)</label>
+                        <input type="number" class="form-control" id="compra-descuento" name="descuento" min="0" step="any" value="{{ instance.descuento|default:0|stringformat:'s' }}">
+                        <div class="form-text">Plantilla: {{ instance.plantilla.nombre|default:"—" }}. Total a pagar: ${{ instance.total_a_pagar|floatformat:2 }}</div>
+                    </div>
                 </div>
             </div>
 

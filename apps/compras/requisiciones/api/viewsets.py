@@ -46,7 +46,9 @@ class RequisicionCompraViewSet(RequisicionCompraServiceMixin, ServiceErrorMixin,
     parser_classes = [JSONParser, FormParser, MultiPartParser]
     renderer_classes = [JSONRenderer]
 
-    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR crea requisiciones; las aprueba el ADMIN
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR crea requisiciones; las aprueba el ADMIN
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["estado", "prioridad", "tipo"]

@@ -51,9 +51,7 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
 
     def service_enviar_a_aprobacion(self, requisicion_uuid: str):
         usuario = self._perfil_actual()
-        return self.business_service_class.enviar_a_aprobacion(
-            requisicion_uuid, usuario
-        )
+        return self.business_service_class.enviar_a_aprobacion(requisicion_uuid, usuario)
 
     def service_aprobar_requisicion(self, requisicion_uuid: str, comentario: str = ""):
         usuario = self._perfil_actual()
@@ -63,15 +61,11 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
 
     def service_rechazar_requisicion(self, requisicion_uuid: str, motivo: str):
         usuario = self._perfil_actual()
-        return self.business_service_class.rechazar_requisicion(
-            requisicion_uuid, motivo, usuario
-        )
+        return self.business_service_class.rechazar_requisicion(requisicion_uuid, motivo, usuario)
 
     def service_cancelar_requisicion(self, requisicion_uuid: str, motivo: str = ""):
         usuario = self._perfil_actual()
-        return self.business_service_class.cancelar_requisicion(
-            requisicion_uuid, motivo, usuario
-        )
+        return self.business_service_class.cancelar_requisicion(requisicion_uuid, motivo, usuario)
 
     def service_vincular_cotizacion(self, requisicion_uuid: str, cotizacion_uuid: str, **kwargs):
         return self.business_service_class.vincular_cotizacion(
@@ -98,9 +92,7 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
         return self.business_service_class.adjuntar_documento(requisicion_uuid, data)
 
     def service_sincronizar_trazabilidad_proyecto(self, requisicion_uuid: str):
-        return self.business_service_class.sincronizar_trazabilidad_proyecto(
-            requisicion_uuid
-        )
+        return self.business_service_class.sincronizar_trazabilidad_proyecto(requisicion_uuid)
 
     def service_get_siguiente_consecutivo(self) -> int:
         return self.selector_class.get_siguiente_consecutivo()

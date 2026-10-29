@@ -8,6 +8,7 @@ from apps.compras.models import (
     RecepcionCompraItem,
 )
 from apps.compras.requisiciones.models import RequisicionCompra
+from apps.compras.services.plantilla_parametros import ReglasCompra, validar_parametros
 from apps.empresa.models import Area
 from apps.gastos.models import DocumentoSoporte
 from apps.proveedores.models import Proveedor
@@ -52,10 +53,24 @@ class PlantillaOrdenCompraSerializer(serializers.ModelSerializer):
             "rango_hasta",
             "consecutivo_actual",
             "vigente",
+            "descripcion",
+            "sufijo",
+            "relleno_ceros",
+            "por_defecto",
+            "parametros",
             "created_at",
             "updated_at",
         )
         read_only_fields = ("id", "uuid", "created_at", "updated_at")
+
+    def to_representation(self, instance):
+        datos = super().to_representation(instance)
+        datos["parametros"] = ReglasCompra(instance.parametros).datos
+        datos["numero_ejemplo"] = instance.formar_numero()
+        return datos
+
+    def validate_parametros(self, value):
+        return validar_parametros(value)
 
 
 class ItemOrdenCompraSerializer(serializers.ModelSerializer):
@@ -135,8 +150,13 @@ class OrdenCompraListSerializer(serializers.ModelSerializer):
             "fecha_entrega",
             "estado",
             "subtotal",
+            "descuento",
             "impuestos",
+            "retefuente",
+            "reteica",
+            "reteiva",
             "total",
+            "total_a_pagar",
             "proveedor_nombre",
             "proveedor_nit",
             "proyecto_nombre",
@@ -201,8 +221,13 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
             "fecha_entrega",
             "estado",
             "subtotal",
+            "descuento",
             "impuestos",
+            "retefuente",
+            "reteica",
+            "reteiva",
             "total",
+            "total_a_pagar",
             "observaciones",
             "proveedor",
             "proveedor_nombre",
@@ -213,6 +238,7 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
             "documento_soporte_numero",
             "plantilla_nombre",
             "plantilla_uuid",
+            "plantilla_snapshot",
             "sede_nombre",
             "area_nombre",
             "factura_uuid",
@@ -269,6 +295,7 @@ class OrdenCompraCreateUpdateSerializer(serializers.ModelSerializer):
             "area",
             "documento_soporte",
             "requisiciones",
+            "descuento",
             "fecha",
             "fecha_entrega",
             "estado",

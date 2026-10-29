@@ -260,7 +260,53 @@
     invalidateCache('proveedores');
   });
 
+  /**
+   * Resume en una frase lo que la plantilla de gobernanza impone al documento (IVA por defecto,
+   * descuento, retenciones, limites). Solo informa: el servidor es quien calcula y valida.
+   * @param {Object|null} reglas - {calculo, retenciones, reglas} de la plantilla
+   * @returns {string}
+   */
+  function resumenReglas(reglas) {
+    if (!reglas) return '';
+    var c = reglas.calculo || {}, r = reglas.retenciones || {}, g = reglas.reglas || {};
+    var partes = [];
+    if (c.iva_permitido === false) partes.push('no admite IVA');
+    else if (c.iva_defecto_pct > 0) partes.push('IVA por defecto ' + c.iva_defecto_pct + ' %');
+    if (c.descuento_permitido === false) partes.push('no admite descuento');
+    else {
+      if (c.descuento_defecto_pct > 0) partes.push('descuento por defecto ' + c.descuento_defecto_pct + ' %');
+      if (c.descuento_max_pct < 100) partes.push('descuento máx. ' + c.descuento_max_pct + ' %');
+    }
+    var ret = [];
+    if (r.retefuente_pct > 0) ret.push('ReteFuente ' + r.retefuente_pct + ' %');
+    if (r.reteica_pct > 0) ret.push('ReteICA ' + r.reteica_pct + ' %');
+    if (r.reteiva_pct > 0) ret.push('ReteIVA ' + r.reteiva_pct + ' % del IVA');
+    if (ret.length) partes.push('retiene ' + ret.join(', '));
+    if (g.monto_maximo > 0) partes.push('total máx. $' + Number(g.monto_maximo).toLocaleString('es-CO'));
+    if (g.proyecto_obligatorio) partes.push('exige proyecto');
+    if (g.justificacion_obligatoria) partes.push('exige justificación');
+    return partes.length ? 'Reglas de la plantilla: ' + partes.join('; ') + '.' : '';
+  }
+
+  /** Reglas (objeto) del <option> elegido, o null. */
+  function reglasDeOpcion(select) {
+    var opt = select && select.options[select.selectedIndex];
+    if (!opt || !opt.getAttribute('data-reglas')) return null;
+    try { return JSON.parse(opt.getAttribute('data-reglas')); } catch (e) { return null; }
+  }
+
+  /** Preselecciona la plantilla marcada "por defecto" si el usuario aun no eligio ninguna. */
+  function preseleccionarPorDefecto(select) {
+    if (!select || select.value) return;
+    for (var i = 0; i < select.options.length; i++) {
+      if (select.options[i].getAttribute('data-por-defecto') === '1') { select.selectedIndex = i; return; }
+    }
+  }
+
   w.Sintel.Compras.Utils = {
+    resumenReglas: resumenReglas,
+    reglasDeOpcion: reglasDeOpcion,
+    preseleccionarPorDefecto: preseleccionarPorDefecto,
     // Fase 4 (PLAN_OPTIMIZACION_COMPRAS...): combo de busqueda bajo demanda
     // -- reemplaza loadProveedoresSelect/loadProyectosSelect/
     // loadCotizacionesSelect (retirados, sin otro consumidor real -- ver

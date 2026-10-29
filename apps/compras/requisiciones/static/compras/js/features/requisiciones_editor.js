@@ -469,8 +469,13 @@
                 }
                 infoPlantillaReq.textContent = msg;
                 infoPlantillaReq.className = 'form-text mt-1 ' + textClass;
+                // Gobernanza: resumen de las reglas de la plantilla elegida (el servidor calcula).
+                var cajaReglas = offcanvasEl.querySelector('#req-plantilla-reglas');
+                var U = w.Sintel?.Compras?.Utils;
+                if (cajaReglas && U) cajaReglas.textContent = U.resumenReglas(U.reglasDeOpcion(selectPlantillaReq));
             }
             if (selectPlantillaReq) {
+                w.Sintel?.Compras?.Utils?.preseleccionarPorDefecto(selectPlantillaReq);
                 selectPlantillaReq.addEventListener('change', actualizarInfoPlantillaReq);
                 actualizarInfoPlantillaReq();
             }
@@ -697,6 +702,9 @@
                 proyecto: offcanvasEl.querySelector('#req-proyecto-uuid')?.value || null,
                 items: items,
             };
+            // Vacio = el descuento por defecto de la plantilla (al editar, el que ya tenia).
+            var descuentoReq = offcanvasEl.querySelector('#req-descuento')?.value;
+            if (descuentoReq !== undefined && descuentoReq !== '') payload.descuento_estimado = descuentoReq;
 
             if (!payload.fecha_solicitud) { showError('Debe indicar la fecha de solicitud.'); return; }
 

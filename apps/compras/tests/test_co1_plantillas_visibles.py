@@ -23,7 +23,9 @@ User = get_user_model()
 
 @pytest.mark.django_db
 def test_plantilla_inactiva_aparece_en_pantalla_de_gestion(client, tenant1):
-    user = User.objects.create_user(username="co1_user", email="co1@t.com", password="password", rol="ADMIN")
+    user = User.objects.create_user(
+        username="co1_user", email="co1@t.com", password="password", rol="ADMIN"
+    )
 
     PlantillaOrdenCompra.objects.create(
         nombre="Plantilla Activa CO1",
@@ -63,6 +65,6 @@ def test_plantilla_inactiva_aparece_en_pantalla_de_gestion(client, tenant1):
     # Antes del fix: no existia esta ruta y no habia forma de ver ninguna
     # plantilla inactiva en ninguna pantalla.
     assert "Plantilla Activa CO1" in nombres
-    assert (
-        "Plantilla Inactiva CO1" in nombres
-    ), "La plantilla inactiva sigue sin aparecer en la pantalla de gestion."
+    assert "Plantilla Inactiva CO1" in nombres, (
+        "La plantilla inactiva sigue sin aparecer en la pantalla de gestion."
+    )

@@ -34,7 +34,9 @@ REQUISICION_LIST_FIELDS = (
     "estado",
     "moneda",
     "subtotal_estimado",
+    "descuento_estimado",
     "impuestos_estimados",
+    "retenciones_estimadas",
     "total_estimado",
     "sede_id",
     "area_id",
@@ -46,6 +48,7 @@ REQUISICION_LIST_FIELDS = (
 REQUISICION_DETAIL_FIELDS = REQUISICION_LIST_FIELDS + (
     "justificacion",
     "observaciones",
+    "plantilla_snapshot",
     "created_at",
     "updated_at",
 )
