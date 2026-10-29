@@ -147,6 +147,7 @@
           <option value="PRODUCTOS" {% if cotizacion.tipo_cotizacion == 'PRODUCTOS' %}selected{% endif %}>Productos</option>
           <option value="SERVICIOS" {% if cotizacion.tipo_cotizacion == 'SERVICIOS' %}selected{% endif %}>Servicios</option>
         </select>
+        <div id="cot-reglas-tipo" class="form-text d-none"></div>
       </div>
       <div class="col-md-2 col-6">
         <label class="cot-lbl d-block" for="cot-iva" title="Impuesto que se suma al valor de la propuesta">IVA %</label>

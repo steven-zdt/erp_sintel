@@ -60,6 +60,7 @@ def _limpiar():
         lambda: _m("proyectos.Proyecto").filter(codigo__in=[f"PRJ-COT-{c}" for c in codigos]),
         lambda: _m("cotizaciones.Cotizacion").filter(uuid__in=uuids),
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
+        lambda: _m("cotizaciones.PlantillaCotizacion").filter(nombre__startswith=TAG),
     ]
     for _ in range(4):
         pendientes = []
@@ -410,3 +411,69 @@ def run(ctx):
         chk("DELETE en BORRADOR -> 204", api("DELETE", U2, admin).status_code == 204)
         chk("ya no existe", not Cot.filter(uuid=u2).exists())
         chk("DELETE de nuevo -> 404", api("DELETE", U2, admin).status_code == 404)
+
+    # ---- 8. Gobernanza (plantillas por tipo de cotizacion) ----
+    PLT = COT + "plantillas/"
+    r = api("GET", PLT, visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente GENERAL y por tipo de cotizacion",
+        {"GENERAL", "MIXTO", "PRODUCTOS", "SERVICIOS"} <= ambitos,
+        str(ambitos),
+    )
+    chk(
+        "VISOR crear plantilla -> 403",
+        api("POST", PLT, visor, json={"nombre": f"{TAG} x"}).status_code == 403,
+    )
+    r = api("GET", PLT + "esquema/", admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("GET", PLT + "aplicable/?tipo=SERVICIOS", admin)
+    chk(
+        "reglas aplicables a SERVICIOS -> 200",
+        r.status_code == 200 and "impuestos" in _json(r).get("parametros", {}),
+        f"{r.status_code}",
+    )
+    r = api("POST", PLT, admin, json={"nombre": f"{TAG} mal", "parametros": {"envio": {"x": 1}}})
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "POST",
+        PLT,
+        admin,
+        json={
+            "nombre": f"{TAG} Servicios con items",
+            "ambito": "SERVICIOS",
+            "parametros": {"envio": {"exige_items": True}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador, no altera la vigente)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    r = api("POST", f"{PLT}{plt}/duplicar/", admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    dup = _json(r).get("uuid")
+    chk(
+        "VISOR activar plantilla -> 403",
+        api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
+    )
+    chk(
+        "eliminar borrador de plantilla -> 204",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+    )
+    r = api("POST", COT, admin, json={**cuerpo, "tipo_cotizacion": "SERVICIOS", "items": [_item()]})
+    chk(
+        "cotizacion nueva guarda la copia de la plantilla de su tipo",
+        r.status_code == 201 and _json(r).get("plantilla_snapshot", {}).get("ambito"),
+        f"{r.status_code} {r.text[:200]}",
+    )

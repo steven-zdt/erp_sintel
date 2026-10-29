@@ -13,6 +13,7 @@ from ..models import Cotizacion
 from .crud_service import CotizacionCRUDService
 from .item_service import CotizacionItemBusinessService
 from .pdf_export_service import CotizacionPDFExportService
+from .plantilla_service import GobernanzaCotizacion, reglas_de_snapshot, resolver, snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -118,13 +119,18 @@ class CotizacionService:
         return cliente
 
     @classmethod
-    def _build_header_fields(cls, configuracion, datos):
+    def _build_header_fields(cls, configuracion, datos, reglas=None):
         dias_validez = int(getattr(configuracion, "dias_validez", 15) or 15)
         fecha_emision = cls._get_payload_value(datos, "fecha_emision", timezone.now().date())
         fecha_vencimiento = fecha_emision + timedelta(days=dias_validez)
 
         tipo_default = getattr(configuracion, "tipo_cotizacion_default", "MIXTO")
         iva_default = getattr(configuracion, "iva_porcentaje_default", Decimal("19.00"))
+        aiu_defecto = {"admin": 0, "imprevistos": 0, "utilidad": 0}
+        if reglas is not None:  # los defaults de IVA y AIU son los de la plantilla del tipo
+            iva_default = reglas.dec("impuestos", "iva_defecto_pct")
+            for clave in aiu_defecto:
+                aiu_defecto[clave] = reglas.dec("impuestos", f"aiu_{clave}_defecto_pct")
 
         return {
             "tipo_cotizacion": cls._get_payload_value(datos, "tipo_cotizacion", tipo_default),
@@ -134,17 +140,21 @@ class CotizacionService:
                 cls._get_payload_value(datos, "iva_porcentaje", iva_default)
             ),
             "porcentaje_aiu_admin": cls._to_decimal(
-                datos.get("porcentaje_aiu_admin", getattr(configuracion, "aiu_admin_default", 0))
+                datos.get(
+                    "porcentaje_aiu_admin",
+                    getattr(configuracion, "aiu_admin_default", aiu_defecto["admin"]),
+                )
             ),
             "porcentaje_aiu_imprevistos": cls._to_decimal(
                 datos.get(
                     "porcentaje_aiu_imprevistos",
-                    getattr(configuracion, "aiu_imprevistos_default", 0),
+                    getattr(configuracion, "aiu_imprevistos_default", aiu_defecto["imprevistos"]),
                 )
             ),
             "porcentaje_aiu_utilidad": cls._to_decimal(
                 datos.get(
-                    "porcentaje_aiu_utilidad", getattr(configuracion, "aiu_utilidad_default", 0)
+                    "porcentaje_aiu_utilidad",
+                    getattr(configuracion, "aiu_utilidad_default", aiu_defecto["utilidad"]),
                 )
             ),
             "dias_totales": int(datos.get("dias_totales") or 1),
@@ -207,14 +217,43 @@ class CotizacionService:
 
     @classmethod
     @transaction.atomic
-    def crear_preforma(cls, datos):
+    def crear_preforma(cls, datos, gobernar=False):
+        """Crea la cotizacion en BORRADOR.
+
+        Gobernanza: toda cotizacion guarda la plantilla de su tipo (o la pedida con
+        `plantilla_uuid`) y una copia de sus reglas, que ademas fijan el IVA y el AIU por defecto;
+        con `gobernar=True` (captura manual por la API) se validan los datos contra ellas. Las que
+        crea otro documento (desde una factura) no se validan."""
         configuracion = cls.get_configuracion(datos.get("configuracion"))
         cliente = cls.get_cliente(datos.get("cliente"))
 
-        numero, codigo_unico = cls._reservar_numero(configuracion.id)
-        header_fields = cls._build_header_fields(configuracion, datos)
-
+        plantilla_uuid = datos.pop("plantilla_uuid", None)
+        plantilla, reglas = resolver(datos.get("tipo_cotizacion") or "MIXTO", plantilla_uuid)
+        header_fields = cls._build_header_fields(configuracion, datos, reglas)
         items_data = datos.pop("items", [])
+        if gobernar:
+            GobernanzaCotizacion.validar_datos(
+                reglas,
+                {
+                    "cliente": cliente,
+                    "sede": datos.get("sede"),
+                    "iva_porcentaje": header_fields["iva_porcentaje"],
+                    **{
+                        c: header_fields[c]
+                        for c in (
+                            "porcentaje_aiu_admin",
+                            "porcentaje_aiu_imprevistos",
+                            "porcentaje_aiu_utilidad",
+                        )
+                    },
+                },
+            )
+            GobernanzaCotizacion.validar_utilidad_items(
+                reglas,
+                [i["porcentaje_utilidad"] for i in items_data if "porcentaje_utilidad" in i],
+            )
+
+        numero, codigo_unico = cls._reservar_numero(configuracion.id)
 
         cotizacion = CotizacionCRUDService.create_cotizacion(
             cliente=cliente,
@@ -224,6 +263,8 @@ class CotizacionService:
             numero_cotizacion=str(numero),
             codigo_unico=codigo_unico,
             estado=Cotizacion.Estado.BORRADOR,
+            plantilla=plantilla,
+            plantilla_snapshot=snapshot(plantilla, reglas),
             **header_fields,
         )
 
@@ -334,6 +375,28 @@ class CotizacionService:
 
         items_data = datos.pop("items", None)
 
+        # Gobernanza: rige la copia con la que nacio la cotizacion; si cambia el tipo, la plantilla
+        # del tipo nuevo (y se evalua completa). Las anteriores a las plantillas no se validan.
+        datos.pop("plantilla_uuid", None)
+        enviados = set(datos)
+        cambia_tipo = bool(datos.get("tipo_cotizacion")) and (
+            datos["tipo_cotizacion"] != instance.tipo_cotizacion
+        )
+        if cambia_tipo:
+            enviados = None
+            plantilla, reglas = resolver(datos["tipo_cotizacion"])
+        else:
+            plantilla, reglas = None, reglas_de_snapshot(instance.plantilla_snapshot)
+        if reglas is not None:
+            GobernanzaCotizacion.validar_datos(
+                reglas, GobernanzaCotizacion.datos_finales(instance, datos), enviados
+            )
+            if items_data is not None:
+                GobernanzaCotizacion.validar_utilidad_items(
+                    reglas,
+                    [i["porcentaje_utilidad"] for i in items_data if "porcentaje_utilidad" in i],
+                )
+
         # COTIZACIONES-01: 'estado' NO es editable via PATCH generico -- la
         # unica via para transicionar es cambiar_estado() (accion de dominio
         # explicita, con validacion de transicion). Antes estaba en esta
@@ -375,6 +438,10 @@ class CotizacionService:
             emision = update_data.get("fecha_emision") or instance.fecha_emision
             dias_validez = int(getattr(config, "dias_validez", 15) or 15)
             update_data["fecha_vencimiento"] = emision + timedelta(days=dias_validez)
+
+        if cambia_tipo:
+            update_data["plantilla"] = plantilla
+            update_data["plantilla_snapshot"] = snapshot(plantilla, reglas)
 
         # Aplicar cambios via CRUD a la cabecera
         updated_instance = CotizacionCRUDService.update_cotizacion(instance, **update_data)
@@ -582,6 +649,9 @@ class CotizacionService:
                     ]
                 }
             )
+        reglas = reglas_de_snapshot(cotizacion.plantilla_snapshot)
+        if reglas is not None:
+            GobernanzaCotizacion.validar_envio(reglas, cotizacion)
 
         ok, resultado, status_code = ApprovalBusinessService.crear_solicitud(
             tipo_documento=SolicitudAprobacion.TipoDocumento.COTIZACION,
@@ -640,6 +710,11 @@ class CotizacionService:
                     ]
                 }
             )
+
+        if cotizacion.estado == Cotizacion.Estado.BORRADOR:
+            reglas = reglas_de_snapshot(cotizacion.plantilla_snapshot)
+            if reglas is not None:
+                GobernanzaCotizacion.validar_envio(reglas, cotizacion)
 
         try:
             pdf_bytes = CotizacionPDFExportService.generar_pdf_publico(cotizacion)

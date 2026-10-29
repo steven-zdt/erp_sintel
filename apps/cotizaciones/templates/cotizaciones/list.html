@@ -1,7 +1,7 @@
 {% load sintel_ui %}
 {# list.html - Listado principal de Cotizaciones v3.10 #}
 {# Assets se cargan desde workspace.html, NO incluir aqui para evitar doble carga #}
-<div class="ui-module ui-cotizaciones" role="region" aria-label="Modulo de Cotizaciones">
+<div class="ui-module ui-cotizaciones" data-rol="{{ request.user.rol }}" role="region" aria-label="Modulo de Cotizaciones">
 
   <div class="erp-page-header">
     <div class="erp-page-header__text">
@@ -35,6 +35,11 @@
               hx-get="/ui/cotizaciones/partials/configuracion/lista/"
               hx-target="#offcanvas-container">
               <i class="bi bi-gear me-2"></i>Configuración y plantillas
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-cotz-plantillas">
+              <i class="bi bi-sliders me-2"></i>Reglas por tipo de cotización
             </button>
           </li>
         </ul>
@@ -110,6 +115,40 @@
       <div class="modal-footer">
         <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
         <button type="button" class="btn btn-primary" id="vincular-facturas-aplicar" disabled>Asociar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Reglas por tipo de cotizacion (plantillas de gobernanza): la lista y el formulario comparten el modal #}
+<div class="modal fade" id="modal-cotz-plantillas" tabindex="-1" aria-labelledby="modal-cotz-plantillas-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-cotz-plantillas-titulo"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de cotización</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div id="cotz-plantillas-vista-lista">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <div class="me-auto text-muted small">Qué debe traer una cotización, su IVA y AIU por defecto, la utilidad permitida por ítem y lo que se exige para enviarla. Las cotizaciones ya creadas conservan la regla con la que nacieron.</div>
+            {% if request.user.rol == "ADMIN" %}
+            <button type="button" class="btn btn-primary btn-sm" id="cotz-plantilla-nueva">
+              <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+            </button>
+            {% endif %}
+          </div>
+          <div id="cotz-plantillas-lista" class="table-responsive"></div>
+        </div>
+        <div id="cotz-plantillas-vista-editor" class="d-none">
+          <h6 id="cotz-plantilla-titulo" class="mb-3">Plantilla</h6>
+          <div id="cotz-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <form id="cotz-plantilla-form" novalidate></form>
+          <div class="border-top pt-3 mt-3 d-flex gap-2 justify-content-end">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="cotz-plantilla-volver"><i class="bi bi-arrow-left me-1"></i>Volver a la lista</button>
+            <button type="button" class="btn btn-primary btn-sm" id="cotz-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

@@ -5,6 +5,7 @@ Serializadores para Cotizaciones v2.62.0 - SINTEL FSD
 import logging
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.clientes.models import Cliente
@@ -214,6 +215,19 @@ class CotizacionSerializer(serializers.ModelSerializer):
         help_text="UUID de la sede que emite la cotizacion (opcional)",
     )
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
+    # Gobernanza: la plantilla se elige por tipo de cotizacion (o se fuerza con `plantilla_uuid` al
+    # crear); la copia de sus reglas queda en `plantilla_snapshot` y nunca se escribe a mano.
+    plantilla = serializers.SerializerMethodField()
+    plantilla_uuid = serializers.UUIDField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+        help_text="Plantilla de gobernanza (solo al crear). Si no viene se usa la vigente del tipo de cotizacion.",
+    )
+
+    @extend_schema_field(serializers.UUIDField(allow_null=True))
+    def get_plantilla(self, obj):
+        return (obj.plantilla_snapshot or {}).get("uuid")
 
     class Meta:
         model = Cotizacion
@@ -246,9 +260,13 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "dias_pruebas",
             "sede",
             "sede_nombre",  # DT-SEDE-04
+            "plantilla",
+            "plantilla_uuid",
+            "plantilla_snapshot",
             "items",
         ]
         read_only_fields = [
+            "plantilla_snapshot",
             "numero_cotizacion",
             "codigo_unico",
             "total_con_impuestos",

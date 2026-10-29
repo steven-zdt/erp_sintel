@@ -47,6 +47,33 @@
       }
     },
 
+    /**
+     * Muestra bajo "Que vendes" las reglas de la plantilla de gobernanza del tipo.
+     */
+    mostrarReglasDelTipo: async function (tipo) {
+      var caja = d.getElementById('cot-reglas-tipo');
+      if (!caja) return;
+      caja.textContent = '';
+      caja.classList.add('d-none');
+      var http = w.Sintel && w.Sintel.Core && w.Sintel.Core.Http;
+      if (!tipo || !http) return;
+      var res = await http.request('GET', '/api/v1/cotizaciones/plantillas/aplicable/?tipo=' + encodeURIComponent(tipo));
+      if (!res.ok || !res.data) return;
+      var p = res.data.parametros || {};
+      var reglas = [];
+      if (p.requisitos && p.requisitos.cliente_registrado) reglas.push('exige cliente registrado');
+      if (p.requisitos && p.requisitos.sede) reglas.push('exige sede');
+      if (p.impuestos && p.impuestos.iva_editable === false) reglas.push('IVA fijo ' + p.impuestos.iva_defecto_pct + ' %');
+      if (p.impuestos && p.impuestos.aiu_maximo_pct > 0) reglas.push('AIU total máx. ' + p.impuestos.aiu_maximo_pct + ' %');
+      if (p.items && p.items.utilidad_minima_pct > 0) reglas.push('utilidad por ítem ≥ ' + p.items.utilidad_minima_pct + ' %');
+      if (p.items && p.items.utilidad_maxima_pct > 0) reglas.push('utilidad por ítem ≤ ' + p.items.utilidad_maxima_pct + ' %');
+      if (p.envio && p.envio.exige_items) reglas.push('enviar exige ítems');
+      if (p.envio && p.envio.valor_minimo > 0) reglas.push('enviar desde $' + Number(p.envio.valor_minimo).toLocaleString('es-CO'));
+      if (!reglas.length) return;
+      caja.textContent = 'Reglas: ' + reglas.join(' · ') + '.';
+      caja.classList.remove('d-none');
+    },
+
     clearAllItems: function () {
       d.querySelectorAll('.item-row').forEach(function (row) {
         row.remove();
@@ -149,6 +176,12 @@
         selCliente.addEventListener('change', function () {
           d.getElementById('cot-cliente-id').value = this.value;
         });
+      }
+      // Reglas de la plantilla de gobernanza del tipo (el servidor las valida al guardar)
+      var selTipo = d.getElementById('cot-tipo');
+      if (selTipo) {
+        selTipo.addEventListener('change', function () { self.mostrarReglasDelTipo(this.value); });
+        self.mostrarReglasDelTipo(selTipo.value);
       }
       var selConfig = d.getElementById('cot-config-select');
       if (selConfig) {

@@ -9,6 +9,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
+from apps.cotizaciones.choices.ambito_plantilla import AMBITOS_PLANTILLA_COTIZACION
 
 
 def _cotizacion_anexo_upload_path(instance, filename):
@@ -59,6 +60,50 @@ class Servicio(BaseModel):
 
     class Meta(BaseModel.Meta):
         db_table = "cotizaciones_servicio"
+
+
+class PlantillaCotizacion(BaseModel):
+    """
+    Plantilla de gobernanza de un tipo de cotizacion (`Cotizacion.tipo_cotizacion`: mixto,
+    productos o servicios): que debe traer la cotizacion, IVA y AIU por defecto y sus topes, la
+    utilidad permitida por item y lo que se exige para enviarla. Sus `parametros` (JSON, ver
+    services/plantilla_parametros.py) se editan desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o un tipo). Duplicar crea una version nueva; cada
+    cotizacion guarda una copia (`Cotizacion.plantilla_snapshot`), asi editarla no altera las ya
+    creadas. Distinta del «perfil de configuracion» (`ConfiguracionCotizacion`), que solo lleva la
+    numeracion y los dias de validez.
+    """
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(
+        max_length=30, choices=AMBITOS_PLANTILLA_COTIZACION, default="GENERAL"
+    )
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "cotizaciones_plantilla"
+        verbose_name = _("Plantilla de cotizacion")
+        verbose_name_plural = _("Plantillas de cotizacion")
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_cotizacion_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_cotizacion_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
 
 
 class Cotizacion(BaseModel):
@@ -120,6 +165,17 @@ class Cotizacion(BaseModel):
         related_name="cotizaciones",
     )
     tipo_cotizacion = models.CharField(max_length=20, default="MIXTO")
+    # Gobernanza: plantilla del tipo de cotizacion con la que nacio y copia congelada de sus reglas
+    # (editar la plantilla no cambia las cotizaciones ya creadas). Nullable solo por el historico.
+    plantilla = models.ForeignKey(
+        "cotizaciones.PlantillaCotizacion",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cotizaciones",
+        verbose_name=_("Plantilla de gobernanza"),
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
     # NO auto_now_add: CotizacionService._build_header_fields() siempre
     # calcula y pasa fecha_emision explicitamente (payload o
     # timezone.now().date() por defecto) -- con auto_now_add=True, Django

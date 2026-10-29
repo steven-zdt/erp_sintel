@@ -166,12 +166,27 @@ class CotizacionItemServiceMixin:
             cotizacion = Cotizacion.objects.get(pk=cotizacion)
         CotizacionService.exigir_editable(cotizacion)
 
+    @staticmethod
+    def _gobernar_utilidad(cotizacion, datos):
+        """La utilidad del item debe estar en el rango de la plantilla con la que nacio la
+        cotizacion (las anteriores a las plantillas no se validan)."""
+        from .plantilla_service import GobernanzaCotizacion, reglas_de_snapshot
+
+        if "porcentaje_utilidad" not in datos:
+            return
+        reglas = reglas_de_snapshot(cotizacion.plantilla_snapshot)
+        if reglas is not None:
+            GobernanzaCotizacion.validar_utilidad_items(reglas, [datos["porcentaje_utilidad"]])
+
     def service_crear_item(self, serializer):
-        self._exigir_cotizacion_editable(serializer.validated_data["cotizacion"])
+        cotizacion = serializer.validated_data["cotizacion"]
+        self._exigir_cotizacion_editable(cotizacion)
+        self._gobernar_utilidad(cotizacion, serializer.validated_data)
         return self.business_service_class.registrar(serializer.validated_data)
 
     def service_actualizar_item(self, instance, serializer):
         self._exigir_cotizacion_editable(instance.cotizacion_id)
+        self._gobernar_utilidad(instance.cotizacion, serializer.validated_data)
         return self.business_service_class.registrar(serializer.validated_data, instance=instance)
 
     def service_eliminar_item(self, instance):

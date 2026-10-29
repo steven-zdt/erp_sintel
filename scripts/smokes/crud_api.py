@@ -165,6 +165,8 @@ PAYLOADS: dict[str, dict] = {
             }
         ],
     },
+    # El UUID de plantilla que inventa el generador no existe: se deja la vigente del tipo.
+    "/api/v1/cotizaciones/": {"plantilla_uuid": None},
     "/api/v1/inventario/movimientos/": {
         "tipo": "ENTRADA_AJUSTE",
         "cantidad": "1",

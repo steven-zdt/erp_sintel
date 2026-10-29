@@ -38,7 +38,7 @@ class CotizacionServiceMixin(BaseServiceMixin):
 
     def service_crear_cotizacion(self, serializer):
         return self.business_service_class.crear_preforma(
-            datos=serializer.validated_data,
+            datos=serializer.validated_data, gobernar=True
         )
 
     def service_actualizar_cotizacion(self, instance, serializer):
