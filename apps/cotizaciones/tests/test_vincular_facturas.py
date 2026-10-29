@@ -183,3 +183,32 @@ class VincularFacturasTests(APITestCase):
         r = self.tpost(URL + "vincular-facturas/", {"modo": "simular"})
         numeros = [p["factura"]["numero"] for p in r.json()["propuestas"]]
         assert fac.numero not in numeros
+
+    def test_crear_cotizacion_desde_una_factura_sin_ninguna(self):
+        from apps.facturas.models import ItemFactura
+
+        fac = self._fac("1190000.00", numero="FSIN1")
+        fac.subtotal = D("1000000.00")
+        fac.impuestos = D("190000.00")
+        fac.save(update_fields=["subtotal", "impuestos"])
+        ItemFactura.objects.create(
+            factura=fac,
+            descripcion="Instalacion de camaras",
+            cantidad=D("2"),
+            valor_unitario=D("500000.00"),
+        )
+        r = self.tpost(URL + "crear-desde-facturas/", {"modo": "simular"})
+        assert [f["numero"] for f in r.json()["facturas"]] == ["FSIN1"]
+        assert Cotizacion.objects.count() == 0
+        r = self.tpost(URL + "crear-desde-facturas/", {"modo": "aplicar"})
+        assert r.status_code == 200 and not r.json()["errores"], r.content
+        cot = Cotizacion.objects.get()
+        fac.refresh_from_db()
+        assert cot.estado == "APROBADA" and cot.cliente == self.cliente
+        assert cot.total_con_impuestos == D("1190000.00")
+        assert fac.cotizacion_uuid == cot.uuid
+        assert cot.items.get().descripcion == "Instalacion de camaras"
+        # idempotente: ya no hay facturas sin cotizacion
+        assert (
+            self.tpost(URL + "crear-desde-facturas/", {"modo": "aplicar"}).json()["creadas"] == []
+        )

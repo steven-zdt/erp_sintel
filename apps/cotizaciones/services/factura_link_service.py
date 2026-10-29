@@ -368,6 +368,84 @@ class CotizacionFacturaService:
 
     @classmethod
     @transaction.atomic
+    def crear_desde_factura(cls, factura, *, usuario=None):
+        """
+        Para una factura de venta sin cotizacion: crea la cotizacion que le falta, con las lineas, el
+        IVA y el valor de la factura y el cliente de su receptor, la asocia y la deja APROBADA.
+        La cotizacion queda en BORRADOR->ENVIADA->APROBADA con el historial 'Creada desde la factura X'.
+        """
+        from apps.clientes.models import Cliente
+        from apps.cotizaciones.services.business_service import CotizacionService
+        from apps.facturas.models import Factura
+
+        fac = Factura.objects.select_for_update().get(pk=factura.pk)
+        if fac.naturaleza != "VENTA" or fac.estado == "ANULADA":
+            raise ValidationError(
+                {"factura": ["Solo una factura de venta vigente puede originar una cotización."]}
+            )
+        if fac.cotizacion_uuid:
+            raise ValidationError({"factura": [f"La factura {fac.numero} ya tiene cotización."]})
+
+        doc = _digitos(fac.receptor_nit)
+        cliente = (
+            Cliente.objects.filter(numero_documento__in={doc, doc[:-1]}).order_by("-activo").first()
+            if doc
+            else None
+        )
+        subtotal = fac.subtotal or CERO
+        iva = (fac.impuestos / subtotal * 100).quantize(Decimal("0.01")) if subtotal else CERO
+        items = [
+            {
+                "tipo_item": "PRODUCTO",
+                "descripcion": (i.descripcion or f"Según factura {fac.numero}")[:500],
+                "unidad": "UND",
+                "cantidad": i.cantidad or Decimal("1"),
+                "costo_unitario": i.valor_unitario or CERO,
+                "porcentaje_utilidad": CERO,
+                "orden": n,
+            }
+            for n, i in enumerate(fac.items.all(), start=1)
+        ] or [
+            {
+                "tipo_item": "SERVICIO",
+                "descripcion": f"Según factura {fac.numero}",
+                "unidad": "UND",
+                "cantidad": Decimal("1"),
+                "costo_unitario": subtotal or (fac.total or CERO),
+                "porcentaje_utilidad": CERO,
+                "orden": 1,
+            }
+        ]
+        datos = {
+            "cliente": cliente,
+            "tercero_nombre": "" if cliente else (fac.receptor_razon_social or "")[:200],
+            "tercero_documento": "" if cliente else (fac.receptor_nit or "")[:30],
+            "fecha_emision": cls._fecha(fac),
+            "iva_porcentaje": iva,
+            "items": items,
+        }
+        cot = CotizacionService.crear_preforma(datos)
+        if abs((cot.total_con_impuestos or CERO) - (fac.total or CERO)) > TOLERANCIA_EXACTA:
+            # lineas de la factura con descuentos/retenciones que no reconstruyen el total: manda la factura
+            cot.total_con_impuestos = fac.total
+            cot.save(update_fields=["total_con_impuestos", "updated_at"])
+        # mismo formato de numero que las demas cotizaciones (COT-0148), si no choca con una existente
+        if (
+            cot.codigo_unico
+            and not Cotizacion.objects.filter(
+                configuracion=cot.configuracion, numero_cotizacion=cot.codigo_unico
+            )
+            .exclude(pk=cot.pk)
+            .exists()
+        ):
+            cot.numero_cotizacion = cot.codigo_unico
+            cot.save(update_fields=["numero_cotizacion", "updated_at"])
+        cls.vincular(cot, fac, usuario=usuario, aprobar=True, corregir_cliente=True)
+        cot.refresh_from_db()
+        return cot
+
+    @classmethod
+    @transaction.atomic
     def desvincular(cls, factura):
         from apps.facturas.models import Factura
 

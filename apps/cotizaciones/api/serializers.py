@@ -178,6 +178,18 @@ class VincularFacturasSerializer(serializers.Serializer):
     )
 
 
+class CrearDesdeFacturasSerializer(serializers.Serializer):
+    """POST cotizaciones/crear-desde-facturas/: crea la cotizacion que falta a cada factura de venta."""
+
+    modo = serializers.ChoiceField(choices=["simular", "aplicar"], default="simular")
+    facturas = serializers.ListField(
+        child=serializers.UUIDField(),
+        required=False,
+        allow_empty=False,
+        help_text="Solo estas facturas; si se omite, todas las que siguen sin cotizacion.",
+    )
+
+
 class VincularFacturaSerializer(serializers.Serializer):
     """POST cotizaciones/{uuid}/vincular-factura/."""
 

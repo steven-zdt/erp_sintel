@@ -35,6 +35,7 @@ from .serializers import (
     CotizacionItemSerializer,
     CotizacionListSerializer,
     CotizacionSerializer,
+    CrearDesdeFacturasSerializer,
     ProductoSerializer,
     ServicioSerializer,
     VincularFacturaSerializer,
@@ -404,6 +405,41 @@ class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelView
                 tolerancia=d["tolerancia"],
                 precio_primero=d["precio_primero"],
             )
+        )
+
+    @extend_schema(request=CrearDesdeFacturasSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="crear-desde-facturas")
+    def crear_desde_facturas(self, request, **kwargs):
+        """Crea (y deja APROBADA y asociada) la cotizacion de cada factura de venta que no tiene ninguna.
+        `modo=simular` solo lista las facturas; `modo=aplicar` crea las cotizaciones."""
+        serializer = CrearDesdeFacturasSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        d = serializer.validated_data
+        pedidas = {str(u) for u in d["facturas"]} if d.get("facturas") else None
+        facturas = [
+            f
+            for f in CotizacionFacturaService.facturas_sin_cotizacion()
+            if pedidas is None or str(f.uuid) in pedidas
+        ]
+        creadas, errores = [], []
+        if d["modo"] == "aplicar":
+            perfil = PerfilCRUDService.perfil_de(request.user)
+            for f in facturas:
+                try:
+                    cot = CotizacionFacturaService.crear_desde_factura(f, usuario=perfil)
+                    creadas.append({"factura": f.numero, "cotizacion": cot.numero_cotizacion})
+                except Exception as exc:
+                    errores.append({"factura": f.numero, "error": str(exc)})
+        return Response(
+            {
+                "aplicado": d["modo"] == "aplicar",
+                "facturas": [
+                    {"numero": f.numero, "cliente": f.receptor_razon_social, "total": str(f.total)}
+                    for f in facturas
+                ],
+                "creadas": creadas,
+                "errores": errores,
+            }
         )
 
     @extend_schema(request=VincularFacturaSerializer, responses={200: dict})
