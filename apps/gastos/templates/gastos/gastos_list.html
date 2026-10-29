@@ -3,7 +3,7 @@
 {# F33.14-C: loading states migrados a loading_state.html (F33.6) -- markup identico. #}
 {# F33.14-D: search bars migradas a filter_bar.html (F33.8) -- markup identico. #}
 
-<div class="card border-0 shadow-none bg-transparent" data-module="gastos">
+<div class="card border-0 shadow-none bg-transparent" data-module="gastos" data-rol="{{ request.user.rol }}">
   <div class="card-header bg-transparent border-0 px-0">
     <ul class="nav nav-tabs card-header-tabs" id="gastos-tabs" role="tablist">
       <li class="nav-item" role="presentation">
@@ -22,6 +22,12 @@
           <span data-module="resoluciones" data-loading-icon class="ms-2 d-none">
             <i class="bi bi-hourglass-split"></i>
           </span>
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="gastos-tab-plantillas" data-bs-toggle="tab" data-bs-target="#gastos-tab-pane-plantillas"
+                type="button" role="tab" aria-controls="gastos-tab-pane-plantillas" aria-selected="false">
+          <i class="bi bi-sliders me-2"></i>Reglas por tipo de gasto
         </button>
       </li>
     </ul>
@@ -118,6 +124,38 @@
 
         {# Tabla -- esqueleto estatico, poblado via ajax por gasto_list.js #}
         {% include 'gastos/partials/tabla_resoluciones.html' %}
+      </div>
+
+      {# TAB 3: REGLAS POR TIPO DE GASTO (plantillas de gobernanza) #}
+      <div class="tab-pane fade" id="gastos-tab-pane-plantillas" role="tabpanel"
+           aria-labelledby="gastos-tab-plantillas" tabindex="0">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <div class="me-auto">
+            <h6 class="mb-0"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de gasto</h6>
+            <div class="text-muted small">Qué debe traer cada tipo de gasto para registrarse, si admite IVA y qué retenciones se practican. Los gastos ya creados conservan la regla con la que se registraron.</div>
+          </div>
+          {% if request.user.rol == "ADMIN" %}
+          <button type="button" class="btn btn-primary btn-sm" id="gasto-plantilla-nueva">
+            <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+          </button>
+          {% endif %}
+        </div>
+        <div id="gasto-plantillas-lista" class="table-responsive"></div>
+
+        <div class="offcanvas offcanvas-end" tabindex="-1" id="gasto-plantilla-offcanvas" aria-labelledby="gasto-plantilla-offcanvas-titulo" style="width: min(720px, 100vw);">
+          <div class="offcanvas-header border-bottom">
+            <h6 class="offcanvas-title" id="gasto-plantilla-offcanvas-titulo">Plantilla</h6>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+          </div>
+          <div class="offcanvas-body">
+            <div id="gasto-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+            <form id="gasto-plantilla-form" novalidate></form>
+          </div>
+          <div class="offcanvas-footer border-top p-3 d-flex gap-2 justify-content-end">
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+            <button type="button" class="btn btn-primary btn-sm" id="gasto-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+          </div>
+        </div>
       </div>
     </div>
   </div>

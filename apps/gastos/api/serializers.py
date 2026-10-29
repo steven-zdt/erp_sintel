@@ -415,12 +415,14 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
             "facturable",  # PLAN_PROYECTOS_FASE_3_EJECUCION_TIEMPOS_GASTOS_NO_FACTURABLES (writable)
             "sede",
             "sede_nombre",
+            "plantilla_snapshot",
             "created_at",
             "updated_at",
         )
         read_only_fields = (
             "id",
             "uuid",
+            "plantilla_snapshot",
             "resolucion_dian",
             "prefijo",
             "consecutivo",

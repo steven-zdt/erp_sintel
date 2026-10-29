@@ -391,6 +391,22 @@ class GastoBusinessService:
                 )
             ds_data["iva"] = iva
 
+            # Gobernanza: la plantilla vigente del tipo de gasto define que debe traer el
+            # documento y que retenciones se practican; el gasto guarda una copia de sus reglas.
+            from apps.gastos.services.plantilla_service import GobernanzaGasto, resolver, snapshot
+
+            plantilla, reglas = resolver(ds_data.get("categoria_contable"))
+            GobernanzaGasto.validar(
+                reglas,
+                {
+                    **ds_data,
+                    "proyecto": ds_data.get("proyecto_uuid"),
+                    "movimiento_inventario": movimiento_uuid,
+                },
+            )
+            ds_data["plantilla"] = plantilla
+            ds_data["plantilla_snapshot"] = snapshot(plantilla, reglas)
+
             # [SSoT] Obtener retenciones configuradas para el proveedor
             from apps.contabilidad.services.retenciones_service import RetencionesService
 
@@ -399,6 +415,7 @@ class GastoBusinessService:
                 tipo_tercero="PROVEEDOR",
                 naturaleza="COMPRA",
             )
+            config_ret = GobernanzaGasto.ajustar_retenciones(reglas, config_ret, subtotal)
 
             # Calcular retenciones iniciales para determinar el TOTAL neto
             monto_retefuente = RetencionesService.calcular_monto_retencion(

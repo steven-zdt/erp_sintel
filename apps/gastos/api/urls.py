@@ -19,6 +19,7 @@ from rest_framework.routers import DefaultRouter
 logger = logging.getLogger(__name__)
 
 try:
+    from .plantillas import PlantillaGastoViewSet
     from .viewsets import GastoViewSet, ResolucionDIANViewSet
 except ImportError as e:
     logger.error(f"ERROR: No se pudo importar ViewSets: {e}", exc_info=True)
@@ -31,6 +32,7 @@ router = DefaultRouter()
 router.register(
     r"resoluciones", ResolucionDIANViewSet, basename="resoluciones-dian"
 )  # ANTES de r''
+router.register(r"plantillas", PlantillaGastoViewSet, basename="plantillas-gasto")  # ANTES de r''
 router.register(r"", GastoViewSet, basename="gastos")  # AL FINAL
 
 logger.debug("OK: GastoViewSet y ResolucionDIANViewSet registrados en el router de gastos")

@@ -79,6 +79,13 @@
             });
         }
 
+        // Reglas (plantilla de gobernanza) del tipo de gasto elegido
+        const categoriaSelect = form.querySelector('#categoria_contable');
+        if (categoriaSelect) {
+            categoriaSelect.addEventListener('change', () => mostrarReglasDelTipo(form));
+            mostrarReglasDelTipo(form);
+        }
+
         // Cambio de proveedor
         form.querySelector('#proveedor_uuid')?.addEventListener('change', (e) => {
             actualizarInfoProveedor(form, e.target.value);
@@ -317,6 +324,44 @@
 
         const totalInput = form.querySelector('#total');
         if (totalInput) totalInput.value = total.toFixed(2);
+    }
+
+    /**
+     * Resume bajo la categoria lo que la plantilla del tipo de gasto exige o no admite
+     * (GET gastos/plantillas/aplicable/). Solo informa: el servidor es quien valida.
+     */
+    async function mostrarReglasDelTipo(form) {
+        const caja = form.querySelector('#gasto-reglas-tipo');
+        if (!caja) return;
+        const categoria = form.querySelector('#categoria_contable')?.value || '';
+        caja.textContent = '';
+        if (!categoria) return;
+        try {
+            const res = await window.Sintel.Core.Http.request(
+                'GET', '/api/v1/gastos/plantillas/aplicable/?categoria=' + encodeURIComponent(categoria));
+            if (!res.ok || categoria !== form.querySelector('#categoria_contable')?.value) return;
+            const p = res.data.parametros;
+            const avisos = [];
+            if (p.requisitos.numero_documento_proveedor) avisos.push('exige el número del documento del proveedor');
+            if (p.requisitos.descripcion) avisos.push('exige descripción');
+            if (p.requisitos.proyecto) avisos.push('exige proyecto');
+            if (p.requisitos.movimiento_inventario) avisos.push('exige movimiento de inventario');
+            if (!p.impuestos.iva_permitido) avisos.push('no admite IVA');
+            else if (p.impuestos.iva_max_pct < 100) avisos.push('IVA máximo ' + p.impuestos.iva_max_pct + ' % del subtotal');
+            const sinRet = [];
+            if (!p.impuestos.retefuente_aplica) sinRet.push('retención en la fuente');
+            if (!p.impuestos.reteica_aplica) sinRet.push('ReteICA');
+            if (!p.impuestos.reteiva_aplica) sinRet.push('ReteIVA');
+            if (sinRet.length) avisos.push('no se practica ' + sinRet.join(', '));
+            if (p.limites.monto_maximo > 0) avisos.push('subtotal máximo $' + Number(p.limites.monto_maximo).toLocaleString('es-CO'));
+            if (!p.limites.facturable_permitido) avisos.push('no puede facturarse al cliente');
+            if (avisos.length) {
+                const nombre = res.data.plantilla ? res.data.plantilla.nombre : 'Regla por defecto';
+                caja.textContent = nombre + ': ' + avisos.join('; ') + '.';
+            }
+        } catch (err) {
+            // Informativo: si falla no se bloquea el formulario.
+        }
     }
 
     function collectData(form) {

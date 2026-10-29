@@ -64,7 +64,9 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
 
     pagination_class = StandardResultsSetPagination
     parser_classes = [JSONParser, FormParser, MultiPartParser]
-    permission_classes = [IsOperadorOrAdminOrReadOnly]  # OPERADOR crea y anula gastos (decision 2026-10-24)
+    permission_classes = [
+        IsOperadorOrAdminOrReadOnly
+    ]  # OPERADOR crea y anula gastos (decision 2026-10-24)
     renderer_classes = [JSONRenderer]
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
@@ -174,6 +176,17 @@ class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseM
                         "cambiar su categoria contable. Reverse el asiento en Contabilidad."
                     }
                 )
+
+        # Gobernanza: el gasto edita bajo las reglas con las que se creo (o las de su tipo nuevo).
+        from apps.gastos.services.plantilla_service import GobernanzaGasto
+
+        GobernanzaGasto.validar_edicion(instance, dict(serializer.validated_data))
+        nueva_plantilla = getattr(instance, "_plantilla_nueva", None)
+        if nueva_plantilla:
+            (
+                serializer.validated_data["plantilla"],
+                serializer.validated_data["plantilla_snapshot"],
+            ) = nueva_plantilla
 
         # GASTOS_PROYECTOS_01: capturar proyecto anterior antes de guardar --
         # el PATCH de Gasto no pasa por business_service, asi que el

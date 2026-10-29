@@ -22,6 +22,7 @@ from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
 
+from .choices.ambito_plantilla import AMBITOS_PLANTILLA_GASTO
 from .choices.categoria_contable import CATEGORIA_CONTABLE_CHOICES
 
 logger = logging.getLogger(__name__)
@@ -109,6 +110,45 @@ class ResolucionDIAN(BaseModel):
             except Exception:
                 return False
         return self.fecha_inicio <= fecha_referencia <= self.fecha_fin
+
+
+class PlantillaGasto(BaseModel):
+    """
+    Plantilla de gobernanza de un tipo de gasto: que debe traer el documento, que impuestos admite
+    y que retenciones se practican. Sus `parametros` (JSON, ver services/plantilla_parametros.py)
+    se editan desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o una categoria contable). Duplicar crea una version
+    nueva; cada gasto guarda una copia de la plantilla con la que se creo
+    (`DocumentoSoporte.plantilla_snapshot`), asi editarla no altera el historico.
+    """
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, db_index=True, editable=False)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(max_length=50, choices=AMBITOS_PLANTILLA_GASTO, default="GENERAL")
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Plantilla de gasto"
+        verbose_name_plural = "Plantillas de gasto"
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_gasto_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_gasto_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
 
 
 class DocumentoSoporte(BaseModel):
@@ -249,6 +289,18 @@ class DocumentoSoporte(BaseModel):
         db_index=True,
         help_text="Indica si este gasto se factura al cliente (impacta el valor cotizado) o es un costo interno no facturable.",
     )
+
+    # Gobernanza: plantilla vigente de su tipo de gasto al crearse y copia de sus reglas (editar la
+    # plantilla despues no cambia gastos ya creados). Gastos anteriores no la tienen.
+    plantilla = models.ForeignKey(
+        "gastos.PlantillaGasto",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="documentos",
+        verbose_name=_("Plantilla de gobernanza"),
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     adjunto = models.FileField(upload_to="documentos_soporte/%Y/%m/", blank=True, null=True)
     activo = models.BooleanField(default=True, db_index=True)
