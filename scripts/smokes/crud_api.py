@@ -57,6 +57,10 @@ OMITIR = {
     "/api/v1/compras/requisiciones/": "flujo con items y aprobacion: smokes/compras_flujo.py",
     "/api/v1/compras/recepciones/": "nace de una OC aprobada: smokes/compras_flujo.py",
     "/api/v1/empleados/liquidaciones-prestaciones/": "regla: exige nominas liquidadas del empleado",
+    "/api/v1/bancos/soportes-pago/": "solo las crea la busqueda en el buzon (escanear/); sin POST de alta",
+    "/api/v1/empresas/declaraciones-dian/": "se crea subiendo el PDF de la declaracion (multipart; lo cubre test_declaraciones_dian)",
+    "/api/v1/facturas/conciliacion-dian/": "ejecuta la conciliacion de un lote importado (batch_uuid; lo cubre test_conciliacion_dian)",
+    "/api/v1/facturas/propuestas-dian/": "nace de una linea de conciliacion con tipo y motivo (lo cubre test_propuestas_dian)",
 }
 
 # DELETE que por diseno no borra: (campo, valor esperado al releer).
@@ -179,7 +183,14 @@ PAYLOADS: dict[str, dict] = {
         "sede_origen": _sede_mas_antigua,
         "sede_destino": _uuid("empresa.Sede"),  # la creada en esta corrida
     },
-    "/api/v1/empleados/devengos/": {"dias_laborados": "30"},
+    # Un salario real: con 1000 el IBC sube al minimo y la PILA del empleado deja el neto negativo
+    "/api/v1/empleados/contratos/": {"salario_mensual": "2000000.00"},
+    # Sin prestamos ni descuentos inventados
+    "/api/v1/empleados/devengos/": {
+        "dias_laborados": "30",
+        "prestamos": "0",
+        "descuentos_operativos": "0",
+    },
     "/api/v1/gastos/": {
         "resolucion_dian": _pk("gastos.ResolucionDIAN"),
         "subtotal": "1000",

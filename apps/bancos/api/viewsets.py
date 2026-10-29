@@ -1023,6 +1023,7 @@ class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
             )
         return qs
 
+    @extend_schema(exclude=True)  # no hay alta manual: Swagger no debe ofrecer este POST
     def create(self, request, *args, **kwargs):
         raise MethodNotAllowed("POST")  # solo las crea la busqueda en el buzon
 

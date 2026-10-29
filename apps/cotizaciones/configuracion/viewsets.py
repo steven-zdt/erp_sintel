@@ -78,9 +78,8 @@ class ConfiguracionCotizacionViewSet(
             return Response(output_serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
         except serializers.ValidationError as e:
-            logger.error(
+            logger.warning(
                 f"[ConfiguracionCotizacionViewSet] Error de validacion en create: {str(e)}",
-                exc_info=True,
             )
             error_detail = e.detail if hasattr(e, "detail") else str(e)
             # # WARNING: Error Boundary: Siempre devolver estructura {"error": "...", "detail": "..."}
@@ -176,9 +175,8 @@ class ConfiguracionCotizacionViewSet(
             return Response(serializer.data, status=status.HTTP_200_OK)
 
         except serializers.ValidationError as e:
-            logger.error(
+            logger.warning(
                 f"[ConfiguracionCotizacionViewSet] Error de validacion en activar: {str(e)}",
-                exc_info=True,
             )
             error_detail = e.detail if hasattr(e, "detail") else str(e)
             # # WARNING: Error Boundary: Siempre devolver estructura {"error": "...", "detail": "..."}

@@ -294,9 +294,7 @@ class EmpleadoViewSet(
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except serializers.ValidationError as e:
-            logger.error(
-                f"[EmpleadoViewSet] Error de validacion en create: {e.detail}", exc_info=True
-            )
+            logger.warning(f"[EmpleadoViewSet] Error de validacion en create: {e.detail}")
             # v3.7.4: Asegurarse de que detail sea JSON limpio, no string de Python
             detail_data = e.detail if isinstance(e.detail, dict) else str(e.detail)
             return Response(
@@ -760,9 +758,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
 
             return response
         except serializers.ValidationError as e:
-            logger.error(
-                f"[ContratoViewSet] Error de validacion en create: {str(e)}", exc_info=True
-            )
+            logger.warning(f"[ContratoViewSet] Error de validacion en create: {str(e)}")
             # WARNING: v2.60: Error Boundary Pattern - Retornar formato JSON estructurado para UIManager
             error_detail = e.detail if hasattr(e, "detail") else str(e)
             if isinstance(error_detail, dict):
@@ -891,9 +887,7 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
 
             return Response(response_data, status=status.HTTP_200_OK)
         except serializers.ValidationError as e:
-            logger.error(
-                f"[ContratoViewSet] Error de validacion en update: {str(e)}", exc_info=True
-            )
+            logger.warning(f"[ContratoViewSet] Error de validacion en update: {str(e)}")
             # WARNING: v2.60: Error Boundary Pattern - Retornar formato JSON estructurado para UIManager
             error_detail = e.detail if hasattr(e, "detail") else str(e)
             if isinstance(error_detail, dict):
@@ -1319,7 +1313,9 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
                             )
 
                 # WARNING: v2.60: Retornar errores de validacion en formato estructurado para UIManager
-                logger.error(f"[DevengoViewSet] Error de validacion en create: {serializer.errors}")
+                logger.warning(
+                    f"[DevengoViewSet] Error de validacion en create: {serializer.errors}"
+                )
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
             # Ejecutar perform_create que calcula valores y guarda (creacion nueva)
@@ -1335,7 +1331,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
             return Response(response_data, status=status.HTTP_201_CREATED, headers=headers)
 
         except serializers.ValidationError as e:
-            logger.error(f"[DevengoViewSet] Error de validacion en create: {str(e)}", exc_info=True)
+            logger.warning(f"[DevengoViewSet] Error de validacion en create: {str(e)}")
             # WARNING: v2.60: Error Boundary Pattern - Retornar formato JSON estructurado para UIManager
             error_detail = e.detail if hasattr(e, "detail") else str(e)
             if isinstance(error_detail, dict):
@@ -1412,7 +1408,9 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
 
             serializer = self.get_serializer(instance, data=request.data, partial=partial)
             if not serializer.is_valid():
-                logger.error(f"[DevengoViewSet] Error de validacion en update: {serializer.errors}")
+                logger.warning(
+                    f"[DevengoViewSet] Error de validacion en update: {serializer.errors}"
+                )
                 return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
             self.perform_update(serializer)
@@ -1425,7 +1423,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
             return Response(response_data, status=status.HTTP_200_OK)
 
         except serializers.ValidationError as e:
-            logger.error(f"[DevengoViewSet] Error de validacion en update: {str(e)}", exc_info=True)
+            logger.warning(f"[DevengoViewSet] Error de validacion en update: {str(e)}")
             error_detail = e.detail if hasattr(e, "detail") else str(e)
             if isinstance(error_detail, dict):
                 return Response(error_detail, status=status.HTTP_400_BAD_REQUEST)
