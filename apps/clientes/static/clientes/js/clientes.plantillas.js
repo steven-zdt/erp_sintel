@@ -320,7 +320,7 @@
 
     // La lista se carga al abrir la pestaña (un solo listener delegado: la pestaña vive en el workspace).
     d.addEventListener('shown.bs.tab', (ev) => {
-        if (ev.target && ev.target.id === 'tab-plantillas-btn') init();
+        if (ev.target && ev.target.id === 'clientes-plantillas-btn') init();
     });
 
     w.Sintel.Clientes.Plantillas = { init, reload };
