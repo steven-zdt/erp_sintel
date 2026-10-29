@@ -7,6 +7,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
+from apps.ventas.choices.ambito_plantilla import AMBITOS_PLANTILLA_VENTA
 
 
 class ResolucionFacturacion(BaseModel):
@@ -133,6 +134,46 @@ class ResolucionFacturacion(BaseModel):
         return f"{self.prefijo or 'SIN-PREFIJO'} {self.rango_desde}-{self.rango_hasta} ({self.numero_resolucion})"
 
 
+class PlantillaVenta(BaseModel):
+    """
+    Plantilla de gobernanza de una venta segun el tipo de persona del cliente (natural / juridica):
+    que debe traer la venta, sus limites de valor, plazo, items e IVA y lo que se exige para
+    vincularle su factura. Sus `parametros` (JSON, ver services/plantilla_parametros.py) se editan
+    desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o un tipo de persona). Duplicar crea una version
+    nueva; cada venta guarda una copia (`Venta.plantilla_snapshot`), asi editarla no altera las
+    ventas ya hechas.
+    """
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(max_length=30, choices=AMBITOS_PLANTILLA_VENTA, default="GENERAL")
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Plantilla de venta")
+        verbose_name_plural = _("Plantillas de venta")
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_venta_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_venta_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
+
+
 class Venta(BaseModel):
     """
     Master Record comercial de la empresa antes y despues de la emision DIAN.
@@ -188,6 +229,19 @@ class Venta(BaseModel):
         related_name="venta_origen",
         verbose_name=_("Factura electronica DIAN"),
     )
+
+    # Gobernanza: plantilla del tipo de persona del cliente con la que nacio la venta y copia
+    # congelada de sus reglas (editar la plantilla no cambia las ventas ya hechas). Nullable solo
+    # por el historico: toda venta nueva la lleva.
+    plantilla = models.ForeignKey(
+        "ventas.PlantillaVenta",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ventas",
+        verbose_name=_("Plantilla de gobernanza"),
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     cotizacion_uuid = models.UUIDField(
         null=True,

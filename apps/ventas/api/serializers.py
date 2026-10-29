@@ -1,5 +1,6 @@
 import datetime
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.ventas.models import ItemVenta, ResolucionFacturacion, Venta
@@ -189,6 +190,11 @@ class VentaDetailSerializer(serializers.ModelSerializer):
     total_retenciones = serializers.SerializerMethodField()
     total_a_cobrar = serializers.SerializerMethodField()
     items = ItemVentaSerializer(many=True, read_only=True)
+    plantilla = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.UUIDField(allow_null=True))
+    def get_plantilla(self, obj):
+        return (obj.plantilla_snapshot or {}).get("uuid")
 
     def _retenciones(self, obj) -> dict:
         """Montos retenidos segun la configuracion del cliente (una consulta por venta)."""
@@ -250,6 +256,8 @@ class VentaDetailSerializer(serializers.ModelSerializer):
             "medio_pago_codigo",
             "payment_due_date",
             "fecha_pago",
+            "plantilla",
+            "plantilla_snapshot",
             "items",
             "created_at",
             "updated_at",
@@ -345,6 +353,11 @@ class VentaEntradaSerializer(serializers.Serializer):
     fecha_vencimiento = serializers.DateField(required=False, allow_null=True)
     observaciones = serializers.CharField(required=False, allow_blank=True)
     proyecto = serializers.UUIDField(required=False, allow_null=True, help_text="UUID (opcional).")
+    plantilla_uuid = serializers.UUIDField(
+        required=False,
+        allow_null=True,
+        help_text="Plantilla de gobernanza (opcional). Si no viene se usa la vigente del tipo de persona del cliente.",
+    )
     items = ItemVentaEntradaSerializer(many=True, help_text="Al menos un item.")
 
 

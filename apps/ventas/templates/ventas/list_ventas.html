@@ -13,7 +13,7 @@
   .ui-ventas:not(.filtros-abiertos) #fila-filtros-ventas { display: none; }
 </style>
 
-<div id="tab-ventas-content" class="ui-module ui-ventas">
+<div id="tab-ventas-content" class="ui-module ui-ventas" data-rol="{{ request.user.rol }}">
 
   <div class="erp-page-header">
     <div class="erp-page-header__text">
@@ -46,6 +46,12 @@
                     hx-target="#offcanvas-container-ventas" hx-swap="innerHTML">
               <i class="bi bi-card-checklist me-2"></i>Resoluciones DIAN
               <small class="d-block text-muted ms-4">Rangos de numeración autorizados</small>
+            </button>
+          </li>
+          <li>
+            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-vta-plantillas">
+              <i class="bi bi-sliders me-2"></i>Reglas por tipo de cliente
+              <small class="d-block text-muted ms-4">Qué exige y limita cada venta</small>
             </button>
           </li>
         </ul>
@@ -90,6 +96,40 @@
   {% include 'ventas/partials/tabla_ventas.html' %}
 
 </div>{# /tab-ventas-content #}
+
+{# Reglas por tipo de cliente (plantillas de gobernanza): la lista y el formulario comparten el modal #}
+<div class="modal fade" id="modal-vta-plantillas" tabindex="-1" aria-labelledby="modal-vta-plantillas-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-vta-plantillas-titulo"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de cliente</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div id="vta-plantillas-vista-lista">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <div class="me-auto text-muted small">Qué debe traer una venta, sus límites de valor, plazo, ítems e IVA y lo que se exige para vincularle su factura, según el tipo de persona del cliente. Las ventas ya creadas conservan la regla con la que nacieron.</div>
+            {% if request.user.rol == "ADMIN" %}
+            <button type="button" class="btn btn-primary btn-sm" id="vta-plantilla-nueva">
+              <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+            </button>
+            {% endif %}
+          </div>
+          <div id="vta-plantillas-lista" class="table-responsive"></div>
+        </div>
+        <div id="vta-plantillas-vista-editor" class="d-none">
+          <h6 id="vta-plantilla-titulo" class="mb-3">Plantilla</h6>
+          <div id="vta-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <form id="vta-plantilla-form" novalidate></form>
+          <div class="border-top pt-3 mt-3 d-flex gap-2 justify-content-end">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="vta-plantilla-volver"><i class="bi bi-arrow-left me-1"></i>Volver a la lista</button>
+            <button type="button" class="btn btn-primary btn-sm" id="vta-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 {# Contenedor HTMX para offcanvas #}
 <div id="offcanvas-container-ventas"></div>

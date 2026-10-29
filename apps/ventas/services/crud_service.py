@@ -10,6 +10,7 @@ from decimal import Decimal
 from django.db import transaction
 
 from apps.ventas.models import ItemVenta, ResolucionFacturacion, Venta
+from apps.ventas.services.plantilla_service import resolver, snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -38,6 +39,16 @@ class VentaCRUDService:
             numero_factura=data.get("numero_factura"),
             estado=Venta.Estado.BORRADOR,
         )
+        # Gobernanza: toda venta guarda la plantilla del tipo de persona de su cliente y una copia
+        # de sus reglas. Quien captura a mano ya la resolvio (y valido); los flujos automaticos
+        # (cotizacion, factura) la toman aqui sin validar.
+        if "plantilla_snapshot" in data:
+            venta.plantilla = data.get("plantilla")
+            venta.plantilla_snapshot = data["plantilla_snapshot"]
+        else:
+            plantilla, reglas = resolver(getattr(cliente, "tipo_persona", None))
+            venta.plantilla = plantilla
+            venta.plantilla_snapshot = snapshot(plantilla, reglas)
         venta.save()
 
         items_a_crear = []

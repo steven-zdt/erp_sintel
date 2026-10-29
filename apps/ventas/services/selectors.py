@@ -33,7 +33,7 @@ VENTA_LIST_FIELDS = (
     "updated_at",
 )
 
-VENTA_DETAIL_FIELDS = VENTA_LIST_FIELDS
+VENTA_DETAIL_FIELDS = (*VENTA_LIST_FIELDS, "plantilla_snapshot")
 
 ITEM_LIST_FIELDS = (
     "id",
@@ -167,9 +167,7 @@ class ResolucionFacturacionSelector:
     @staticmethod
     def get_list(vigente_only: bool = False):
         """QuerySet optimizado para listado."""
-        qs = ResolucionFacturacion.objects.all().only(
-            *RESOLUCION_LIST_FIELDS
-        )
+        qs = ResolucionFacturacion.objects.all().only(*RESOLUCION_LIST_FIELDS)
         if vigente_only:
             qs = qs.filter(vigente=True)
         return qs.order_by("-vigente", "-fecha_resolucion")
@@ -177,9 +175,7 @@ class ResolucionFacturacionSelector:
     @staticmethod
     def get_detail(resolucion_uuid=None):
         """QuerySet para detalle de ResolucionFacturacion."""
-        qs = ResolucionFacturacion.objects.all().only(
-            *RESOLUCION_DETAIL_FIELDS
-        )
+        qs = ResolucionFacturacion.objects.all().only(*RESOLUCION_DETAIL_FIELDS)
         if resolucion_uuid:
             return qs.filter(uuid=resolucion_uuid)
         return qs

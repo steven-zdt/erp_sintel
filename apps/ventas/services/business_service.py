@@ -25,9 +25,16 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
+from rest_framework.exceptions import ValidationError
 
 from apps.ventas.models import Venta
 from apps.ventas.services.crud_service import VentaCRUDService
+from apps.ventas.services.plantilla_service import (
+    GobernanzaVenta,
+    reglas_de_snapshot,
+    resolver,
+    snapshot,
+)
 from apps.ventas.services.retenciones import VentaRetencionesService
 
 logger = logging.getLogger(__name__)
@@ -599,6 +606,19 @@ class VentaBusinessService:
             # DSV proyecto (opcional)
             proyecto = VentaBusinessService._dsv_proyecto(payload.get("proyecto"))
 
+            # Gobernanza: plantilla del tipo de persona del cliente (o la pedida) y sus reglas
+            plantilla, reglas = resolver(cliente.tipo_persona, payload.get("plantilla_uuid"))
+            GobernanzaVenta.validar_datos(
+                reglas,
+                {
+                    "fecha_emision": payload["fecha_emision"],
+                    "fecha_vencimiento": payload.get("fecha_vencimiento"),
+                    "observaciones": payload.get("observaciones", ""),
+                    "proyecto": proyecto,
+                },
+                items_validos,
+            )
+
             venta = VentaCRUDService.crear_venta(
                 cliente=cliente,
                 data={
@@ -606,6 +626,8 @@ class VentaBusinessService:
                     "fecha_vencimiento": payload.get("fecha_vencimiento"),
                     "observaciones": payload.get("observaciones", ""),
                     "proyecto": proyecto,
+                    "plantilla": plantilla,
+                    "plantilla_snapshot": snapshot(plantilla, reglas),
                 },
                 items_data=items_validos,
             )
@@ -613,6 +635,9 @@ class VentaBusinessService:
             VentaRetencionesService.sincronizar(venta)
             return True, venta, 201
 
+        except ValidationError as exc:
+            transaction.set_rollback(True)
+            return False, exc.detail, 400
         except ValueError as exc:
             transaction.set_rollback(True)
             return False, {"detail": str(exc)}, 400
@@ -679,10 +704,24 @@ class VentaBusinessService:
                     return False, {"detail": "Debe incluir al menos un item."}, 400
                 items_data = VentaBusinessService._dsv_items(items_data)
 
+            # Gobernanza: rige la copia con la que nacio la venta; las anteriores a las
+            # plantillas (sin copia) no se validan.
+            reglas = reglas_de_snapshot(venta.plantilla_snapshot)
+            if reglas is not None:
+                GobernanzaVenta.validar_datos(
+                    reglas,
+                    GobernanzaVenta.datos_finales(venta, data),
+                    items_data,
+                    set(payload),
+                )
+
             venta = VentaCRUDService.actualizar_venta(venta, data, items_data)
             VentaRetencionesService.sincronizar(venta)
             return True, venta, 200
 
+        except ValidationError as exc:
+            transaction.set_rollback(True)
+            return False, exc.detail, 400
         except ValueError as exc:
             transaction.set_rollback(True)
             return False, {"detail": str(exc)}, 400
@@ -923,7 +962,9 @@ class VentaBusinessService:
 
     @staticmethod
     @transaction.atomic
-    def vincular_factura_existente(venta: Venta, factura_uuid: str) -> tuple:
+    def vincular_factura_existente(
+        venta: Venta, factura_uuid: str, gobernar: bool = False
+    ) -> tuple:
         """
         Vincula manualmente una Factura YA PERSISTIDA (naturaleza VENTA) a
         esta Venta. NO crea ni emite ninguna Factura -- la barrera fiscal
@@ -1025,6 +1066,15 @@ class VentaBusinessService:
                 },
                 422,
             )
+
+        # Gobernanza: lo que la plantilla de la venta exige para facturarla (solo el vinculo
+        # manual; la reconciliacion masiva Facturas->Ventas no se detiene por estas reglas).
+        reglas = reglas_de_snapshot(venta.plantilla_snapshot) if gobernar else None
+        if reglas is not None:
+            try:
+                GobernanzaVenta.validar_facturacion(reglas, venta)
+            except ValidationError as exc:
+                return False, exc.detail, 400
 
         venta = VentaCRUDService.vincular_factura(venta, factura)
 
@@ -1345,7 +1395,13 @@ class VentaBusinessService:
             return False
         venta.estado = nuevo
         venta.save(update_fields=["estado", "updated_at"])
-        logger.info("[VentaBS] Venta id=%s -> %s (factura %s %s)", venta.id, nuevo, factura.numero, factura.estado)
+        logger.info(
+            "[VentaBS] Venta id=%s -> %s (factura %s %s)",
+            venta.id,
+            nuevo,
+            factura.numero,
+            factura.estado,
+        )
         return True
 
     @staticmethod

@@ -48,9 +48,7 @@ class VentaServiceMixin(BaseServiceMixin):
         )
 
     def service_anular_venta(self, venta_uuid: str):
-        return self.business_service_class.anular_venta(
-            venta_uuid=venta_uuid
-        )
+        return self.business_service_class.anular_venta(venta_uuid=venta_uuid)
 
     def service_eliminar_venta_sincronizada(self, venta_uuid: str):
         """PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: elimina una Venta
@@ -65,6 +63,7 @@ class VentaServiceMixin(BaseServiceMixin):
         return self.business_service_class.vincular_factura_existente(
             venta=venta,
             factura_uuid=factura_uuid,
+            gobernar=True,
         )
 
     def service_actualizar_gestion_pago(self, venta, data: dict):

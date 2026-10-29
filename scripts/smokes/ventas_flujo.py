@@ -55,6 +55,7 @@ def _limpiar():
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
         lambda: _m("ventas.ResolucionFacturacion").filter(numero_resolucion__startswith=TAG),
         lambda: _m("proyectos.Proyecto").filter(nombre__startswith=TAG),
+        lambda: _m("ventas.PlantillaVenta").filter(nombre__startswith=TAG),
     ]
     for _ in range(4):
         pendientes = []
@@ -844,3 +845,71 @@ def run(ctx):
             total_rep == total_bd,
             (total_rep, total_bd),
         )
+
+    # ---- Gobernanza (plantillas por tipo de cliente) ----
+    PLT = VEN + "plantillas/"
+    r = api("get", PLT, ctx.visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente GENERAL y por tipo de persona",
+        {"GENERAL", "NATURAL", "JURIDICA"} <= ambitos,
+        str(ambitos),
+    )
+    chk(
+        "VISOR crear plantilla -> 403",
+        api("post", PLT, ctx.visor, json={"nombre": f"{TAG} x"}).status_code == 403,
+    )
+    r = api("get", PLT + "esquema/", ctx.admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("get", PLT + "aplicable/?tipo=NATURAL", ctx.admin)
+    chk(
+        "reglas aplicables a NATURAL -> 200",
+        r.status_code == 200 and "limites" in _json(r).get("parametros", {}),
+        f"{r.status_code}",
+    )
+    r = api(
+        "post", PLT, ctx.admin, json={"nombre": f"{TAG} mal", "parametros": {"envio": {"x": 1}}}
+    )
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "post",
+        PLT,
+        ctx.admin,
+        json={
+            "nombre": f"{TAG} Natural con proyecto",
+            "ambito": "NATURAL",
+            "parametros": {"requisitos": {"proyecto": True}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador, no altera la vigente)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    r = api("post", f"{PLT}{plt}/duplicar/", ctx.admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    dup = _json(r).get("uuid")
+    chk(
+        "VISOR activar plantilla -> 403",
+        api("post", f"{PLT}{plt}/activar/", ctx.visor).status_code == 403,
+    )
+    chk(
+        "eliminar borrador de plantilla -> 204",
+        api("delete", f"{PLT}{dup}/", ctx.admin).status_code == 204,
+    )
+    r = api("post", VEN, ctx.admin, json={**base, "items": [item("Gob", "1", "1000", "0")]})
+    chk(
+        "venta nueva guarda la copia de la plantilla del tipo de su cliente",
+        r.status_code == 201 and _json(r).get("plantilla_snapshot", {}).get("ambito"),
+        f"{r.status_code} {r.text[:200]}",
+    )
