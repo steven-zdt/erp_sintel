@@ -63,6 +63,12 @@ def _limpiar(vistos: set[str] | None = None):
     docs = {"empleado__numero_documento__startswith": TAG}
     uuids = list(vistos or ())
     uuids += [str(u) for u in _m("empleados.Devengo").filter(**docs).values_list("uuid", flat=True)]
+    # preliquidar tambien liquida a los empleados reales de la BD: sus nominas del anio de prueba
+    # son del smoke y se borran con el (si no, PROTECT impide borrar el periodo).
+    en_periodos = {"periodo__periodo_mes__startswith": f"{ANIO}-"}
+    uuids += [
+        str(u) for u in _m("empleados.Devengo").filter(**en_periodos).values_list("uuid", flat=True)
+    ]
     uuids += [
         str(u)
         for u in _m("empleados.PeriodoNomina")
@@ -73,6 +79,7 @@ def _limpiar(vistos: set[str] | None = None):
         lambda: _m("approvals.SolicitudAprobacion").filter(objeto_uuid__in=uuids),
         lambda: _m("empleados.LiquidacionPrestacion").filter(**docs),
         lambda: _m("empleados.Devengo").filter(**docs),
+        lambda: _m("empleados.Devengo").filter(**en_periodos),
         lambda: _m("empleados.PeriodoNomina").filter(periodo_mes__startswith=f"{ANIO}-"),
         lambda: _m("empleados.Contrato").filter(**docs),
         lambda: _m("empleados.Empleado").filter(numero_documento__startswith=TAG),
@@ -767,9 +774,16 @@ def run(ctx):
     if not chk("periodo preliquidar 200", r.status_code == 200, r.text[:400]):
         return
     pre = r.json()
+    # preliquidar liquida a TODOS los elegibles; en una BD con empleados reales (el Docker) tambien
+    # a ellos, asi que solo se evalua lo de los empleados del smoke.
+    propios = {e1["uuid"], e2["uuid"]}
+    creados_propios = [c for c in pre.get("creados", []) if str(c.get("empleado_uuid")) in propios]
+    fallidos_propios = [
+        f for f in pre.get("fallidos", []) if str(f.get("empleado_uuid")) in propios
+    ]
     chk(
         "preliquidar crea 1 nomina (E2) sin fallidos",
-        len(pre.get("creados", [])) == 1 and not pre.get("fallidos"),
+        len(creados_propios) == 1 and not fallidos_propios,
         pre,
     )
     chk(
@@ -777,7 +791,10 @@ def run(ctx):
         _json(api("get", url_per, ctx.admin)).get("estado") == "PRELIQUIDADO",
     )
     r = api("get", url_per + "empleados-liquidados/", ctx.admin)
-    chk("2 empleados liquidados", len(_json(r)) == 2, r.text[:150])
+    liquidados_propios = [
+        x for x in _json(r) if str(x.get("empleado_documento", "")).startswith(TAG)
+    ]
+    chk("2 empleados liquidados", len(liquidados_propios) == 2, r.text[:150])
     r = api("post", url_per + "preliquidar/", ctx.admin)
     chk(
         "preliquidar dos veces rechazado",
