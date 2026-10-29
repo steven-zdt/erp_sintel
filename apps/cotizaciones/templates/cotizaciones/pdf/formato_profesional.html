@@ -1,523 +1,265 @@
-{% load currency_filters %}
-<!DOCTYPE html>
+{% load currency_filters %}<!DOCTYPE html>
 <html lang="es">
-
 <head>
     <meta charset="UTF-8">
     <title>Cotización {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion|default:"S/N" }}</title>
     <style>
-        /* ⚠️ xhtml2pdf: CSS compatible - Solo propiedades básicas soportadas */
+        /* xhtml2pdf: solo CSS basico (sin flex/grid). Las filas de tabla no se parten entre paginas. */
         @page {
             size: letter;
-            margin: 1.0cm;
-            margin-top: 3.2cm;
+            margin: 1.5cm;
+            margin-top: 3.9cm;
+            margin-bottom: 2.1cm;
 
             @frame header {
                 -pdf-frame-content: header_content;
-                top: 0.5cm;
-                margin-left: 1.0cm;
-                margin-right: 1.0cm;
-                height: 2.6cm;
+                top: 1.0cm;
+                left: 1.5cm;
+                right: 1.5cm;
+                height: 2.7cm;
             }
 
             @frame footer {
                 -pdf-frame-content: footer_content;
-                bottom: 0.8cm;
-                margin-left: 1.0cm;
-                margin-right: 1.0cm;
-                height: 1.2cm;
+                bottom: 0.7cm;
+                left: 1.5cm;
+                right: 1.5cm;
+                height: 1.1cm;
             }
         }
 
         body {
-            font-family: 'Helvetica', 'Arial', sans-serif;
+            font-family: Helvetica, Arial, sans-serif;
             font-size: 8.5pt;
-            color: #2c3e50;
-            line-height: 1.5;
-            margin: 0;
-            padding: 0;
-            background-color: #ffffff;
+            color: #333333;
+            line-height: 1.35;
         }
 
-        table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-bottom: 10px;
-        }
+        table { width: 100%; border-collapse: collapse; }
+        td, th { vertical-align: top; }
 
-        /* Header Profesional */
-        #header_content {
-            width: 100%;
-            margin: 0;
-            padding: 0;
-        }
+        .azul { color: #0b2a4a; }
+        .muted { color: #6b7280; }
+        .right { text-align: right; }
+        .center { text-align: center; }
+        .bold { font-weight: bold; }
 
-        .header-table {
-            width: 100%;
-            border-bottom: 3px solid #0d47a1;
-            margin: 0;
-            padding: 0;
-            border-collapse: collapse;
-        }
+        /* Encabezado (se repite en cada pagina) */
+        .cab td { padding: 0; vertical-align: middle; }
+        .cab-linea { border-top: 2px solid #0b2a4a; }
+        .marca { font-size: 20pt; font-weight: bold; color: #0b2a4a; }
+        .eslogan { font-size: 7.5pt; color: #6b7280; font-style: italic; }
+        .cab-datos { font-size: 7pt; color: #6b7280; text-align: right; line-height: 1.5; }
+        .cab-doc { padding-top: 5px; }
+        .cab-doc-tipo { font-size: 8pt; color: #6b7280; text-transform: uppercase; }
+        .cab-doc-num { font-size: 13pt; font-weight: bold; color: #0b2a4a; text-align: right; }
 
-        .header-table td {
-            padding: 6px 0;
-            vertical-align: middle;
-            border: none;
-        }
+        /* Cliente y cotizacion */
+        .caja td { background-color: #f8f9fa; border: 1px solid #dfe3e8; padding: 8px 10px; }
+        .caja-titulo { font-size: 7pt; font-weight: bold; color: #0b2a4a; text-transform: uppercase; letter-spacing: 1px; padding-bottom: 3px; }
+        .caja-nombre { font-size: 10pt; font-weight: bold; color: #333333; }
+        .caja-fila { font-size: 8pt; padding-top: 1px; }
+        .etq { color: #6b7280; }
 
-        .brand-name {
-            color: #0d47a1;
-            font-size: 24pt;
-            font-weight: bold;
-            margin: 0;
-            padding: 0;
-            line-height: 1;
-            text-transform: uppercase;
-        }
+        /* Capitulos */
+        .capitulo { background-color: #0b2a4a; color: #ffffff; font-weight: bold; font-size: 9pt; padding: 5px 8px; margin-top: 14px; text-transform: uppercase; -pdf-keep-with-next: true; }
 
-        .doc-type {
-            color: #7a8fa3;
-            font-size: 9pt;
-            text-transform: uppercase;
-            margin-top: 3px;
-            font-weight: bold;
-        }
+        .items th { background-color: #1f3f63; color: #ffffff; font-size: 7pt; text-transform: uppercase; padding: 5px 6px; text-align: left; }
+        .items td { padding: 5px 6px; border-bottom: 1px solid #e5e7eb; font-size: 8pt; }
+        .items tr.par td { background-color: #f8f9fa; }
+        .items .ref { font-size: 7pt; color: #6b7280; }
+        .items .sub td { border-bottom: 2px solid #0b2a4a; font-weight: bold; color: #0b2a4a; background-color: #ffffff; padding-top: 6px; }
 
-        .company-info {
-            text-align: right;
-            font-size: 7.5pt;
-            color: #546e7a;
-            line-height: 1.6;
-        }
-
-        .company-name {
-            font-weight: 700;
-            color: #0d47a1;
-            font-size: 10pt;
-            margin-bottom: 2px;
-        }
-
-        /* Bloque de Información General */
-        .info-grid {
-            width: 100%;
-            margin-top: 12px;
-            margin-bottom: 14px;
-        }
-
-        .info-grid td {
-            padding: 7px 12px;
-            background-color: #eceff1;
-            border: 1px solid #cfd8dc;
-            font-size: 8.5pt;
-        }
-
-        .info-label {
-            font-weight: 700;
-            color: #37474f;
-            width: 11%;
-            background-color: #b0bec5;
-            text-transform: uppercase;
-            font-size: 7.5pt;
-            letter-spacing: 0.5px;
-        }
-
-        .info-value {
-            color: #1a1a1a;
-            width: 39%;
-            font-weight: normal;
-        }
-
-        /* Secciones */
-        .section-header {
-            background-color: #0d47a1;
-            color: #ffffff;
-            padding: 8px 12px;
-            font-weight: bold;
-            font-size: 9.5pt;
-            margin-top: 14px;
-            margin-bottom: 8px;
-            text-transform: uppercase;
-            border-left: 4px solid #1565c0;
-        }
-
-        /* Tablas de Items */
-        .items-table {
-            width: 100%;
-        }
-
-        .items-table th {
-            border-bottom: 2px solid #0d47a1;
-            background-color: #cfd8dc;
-            color: #0d47a1;
-            padding: 7px 8px;
-            text-align: left;
-            font-weight: bold;
-            font-size: 7.5pt;
-            text-transform: uppercase;
-        }
-
-        .items-table td {
-            padding: 7px 8px;
-            border-bottom: 1px solid #e3f2fd;
-            vertical-align: top;
-            font-size: 8.5pt;
-        }
-
-        .items-table tr.odd {
-            background-color: #fafbfc;
-        }
-
-        .items-table tr.even {
-            background-color: #eceff1;
-        }
-
-        /* Resumen Financiero */
-        .totals-container {
-            width: 100%;
-            margin-top: 16px;
-            clear: both;
-            display: block;
-        }
-
-        .totals-table {
-            width: 320px;
-            margin-left: auto;
-            margin-right: 0;
-            border-collapse: collapse;
-            border: 2px solid #cfd8dc;
-        }
-
-        .totals-table td {
-            padding: 7px 14px;
-            border-bottom: 1px solid #eceff1;
-        }
-
-        .totals-table .label {
-            text-align: right;
-            color: #546e7a;
-            font-size: 8.5pt;
-            width: 200px;
-            font-weight: bold;
-            text-transform: uppercase;
-        }
-
-        .totals-table .value {
-            text-align: right;
-            font-weight: 700;
-            width: 120px;
-            padding-right: 10px;
-            color: #0d47a1;
-            font-size: 9pt;
-        }
-
-        .totals-table tr.subtotal td {
-            background-color: #fafbfc;
-        }
-
-        .totals-table tr.aiu-row td {
-            background-color: #eceff1;
-        }
-
-        .totals-table .grand-total {
-            background-color: #0d47a1;
-            color: #ffffff;
-            padding: 10px 14px;
-            font-size: 11.5pt;
-            font-weight: bold;
-            border-top: 2px solid #0d47a1;
-        }
+        /* Totales */
+        .totales { margin-top: 14px; }
+        .totales td { padding: 5px 10px; font-size: 8.5pt; border-bottom: 1px solid #e5e7eb; }
+        .totales .t-etq { text-align: right; color: #6b7280; text-transform: uppercase; font-size: 7.5pt; }
+        .totales .t-val { text-align: right; font-weight: bold; color: #333333; }
+        .totales tr.aiu td { background-color: #f8f9fa; }
+        .totales .gran td { background-color: #0b2a4a; color: #ffffff; font-size: 10pt; font-weight: bold; border-bottom: 0; padding: 8px 10px; }
+        .letras { font-size: 7.5pt; color: #6b7280; text-align: right; padding-top: 3px; }
 
         /* Cronograma */
-        .schedule-table {
-            width: 100%;
-            margin: 12px 0;
-        }
+        .crono td { background-color: #f8f9fa; border: 1px solid #dfe3e8; padding: 6px; text-align: center; }
+        .crono .c-etq { font-size: 6.5pt; color: #6b7280; text-transform: uppercase; }
+        .crono .c-dias { font-size: 10pt; font-weight: bold; color: #0b2a4a; }
 
-        .schedule-table td {
-            border: 2px solid #cfd8dc;
-            padding: 12px 10px;
-            text-align: center;
-            background-color: #eceff1;
-            line-height: 1.3;
-        }
+        /* Condiciones y legal */
+        .titulo-seccion { font-size: 9pt; font-weight: bold; color: #0b2a4a; text-transform: uppercase; border-bottom: 1px solid #0b2a4a; padding-bottom: 2px; margin-top: 16px; -pdf-keep-with-next: true; }
+        .legal td { padding: 6px 10px 6px 0; font-size: 7.5pt; line-height: 1.4; }
+        .legal .l-tit { font-weight: bold; color: #0b2a4a; font-size: 7.5pt; text-transform: uppercase; padding-bottom: 1px; }
 
-        .schedule-icon {
-            font-size: 16pt;
-            color: #0d47a1;
-            margin-bottom: 6px;
-            display: block;
-            font-weight: bold;
-        }
+        /* Firma */
+        .firma-linea { border-top: 1px solid #333333; width: 60%; padding-top: 3px; }
+        .firma-nombre { font-weight: bold; font-size: 9pt; color: #0b2a4a; }
+        .firma-dato { font-size: 8pt; color: #6b7280; }
 
-        .schedule-label {
-            font-size: 7pt;
-            color: #546e7a;
-            text-transform: uppercase;
-            margin-bottom: 4px;
-            display: block;
-            font-weight: bold;
-        }
-
-        .schedule-days {
-            font-weight: bold;
-            font-size: 11pt;
-            color: #0d47a1;
-            display: block;
-        }
-
-        /* Footer */
-        #footer_content {
-            text-align: center;
-            font-size: 7pt;
-            color: #7a8fa3;
-            border-top: 2px solid #0d47a1;
-            padding-top: 6px;
-            margin-top: 0;
-            line-height: 1.5;
-            font-weight: normal;
-        }
-
-        .text-right {
-            text-align: right;
-        }
-
-        .text-center {
-            text-align: center;
-        }
-
-        .fw-bold {
-            font-weight: 700;
-        }
-
-        .accent {
-            color: #0d47a1;
-            font-weight: 700;
-        }
-
-        .header-divider {
-            border-top: 3px solid #0d47a1;
-            margin: 12px 0;
-        }
+        /* Pie (se repite en cada pagina) */
+        #footer_content { text-align: center; font-size: 7pt; color: #6b7280; border-top: 1px solid #c9ced6; padding-top: 4px; }
     </style>
 </head>
-
 <body>
 
-    <!-- Header de 2 Filas persistente -->
     <div id="header_content">
-        <table class="header-table">
-            <!-- Fila 1: Marca y Razón Social -->
+        <table class="cab">
             <tr>
-                <td width="60%" style="vertical-align: middle;">
+                <td width="55%">
                     {% if logo_data_uri %}
-                        <img src="{{ logo_data_uri }}" style="max-height: 40px; max-width: 100%;" alt="{{ empresa.razon_social }}">
+                        <img src="{{ logo_data_uri }}" style="height: 1.1cm;" alt="{{ empresa.razon_social }}">
                     {% else %}
-                        <div class="brand-name">{{ empresa.razon_social }}</div>
+                        <div class="marca">{{ empresa.nombre_comercial|default:empresa.razon_social }}</div>
                     {% endif %}
+                    <div class="eslogan">{{ eslogan }}</div>
                 </td>
-                <td width="40%" class="company-info" style="vertical-align: middle;">
-                    <div class="company-name" style="font-size: 10pt;">{{ empresa.razon_social }}</div>
+                <td width="45%" class="cab-datos">
+                    <span class="bold azul">{{ empresa.razon_social }}</span><br>
+                    NIT {{ nit_completo }}<br>
+                    {{ empresa.direccion|default:"" }}{% if empresa.ciudad %}, {{ empresa.ciudad }}{% endif %}<br>
+                    {% if empresa.telefono %}{{ empresa.telefono }}{% endif %}{% if empresa.telefono and empresa.website %} · {% endif %}{{ empresa.website|default:"" }}
                 </td>
             </tr>
-            <!-- Fila 2: Tipo de Documento e Información de Contacto -->
             <tr>
-                <td style="padding-top: 2px; border-top: 1px solid #eee;">
-                    <div class="doc-type" style="display: inline-block;">Propuesta Económica</div>
-                    <span style="font-size: 9pt; color: #1a237e; font-weight: bold; margin-left: 10px;">
-                        REF: {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion|default:"N/A" }}
-                    </span>
+                <td class="cab-doc cab-linea">
+                    <span class="cab-doc-tipo">Cotización · Propuesta económica</span><br>
+                    <span class="muted" style="font-size: 8pt;">Bogotá D.C., {{ fecha_larga }}</span>
                 </td>
-                <td class="company-info" style="padding-top: 2px; border-top: 1px solid #eee; font-size: 7.5pt;">
-                    NIT: {{ empresa.nit }}{% if empresa.digito_verificacion %}-{{ empresa.digito_verificacion }}{% endif %} | {{ empresa.direccion|default:"" }} | {{ empresa.telefono|default:"" }}
-                </td>
+                <td class="cab-doc cab-linea cab-doc-num">N.º {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion|default:"S/N" }}</td>
             </tr>
         </table>
     </div>
 
-    <!-- Info Grid -->
-    <table class="info-grid">
+    <!-- Cliente / Cotizacion -->
+    <table class="caja">
         <tr>
-            <td class="info-label">CLIENTE</td>
-            <td class="info-value fw-bold">{{ cotizacion.destinatario_nombre|upper }}</td>
-            <td class="info-label">FECHA EMISIÓN</td>
-            <td class="info-value">{{ cotizacion.fecha_emision|date:"d/m/Y" }}</td>
+            <td width="55%">
+                <div class="caja-titulo">Cliente</div>
+                <div class="caja-nombre">{{ cotizacion.destinatario_nombre|upper }}</div>
+                <div class="caja-fila"><span class="etq">NIT / CC:</span> {% if cotizacion.cliente_id %}{{ cotizacion.cliente.numero_documento }}{% else %}{{ cotizacion.tercero_documento|default:"—" }}{% endif %}</div>
+                {% if contacto_cliente_email %}<div class="caja-fila"><span class="etq">Correo:</span> {{ contacto_cliente_email }}</div>{% endif %}
+                {% if contacto_cliente_telefono %}<div class="caja-fila"><span class="etq">Teléfono:</span> {{ contacto_cliente_telefono }}</div>{% endif %}
+            </td>
+            <td width="45%">
+                <div class="caja-titulo">Datos de la cotización</div>
+                <div class="caja-fila"><span class="etq">Fecha de emisión:</span> {{ cotizacion.fecha_emision|date:"d/m/Y" }}</div>
+                <div class="caja-fila"><span class="etq">Válida hasta:</span> <span class="bold azul">{{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}</span></div>
+                {% if cotizacion.sede %}<div class="caja-fila"><span class="etq">Sede:</span> {{ cotizacion.sede.nombre }}</div>{% endif %}
+                {% if dias_totales > 0 %}<div class="caja-fila"><span class="etq">Ejecución:</span> {{ dias_totales }} {{ dias_totales|pluralize:"día,días" }} hábiles</div>{% endif %}
+            </td>
         </tr>
+    </table>
+
+    <!-- Capitulos -->
+    {% for cap in capitulos %}
+    <div class="capitulo">{{ cap.numero }}.0 &nbsp;{{ cap.titulo }}</div>
+    <table class="items">
+        <thead>
+            <tr>
+                <th width="7%">Ítem</th>
+                <th width="{% if cap.con_referencia %}41%{% else %}49%{% endif %}">Descripción</th>
+                {% if cap.con_referencia %}<th width="14%">Marca / Ref.</th>{% endif %}
+                <th width="6%" class="center">Cant.</th>
+                <th width="6%" class="center">Und.</th>
+                <th width="13%" class="right">Vlr. unit.</th>
+                <th width="13%" class="right">Vlr. total</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for item in cap.items %}
+            <tr class="{% cycle 'impar' 'par' %}">
+                <td class="azul bold">{{ cap.numero }}.{{ forloop.counter }}</td>
+                <td>{{ item.descripcion|default:"—" }}</td>
+                {% if cap.con_referencia %}<td class="ref">{{ item.marca|default:"" }}{% if item.marca and item.referencia %}<br>{% endif %}{{ item.referencia|default:"" }}</td>{% endif %}
+                <td class="center">{{ item.cantidad|floatformat:"-2" }}</td>
+                <td class="center">{{ item.unidad|default:"UND" }}</td>
+                <td class="right">${{ item.precio_unitario_venta|format_cop }}</td>
+                <td class="right bold">${{ item.subtotal_linea|format_cop }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="sub">
+                <td colspan="{% if cap.con_referencia %}6{% else %}5{% endif %}" class="right">Subtotal {{ cap.titulo }}</td>
+                <td class="right">${{ cap.subtotal|format_cop }}</td>
+            </tr>
+        </tbody>
+    </table>
+    {% endfor %}
+
+    <!-- Totales -->
+    <table class="totales" style="width: 60%; margin-left: 40%;">
         <tr>
-            <td class="info-label">NIT/CC</td>
-            <td class="info-value">{% if cotizacion.cliente_id %}{{ cotizacion.cliente.numero_documento }}{% else %}{{ cotizacion.tercero_documento }}{% endif %}</td>
-            <td class="info-label">VALIDEZ HASTA</td>
-            <td class="info-value fw-bold accent">{{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}</td>
+            <td class="t-etq">Subtotal (antes de IVA)</td>
+            <td class="t-val" width="38%">${{ subtotal_items|format_cop }}</td>
+        </tr>
+        {% if aplicar_aiu %}
+        <tr class="aiu"><td class="t-etq">Administración ({{ aiu_admin_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_administracion|format_cop }}</td></tr>
+        <tr class="aiu"><td class="t-etq">Imprevistos ({{ aiu_imprevistos_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_imprevistos|format_cop }}</td></tr>
+        <tr class="aiu"><td class="t-etq">Utilidad ({{ aiu_utilidad_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_utilidad|format_cop }}</td></tr>
+        {% endif %}
+        <tr>
+            <td class="t-etq">IVA ({{ iva_porcentaje|floatformat:"-2" }}%)</td>
+            <td class="t-val">${{ iva_valor|format_cop }}</td>
+        </tr>
+        <tr class="gran">
+            <td class="right">TOTAL EN PESOS (COP)</td>
+            <td class="right">${{ total_neto|format_cop }}</td>
         </tr>
     </table>
-
-    <!-- Sección 1: PRODUCTOS -->
-    {% if seccion_1 %}
-    <div class="section-header">1. DISPOSITIVOS Y EQUIPOS</div>
-    <table class="items-table">
-        <thead>
-            <tr>
-                <th width="5%" class="text-center">#</th>
-                <th width="45%">DESCRIPCIÓN</th>
-                <th width="15%">MARCA / REF</th>
-                <th width="8%" class="text-center">CANT</th>
-                <th width="12%" class="text-right">UNITARIO</th>
-                <th width="15%" class="text-right">SUBTOTAL</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in seccion_1 %}
-            <tr class="{% cycle 'odd' 'even' %}">
-                <td class="text-center accent fw-bold">{{ forloop.counter }}</td>
-                <td>{{ item.descripcion|default:"-" }}</td>
-                <td style="font-size: 7.5pt; color: #666;">
-                    {{ item.marca|default:"" }}<br>{{ item.referencia|default:"" }}
-                </td>
-                <td class="text-center">{{ item.cantidad|floatformat:0 }}</td>
-                <td class="text-right">${{ item.precio_unitario_venta|format_cop }}</td>
-                <td class="text-right fw-bold">${{ item.subtotal_linea|format_cop }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% endif %}
-
-    <!-- Sección 2: MATERIALES -->
-    {% if seccion_2 %}
-    <div class="section-header">2. INFRAESTRUCTURA Y CABLEADO</div>
-    <table class="items-table">
-        <thead>
-            <tr>
-                <th width="5%" class="text-center">#</th>
-                <th width="45%">DESCRIPCIÓN</th>
-                <th width="15%">MARCA / REF</th>
-                <th width="8%" class="text-center">CANT</th>
-                <th width="12%" class="text-right">UNITARIO</th>
-                <th width="15%" class="text-right">SUBTOTAL</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in seccion_2 %}
-            <tr class="{% cycle 'odd' 'even' %}">
-                <td class="text-center accent fw-bold">{{ forloop.counter }}</td>
-                <td>{{ item.descripcion|default:"-" }}</td>
-                <td style="font-size: 7.5pt; color: #666;">
-                    {{ item.marca|default:"" }}<br>{{ item.referencia|default:"" }}
-                </td>
-                <td class="text-center">{{ item.cantidad|floatformat:0 }}</td>
-                <td class="text-right">${{ item.precio_unitario_venta|format_cop }}</td>
-                <td class="text-right fw-bold">${{ item.subtotal_linea|format_cop }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% endif %}
-
-    <!-- Sección 3: SERVICIOS -->
-    {% if seccion_3 %}
-    <div class="section-header">3. SERVICIOS Y MANO DE OBRA</div>
-    <table class="items-table">
-        <thead>
-            <tr>
-                <th width="5%" class="text-center">#</th>
-                <th width="60%">DESCRIPCIÓN</th>
-                <th width="8%" class="text-center">CANT</th>
-                <th width="12%" class="text-right">UNITARIO</th>
-                <th width="15%" class="text-right">SUBTOTAL</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for item in seccion_3 %}
-            <tr class="{% cycle 'odd' 'even' %}">
-                <td class="text-center accent fw-bold">{{ forloop.counter }}</td>
-                <td>{{ item.descripcion|default:"-" }}</td>
-                <td class="text-center">{{ item.cantidad|floatformat:0 }}</td>
-                <td class="text-right">${{ item.precio_unitario_venta|format_cop }}</td>
-                <td class="text-right fw-bold">${{ item.subtotal_linea|format_cop }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
-    {% endif %}
 
     <!-- Cronograma -->
-    {% if dias_totales > 0 %}
-    <div class="section-header">LÍNEA DE TIEMPO / CRONOGRAMA DE EJECUCIÓN</div>
-    <table class="schedule-table">
+    {% if dias_totales > 0 and cronograma %}
+    <div class="titulo-seccion">Cronograma de ejecución</div>
+    <table class="crono" style="margin-top: 6px;">
         <tr>
-            <td width="25%">
-                <div class="schedule-icon">◈</div>
-                <div class="schedule-label">Infraestructura</div>
-                <div class="schedule-days">{{ dias_infraestructura }} {{ dias_infraestructura|pluralize:"Día,Días" }}
-                </div>
+            {% for fase in cronograma %}
+            <td width="20%">
+                <div class="c-etq">{{ fase.etiqueta }}</div>
+                <div class="c-dias">{{ fase.dias }} {{ fase.dias|pluralize:"día,días" }}</div>
             </td>
-            <td width="25%">
-                <div class="schedule-icon">◈</div>
-                <div class="schedule-label">Instalación</div>
-                <div class="schedule-days">{{ dias_instalacion }} {{ dias_instalacion|pluralize:"Día,Días" }}</div>
-            </td>
-            <td width="25%">
-                <div class="schedule-icon">◈</div>
-                <div class="schedule-label">Configuración</div>
-                <div class="schedule-days">{{ dias_configuracion }} {{ dias_configuracion|pluralize:"Día,Días" }}</div>
-            </td>
-            <td width="25%">
-                <div class="schedule-icon">◈</div>
-                <div class="schedule-label">Pruebas Finales</div>
-                <div class="schedule-days">{{ dias_pruebas }} {{ dias_pruebas|pluralize:"Día,Días" }}</div>
+            {% endfor %}
+            <td width="20%" style="background-color: #0b2a4a;">
+                <div class="c-etq" style="color: #cbd5e1;">Duración total</div>
+                <div class="c-dias" style="color: #ffffff;">{{ dias_totales }} {{ dias_totales|pluralize:"día,días" }}</div>
             </td>
         </tr>
     </table>
-    <div
-        style="text-align: right; font-size: 9.5pt; margin-top: 10px; margin-right: 12px; padding: 8px 12px; border: 2px solid #0d47a1; background-color: #eceff1;">
-        <strong class="accent" style="font-size: 10pt;">DURACIÓN TOTAL: {{ dias_totales }} {{
-            dias_totales|pluralize:"Día,Días" }} HÁBILES</strong>
-    </div>
     {% endif %}
 
-    <!-- Resumen Financiero -->
-    <div class="totals-container">
-        <table class="totals-table">
-            <tr class="subtotal">
-                <td class="label">SUBTOTAL NETO</td>
-                <td class="value">${{ subtotal_items|format_cop }}</td>
-            </tr>
-            {% if aplicar_aiu %}
-            <tr class="aiu-row">
-                <td class="label">+ ADMINISTRACIÓN ({{ aiu_admin_porcentaje|floatformat:1 }}%)</td>
-                <td class="value">${{ valor_administracion|format_cop }}</td>
-            </tr>
-            <tr class="aiu-row">
-                <td class="label">+ IMPREVISTOS ({{ aiu_imprevistos_porcentaje|floatformat:1 }}%)</td>
-                <td class="value">${{ valor_imprevistos|format_cop }}</td>
-            </tr>
-            <tr class="aiu-row">
-                <td class="label">+ UTILIDAD ({{ aiu_utilidad_porcentaje|floatformat:1 }}%)</td>
-                <td class="value">${{ valor_utilidad|format_cop }}</td>
-            </tr>
-            <tr class="aiu-row">
-                <td class="label">+ IVA ({{ iva_porcentaje|floatformat:1 }}%)</td>
-                <td class="value">${{ iva_valor|format_cop }}</td>
-            </tr>
-            {% else %}
-            <tr class="aiu-row">
-                <td class="label">+ IVA ({{ iva_porcentaje|floatformat:1 }}%)</td>
-                <td class="value">${{ iva_valor|format_cop }}</td>
-            </tr>
-            {% endif %}
-            <tr>
-                <td class="label grand-total">TOTAL PROPUESTA</td>
-                <td class="value grand-total">${{ total_neto|format_cop }}</td>
-            </tr>
-        </table>
-    </div>
+    <!-- Condiciones comerciales y legales -->
+    <div class="titulo-seccion">Condiciones comerciales y legales</div>
+    <table class="legal" style="margin-top: 4px;">
+        {% for fila in condiciones_filas %}
+        <tr>
+            {% for c in fila %}
+            <td width="50%">
+                <div class="l-tit">{{ c.titulo }}</div>
+                {{ c.texto }}
+            </td>
+            {% endfor %}
+            {% if fila|length == 1 %}<td width="50%">&nbsp;</td>{% endif %}
+        </tr>
+        {% endfor %}
+    </table>
 
-    <!-- Footer Content (xhtml2pdf logic) -->
+    <!-- Firma -->
+    <table style="margin-top: 12px;">
+        <tr>
+            <td width="55%">
+                <div class="muted" style="font-size: 8pt;">Cordialmente,</div>
+                <div style="height: 0.9cm;">&nbsp;</div>
+                <div class="firma-linea">
+                    <div class="firma-nombre">{{ firmante.nombre }}</div>
+                    <div class="firma-dato">{{ firmante.cargo }} · {{ empresa.razon_social }}</div>
+                    {% if firmante.celular %}<div class="firma-dato">Cel. {{ firmante.celular }}</div>{% endif %}
+                    {% if firmante.correo %}<div class="firma-dato">{{ firmante.correo }}</div>{% endif %}
+                </div>
+            </td>
+            <td width="45%">&nbsp;</td>
+        </tr>
+    </table>
+
     <div id="footer_content">
-        {{ empresa.razon_social }} | Propuesta generada el {{ "now"|date:"d/m/Y" }}<br>
-        Esta cotización tiene una validez de {{ cotizacion.configuracion.dias_validez|default:15 }} días calendario.
+        {{ empresa.razon_social }} · NIT {{ nit_completo }}{% if empresa.website %} · {{ empresa.website }}{% endif %}<br>
+        Cotización {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion|default:"S/N" }} · Página <pdf:pagenumber> de <pdf:pagecount>
     </div>
 
 </body>
-
 </html>

@@ -20,6 +20,48 @@ from .item_service import CotizacionItemSelector
 logger = logging.getLogger(__name__)
 
 
+ESLOGAN = "Su seguridad, nuestra prioridad"
+
+FIRMANTE = {
+    "nombre": "Ing. Christian S. Domínguez",
+    "cargo": "Ingeniero de Proyectos",
+    "celular": "",
+    "correo": "",
+}
+
+# Capitulos del documento: (tipo de item, titulo, muestra marca/referencia).
+_CAPITULOS = (
+    (CotizacionItem.TipoItem.PRODUCTO, "Dispositivos y equipos", True),
+    (CotizacionItem.TipoItem.MATERIAL, "Transporte y canalización", True),
+    (CotizacionItem.TipoItem.SERVICIO, "Montaje y puesta en marcha", False),
+)
+
+# Clausulas estandar (se leen de aqui hasta que existan campos propios en la cotizacion).
+CONDICIONES = (
+    (
+        "Forma de pago",
+        "Anticipo del 50 % al aprobar la propuesta y el saldo contra entrega y puesta en marcha, salvo pacto distinto por escrito.",
+    ),
+    ("Validez de la oferta", "{validez}"),
+    (
+        "Garantías",
+        "Los equipos cuentan con la garantía del fabricante contra defectos de fabricación. La instalación y mano de obra tienen garantía de seis (6) meses desde la entrega.",
+    ),
+    (
+        "Exclusiones",
+        "No incluye obra civil, acometidas eléctricas, licencias de software de terceros, permisos o trámites ante entidades, ni trabajos no descritos en esta propuesta.",
+    ),
+    (
+        "Normatividad técnica",
+        "Las instalaciones se ejecutan conforme al RETIE, RITEL y la NTC 2050 cuando aplican.",
+    ),
+    (
+        "Confidencialidad y datos",
+        "La información de esta propuesta es confidencial. Los datos personales se tratan según la Ley 1581 de 2012 y sus decretos reglamentarios.",
+    ),
+)
+
+
 class CotizacionPDFExportService:
     _LOGO_MIME_BY_EXT = {
         "png": "image/png",
@@ -69,6 +111,48 @@ class CotizacionPDFExportService:
             raise
 
     @staticmethod
+    def _nit_completo(empresa) -> str:
+        nit = (empresa.nit or "").strip()
+        dv = (empresa.dv or "").strip()
+        return f"{nit}-{dv}" if nit and dv and "-" not in nit else nit
+
+    @staticmethod
+    def _fecha_larga(fecha) -> str:
+        meses = (
+            "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre"
+        ).split()
+        return f"{fecha.day} de {meses[fecha.month - 1]} de {fecha.year}"
+
+    @staticmethod
+    def _dato_cliente(cotizacion, campo_cliente: str, campo_tercero: str) -> str:
+        if cotizacion.cliente_id:
+            return getattr(cotizacion.cliente, campo_cliente, "") or ""
+        return getattr(cotizacion, campo_tercero, "") or ""
+
+    @staticmethod
+    def _firmante(empresa) -> dict:
+        firmante = dict(FIRMANTE)
+        firmante["celular"] = firmante["celular"] or empresa.telefono or ""
+        firmante["correo"] = firmante["correo"] or empresa.email_contacto or empresa.email or ""
+        return firmante
+
+    @staticmethod
+    def _condiciones_filas(cotizacion) -> list[list[dict]]:
+        """Clausulas en pares (dos columnas); cada fila es atomica al paginar."""
+        dias = cotizacion.configuracion.dias_validez if cotizacion.configuracion_id else None
+        if not dias:
+            dias = (cotizacion.fecha_vencimiento - cotizacion.fecha_emision).days
+        validez = (
+            f"Esta propuesta es válida por {dias} días calendario, hasta el "
+            f"{cotizacion.fecha_vencimiento:%d/%m/%Y}."
+        )
+        clausulas = [
+            {"titulo": titulo, "texto": texto.format(validez=validez)}
+            for titulo, texto in CONDICIONES
+        ]
+        return [clausulas[i : i + 2] for i in range(0, len(clausulas), 2)]
+
+    @staticmethod
     def preparar_contexto(cotizacion, request=None):
         from apps.empresa.models import Empresa
 
@@ -79,9 +163,20 @@ class CotizacionPDFExportService:
 
         items_qs = CotizacionItemSelector.get_list(cotizacion.id)
 
-        productos = [i for i in items_qs if i.tipo_item == CotizacionItem.TipoItem.PRODUCTO]
-        materiales = [i for i in items_qs if i.tipo_item == CotizacionItem.TipoItem.MATERIAL]
-        servicios = [i for i in items_qs if i.tipo_item == CotizacionItem.TipoItem.SERVICIO]
+        items = list(items_qs)
+        capitulos = []
+        for tipo, titulo, con_referencia in _CAPITULOS:
+            del_tipo = [i for i in items if i.tipo_item == tipo]
+            if del_tipo:
+                capitulos.append(
+                    {
+                        "numero": len(capitulos) + 1,
+                        "titulo": titulo,
+                        "con_referencia": con_referencia,
+                        "items": del_tipo,
+                        "subtotal": sum((i.subtotal_linea or Decimal("0")) for i in del_tipo),
+                    }
+                )
 
         # Q-3: misma fuente que la SSoT (CotizacionService.calcular_totales) --
         # el mismo Sum agregado de BD, no una suma en Python sobre el queryset.
@@ -121,9 +216,27 @@ class CotizacionPDFExportService:
             # xhtml2pdf no resuelve rutas MEDIA relativas sin un
             # link_callback dedicado -- el data URI evita ese problema.
             "logo_data_uri": CotizacionPDFExportService._logo_data_uri(empresa),
-            "seccion_1": productos,
-            "seccion_2": materiales,
-            "seccion_3": servicios,
+            "capitulos": capitulos,
+            "eslogan": ESLOGAN,
+            "nit_completo": CotizacionPDFExportService._nit_completo(empresa),
+            "fecha_larga": CotizacionPDFExportService._fecha_larga(cotizacion.fecha_emision),
+            "contacto_cliente_email": CotizacionPDFExportService._dato_cliente(
+                cotizacion, "email", "tercero_email"
+            ),
+            "contacto_cliente_telefono": CotizacionPDFExportService._dato_cliente(
+                cotizacion, "telefono", "tercero_telefono"
+            ),
+            "firmante": CotizacionPDFExportService._firmante(empresa),
+            "condiciones_filas": CotizacionPDFExportService._condiciones_filas(cotizacion),
+            "cronograma": [
+                {"etiqueta": etq, "dias": dias}
+                for etq, dias in (
+                    ("Infraestructura", cotizacion.dias_infraestructura),
+                    ("Instalación", cotizacion.dias_instalacion),
+                    ("Configuración", cotizacion.dias_configuracion),
+                    ("Pruebas finales", cotizacion.dias_pruebas),
+                )
+            ],
             "subtotal_items": subtotal,
             "aplicar_aiu": aplicar_aiu,
             "aiu_admin_porcentaje": aiu_admin_pct,
