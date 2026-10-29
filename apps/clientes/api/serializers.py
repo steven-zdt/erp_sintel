@@ -194,6 +194,7 @@ class ContactoClienteSerializer(NormalizationMixin, serializers.ModelSerializer)
             "activo",
             "is_principal",
             "es_representante_legal",
+            "es_contacto_comercial",
             "cliente_nombre",
             "cliente_documento",
         ]

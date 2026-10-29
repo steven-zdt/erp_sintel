@@ -361,6 +361,9 @@ class ClienteViewSet(
 
                 contactos = self.contacto_selector.get_contacto_list(cliente_id=cliente.id)
                 context["contactos"] = contactos
+                context["contacto_comercial"] = next(
+                    (c for c in contactos if c.es_contacto_comercial and c.activo), None
+                )
                 context["cuentas"] = list(cliente.cuentas_bancarias.filter(activo=True))
                 template_name = "clientes/offcanvas_editar_cliente.html"
             except Cliente.DoesNotExist, NotFound:

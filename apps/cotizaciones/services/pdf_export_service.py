@@ -124,10 +124,21 @@ class CotizacionPDFExportService:
         return f"{fecha.day} de {meses[fecha.month - 1]} de {fecha.year}"
 
     @staticmethod
-    def _dato_cliente(cotizacion, campo_cliente: str, campo_tercero: str) -> str:
+    def contacto_comercial(cotizacion) -> dict:
+        """Destinatario de la cotizacion: el contacto comercial del cliente (nombre y correo). Nunca el
+        correo de facturacion del cliente. Un tercero no registrado usa los datos escritos en la cotizacion."""
         if cotizacion.cliente_id:
-            return getattr(cotizacion.cliente, campo_cliente, "") or ""
-        return getattr(cotizacion, campo_tercero, "") or ""
+            contacto = cotizacion.cliente.contacto_comercial
+            return {
+                "nombre": contacto.nombre_completo if contacto else "",
+                "email": contacto.email if contacto else "",
+                "telefono": contacto.telefono if contacto else "",
+            }
+        return {
+            "nombre": "",
+            "email": cotizacion.tercero_email or "",
+            "telefono": cotizacion.tercero_telefono or "",
+        }
 
     @staticmethod
     def _firmante(empresa) -> dict:
@@ -220,12 +231,7 @@ class CotizacionPDFExportService:
             "eslogan": ESLOGAN,
             "nit_completo": CotizacionPDFExportService._nit_completo(empresa),
             "fecha_larga": CotizacionPDFExportService._fecha_larga(cotizacion.fecha_emision),
-            "contacto_cliente_email": CotizacionPDFExportService._dato_cliente(
-                cotizacion, "email", "tercero_email"
-            ),
-            "contacto_cliente_telefono": CotizacionPDFExportService._dato_cliente(
-                cotizacion, "telefono", "tercero_telefono"
-            ),
+            "contacto_cliente": CotizacionPDFExportService.contacto_comercial(cotizacion),
             "firmante": CotizacionPDFExportService._firmante(empresa),
             "condiciones_filas": CotizacionPDFExportService._condiciones_filas(cotizacion),
             "cronograma": [

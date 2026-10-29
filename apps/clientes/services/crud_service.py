@@ -21,11 +21,7 @@ class ClienteCRUDService:
         except IntegrityError as e:
             if "uniq_doc_cliente" in str(e):
                 raise ValidationError(
-                    {
-                        "numero_documento": [
-                            "Ya existe un cliente con este documento."
-                        ]
-                    }
+                    {"numero_documento": ["Ya existe un cliente con este documento."]}
                 ) from e
             raise e
 
@@ -41,11 +37,7 @@ class ClienteCRUDService:
         except IntegrityError as e:
             if "uniq_doc_cliente" in str(e):
                 raise ValidationError(
-                    {
-                        "numero_documento": [
-                            "Ya existe otro cliente con este documento."
-                        ]
-                    }
+                    {"numero_documento": ["Ya existe otro cliente con este documento."]}
                 ) from e
             raise e
 
@@ -84,6 +76,7 @@ class ContactoCRUDService:
         try:
             contacto = ContactoCliente.objects.create(**data)
             ContactoCRUDService._un_solo_principal(contacto)
+            ContactoCRUDService._un_solo_comercial(contacto)
             return contacto
         except IntegrityError as e:
             if "uniq_contacto_cliente_email" in str(e):
@@ -103,6 +96,7 @@ class ContactoCRUDService:
         try:
             contacto.save()
             ContactoCRUDService._un_solo_principal(contacto)
+            ContactoCRUDService._un_solo_comercial(contacto)
             return contacto
         except IntegrityError as e:
             if "uniq_contacto_cliente_email" in str(e):
@@ -124,6 +118,14 @@ class ContactoCRUDService:
             ContactoCliente.objects.filter(
                 cliente_id=contacto.cliente_id, is_principal=True
             ).exclude(pk=contacto.pk).update(is_principal=False)
+
+    @staticmethod
+    def _un_solo_comercial(contacto: ContactoCliente) -> None:
+        """Un cliente tiene un unico contacto comercial: marcar uno desmarca los demas."""
+        if contacto.es_contacto_comercial:
+            ContactoCliente.objects.filter(
+                cliente_id=contacto.cliente_id, es_contacto_comercial=True
+            ).exclude(pk=contacto.pk).update(es_contacto_comercial=False)
 
     @staticmethod
     def _exigir_representante(contacto: ContactoCliente, *, quitando: bool) -> None:
@@ -216,11 +218,7 @@ class ClienteCuentaBancariaCRUDService:
         except IntegrityError as e:
             if "uniq_cuenta_bancaria_cliente" in str(e):
                 raise ValidationError(
-                    {
-                        "numero_cuenta": [
-                            "Ya existe una cuenta bancaria registrada con este numero."
-                        ]
-                    }
+                    {"numero_cuenta": ["Ya existe una cuenta bancaria registrada con este numero."]}
                 ) from e
             raise e
 

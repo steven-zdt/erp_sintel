@@ -454,10 +454,19 @@ class ClienteBridge:
                 "nombre_comercial": cliente.nombre_comercial,
                 "email": cliente.email,
                 "telefono": cliente.telefono,
+                "contacto_comercial": ClienteBridge.contacto_comercial(cliente),
                 "label": cliente.razon_social or cliente.numero_documento,
             }
         except Exception:
             return None
+
+    @staticmethod
+    def contacto_comercial(cliente) -> dict | None:
+        """Contacto comercial activo del cliente (nombre y correo); None si no tiene."""
+        contacto = cliente.contacto_comercial
+        if not contacto:
+            return None
+        return {"nombre": contacto.nombre_completo, "email": contacto.email}
 
     @staticmethod
     def exists_by_uuid(cliente_uuid: str) -> bool:

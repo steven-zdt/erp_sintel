@@ -135,8 +135,9 @@
                 <div class="caja-titulo">Cliente</div>
                 <div class="caja-nombre">{{ cotizacion.destinatario_nombre|upper }}</div>
                 <div class="caja-fila"><span class="etq">NIT / CC:</span> {% if cotizacion.cliente_id %}{{ cotizacion.cliente.numero_documento }}{% else %}{{ cotizacion.tercero_documento|default:"—" }}{% endif %}</div>
-                {% if contacto_cliente_email %}<div class="caja-fila"><span class="etq">Correo:</span> {{ contacto_cliente_email }}</div>{% endif %}
-                {% if contacto_cliente_telefono %}<div class="caja-fila"><span class="etq">Teléfono:</span> {{ contacto_cliente_telefono }}</div>{% endif %}
+                {% if contacto_cliente.nombre %}<div class="caja-fila"><span class="etq">Atención:</span> {{ contacto_cliente.nombre }}</div>{% endif %}
+                {% if contacto_cliente.email %}<div class="caja-fila"><span class="etq">Correo:</span> {{ contacto_cliente.email }}</div>{% endif %}
+                {% if contacto_cliente.telefono %}<div class="caja-fila"><span class="etq">Teléfono:</span> {{ contacto_cliente.telefono }}</div>{% endif %}
             </td>
             <td width="45%">
                 <div class="caja-titulo">Datos de la cotización</div>

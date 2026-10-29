@@ -125,13 +125,41 @@
   </div>
 </section>
 
-{# ── Paso 3: actividad económica y responsabilidades (datos del RUT) ───── #}
+{# ── Contacto comercial: destinatario de cotizaciones y contacto de las facturas ── #}
+<section class="erp-step">
+  <div class="erp-step__head">
+    <span class="erp-step__num">3</span>
+    <div>
+      <h6 class="erp-step__title">Contacto comercial</h6>
+      <p class="erp-step__hint">
+        La persona con quien se trata lo comercial. Se usa para crear las facturas y a ella se envían las cotizaciones:
+        <strong>nunca</strong> al correo de facturación del cliente.
+      </p>
+    </div>
+  </div>
+  <div class="row g-3" id="cliente-contacto-comercial" data-contacto-id="{{ contacto_comercial.id|default:'' }}">
+    <div class="col-sm-6">
+      <label for="cliente-contacto-comercial-nombre" class="form-label">Nombre del contacto <span class="text-danger">*</span></label>
+      <input type="text" class="form-control" id="cliente-contacto-comercial-nombre" maxlength="180"
+             value="{{ contacto_comercial.nombre_completo|default:'' }}" placeholder="Nombre y apellido" />
+      <div class="invalid-feedback"></div>
+    </div>
+    <div class="col-sm-6">
+      <label for="cliente-contacto-comercial-email" class="form-label">Correo del contacto <span class="text-danger">*</span></label>
+      <input type="email" class="form-control" id="cliente-contacto-comercial-email"
+             value="{{ contacto_comercial.email|default:'' }}" placeholder="comercial@empresa.com" />
+      <div class="invalid-feedback"></div>
+    </div>
+  </div>
+</section>
+
+{# ── Paso 4: actividad económica y responsabilidades (datos del RUT) ───── #}
 <section class="erp-step">
   <button class="erp-step__head erp-step__toggle" type="button"
           data-bs-toggle="collapse" data-bs-target="#cliente-actividad"
           aria-expanded="{% if cliente.ciiu_principal or cliente.responsable_iva or cliente.gran_contribuyente or cliente.autoretenedor %}true{% else %}false{% endif %}"
           aria-controls="cliente-actividad">
-    <span class="erp-step__num">3</span>
+    <span class="erp-step__num">4</span>
     <span class="flex-grow-1 text-start">
       <span class="erp-step__title d-block">Actividad económica y responsabilidades <span class="badge text-bg-light fw-normal">Opcional</span></span>
       <span class="erp-step__hint d-block">Se llena sola al cargar el RUT; también puedes escribirla.</span>
@@ -186,7 +214,7 @@
 {# ── Paso 4: personas de contacto ─────────────────────────────────────── #}
 <section class="erp-step">
   <div class="erp-step__head">
-    <span class="erp-step__num">4</span>
+    <span class="erp-step__num">5</span>
     <div class="flex-grow-1">
       <h6 class="erp-step__title">Personas de contacto</h6>
       <p class="erp-step__hint" id="cliente-contactos-hint">
@@ -199,7 +227,7 @@
   </div>
   <div id="contenedor-contactos">
     {# Contactos pre-cargados del servidor (al editar); al crear los inyecta clientes.utils.js #}
-    {% for contacto in contactos %}
+    {% for contacto in contactos %}{% if not contacto.es_contacto_comercial %}
     <div class="card mb-2 contacto-item border-0 bg-light" data-contacto-id="{{ contacto.id }}">
       <div class="card-body">
         <div class="row g-2">
@@ -248,7 +276,7 @@
         </div>
       </div>
     </div>
-    {% endfor %}
+    {% endif %}{% endfor %}
   </div>
 </section>
 
@@ -310,7 +338,7 @@
           data-bs-toggle="collapse" data-bs-target="#cliente-opcionales"
           aria-expanded="{% if cliente.es_retenedor or cliente.observaciones %}true{% else %}false{% endif %}"
           aria-controls="cliente-opcionales">
-    <span class="erp-step__num">5</span>
+    <span class="erp-step__num">6</span>
     <span class="flex-grow-1 text-start">
       <span class="erp-step__title d-block">Retenciones y notas <span class="badge text-bg-light fw-normal">Opcional</span></span>
       <span class="erp-step__hint d-block">Si el cliente te descuenta impuestos al pagarte, indícalo aquí para que tus ventas calculen «A cobrar».</span>

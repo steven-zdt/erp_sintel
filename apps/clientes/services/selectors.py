@@ -60,6 +60,7 @@ CONTACT_FIELDS = (
     "activo",
     "is_principal",
     "es_representante_legal",
+    "es_contacto_comercial",
 )
 
 _CLIENTE_TRAVERSALS = (

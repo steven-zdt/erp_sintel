@@ -101,6 +101,12 @@ class Cliente(BaseModel):
     def __str__(self):
         return f"{self.razon_social} ({self.numero_documento})"
 
+    @property
+    def contacto_comercial(self):
+        """Contacto comercial activo: a quien van las cotizaciones y quien figura en las facturas.
+        Nunca se cae al correo de facturacion (`email`) del cliente."""
+        return self.contactos.filter(es_contacto_comercial=True, activo=True).first()
+
 
 class ClienteCuentaBancaria(BaseModel):
     """PLAN_REESTRUCTURACION_CAUSACIONES_BANCOS_CONCILIACION_CXC_CXP_UI_LOOP.md
@@ -200,6 +206,13 @@ class ContactoCliente(BaseModel):
     es_representante_legal = models.BooleanField(
         default=False,
         help_text="Marca a este contacto como el representante legal del cliente (requerido si Cliente.tipo_persona=JURIDICA)",
+    )
+
+    # Persona con la que se trata lo comercial (cotizaciones, creacion de facturas). NO es el correo
+    # de facturacion del cliente (`Cliente.email`): a las cotizaciones se escribe a este contacto.
+    es_contacto_comercial = models.BooleanField(
+        default=False,
+        help_text="Contacto comercial: destinatario de cotizaciones y contacto de las facturas",
     )
 
     class Meta:

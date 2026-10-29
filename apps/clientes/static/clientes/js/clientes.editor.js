@@ -139,8 +139,33 @@
                 activo:          item.querySelector('.contacto-activo')?.checked ?? true,
                 is_principal:    item.querySelector('.contacto-principal')?.checked ?? false,
                 es_representante_legal: item.querySelector('.contacto-representante-legal')?.checked ?? false,
+                es_contacto_comercial: false,
             });
         });
+
+        // Contacto comercial (nombre + correo): destinatario de cotizaciones y contacto de las facturas.
+        // Si su correo ya esta entre las personas de contacto, esa misma persona queda marcada.
+        const comNombre = getText('#cliente-contacto-comercial-nombre');
+        const comEmail = getText('#cliente-contacto-comercial-email');
+        if (comNombre && comEmail) {
+            const rawComId = form.querySelector('#cliente-contacto-comercial')?.getAttribute('data-contacto-id');
+            const repetido = contactos.find(c => c.email.toLowerCase() === comEmail.toLowerCase());
+            if (repetido) {
+                repetido.es_contacto_comercial = true;
+            } else {
+                contactos.push({
+                    id:              rawComId ? (parseInt(rawComId, 10) || null) : null,
+                    nombre_completo: comNombre,
+                    cargo:           'Contacto comercial',
+                    email:           comEmail,
+                    telefono:        '',
+                    activo:          true,
+                    is_principal:    false,
+                    es_representante_legal: false,
+                    es_contacto_comercial:  true,
+                });
+            }
+        }
 
         // Siempre enviar contactos (array vacio = reemplazo total / limpiar todos)
         data.contactos = contactos;
@@ -189,8 +214,29 @@
         limpiarErrores();
         const faltantes = requeridos.filter(r => !payload[r.campo]);
         faltantes.forEach(r => marcarError(d.querySelector(DOM.fields[r.campo]), r.mensaje));
-        if (!faltantes.length) return null;
-        const primero = d.querySelector(DOM.fields[faltantes[0].campo]);
+
+        // El contacto comercial es obligatorio al crear; al editar basta con que el par vaya completo.
+        const elNombre = d.querySelector('#cliente-contacto-comercial-nombre');
+        const elEmail = d.querySelector('#cliente-contacto-comercial-email');
+        const esAlta = !d.querySelector(DOM.clienteId)?.value;
+        const hayNombre = !!(elNombre && elNombre.value.trim());
+        const hayEmail = !!(elEmail && elEmail.value.trim());
+        const comercialFaltante = [];
+        if (elNombre && !hayNombre && (esAlta || hayEmail)) {
+            marcarError(elNombre, 'Escribe el nombre del contacto comercial.');
+            comercialFaltante.push(elNombre);
+        }
+        if (elEmail && !hayEmail && (esAlta || hayNombre)) {
+            marcarError(elEmail, 'Escribe el correo del contacto comercial.');
+            comercialFaltante.push(elEmail);
+        } else if (elEmail && hayEmail && !elEmail.checkValidity()) {
+            marcarError(elEmail, 'El correo del contacto comercial no es válido.');
+            comercialFaltante.push(elEmail);
+        }
+        if (!faltantes.length && !comercialFaltante.length) return null;
+        const primero = faltantes.length
+            ? d.querySelector(DOM.fields[faltantes[0].campo])
+            : comercialFaltante[0];
         if (primero) {
             primero.scrollIntoView({ behavior: 'smooth', block: 'center' });
             primero.focus({ preventScroll: true });
