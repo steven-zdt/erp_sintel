@@ -321,6 +321,41 @@
             }
           </style>
 
+          {# Liquidacion por lote: un mismo concepto a todos los empleados activos segun su contrato #}
+          <div class="modal fade" id="liq-lote-modal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-scrollable">
+              <div class="modal-content">
+                <div class="modal-header">
+                  <h6 class="modal-title"><i class="bi bi-people me-2"></i>Liquidar a todos los empleados activos</h6>
+                  <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                  <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                      <label for="liq-lote-tipo" class="form-label">Concepto</label>
+                      <select id="liq-lote-tipo" class="form-select">
+                        <option value="PRIMA_SERVICIOS">Prima de servicios</option>
+                        <option value="CESANTIAS">Cesantías e intereses</option>
+                        <option value="VACACIONES">Vacaciones</option>
+                      </select>
+                    </div>
+                    <div class="col-md-6">
+                      <label for="liq-lote-corte" class="form-label">Fecha de corte</label>
+                      <input type="date" id="liq-lote-corte" class="form-control">
+                    </div>
+                  </div>
+                  <div class="form-text mb-3">Se liquida a cada empleado activo con su contrato, sin repetir periodos ya liquidados. Primero se simula; nada se guarda hasta pulsar «Crear liquidaciones».</div>
+                  <div id="liq-lote-resultado" class="small"></div>
+                </div>
+                <div class="modal-footer">
+                  <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Cerrar</button>
+                  <button type="button" class="btn btn-outline-primary btn-sm" id="liq-lote-simular"><i class="bi bi-calculator me-1"></i>Simular</button>
+                  <button type="button" class="btn btn-primary btn-sm" id="liq-lote-aplicar" disabled><i class="bi bi-check-lg me-1"></i>Crear liquidaciones</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           {# Master-Detail Split Layout #}
           <div class="liq-master-detail">
 
@@ -329,6 +364,10 @@
               <div class="liq-master-header d-flex align-items-center gap-2">
                 <i class="bi bi-people-fill text-primary" style="font-size:.9rem;"></i>
                 <span class="fw-semibold" style="font-size:.78rem;">COLABORADORES</span>
+                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="liq-lote-abrir"
+                        style="font-size:.68rem;padding:2px 8px;" title="Liquidar prima, cesantías o vacaciones a todos los empleados activos">
+                  <i class="bi bi-people me-1"></i>Liquidar a todos
+                </button>
               </div>
               <div id="liq-master-panel" style="flex: 1; overflow-y: auto;">
                 {% include 'empleados/partials/tabla_liquidacion_master.html' %}

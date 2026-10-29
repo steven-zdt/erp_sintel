@@ -172,7 +172,80 @@
         });
     }
 
+    // ── Liquidacion por lote (un concepto a todos los activos) ───────────────
+    const LOTE_URL = '/api/v1/empleados/liquidaciones-prestaciones/generar-lote/';
+    const COP = (v) => '$ ' + Math.round(parseFloat(v) || 0).toLocaleString('es-CO');
+
+    function pintarLote(res, aplicado) {
+        const cont = d.getElementById('liq-lote-resultado');
+        cont.textContent = '';
+        const r = res.data;
+        const resumen = d.createElement('div');
+        resumen.className = 'alert ' + (aplicado ? 'alert-success' : 'alert-info') + ' py-2';
+        resumen.textContent = (aplicado ? 'Creadas ' : 'Se crearían ') + r.liquidadas + ' liquidaciones por '
+            + COP(r.total) + (r.omitidas ? ' · ' + r.omitidas + ' omitidas' : '') + '.';
+        cont.appendChild(resumen);
+        const tabla = d.createElement('table');
+        tabla.className = 'table table-sm align-middle';
+        const cab = tabla.createTHead().insertRow();
+        ['Empleado', 'Resultado', 'Días', 'Valor / motivo'].forEach((t) => {
+            const th = d.createElement('th'); th.textContent = t; cab.appendChild(th);
+        });
+        const cuerpo = tabla.createTBody();
+        r.detalle.forEach((f) => {
+            const tr = cuerpo.insertRow();
+            const omitida = f.resultado === 'omitida';
+            [f.empleado, omitida ? 'Omitida' : (aplicado ? 'Creada' : 'Simulada'), omitida ? '' : f.dias,
+                omitida ? f.motivo : COP(f.valor_total)].forEach((t, i) => {
+                const td = tr.insertCell();
+                td.textContent = t;
+                if (omitida && i === 3) td.className = 'text-muted';
+                if (!omitida && i === 3) td.className = 'text-end fw-semibold';
+            });
+        });
+        cont.appendChild(tabla);
+    }
+
+    async function ejecutarLote(aplicar) {
+        const tipo = d.getElementById('liq-lote-tipo').value;
+        const corte = d.getElementById('liq-lote-corte').value;
+        const cont = d.getElementById('liq-lote-resultado');
+        if (!corte) { cont.textContent = 'Indique la fecha de corte.'; return; }
+        const btnAplicar = d.getElementById('liq-lote-aplicar');
+        btnAplicar.disabled = true;
+        const res = await w.Sintel.Core.Http.request('POST', LOTE_URL, {
+            tipo_liquidacion: tipo, fecha_corte: corte, aplicar,
+        });
+        if (!res.ok) {
+            cont.textContent = res.data?.detail || Object.values(res.data || {}).flat().join(' | ') || 'No se pudo liquidar.';
+            return;
+        }
+        pintarLote(res, aplicar);
+        if (aplicar) { reload(); w.UIManager?.notifySuccess('Liquidaciones creadas'); }
+        else btnAplicar.disabled = res.data.liquidadas === 0;
+    }
+
+    function attachLoteListeners() {
+        const abrir = d.getElementById('liq-lote-abrir');
+        if (!abrir || abrir.dataset.bound) return;
+        abrir.dataset.bound = '1';
+        abrir.addEventListener('click', () => {
+            d.getElementById('liq-lote-resultado').textContent = '';
+            d.getElementById('liq-lote-aplicar').disabled = true;
+            const modal = d.getElementById('liq-lote-modal');
+            if (modal.parentNode !== d.body) d.body.appendChild(modal);  // fuera de la pestana oculta
+            bootstrap.Modal.getOrCreateInstance(modal).show();
+        });
+        d.getElementById('liq-lote-simular').addEventListener('click', () => ejecutarLote(false));
+        d.getElementById('liq-lote-aplicar').addEventListener('click', () => ejecutarLote(true));
+        // Cambiar concepto o fecha invalida la simulacion mostrada.
+        ['liq-lote-tipo', 'liq-lote-corte'].forEach((id) => d.getElementById(id).addEventListener('change', () => {
+            d.getElementById('liq-lote-aplicar').disabled = true;
+        }));
+    }
+
     function setup() {
+        attachLoteListeners();
         initMasterTabla();
         attachMasterListeners();
         attachDetailListeners();
