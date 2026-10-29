@@ -353,6 +353,49 @@
       toggleRetenciones();
     }
 
+    // Reglas (plantilla de gobernanza) del tipo de persona elegido. Solo informa: el servidor valida.
+    const selPersonaReglas = form.querySelector('#proveedor-tipo_persona');
+    if (selPersonaReglas) {
+      const mostrarReglasDelTipo = async () => {
+        const caja = form.querySelector('#proveedor-reglas-tipo');
+        const tipo = selPersonaReglas.value;
+        if (!caja) return;
+        caja.textContent = '';
+        if (!tipo) return;
+        try {
+          const res = await w.Sintel.Core.Http.request(
+            'GET', API_URL + 'plantillas/aplicable/?tipo_persona=' + encodeURIComponent(tipo));
+          if (!res.ok || tipo !== selPersonaReglas.value) return;
+          const p = res.data.parametros;
+          const ETIQ = {
+            nombre_comercial: 'nombre comercial', email_contacto: 'correo', telefono_contacto: 'teléfono',
+            direccion: 'dirección', ciudad: 'ciudad', departamento: 'departamento',
+            actividad_economica_ciiu: 'actividad CIIU', cuenta_bancaria: 'cuenta bancaria',
+            representante: 'representante legal',
+          };
+          const avisos = [];
+          const exige = Object.keys(ETIQ).filter((k) => p.requisitos[k]).map((k) => ETIQ[k]);
+          if (exige.length) avisos.push('exige ' + exige.join(', '));
+          const docs = { cc: 'CC', ce: 'CE', nit: 'NIT', pa: 'PA' };
+          const okDocs = Object.keys(docs).filter((k) => p.documento[k]);
+          if (okDocs.length < 4) avisos.push('documentos admitidos: ' + okDocs.map((k) => docs[k]).join(', '));
+          const regs = { simple: 'Simple', ordinario: 'Ordinario', no_resp: 'No responsable de IVA' };
+          const okRegs = Object.keys(regs).filter((k) => p.tributario[k]);
+          if (okRegs.length < 3) avisos.push('regímenes admitidos: ' + okRegs.map((k) => regs[k]).join(', '));
+          if (!p.retenciones.retenedor_permitido) avisos.push('no puede ser agente retenedor');
+          if (p.comercial.plazo_pago_max_dias > 0) avisos.push('plazo de pago máximo ' + p.comercial.plazo_pago_max_dias + ' días');
+          if (avisos.length) {
+            const nombre = res.data.plantilla ? res.data.plantilla.nombre : 'Regla por defecto';
+            caja.textContent = nombre + ': ' + avisos.join('; ') + '.';
+          }
+        } catch (err) {
+          // Informativo: si falla no se bloquea el formulario.
+        }
+      };
+      selPersonaReglas.addEventListener('change', mostrarReglasDelTipo);
+      mostrarReglasDelTipo();
+    }
+
     // Representante (solo en creación -- ver offcanvas_form.html §1.5).
     // Alterna el panel NATURAL/JURIDICA segun tipo_persona; ambos ocultos
     // si tipo_persona aun no se ha elegido.

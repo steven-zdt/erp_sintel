@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 
 from ..models import Proveedor, Representante
 from .crud_service import ProveedorCRUDService, RepresentanteCRUDService
+from .plantilla_service import GobernanzaProveedor, reglas_de_snapshot, resolver, snapshot
 from .selectors import ProveedorSelector, RepresentanteSelector
 
 # Campos del proveedor que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
@@ -240,7 +241,17 @@ class ProveedorBusinessService:
         False se preserva el comportamiento historico (proveedor sin
         representante) para esos casos, en vez de romperlos.
         """
+        data = dict(data)
+        plantilla_uuid = data.pop("plantilla_uuid", None)
         data = self._sanitize_retenciones(data)
+        # Gobernanza: la plantilla del tipo de persona fija y valida las reglas. La creacion
+        # automatica (exigir_representante=False: factura XML, importacion masiva) la guarda
+        # pero no la valida.
+        plantilla, reglas = resolver(data.get("tipo_persona", "JURIDICA"), plantilla_uuid)
+        data["plantilla"] = plantilla
+        data["plantilla_snapshot"] = snapshot(plantilla, reglas)
+        if exigir_representante:
+            GobernanzaProveedor.validar_datos(reglas, GobernanzaProveedor.datos_finales(None, data))
 
         # Defensa-en-profundidad (FASE 3): valida ANTES del CRUD para error claro
         num_doc = ProveedorBusinessService.normalize_document_number(
@@ -266,7 +277,9 @@ class ProveedorBusinessService:
         if not exigir_representante:
             pass
         elif tipo_persona == "JURIDICA":
-            if (
+            if not reglas.flag("requisitos", "representante"):
+                pass
+            elif (
                 not representante_data
                 or not str(representante_data.get("numero_documento", "")).strip()
             ):
@@ -278,7 +291,10 @@ class ProveedorBusinessService:
                         ]
                     }
                 )
-            if not str(representante_data.get("nombre_completo", "")).strip():
+            if (
+                representante_data
+                and not str(representante_data.get("nombre_completo", "")).strip()
+            ):
                 raise ValidationError(
                     {"representante": ["El Representante Legal requiere nombre completo."]}
                 )
@@ -307,8 +323,29 @@ class ProveedorBusinessService:
         return proveedor
 
     def actualizar_proveedor(self, proveedor, data):
-        """Orquesta la actualización de un proveedor con validaciones."""
+        """Orquesta la actualización de un proveedor con validaciones.
+
+        Gobernanza: rige la copia de la plantilla con la que se creo el proveedor (si cambia el
+        tipo de persona, la del tipo nuevo); las reglas de documento, regimen, retenciones y plazo
+        solo se aplican a los campos enviados. Un proveedor historico sin copia no se valida."""
+        data = dict(data)
+        data.pop("plantilla_uuid", None)
+        enviados = set(data)
         data = self._sanitize_retenciones(data, proveedor)
+        tipo = data.get("tipo_persona") or proveedor.tipo_persona
+        cambia_tipo = tipo != proveedor.tipo_persona
+        if cambia_tipo:
+            plantilla, reglas = resolver(tipo)
+            data["plantilla"] = plantilla
+            data["plantilla_snapshot"] = snapshot(plantilla, reglas)
+        else:
+            reglas = reglas_de_snapshot(proveedor.plantilla_snapshot)
+        if reglas is not None:
+            GobernanzaProveedor.validar_datos(
+                reglas,
+                GobernanzaProveedor.datos_finales(proveedor, data),
+                None if cambia_tipo else enviados,
+            )
 
         # Defensa-en-profundidad (FASE 3): excluye el UUID actual para evitar falso positivo
         num_doc = ProveedorBusinessService.normalize_document_number(

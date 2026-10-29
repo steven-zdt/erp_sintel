@@ -42,10 +42,14 @@ def _limpiar():
             normalized_data__razon_social__startswith=TAG
         ),
         lambda: _m("proveedores.ProveedorImportBatch").filter(filename__startswith=TAG),
+        lambda: _m("proveedores.PagoProveedor").filter(
+            cuenta_pagar__proveedor__razon_social__startswith=TAG
+        ),
         lambda: _m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG),
         lambda: _m("proveedores.Representante").filter(proveedor__razon_social__startswith=TAG),
         lambda: _m("contabilidad.ConfiguracionRetenciones").filter(nit_tercero__startswith="963"),
         lambda: _m("proveedores.Proveedor").filter(razon_social__startswith=TAG),
+        lambda: _m("proveedores.PlantillaProveedor").filter(nombre__startswith=TAG),
     ]
     for _ in range(4):
         pendientes = []
@@ -388,9 +392,7 @@ def run(ctx):
     )
 
     # edicion (PATCH/PUT)
-    for etiqueta, cuerpo in (
-        ("valor_pagado", {"valor_pagado": "1000000"}),
-    ):
+    for etiqueta, cuerpo in (("valor_pagado", {"valor_pagado": "1000000"}),):
         r = api("PATCH", f"{CXP}{cx_uuid}/", admin, json=cuerpo)
         d = _json(api("GET", f"{CXP}{cx_uuid}/", admin))
         chk(
@@ -604,6 +606,81 @@ def run(ctx):
         f"{r.status_code}",
     )
 
+    # ------------------------------------------------------------------ gobernanza (plantillas)
+    PLT = PRV + "plantillas/"
+    r = api("GET", PLT, visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente NATURAL y JURIDICA", {"NATURAL", "JURIDICA"} <= ambitos, str(ambitos)
+    )
+    r = api("POST", PLT, visor, json={"nombre": f"{TAG} x"})
+    chk("VISOR crear plantilla -> 403", r.status_code == 403)
+    r = api("GET", PLT + "esquema/", admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("GET", PLT + "aplicable/?tipo_persona=JURIDICA", admin)
+    chk(
+        "reglas aplicables a JURIDICA exigen representante",
+        r.status_code == 200 and _json(r)["parametros"]["requisitos"]["representante"],
+        f"{r.status_code}",
+    )
+    r = api(
+        "POST", PLT, admin, json={"nombre": f"{TAG} mal", "parametros": {"comercial": {"x": 1}}}
+    )
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "POST",
+        PLT,
+        admin,
+        json={
+            "nombre": f"{TAG} Plazo corto",
+            "ambito": "NATURAL",
+            "parametros": {"comercial": {"plazo_pago_max_dias": 30}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    nat = {
+        "tipo_persona": "NATURAL",
+        "tipo_documento": "CC",
+        "numero_documento": "963000009",
+        "razon_social": f"{TAG} Natural Plt",
+        "regimen_tributario": "NO_RESP",
+        "plazo_pago_dias": 60,
+        "plantilla_uuid": plt,
+    }
+    r = api("POST", PRV, admin, json=nat)
+    chk(
+        "proveedor bajo plantilla con plazo maximo 30, plazo 60 -> 400",
+        r.status_code == 400 and "plazo_pago_dias" in _json(r),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("POST", PRV, admin, json={**nat, "plazo_pago_dias": 30})
+    chk(
+        "proveedor con plazo 30 -> 201 con copia",
+        r.status_code == 201 and _json(r).get("plantilla_snapshot", {}).get("uuid") == plt,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("POST", f"{PLT}{plt}/duplicar/", admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    dup = _json(r).get("uuid")
+    r = api("POST", f"{PLT}{plt}/activar/", visor)
+    chk("VISOR activar plantilla -> 403", r.status_code == 403, f"{r.status_code}")
+    r = api("DELETE", f"{PLT}{dup}/", admin)
+    chk("eliminar borrador de plantilla -> 204", r.status_code == 204, f"{r.status_code}")
+
     # ------------------------------------------------------------------ borrado
     r = api("DELETE", f"{PRV}{pj_uuid}/", admin)
     chk("DELETE proveedor activo -> 4xx", c4(r), f"{r.status_code}")
@@ -626,6 +703,9 @@ def run(ctx):
         "la cxp sigue ahi",
         _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").exists(),
     )
+    _m("proveedores.PagoProveedor").filter(
+        cuenta_pagar__proveedor__numero_documento="963000001"
+    ).delete()
     _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").delete()
     api("PATCH", f"{PRV}{pn_uuid}/", admin, json={"activo": False})
     r = api("DELETE", f"{PRV}{pn_uuid}/", admin)

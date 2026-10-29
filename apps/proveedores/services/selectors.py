@@ -103,6 +103,7 @@ DETAIL_FIELDS = (
     "numero_cuenta",
     "activo",
     "observaciones",
+    "plantilla_snapshot",
     "created_at",
     "updated_at",
 )

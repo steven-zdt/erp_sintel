@@ -11,6 +11,45 @@ import uuid
 from django.db import models
 
 from apps.core.models import BaseModel
+from apps.proveedores.choices.ambito_plantilla import AMBITOS_PLANTILLA_PROVEEDOR
+
+
+class PlantillaProveedor(BaseModel):
+    """
+    Plantilla de gobernanza de un tipo de persona (NATURAL / JURIDICA): que datos debe traer el
+    proveedor, que documentos y regimenes admite y que retenciones puede declarar. Sus `parametros`
+    (JSON, ver services/plantilla_parametros.py) se editan desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL, NATURAL o JURIDICA). Duplicar crea una version nueva;
+    cada proveedor guarda una copia (`Proveedor.plantilla_snapshot`), asi editarla no altera el historico.
+    """
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True, editable=False)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(max_length=10, choices=AMBITOS_PLANTILLA_PROVEEDOR, default="GENERAL")
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Plantilla de proveedor"
+        verbose_name_plural = "Plantillas de proveedor"
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_proveedor_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_proveedor_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
 
 
 class Proveedor(BaseModel):
@@ -167,6 +206,18 @@ class Proveedor(BaseModel):
     rut_verificado_en = models.DateTimeField(
         null=True, blank=True, help_text="Cuando se cargo el RUT"
     )
+
+    # Gobernanza: plantilla con la que se registro el proveedor y copia congelada de sus reglas
+    # (editar la plantilla no cambia lo ya creado). Nullable solo por los proveedores historicos.
+    plantilla = models.ForeignKey(
+        "proveedores.PlantillaProveedor",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proveedores",
+        verbose_name="Plantilla de gobernanza",
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         verbose_name = "Proveedor"

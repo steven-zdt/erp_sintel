@@ -155,6 +155,12 @@ class ProveedorDetailSerializer(
         source="get_regimen_tributario_display", read_only=True
     )
     tipo_cuenta_display = serializers.CharField(source="get_tipo_cuenta_display", read_only=True)
+    plantilla_uuid = serializers.UUIDField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+        help_text="Plantilla de gobernanza (solo al crear). Si no viene se usa la vigente del tipo de persona.",
+    )
 
     class Meta:
         model = Proveedor
@@ -162,6 +168,7 @@ class ProveedorDetailSerializer(
         # validate()/Service Layer con sus propios mensajes y codigos (409).
         validators = []
         fields = DETAIL_FIELDS + (
+            "plantilla_uuid",
             "tipo_persona_display",
             "tipo_documento_display",
             "regimen_tributario_display",

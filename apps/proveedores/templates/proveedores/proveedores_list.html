@@ -1,7 +1,7 @@
 {# proveedores_list.html - Modulo de Proveedores y Cuentas por Pagar v3.9 #}
 {# Estructura FSD y Zero-JS en HTML. Orquestado por proveedores_main.js #}
 
-<div class="card border-0 shadow-none bg-transparent" data-module="proveedores">
+<div class="card border-0 shadow-none bg-transparent" data-module="proveedores" data-rol="{{ request.user.rol }}">
   {# Navegacion por Sub-tabs (Pills) #}
   <ul class="nav nav-pills mb-3 bg-light p-1 rounded-3 d-inline-flex" id="proveedores-subnav" role="tablist">
     <li class="nav-item" role="presentation">
@@ -38,6 +38,18 @@
               aria-controls="subtab-representantes"
               aria-selected="false">
         <i class="bi bi-person-check me-2"></i>Representantes
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link py-2 px-3 fw-semibold border-0"
+              id="subtab-plantillas-btn"
+              data-bs-toggle="tab"
+              data-bs-target="#subtab-plantillas"
+              type="button"
+              role="tab"
+              aria-controls="subtab-plantillas"
+              aria-selected="false">
+        <i class="bi bi-sliders me-2"></i>Reglas por tipo de persona
       </button>
     </li>
   </ul>
@@ -195,6 +207,37 @@
     {# ── TAB 3: Representantes ──────────────────────────────────────── #}
     <div class="tab-pane fade" id="subtab-representantes" role="tabpanel" aria-labelledby="subtab-representantes-btn">
       {% include 'proveedores/partials/representantes_directory.html' %}
+    </div>
+
+    {# ── TAB 4: Reglas por tipo de persona (plantillas de gobernanza) ───── #}
+    <div class="tab-pane fade" id="subtab-plantillas" role="tabpanel" aria-labelledby="subtab-plantillas-btn">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <div class="me-auto">
+          <h6 class="mb-0"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de persona</h6>
+          <div class="text-muted small">Qué debe traer un proveedor natural o jurídico para registrarse, qué documentos y regímenes admite, hasta qué tarifa de retención puede declarar y el plazo de pago máximo. Los proveedores ya creados conservan la regla con la que se registraron.</div>
+        </div>
+        {% if request.user.rol == "ADMIN" %}
+        <button type="button" class="btn btn-primary btn-sm" id="proveedor-plantilla-nueva">
+          <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+        </button>
+        {% endif %}
+      </div>
+      <div id="proveedor-plantillas-lista" class="table-responsive"></div>
+
+      <div class="offcanvas offcanvas-end" tabindex="-1" id="proveedor-plantilla-offcanvas" aria-labelledby="proveedor-plantilla-offcanvas-titulo" style="width: min(720px, 100vw);">
+        <div class="offcanvas-header border-bottom">
+          <h6 class="offcanvas-title" id="proveedor-plantilla-offcanvas-titulo">Plantilla</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+        </div>
+        <div class="offcanvas-body">
+          <div id="proveedor-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <form id="proveedor-plantilla-form" novalidate></form>
+        </div>
+        <div class="offcanvas-footer border-top p-3 d-flex gap-2 justify-content-end">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="proveedor-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>

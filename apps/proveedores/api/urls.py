@@ -9,6 +9,7 @@ import logging
 
 from rest_framework.routers import DefaultRouter
 
+from .plantillas import PlantillaProveedorViewSet
 from .viewsets import CuentasPagarViewSet, ProveedorViewSet, RepresentanteViewSet
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,9 @@ router.register(r"cuentas-pagar", CuentasPagarViewSet, basename="cuentas-pagar")
 # Sub-modulo Representantes (v3.17.0)
 # Endpoint: /api/v1/proveedores/representantes/ + filtro ?proveedor_uuid=...
 router.register(r"representantes", RepresentanteViewSet, basename="representante")
+
+# Plantillas de gobernanza por tipo de persona (reglas editables)
+router.register(r"plantillas", PlantillaProveedorViewSet, basename="plantillas-proveedor")
 
 # ViewSet principal de proveedores — SIEMPRE AL FINAL con prefijo vacio
 router.register(r"", ProveedorViewSet, basename="proveedor")
