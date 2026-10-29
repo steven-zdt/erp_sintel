@@ -31,7 +31,7 @@ from apps.facturas.models import (
     NotaCredito,
 )
 from apps.facturas.services.crud_service import FacturaCRUDService
-from apps.facturas.services.plantilla_service import GobernanzaFactura
+from apps.facturas.services.plantilla_service import GobernanzaFactura, identificar, snapshot
 
 # Importación segura para Document Ingest Pipeline Universal
 try:
@@ -604,7 +604,20 @@ class FacturaBusinessService:
                 "message": "Numero, NIT Emisor y NIT Receptor son obligatorios.",
             }, 422
 
+        # Gobernanza: se identifica el documento (venta, compra, nota credito, nota debito o sin
+        # identificar: el tipo UBL y el rol de la empresa) y se procesa bajo la plantilla de ese tipo.
+        es_nota_debito = "debitnote" in doc_type_normalized or doc_type_normalized in {
+            "nd",
+            "nota_debito",
+        }
+        tipo_documento = "NC" if is_credit_note else "ND" if es_nota_debito else "FE"
+        naturaleza = FacturaBusinessService._resolver_naturaleza(
+            emisor_nit_raw, receptor_nit_raw, empresa_instance.nit
+        )
+        ambito, plantilla, reglas = identificar(tipo_documento, naturaleza)
+
         # Validar pertenencia del NIT (DIAN) - Fase 1
+        aceptar_ajena = aceptar_ajena or reglas.flag("identificacion", "admite_documento_ajeno")
         if (
             not aceptar_ajena
             and not same_nit(emisor_nit_raw, empresa_instance.nit)
@@ -615,11 +628,6 @@ class FacturaBusinessService:
             raise DjangoValidationError(
                 "El NIT de la empresa actual no coincide con el emisor ni con el receptor del documento."
             )
-
-        # Determinar naturaleza usando empresa_instance.nit (None = ambiguo, "Revisar")
-        naturaleza = FacturaBusinessService._resolver_naturaleza(
-            emisor_nit_raw, receptor_nit_raw, empresa_instance.nit
-        )
 
         # Cascading Security
         if naturaleza == Factura.Naturaleza.COMPRA and not is_credit_note and not aceptar_ajena:
@@ -822,13 +830,34 @@ class FacturaBusinessService:
         # Determinar tipo de factura
         if is_credit_note:
             tipo = Factura.TipoFactura.NC
-        elif "debitnote" in doc_type.lower():
+        elif es_nota_debito:
             tipo = Factura.TipoFactura.ND
         else:
             tipo = Factura.TipoFactura.FE
 
         # Estado: importadas se marcan como ACEPTADA
         estado = dto.get("estado") or Factura.Estado.ACEPTADA
+
+        # Gobernanza: lo que la plantilla del tipo de documento exige para recibirlo
+        original_encontrada = False
+        if tipo == Factura.TipoFactura.ND:
+            referencia_nd = dto.get("referencia") or {}
+            ref_cufe_nd = referencia_nd.get("cufe") or dto.get("ref_factura_cufe")
+            ref_numero_nd = referencia_nd.get("numero") or dto.get("ref_factura_numero")
+            original_encontrada = bool(
+                (ref_cufe_nd and Factura.objects.filter(cufe=ref_cufe_nd).exists())
+                or (ref_numero_nd and Factura.objects.filter(numero=ref_numero_nd).exists())
+            )
+        try:
+            GobernanzaFactura.validar_carga(
+                reglas, tipo=tipo, cufe=cufe, original_encontrada=original_encontrada
+            )
+        except DRFValidationError as exc:
+            return {
+                "error": "plantilla_exige_requisitos",
+                "message": f"El documento no cumple la plantilla de {ambito}.",
+                "detalle": exc.detail,
+            }, 422
 
         factura_original_para_nc = None
         if tipo == Factura.TipoFactura.NC:
@@ -893,6 +922,8 @@ class FacturaBusinessService:
             "tipo": tipo,
             "estado": estado,
             "naturaleza": naturaleza,
+            "plantilla": plantilla,
+            "plantilla_snapshot": snapshot(plantilla, reglas, ambito),
             # Facturas Hub FASE 7-8: guardar_desde_dto() es el unico punto
             # de persistencia alcanzable desde importacion XML/upload
             # (confirmado en docs/facturas/FACTURAS_HUB_BASELINE.md §1) --

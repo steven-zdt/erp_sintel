@@ -1,8 +1,8 @@
 // @ts-nocheck — Vanilla JS con namespace global window.Sintel (no TypeScript)
 /**
- * Plantillas de gobernanza de factura (modal "Reglas por naturaleza de factura").
+ * Plantillas de gobernanza de factura (modal "Reglas por tipo de documento").
  *
- * Lista las plantillas de cada naturaleza y arma el formulario de edicion a partir del esquema
+ * Lista las plantillas de cada tipo de documento y arma el formulario de edicion a partir del esquema
  * que publica la API (`GET facturas/plantillas/esquema/`): asi un parametro nuevo del backend
  * aparece en pantalla sin tocar este archivo. ADMIN edita; OPERADOR solo consulta.
  * Todo el DOM se construye con textContent (nunca innerHTML con datos del servidor).
@@ -89,7 +89,7 @@
         }
         const tabla = el('table', 'table table-sm table-hover align-middle');
         const cab = tabla.createTHead().insertRow();
-        ['Plantilla', 'Naturaleza', 'Estado', 'Vigente desde', 'Facturas', ''].forEach((t) => cab.appendChild(el('th', t === 'Facturas' ? 'text-end' : '', t)));
+        ['Plantilla', 'Tipo de documento', 'Estado', 'Vigente desde', 'Facturas', ''].forEach((t) => cab.appendChild(el('th', t === 'Facturas' ? 'text-end' : '', t)));
         const cuerpo = tabla.createTBody();
         plantillas.forEach((p) => {
             const tr = cuerpo.insertRow();
@@ -178,7 +178,7 @@
         colNombre.append(labNombre, inpNombre);
 
         const colAmbito = el('div', 'col-sm-5');
-        const labAmbito = el('label', 'form-label small mb-1', 'Naturaleza');
+        const labAmbito = el('label', 'form-label small mb-1', 'Tipo de documento');
         labAmbito.htmlFor = 'fac-plantilla-ambito';
         const selAmbito = el('select', 'form-select form-select-sm');
         selAmbito.id = 'fac-plantilla-ambito';

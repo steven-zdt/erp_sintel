@@ -8,6 +8,7 @@ import copy
 import datetime
 
 import pytest
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
@@ -32,7 +33,8 @@ EMISION = timezone.make_aware(datetime.datetime(2026, 3, 10, 9, 0))
 
 
 def _parametros(ambito, **cambios):
-    p = copy.deepcopy(PlantillaFactura.objects.get(ambito=ambito, activa=True).parametros)
+    base = PlantillaFactura.objects.get(ambito=ambito, activa=True).parametros
+    p = copy.deepcopy(ReglasFactura(base).datos)  # completa las secciones que la siembra no trae
     for seccion, valores in cambios.items():
         p[seccion].update(valores)
     return p
@@ -322,3 +324,111 @@ def test_api_crud_permisos_y_aplicable(api_admin, api_operador, api_visor):
     assert r.json()["parametros"]["pago"]["exige_sede"] is True
     r = api_operador.get(PLANTILLAS + "esquema/")
     assert r.status_code == 200 and r.json()["esquema"]
+
+
+# ── Reconocimiento del documento al cargarlo ───────────────────────────────────────────────────
+
+NIT_TERCERO = "800987654"
+
+
+def _dto(empresa, tipo_ubl="Invoice", numero="CARGA-1", emisor=None, receptor=None, **extra):
+    """DTO minimo de un documento UBL ya parseado."""
+    return {
+        "document_type": tipo_ubl,
+        "numero": numero,
+        "fecha_emision": "2026-03-10T09:00:00-05:00",
+        "emisor": {"nit": emisor or empresa.nit, "razon_social": "Emisor"},
+        "receptor": {"nit": receptor or NIT_TERCERO, "razon_social": "Receptor"},
+        "totales": {"subtotal": 100, "impuestos": 19, "total": 119, "moneda": "COP"},
+        "identificadores": {"cufe": f"CUFE-{numero}-" + "x" * 20},
+        **extra,
+    }
+
+
+def _cargar(dto, **kw):
+    return FacturaBusinessService.guardar_desde_dto(dto, **kw)
+
+
+@pytest.mark.django_db
+def test_siembra_incluye_notas_credito_y_debito():
+    ambitos = set(PlantillaFactura.objects.filter(activa=True).values_list("ambito", flat=True))
+    assert {"NOTA_CREDITO", "NOTA_DEBITO"} <= ambitos
+
+
+@pytest.mark.django_db
+def test_la_carga_identifica_venta_compra_y_sin_identificar(empresa):
+    res, st = _cargar(_dto(empresa, numero="ID-V"))
+    assert st in (200, 201), res
+    venta = Factura.objects.get(numero="ID-V")
+    assert venta.naturaleza == "VENTA"
+    assert venta.plantilla_snapshot["identificado_como"] == "VENTA"
+    assert venta.plantilla.ambito == "VENTA"
+
+    res, st = _cargar(_dto(empresa, numero="ID-C", emisor=NIT_TERCERO, receptor=empresa.nit))
+    assert st in (200, 201), res
+    compra = Factura.objects.get(numero="ID-C")
+    assert compra.naturaleza == "COMPRA"
+    assert compra.plantilla.ambito == "COMPRA"
+
+    # ni emisor ni receptor son la empresa: solo entra si el usuario lo acepta, sin naturaleza
+    ajena = _dto(empresa, numero="ID-A", emisor=NIT_TERCERO, receptor="800111222")
+    with pytest.raises(DjangoValidationError):
+        _cargar(ajena)
+    res, st = _cargar(ajena, aceptar_ajena=True)
+    assert st in (200, 201), res
+    rev = Factura.objects.get(numero="ID-A")
+    assert rev.naturaleza is None
+    assert rev.plantilla_snapshot["identificado_como"] == "GENERAL"
+
+
+@pytest.mark.django_db
+def test_la_nota_debito_se_reconoce_y_usa_su_plantilla(empresa):
+    res, st = _cargar(_dto(empresa, "DebitNote", "ID-ND"))
+    assert st in (200, 201), res
+    nd = Factura.objects.get(numero="ID-ND")
+    assert nd.tipo == "ND"
+    assert nd.plantilla.ambito == "NOTA_DEBITO"
+    assert nd.plantilla_snapshot["identificado_como"] == "NOTA_DEBITO"
+
+
+@pytest.mark.django_db
+def test_la_nota_credito_se_reconoce_y_exige_su_factura_original(empresa):
+    _cargar(_dto(empresa, numero="ORIG-1"))
+    original = Factura.objects.get(numero="ORIG-1")
+    sin_original = _dto(empresa, "CreditNote", "ID-NC0")
+    res, st = _cargar(sin_original)
+    assert st == 422 and res["error"] == "missing_invoice"
+
+    nc = _dto(empresa, "CreditNote", "ID-NC1", referencia={"numero": "ORIG-1"})
+    res, st = _cargar(nc)
+    assert st in (200, 201), res
+    fila = Factura.objects.get(numero="ID-NC1")
+    assert fila.tipo == "NC" and fila.plantilla.ambito == "NOTA_CREDITO"
+    assert NotaCredito.objects.filter(factura=original).exists()
+
+
+@pytest.mark.django_db
+def test_la_plantilla_del_tipo_manda_en_la_carga(empresa):
+    _nueva_plantilla("NOTA_DEBITO", identificacion={"exige_factura_original": True})
+    res, st = _cargar(_dto(empresa, "DebitNote", "ND-SIN"))
+    assert st == 422 and res["error"] == "plantilla_exige_requisitos", res
+    assert not Factura.objects.filter(numero="ND-SIN").exists()
+
+    _cargar(_dto(empresa, numero="ND-ORIG"))
+    res, st = _cargar(_dto(empresa, "DebitNote", "ND-CON", referencia={"numero": "ND-ORIG"}))
+    assert st in (200, 201), res
+
+    # La plantilla de venta no exige lo mismo: la nota debito no arrastra reglas de otro tipo
+    _nueva_plantilla("VENTA", identificacion={"exige_cufe": True})
+    sin_cufe = _dto(empresa, numero="V-SIN-CUFE")
+    sin_cufe["identificadores"] = {}
+    res, st = _cargar(sin_cufe)
+    assert st == 422 and "cufe" in str(res["detalle"]), res
+
+
+@pytest.mark.django_db
+def test_la_plantilla_puede_admitir_documentos_ajenos(empresa):
+    _nueva_plantilla("GENERAL", identificacion={"admite_documento_ajeno": True})
+    res, st = _cargar(_dto(empresa, numero="AJ-1", emisor=NIT_TERCERO, receptor="800111222"))
+    assert st in (200, 201), res
+    assert Factura.objects.get(numero="AJ-1").naturaleza is None

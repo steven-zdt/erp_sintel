@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import ValidationError
 
-from apps.facturas.choices.ambito_plantilla import AMBITO_GENERAL
+from apps.facturas.choices.ambito_plantilla import AMBITO_GENERAL, ambito_de
 from apps.facturas.models import PlantillaFactura
 from apps.facturas.services.plantilla_parametros import (
     CODIGOS_AMBITO,
@@ -55,9 +55,24 @@ def resolver(tipo: str | None = None, plantilla_uuid=None):
     return general, ReglasFactura(general.parametros if general else None)
 
 
-def snapshot(plantilla, reglas: ReglasFactura) -> dict:
-    """Copia inmutable de la regla usada (se guarda con la factura)."""
+def identificar(tipo: str | None, naturaleza: str | None):
+    """Identifica el documento cargado (venta, compra, nota credito, nota debito o sin identificar)
+    y devuelve (ambito, plantilla | None, ReglasFactura) con las que se procesa.
+
+    Se compara el documento con las plantillas: el tipo UBL (NC / ND) y el rol de la empresa
+    (emisor = venta, receptor = compra) deciden el ambito; la plantilla vigente de ese ambito manda y,
+    si no hay, la general o los valores por defecto."""
+    ambito = ambito_de(tipo, naturaleza)
+    plantilla, reglas = resolver(ambito)
+    return ambito, plantilla, reglas
+
+
+def snapshot(plantilla, reglas: ReglasFactura, identificado_como: str | None = None) -> dict:
+    """Copia inmutable de la regla usada (se guarda con la factura). `identificado_como` es el
+    ambito con el que se reconocio el documento al cargarlo."""
     return {
+        "identificado_como": identificado_como
+        or (plantilla.ambito if plantilla else AMBITO_GENERAL),
         "uuid": str(plantilla.uuid) if plantilla else None,
         "nombre": plantilla.nombre if plantilla else SIN_PLANTILLA,
         "version": plantilla.version if plantilla else None,
@@ -156,6 +171,21 @@ class GobernanzaFactura:
             ):
                 errores["forma_pago"] = (
                     "Este tipo de factura exige la forma de pago para registrar el pago."
+                )
+        if errores:
+            raise ValidationError(errores)
+
+    @staticmethod
+    def validar_carga(reglas: ReglasFactura, *, tipo: str, cufe, original_encontrada: bool) -> None:
+        """Lo que la plantilla del tipo de documento exige para recibirlo. Se aplica solo a la carga
+        (importacion de XML / correo): la nota credito siempre exige su factura original."""
+        errores = {}
+        if reglas.flag("identificacion", "exige_cufe") and not cufe:
+            errores["cufe"] = "Este tipo de documento exige el CUFE / CUDE."
+        if tipo == "ND" and reglas.flag("identificacion", "exige_factura_original"):
+            if not original_encontrada:
+                errores["factura_original"] = (
+                    "Esta nota débito exige su factura original y no está en el sistema."
                 )
         if errores:
             raise ValidationError(errores)

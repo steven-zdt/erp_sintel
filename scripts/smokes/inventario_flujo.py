@@ -732,11 +732,23 @@ def run(ctx):
     ):
         r = api("POST", TRAS, admin, json={**tb, **malo})
         chk(f"traslado {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
-    r = api("POST", TRAS, admin, json=tb)
-    chk("crear traslado -> 201", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    # Politica de aprobacion: lo que solicita un OPERADOR nace SOLICITADO y lo aprueba un ADMIN;
+    # lo que crea un ADMIN queda aprobado solo.
+    operador = ctx.operador
+    r = api("POST", TRAS, operador, json=tb)
+    chk("crear traslado (OPERADOR) -> 201", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
     t = _json(r)
     t_uuid = t.get("uuid")
     chk("nace SOLICITADO", t.get("estado") == "SOLICITADO")
+    r = api("POST", TRAS, admin, json={**tb, "cantidad": "1"})
+    chk(
+        "traslado creado por un ADMIN nace APROBADO",
+        r.status_code == 201 and _json(r).get("estado") == "APROBADO",
+        f"{r.status_code} {r.text[:150]}",
+    )
+    t_admin = _json(r).get("uuid")
+    if t_admin:
+        api("POST", f"{TRAS}{t_admin}/cancelar/", admin)
     chk(
         "traslados lista/detalle -> 200",
         api("GET", TRAS, admin).status_code == 200
@@ -748,8 +760,12 @@ def run(ctx):
     chk("traslado uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
     r = api("GET", TRAS + "?estado=zz", admin)
     chk("traslados estado basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
-    r = api("POST", f"{TRAS}{t_uuid}/aprobar/", admin)
-    chk("aprobar el propio traslado -> 4xx", c4(r), f"{r.status_code} {r.text[:120]}")
+    r = api("POST", f"{TRAS}{t_uuid}/aprobar/", operador)
+    chk(
+        "el solicitante (OPERADOR) no aprueba su traslado -> 4xx",
+        c4(r),
+        f"{r.status_code} {r.text[:120]}",
+    )
     r = api("POST", f"{TRAS}{t_uuid}/enviar/", admin)
     chk("enviar sin aprobar -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
     r = api("POST", f"{TRAS}{t_uuid}/recibir/", admin)
@@ -811,7 +827,7 @@ def run(ctx):
         "traslado mayor al stock de la sede origen -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}"
     )
     # el stock baja despues de aprobar -> el envio lo rechaza
-    r = api("POST", TRAS, admin, json={**tb, "cantidad": "15"})
+    r = api("POST", TRAS, operador, json={**tb, "cantidad": "15"})
     t2 = _json(r).get("uuid")
     chk("traslado de 15 (hay 20 en origen) -> 201", r.status_code == 201, f"{r.status_code}")
     api("POST", f"{TRAS}{t2}/aprobar/", aprobador)

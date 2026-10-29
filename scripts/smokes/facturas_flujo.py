@@ -150,6 +150,13 @@ def run(ctx):
     F = _m("facturas.Factura")
     fv = F.filter(numero=num_v).first()
     chk("VENTA persistida con naturaleza VENTA", fv is not None and fv.naturaleza == "VENTA")
+    chk(
+        "al cargarla se reconoce como VENTA y usa su plantilla",
+        fv is not None
+        and (fv.plantilla_snapshot or {}).get("identificado_como") == "VENTA"
+        and fv.plantilla is not None
+        and fv.plantilla.ambito == "VENTA",
+    )
     if fv is None:
         print("   sin factura base: se omite el resto")
         return
@@ -173,6 +180,10 @@ def run(ctx):
     chk("upload COMPRA -> 200/201", rc.status_code in (200, 201), rc.text[:300])
     fc = F.filter(numero=num_c).first()
     chk("COMPRA con naturaleza COMPRA", fc is not None and fc.naturaleza == "COMPRA")
+    chk(
+        "al cargarla se reconoce como COMPRA y usa su plantilla",
+        fc is not None and (fc.plantilla_snapshot or {}).get("identificado_como") == "COMPRA",
+    )
 
     r = _subir(
         api,
@@ -418,8 +429,8 @@ def run(ctx):
     chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
     ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
     chk(
-        "hay plantilla vigente GENERAL, VENTA y COMPRA",
-        {"GENERAL", "VENTA", "COMPRA"} <= ambitos,
+        "hay plantilla vigente GENERAL, VENTA, COMPRA, NOTA_CREDITO y NOTA_DEBITO",
+        {"GENERAL", "VENTA", "COMPRA", "NOTA_CREDITO", "NOTA_DEBITO"} <= ambitos,
         str(ambitos),
     )
     chk(

@@ -2,9 +2,10 @@
 Parametros editables de las plantillas de gobernanza de factura.
 
 Una factura es un documento fiscal que llega de la DIAN (XML) o nace de una venta: sus datos fiscales
-no se discuten. Lo que gobierna la plantilla es la **gestion** de la factura dentro del ERP: que se
-exige al registrar su pago, que fechas de pago se admiten, cuando se puede anular y si una nota credito
-por el total la anula.
+no se discuten. Al cargarla, el sistema la **identifica** (factura de venta, de compra, nota credito o
+nota debito) y la procesa bajo la plantilla de ese tipo. La plantilla gobierna que se exige para
+recibirla (`identificacion`) y su **gestion** dentro del ERP: que se exige al registrar su pago, que
+fechas de pago se admiten, cuando se puede anular y si una nota credito por el total la anula.
 
 `ESQUEMA` describe cada campo (etiqueta, unidad, ayuda): la UI arma el formulario a partir de el,
 asi agregar un parametro nuevo no exige tocar HTML ni JS. `parametros_defecto()` es el comportamiento
@@ -21,6 +22,36 @@ CODIGOS_AMBITO = tuple(codigo for codigo, _ in AMBITOS_PLANTILLA_FACTURA)
 
 # tipo: "pct" (porcentaje, 0-100), "pesos", "dias", "cantidad", "bool".
 ESQUEMA = [
+    {
+        "seccion": "identificacion",
+        "titulo": "Qué se exige para recibir el documento",
+        "campos": [
+            {
+                "clave": "exige_cufe",
+                "etiqueta": "Exigir el CUFE / CUDE",
+                "tipo": "bool",
+                "ayuda": "Se rechaza el documento que llega sin su código único de la DIAN.",
+            },
+            {
+                "clave": "exige_factura_original",
+                "etiqueta": "Exigir la factura original",
+                "tipo": "bool",
+                "ayuda": (
+                    "Una nota débito sin su factura original en el sistema se rechaza. "
+                    "La nota crédito siempre la exige."
+                ),
+            },
+            {
+                "clave": "admite_documento_ajeno",
+                "etiqueta": "Admitir documentos ajenos a la empresa",
+                "tipo": "bool",
+                "ayuda": (
+                    "Cargar un documento donde la empresa no es emisor ni receptor: "
+                    "queda en «Revisar», sin naturaleza."
+                ),
+            },
+        ],
+    },
     {
         "seccion": "pago",
         "titulo": "Registro del pago",
@@ -101,6 +132,11 @@ def parametros_defecto() -> dict:
     """El comportamiento de siempre: fecha de pago obligatoria y sin futuros ni anteriores a la
     emision, la nota credito total anula, y nada mas se exige."""
     return {
+        "identificacion": {
+            "exige_cufe": False,
+            "exige_factura_original": False,
+            "admite_documento_ajeno": False,
+        },
         "pago": {
             "exige_fecha_pago": True,
             "admite_fecha_futura": False,

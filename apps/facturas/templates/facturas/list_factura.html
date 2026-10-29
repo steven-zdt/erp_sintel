@@ -68,7 +68,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
           {% endif %}
           <li>
             <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-fac-plantillas">
-              <i class="bi bi-sliders me-2"></i>Reglas por naturaleza de factura
+              <i class="bi bi-sliders me-2"></i>Reglas por tipo de documento
             </button>
           </li>
         </ul>
@@ -149,13 +149,13 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h5 class="modal-title" id="modal-fac-plantillas-titulo"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por naturaleza de factura</h5>
+        <h5 class="modal-title" id="modal-fac-plantillas-titulo"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de documento</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
       </div>
       <div class="modal-body">
         <div id="fac-plantillas-vista-lista">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-            <div class="me-auto text-muted small">Cómo se gestiona una factura de venta o de compra dentro del ERP: qué se exige al registrar su pago, qué fechas de pago se admiten y cuándo se anula. Los datos fiscales vienen de la DIAN y no se tocan. Las facturas ya cargadas conservan la regla con la que llegaron.</div>
+            <div class="me-auto text-muted small">Al cargar un documento el sistema lo reconoce como factura de venta, factura de compra, nota crédito o nota débito y lo procesa con la plantilla de ese tipo: qué se exige para recibirlo, qué se exige al registrar su pago y cuándo se anula. Los datos fiscales vienen de la DIAN y no se tocan. Los documentos ya cargados conservan la regla con la que llegaron.</div>
             {% if request.user.rol == "ADMIN" %}
             <button type="button" class="btn btn-primary btn-sm" id="fac-plantilla-nueva">
               <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
