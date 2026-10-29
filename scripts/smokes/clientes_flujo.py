@@ -46,6 +46,7 @@ def _limpiar():
             + ["962000001", "962000002"]
         ),
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
+        lambda: _m("clientes.PlantillaCliente").filter(nombre__startswith=TAG),
     ]
     for _ in range(4):
         pendientes = []
@@ -257,7 +258,10 @@ def run(ctx):
         ("razon social vacia", {"razon_social": ""}),
         ("email invalido", {"email": "zz"}),
         ("tipo_persona invalido", {"tipo_persona": "ZZ"}),
-        ("retefuente 101", {"es_retenedor": True, "aplica_retefuente": True, "retefuente_porcentaje": "101"}),
+        (
+            "retefuente 101",
+            {"es_retenedor": True, "aplica_retefuente": True, "retefuente_porcentaje": "101"},
+        ),
     ):
         r = api("PATCH", f"{CLI}{cn_uuid}/", admin, json=malo)
         chk(f"PATCH cliente {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
@@ -578,6 +582,98 @@ def run(ctx):
     ):
         r = api("GET", CAR + ruta, admin)
         chk(f"cartera {ruta} sin 5xx", r.status_code < 500, f"{r.status_code}")
+
+    # ------------------------------------------------------------------ gobernanza (plantillas)
+    PLT = CLI + "plantillas/"
+    r = api("GET", PLT, visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente NATURAL y JURIDICA", {"NATURAL", "JURIDICA"} <= ambitos, str(ambitos)
+    )
+    chk(
+        "VISOR crear plantilla -> 403",
+        api("POST", PLT, visor, json={"nombre": f"{TAG} x"}).status_code == 403,
+    )
+    r = api("GET", PLT + "esquema/", admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("GET", PLT + "aplicable/?tipo_persona=JURIDICA", admin)
+    chk(
+        "reglas aplicables a JURIDICA exigen representante",
+        r.status_code == 200 and _json(r)["parametros"]["requisitos"]["representante_legal"],
+        f"{r.status_code}",
+    )
+    r = api(
+        "POST", PLT, admin, json={"nombre": f"{TAG} mal", "parametros": {"retenciones": {"x": 1}}}
+    )
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "POST",
+        PLT,
+        admin,
+        json={
+            "nombre": f"{TAG} Exige ciudad",
+            "ambito": "NATURAL",
+            "parametros": {"requisitos": {"ciudad": True}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    r = api(
+        "POST",
+        CLI,
+        admin,
+        json={
+            **nat,
+            "numero_documento": "962000003",
+            "razon_social": f"{TAG} Plt",
+            "plantilla_uuid": plt,
+        },
+    )
+    chk(
+        "cliente bajo plantilla que exige ciudad, sin ciudad -> 400",
+        r.status_code == 400 and "ciudad" in _json(r),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api(
+        "POST",
+        CLI,
+        admin,
+        json={
+            **nat,
+            "numero_documento": "962000003",
+            "razon_social": f"{TAG} Plt",
+            "ciudad": "Bogota",
+            "plantilla_uuid": plt,
+        },
+    )
+    chk(
+        "cliente bajo esa plantilla con ciudad -> 201 con copia",
+        r.status_code == 201 and _json(r).get("plantilla_snapshot", {}).get("uuid") == plt,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("POST", f"{PLT}{plt}/duplicar/", admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    r = api("POST", f"{PLT}{plt}/activar/", visor)
+    chk("VISOR activar plantilla -> 403", r.status_code == 403, f"{r.status_code}")
+    r = api(
+        "DELETE",
+        f"{PLT}{_json(api('POST', f'{PLT}{plt}/duplicar/', admin, json={})).get('uuid')}/",
+        admin,
+    )
+    chk("eliminar borrador de plantilla -> 204", r.status_code == 204, f"{r.status_code}")
 
     # ------------------------------------------------------------------ borrado
     r = api("DELETE", f"{CLI}{cn_uuid}/", admin)

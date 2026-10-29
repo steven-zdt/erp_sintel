@@ -62,6 +62,46 @@
     };
 
     /**
+     * Resume bajo el tipo de persona lo que la plantilla de gobernanza exige o no admite
+     * (GET clientes/plantillas/aplicable/). Solo informa: el servidor es quien valida.
+     */
+    async function mostrarReglasDelTipo(sel) {
+        const caja = d.getElementById('cliente-reglas-tipo');
+        if (!caja) return;
+        const tipo = sel.value;
+        caja.textContent = '';
+        if (!tipo) return;
+        try {
+            const res = await w.Sintel.Core.Http.request(
+                'GET', '/api/v1/clientes/plantillas/aplicable/?tipo_persona=' + encodeURIComponent(tipo));
+            if (!res.ok || tipo !== sel.value) return;
+            const p = res.data.parametros;
+            const ETIQ = {
+                nombre_comercial: 'nombre comercial', email: 'correo', telefono: 'teléfono',
+                direccion: 'dirección', ciudad: 'ciudad', departamento: 'departamento',
+                representante_legal: 'representante legal', contacto_comercial: 'contacto comercial',
+                cuenta_bancaria: 'cuenta bancaria',
+            };
+            const avisos = [];
+            const exige = Object.keys(ETIQ).filter((k) => p.requisitos[k]).map((k) => ETIQ[k]);
+            if (exige.length) avisos.push('exige ' + exige.join(', '));
+            const docs = { cc: 'CC', ce: 'CE', nit: 'NIT', pa: 'PA' };
+            const admitidos = Object.keys(docs).filter((k) => p.documento[k]);
+            if (admitidos.length < 4) avisos.push('documentos admitidos: ' + admitidos.map((k) => docs[k]).join(', '));
+            const regs = { simple: 'Simple', ordinario: 'Ordinario', no_resp: 'No responsable de IVA' };
+            const okRegs = Object.keys(regs).filter((k) => p.tributario[k]);
+            if (okRegs.length < 3) avisos.push('regímenes admitidos: ' + okRegs.map((k) => regs[k]).join(', '));
+            if (!p.retenciones.retenedor_permitido) avisos.push('no puede ser agente retenedor');
+            if (avisos.length) {
+                const nombre = res.data.plantilla ? res.data.plantilla.nombre : 'Regla por defecto';
+                caja.textContent = nombre + ': ' + avisos.join('; ') + '.';
+            }
+        } catch (err) {
+            // Informativo: si falla no se bloquea el formulario.
+        }
+    }
+
+    /**
      * Recolectar datos del formulario
      * Zero Trust: recoleccion manual campo por campo (no FormData para evitar
      * que inputs ocultos o checkboxes desactivados contaminen el payload).
@@ -502,6 +542,10 @@
         // Al elegir el tipo de persona se sugiere el documento habitual (solo si aun esta vacio).
         const selPersona = d.querySelector(DOM.fields.tipo_persona);
         const selDocumento = d.querySelector(DOM.fields.tipo_documento);
+        if (selPersona) {
+            selPersona.addEventListener('change', () => mostrarReglasDelTipo(selPersona));
+            mostrarReglasDelTipo(selPersona);
+        }
         if (selPersona && selDocumento) {
             selPersona.addEventListener('change', () => {
                 if (selDocumento.value) return;

@@ -6,6 +6,7 @@ import logging
 
 from rest_framework.routers import DefaultRouter
 
+from .plantillas import PlantillaClienteViewSet
 from .viewsets import CarteraViewSet, ClienteViewSet, ContactoClienteViewSet
 
 logger = logging.getLogger(__name__)
@@ -18,6 +19,7 @@ router = DefaultRouter()
 # Registrar primero la ruta especifica para ContactoCliente y Cartera.
 router.register(r"contactos", ContactoClienteViewSet, basename="contacto")
 router.register(r"cartera", CarteraViewSet, basename="cartera")
+router.register(r"plantillas", PlantillaClienteViewSet, basename="plantillas-cliente")
 
 # Registrar con prefijo vacio despues de las rutas especificas.
 router.register(r"", ClienteViewSet, basename="cliente")
@@ -25,7 +27,9 @@ router.register(r"", ClienteViewSet, basename="cliente")
 urlpatterns = router.urls
 
 if urlpatterns:
-    logger.debug(f"[OK] ClienteViewSet registrado correctamente. URLs generadas: {len(urlpatterns)}")
+    logger.debug(
+        f"[OK] ClienteViewSet registrado correctamente. URLs generadas: {len(urlpatterns)}"
+    )
     for url_pattern in urlpatterns:
         logger.debug(f"  - {url_pattern.pattern} -> {getattr(url_pattern, 'name', 'N/A')}")
 else:

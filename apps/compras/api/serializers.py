@@ -62,6 +62,9 @@ class PlantillaOrdenCompraSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = ("id", "uuid", "created_at", "updated_at")
+        # La unicidad de la plantilla por defecto (UniqueConstraint condicional) la resuelve el
+        # servicio; el validador automatico de DRF exigiria tipo_documento y por_defecto en un PATCH.
+        validators = []
 
     def to_representation(self, instance):
         datos = super().to_representation(instance)

@@ -241,6 +241,12 @@ class ClienteDetailSerializer(
         "Si viene, es la lista completa.",
     )
     cuentas = serializers.SerializerMethodField()
+    plantilla_uuid = serializers.UUIDField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+        help_text="Plantilla de gobernanza (solo al crear). Si no viene se usa la vigente del tipo de persona.",
+    )
 
     @extend_schema_field(serializers.ListField(child=serializers.DictField()))
     def get_cuentas(self, obj) -> list:
@@ -266,6 +272,8 @@ class ClienteDetailSerializer(
             "uuid",
             "cuentas_bancarias",
             "cuentas",
+            "plantilla_uuid",
+            "plantilla_snapshot",
             "tipo_persona",
             "tipo_documento",
             "numero_documento",
@@ -300,7 +308,7 @@ class ClienteDetailSerializer(
         ]
         # El RUT completo solo se escribe por POST /clientes/desde-rut/ (validado con el esquema 1.0); los campos
         # sueltos que trae (DV, CIIU, ubicacion, responsabilidades) si se corrigen en el formulario.
-        read_only_fields = ["id", "uuid", "rut_verificado_en", "datos_rut"]
+        read_only_fields = ["id", "uuid", "rut_verificado_en", "datos_rut", "plantilla_snapshot"]
 
     def validate(self, attrs):
         """

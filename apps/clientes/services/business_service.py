@@ -14,6 +14,8 @@ from .crud_service import (
     ClienteCuentaBancariaCRUDService,
     ContactoCRUDService,
 )
+from .plantilla_parametros import ReglasCliente
+from .plantilla_service import GobernanzaCliente, reglas_de_snapshot, resolver, snapshot
 from .selectors import CarteraSelector, ClienteSelector
 
 logger = logging.getLogger(__name__)
@@ -233,29 +235,30 @@ class ClienteBusinessService:
         info de representante no viene en el XML de la factura).
         """
         created = False
-        if "cuentas_bancarias" in data:  # viaja en el serializer, no es un campo del modelo
-            data = dict(data)
+        data = dict(data)
+        # Viajan en el serializer, no son campos del modelo.
+        plantilla_uuid = data.pop("plantilla_uuid", None)
+        if "cuentas_bancarias" in data:
             lista = data.pop("cuentas_bancarias")
             cuentas_raw = lista if cuentas_raw is None else cuentas_raw
+        enviados = set(data)
         if cliente_instance:
-            data = self._sanitize_retenciones(data, cliente_instance)
-            cliente = self.crud.update_cliente(cliente_instance, data)
+            destino = cliente_instance
         else:
-            # 1. Normalize and check uniqueness
-            tipo_doc = data.get("tipo_documento")
-            num_doc = data.get("numero_documento")
-
-            # Upsert logic (Idempotency)
-            existing = Cliente.objects.filter(
-                tipo_documento=tipo_doc, numero_documento=num_doc
+            # 1. Normalize and check uniqueness; upsert logic (Idempotency)
+            destino = Cliente.objects.filter(
+                tipo_documento=data.get("tipo_documento"),
+                numero_documento=data.get("numero_documento"),
             ).first()
-
-            data = self._sanitize_retenciones(data, existing)
-            if existing:
-                cliente = self.crud.update_cliente(existing, data)
-            else:
-                cliente = self.crud.create_cliente(data)
-                created = True
+        data = self._sanitize_retenciones(data, destino)
+        reglas = self._aplicar_plantilla(
+            data, destino, plantilla_uuid, enviados, validar=validar_representante
+        )
+        if destino:
+            cliente = self.crud.update_cliente(destino, data)
+        else:
+            cliente = self.crud.create_cliente(data)
+            created = True
 
         # 1b. Las retenciones del cliente viajan a Contabilidad y a Ventas
         if created or any(campo in data for campo in self._retenciones_campos()):
@@ -277,10 +280,40 @@ class ClienteBusinessService:
         # estado REAL en BD (post-sincronizacion, misma transaccion
         # atomica): si falla, transaction.atomic() revierte Cliente +
         # ContactoCliente juntos (nunca cliente incompleto).
-        if validar_representante and (created or contactos_raw is not None):
-            ClienteBusinessService.validar_representante_legal(cliente)
+        if validar_representante and (
+            created or contactos_raw is not None or cuentas_raw is not None
+        ):
+            GobernanzaCliente.validar_relaciones(
+                reglas or ReglasCliente(None, cliente.tipo_persona),
+                cliente,
+                contactos=created or contactos_raw is not None,
+                cuentas=reglas is not None and (created or cuentas_raw is not None),
+            )
 
         return cliente, created
+
+    @staticmethod
+    def _aplicar_plantilla(data, destino, plantilla_uuid, enviados, *, validar):
+        """Gobernanza del cliente. Al crear (o si cambia el tipo de persona) resuelve la plantilla
+        vigente del tipo, guarda en `data` la plantilla y su copia, y devuelve las reglas; al editar
+        usa la copia con la que el cliente se creo. Con `validar` (captura manual) rechaza los datos
+        que no cumplen. Un cliente historico sin copia devuelve None: solo rige la regla previa del
+        representante legal."""
+        tipo = data.get("tipo_persona") or (destino.tipo_persona if destino else None)
+        cambia_tipo = destino is not None and tipo != destino.tipo_persona
+        if destino is None or cambia_tipo:
+            plantilla, reglas = resolver(tipo, plantilla_uuid)
+            data["plantilla"] = plantilla
+            data["plantilla_snapshot"] = snapshot(plantilla, reglas)
+        else:
+            reglas = reglas_de_snapshot(destino.plantilla_snapshot)
+        if validar and reglas is not None:
+            GobernanzaCliente.validar_datos(
+                reglas,
+                GobernanzaCliente.datos_finales(destino, data),
+                None if destino is None or cambia_tipo else enviados,
+            )
+        return reglas
 
     @staticmethod
     def validar_representante_legal(cliente: Cliente) -> None:
@@ -413,7 +446,9 @@ class ClienteBusinessService:
                 ClienteCuentaBancariaCRUDService.update_cuenta(existentes[uuid_cuenta], datos)
                 conservadas.add(uuid_cuenta)
             else:
-                nueva = ClienteCuentaBancariaCRUDService.create_cuenta({**datos, "cliente": cliente})
+                nueva = ClienteCuentaBancariaCRUDService.create_cuenta(
+                    {**datos, "cliente": cliente}
+                )
                 conservadas.add(str(nueva.uuid))
         for uuid_cuenta, cuenta in existentes.items():
             if uuid_cuenta not in conservadas:

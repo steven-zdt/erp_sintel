@@ -20,6 +20,7 @@
         <option value="NATURAL" {% if cliente.tipo_persona == 'NATURAL' %}selected{% endif %}>Persona natural</option>
       </select>
       <div class="invalid-feedback"></div>
+      <div id="cliente-reglas-tipo" class="form-text" aria-live="polite"></div>
     </div>
     <div class="col-sm-6">
       <label for="cliente-tipo_documento" class="form-label">Tipo de documento <span class="text-danger" title="Obligatorio">*</span></label>
