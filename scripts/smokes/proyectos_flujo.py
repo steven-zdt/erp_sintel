@@ -52,6 +52,7 @@ def _limpiar():
             )
         ),
         lambda: _m("proyectos.Proyecto").filter(nombre__startswith=TAG),
+        lambda: _m("proyectos.PlantillaProyecto").filter(nombre__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
     ]
@@ -511,6 +512,72 @@ def run(ctx):
         print(f"   gate de cierre activo ({r.status_code}): se omiten los checks de solo lectura")
     hist = _json(api("GET", URL + "historial-fases/", admin))
     chk("historial de fases registrado", isinstance(hist, list) and len(hist) >= 3, hist)
+
+    # ---- 7b. Gobernanza (plantillas por tipo de servicio) ----
+    PLT = PRY + "plantillas/"
+    r = api("GET", PLT, visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente GENERAL y por tipo de servicio",
+        {"GENERAL", "INSTALACION", "CONSULTORIA"} <= ambitos,
+        str(ambitos),
+    )
+    chk(
+        "VISOR crear plantilla -> 403",
+        api("POST", PLT, visor, json={"nombre": f"{TAG} x"}).status_code == 403,
+    )
+    r = api("GET", PLT + "esquema/", admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("GET", PLT + "aplicable/?tipo=INSTALACION", admin)
+    chk(
+        "reglas aplicables a INSTALACION -> 200",
+        r.status_code == 200 and "fases" in _json(r).get("parametros", {}),
+        f"{r.status_code}",
+    )
+    r = api("POST", PLT, admin, json={"nombre": f"{TAG} mal", "parametros": {"fases": {"x": 1}}})
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "POST",
+        PLT,
+        admin,
+        json={
+            "nombre": f"{TAG} Instalacion con cliente",
+            "ambito": "INSTALACION",
+            "parametros": {"requisitos": {"cliente": True}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador, no altera la vigente)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    r = api("POST", f"{PLT}{plt}/duplicar/", admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    dup = _json(r).get("uuid")
+    chk(
+        "VISOR activar plantilla -> 403",
+        api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
+    )
+    chk(
+        "eliminar borrador de plantilla -> 204",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+    )
+    r = api("POST", PRY, admin, json={**base, "nombre": f"{TAG} con copia"})
+    chk(
+        "proyecto nuevo guarda la copia de la plantilla de su tipo",
+        r.status_code == 201 and _json(r).get("plantilla_snapshot", {}).get("ambito"),
+        f"{r.status_code} {r.text[:200]}",
+    )
 
     # ---- 8. Borrado ----
     r2 = api("POST", PRY, admin, json={**base, "nombre": f"{TAG} proyecto dos"})

@@ -18,6 +18,7 @@ from ..models import AsignacionPersonal, HistorialFaseProyecto, ItemPedido, Proy
 from .crud_service import delete_tarea_corta, save_proyecto, save_tarea_corta
 from .documentos_service import documentos_obligatorios_faltantes
 from .margenes import calcular_margen
+from .plantilla_service import GobernanzaProyecto, reglas_de_snapshot, resolver, snapshot
 
 try:
     from apps.clientes.models import Cliente as _Cliente
@@ -466,6 +467,12 @@ def cambiar_fase_proyecto(
             {"detail": f"Transicion no permitida: {fase_actual} -> {nueva_fase}."}
         )
 
+    # Gobernanza: lo que la plantilla con la que nacio el proyecto exige para avanzar. Los
+    # proyectos anteriores a las plantillas (sin copia) no se validan.
+    reglas = reglas_de_snapshot(proyecto_actual.plantilla_snapshot)
+    if reglas is not None:
+        GobernanzaProyecto.validar_avance_de_fase(reglas, proyecto_actual, fase_actual, nueva_fase)
+
     # PLAN_AJUSTE_CICLO_PROYECTOS_FASE_1_VIABILIDAD_APROBACION, Seccion 34/
     # 87 (Regla de Oro): "No hay Planeacion sin aprobacion del Inicio
     # economico." Gate real en Service Layer -- nunca solo oculto en el
@@ -550,10 +557,21 @@ def cambiar_fase_proyecto(
 
 
 @transaction.atomic
-def orchestrate_create_proyecto(data):
+def orchestrate_create_proyecto(data, gobernar=False):
     """
     Orquestador para la creacion de proyectos con logica de negocio.
+
+    Gobernanza: todo proyecto guarda la plantilla de su tipo de servicio y una copia de sus reglas
+    (o la plantilla pedida con `plantilla_uuid`); con `gobernar=True` (captura manual por la API)
+    ademas se validan los datos contra ellas. Los que crea otro documento (cotizacion) no se validan.
     """
+    plantilla_uuid = data.pop("plantilla_uuid", None)
+    plantilla, reglas = resolver(data.get("tipo_servicio") or "PROYECTO_INTEGRAL", plantilla_uuid)
+    if gobernar:
+        GobernanzaProyecto.validar_datos(reglas, GobernanzaProyecto.datos_finales(None, data))
+    data["plantilla"] = plantilla
+    data["plantilla_snapshot"] = snapshot(plantilla, reglas)
+
     # WARNING: Generar o validar codigo unico
     codigo = data.get("codigo", None)
 
@@ -618,6 +636,22 @@ def orchestrate_update_proyecto(proyecto, data, usuario=None):
     """
     if not proyecto:
         raise ValidationError({"proyecto": "Proyecto invalido."})
+
+    # Gobernanza: rige la copia con la que nacio el proyecto; si cambia el tipo de servicio, la
+    # plantilla del tipo nuevo. Los proyectos anteriores a las plantillas (sin copia) no se validan.
+    data.pop("plantilla_uuid", None)
+    enviados = set(data)
+    if data.get("tipo_servicio") and data["tipo_servicio"] != proyecto.tipo_servicio:
+        enviados = None  # tipo nuevo: el proyecto se evalua completo contra su plantilla
+        plantilla, reglas = resolver(data["tipo_servicio"])
+        proyecto.plantilla = plantilla
+        proyecto.plantilla_snapshot = snapshot(plantilla, reglas)
+    else:
+        reglas = reglas_de_snapshot(proyecto.plantilla_snapshot)
+    if reglas is not None:
+        GobernanzaProyecto.validar_datos(
+            reglas, GobernanzaProyecto.datos_finales(proyecto, data), enviados
+        )
 
     # WARNING: Validar codigo unico si se esta actualizando
     codigo = data.get("codigo", None)

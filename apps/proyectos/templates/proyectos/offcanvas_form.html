@@ -211,6 +211,7 @@
                 <option value="{{ value }}" {% if proyecto and proyecto.tipo_servicio == value %}selected{% endif %}>{{ label }}</option>
               {% endfor %}
             </select>
+            <div id="proyecto-reglas-tipo" class="form-text d-none"></div>
           </div>
           <div class="col-md-6">
             <label for="proyecto-estado" class="form-label">Estado de Tarea</label>

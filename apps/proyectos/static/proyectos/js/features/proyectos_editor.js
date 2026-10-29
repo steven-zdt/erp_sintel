@@ -1403,6 +1403,46 @@
         }
 
         console.log(`${MOD} Event listeners del editor configurados`);
+
+        const tipoSel = d.getElementById('proyecto-tipo');
+        if (tipoSel && !tipoSel.dataset.reglasBound) {
+            tipoSel.dataset.reglasBound = '1';
+            tipoSel.addEventListener('change', () => mostrarReglasDelTipo(tipoSel.value));
+            mostrarReglasDelTipo(tipoSel.value);
+        }
+    }
+
+    /**
+     * Muestra bajo el tipo de servicio las reglas de su plantilla de gobernanza (el servidor las
+     * valida al guardar y al avanzar de fase).
+     */
+    async function mostrarReglasDelTipo(tipo) {
+        const caja = d.getElementById('proyecto-reglas-tipo');
+        if (!caja) return;
+        caja.textContent = '';
+        caja.classList.add('d-none');
+        if (!tipo) return;
+        const res = await w.Sintel.Core.Http.request(
+            'GET', '/api/v1/proyectos/plantillas/aplicable/?tipo=' + encodeURIComponent(tipo));
+        if (!res.ok || !res.data) return;
+        const p = res.data.parametros || {};
+        const reglas = [];
+        const etiquetas = { cliente: 'cliente', descripcion: 'descripción', valor_contrato: 'valor del contrato',
+            fecha_inicio: 'fecha de inicio', fecha_fin_estimada: 'fecha de fin estimada', sede: 'sede' };
+        const exigidos = Object.keys(etiquetas).filter((k) => p.requisitos?.[k]).map((k) => etiquetas[k]);
+        if (exigidos.length) reglas.push('exige ' + exigidos.join(', '));
+        const pesos = (v) => '$' + Number(v).toLocaleString('es-CO');
+        if (p.contrato?.valor_minimo > 0) reglas.push('contrato mínimo ' + pesos(p.contrato.valor_minimo));
+        if (p.contrato?.valor_maximo > 0) reglas.push('contrato máximo ' + pesos(p.contrato.valor_maximo));
+        if (p.contrato?.duracion_maxima_dias > 0) reglas.push('duración máxima ' + p.contrato.duracion_maxima_dias + ' días');
+        if (p.fases?.planeacion_exige_supervisor) reglas.push('Planeación exige supervisor');
+        if (p.fases?.planeacion_exige_proveedor) reglas.push('Planeación exige contratista');
+        if (p.fases?.planeacion_exige_cotizacion) reglas.push('Planeación exige cotización');
+        if (p.fases?.ejecucion_margen_minimo_pct > 0) reglas.push('Ejecución exige margen planeado ≥ ' + p.fases.ejecucion_margen_minimo_pct + ' %');
+        if (p.fases?.cierre_avance_minimo_pct > 0) reglas.push('Cierre exige avance ≥ ' + p.fases.cierre_avance_minimo_pct + ' %');
+        if (!reglas.length) return;
+        caja.textContent = 'Reglas de este tipo: ' + reglas.join(' · ') + '.';
+        caja.classList.remove('d-none');
     }
 
     // Inicialización principal del módulo

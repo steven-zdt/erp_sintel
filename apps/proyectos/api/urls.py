@@ -10,6 +10,7 @@ import logging
 
 from rest_framework.routers import DefaultRouter
 
+from .plantillas import PlantillaProyectoViewSet
 from .viewsets import (
     CotizacionCostoProyectoViewSet,
     InversionProyectoInicioViewSet,
@@ -26,6 +27,8 @@ router = DefaultRouter()
 
 # # WARNING: IMPORTANTE: No incluir el prefijo 'proyectos/' aqui.
 # El enrutador principal ya delega ese path. Se registra en la raiz del namespace.
+# Antes que la raiz: "" captura cualquier segmento como detalle de proyecto.
+router.register(r"plantillas", PlantillaProyectoViewSet, basename="proy-plantillas")
 router.register(r"", ProyectoViewSet, basename="proyecto")
 router.register(r"items-presupuesto", ItemPresupuestoViewSet, basename="items-presupuesto")
 router.register(r"tareas-diarias", TareaDiariaViewSet, basename="tareas-diarias")

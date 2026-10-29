@@ -585,6 +585,15 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
     # directo (Decision/Fase 19: solo via vincular-cotizacion/
     # desvincular-cotizacion/sincronizar-costos-cotizacion).
     cotizacion = serializers.SerializerMethodField()
+    # Gobernanza: la plantilla se elige por tipo de servicio (o se fuerza con `plantilla_uuid` al
+    # crear); la copia de sus reglas queda en `plantilla_snapshot` y nunca se escribe a mano.
+    plantilla = serializers.SerializerMethodField()
+    plantilla_uuid = serializers.UUIDField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+        help_text="Plantilla de gobernanza (solo al crear). Si no viene se usa la vigente del tipo de servicio.",
+    )
     cotizacion_numero = serializers.SerializerMethodField()
     cotizacion_estado = serializers.SerializerMethodField()
     cotizacion_fecha = serializers.SerializerMethodField()
@@ -630,6 +639,7 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
             "margen_planeado",
             # Se asigna al confirmar el cierre (cambiar_fase_proyecto), nunca a mano.
             "fecha_cierre_real",
+            "plantilla_snapshot",
         ]
         extra_kwargs = {
             # Configuracion Write-Only para evitar redundancia en la respuesta JSON
@@ -655,6 +665,9 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
 
     def get_cotizacion(self, obj) -> str | None:
         return str(obj.cotizacion.uuid) if obj.cotizacion_id else None
+
+    def get_plantilla(self, obj) -> str | None:
+        return (obj.plantilla_snapshot or {}).get("uuid")
 
     def get_cotizacion_numero(self, obj) -> str | None:
         return obj.cotizacion.numero_cotizacion if obj.cotizacion_id else None

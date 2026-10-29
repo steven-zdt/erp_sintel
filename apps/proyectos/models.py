@@ -27,6 +27,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
+from apps.proyectos.choices.ambito_plantilla import AMBITOS_PLANTILLA_PROYECTO
 
 # Storage privado para el expediente documental (DocumentoProyecto). NO usa el
 # storage por defecto (MEDIA_ROOT) porque nginx sirve /media/ publicamente sin
@@ -39,6 +40,45 @@ def _documentos_storage() -> FileSystemStorage:
     """Callable para los FileField: la migracion guarda esta referencia y no
     la ruta absoluta de PRIVATE_MEDIA_ROOT (cambia segun el despliegue)."""
     return documentos_storage
+
+
+class PlantillaProyecto(BaseModel):
+    """
+    Plantilla de gobernanza de un tipo de proyecto (`Proyecto.tipo_servicio`): que debe traer el
+    proyecto al registrarse, los limites del contrato y lo que se exige para pasar de fase. Sus
+    `parametros` (JSON, ver services/plantilla_parametros.py) se editan desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o un tipo de servicio). Duplicar crea una version
+    nueva; cada proyecto guarda una copia (`Proyecto.plantilla_snapshot`), asi editarla no altera
+    los proyectos ya creados.
+    """
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(max_length=30, choices=AMBITOS_PLANTILLA_PROYECTO, default="GENERAL")
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Plantilla de proyecto")
+        verbose_name_plural = _("Plantillas de proyecto")
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_proyecto_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_proyecto_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
 
 
 class Proyecto(BaseModel):
@@ -311,6 +351,19 @@ class Proyecto(BaseModel):
     estado_tarea = models.CharField(
         _("Estado de Tarea"), max_length=20, choices=ESTADO_TAREA, default="PENDIENTE"
     )
+
+    # Gobernanza: plantilla del tipo de servicio con la que nacio el proyecto y copia congelada de
+    # sus reglas (editar la plantilla no cambia los proyectos ya creados). Nullable solo por el
+    # historico: la obligatoriedad se exige en serializer + servicio.
+    plantilla = models.ForeignKey(
+        "proyectos.PlantillaProyecto",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proyectos",
+        verbose_name=_("Plantilla de gobernanza"),
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     # Sede: vinculacion para indicadores y KPIs por sede (DT-SEDE-03).
     sede = models.ForeignKey(

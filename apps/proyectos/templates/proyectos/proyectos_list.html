@@ -1,7 +1,7 @@
 {% load static %}
 {# proyectos_list.html - Submodulos: Proyectos + Nueva Tarea #}
 
-<div id="tab-proyectos-content" class="ui-module ui-proyectos" role="region" aria-label="Modulo de Proyectos">
+<div id="tab-proyectos-content" class="ui-module ui-proyectos" data-rol="{{ request.user.rol }}" role="region" aria-label="Modulo de Proyectos">
 
   <ul class="nav nav-pills gap-2 mb-3" id="proyectos-subnav" role="tablist">
     <li class="nav-item" role="presentation">
@@ -26,6 +26,18 @@
               aria-controls="tab-pane-proyectos-nueva-tarea"
               aria-selected="false">
         <i class="bi bi-list-task me-1"></i>Nueva tarea
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link"
+              id="tab-plantillas-proy"
+              data-bs-toggle="tab"
+              data-bs-target="#tab-pane-plantillas-proy"
+              type="button"
+              role="tab"
+              aria-controls="tab-pane-plantillas-proy"
+              aria-selected="false">
+        <i class="bi bi-sliders me-1"></i>Reglas por tipo de servicio
       </button>
     </li>
   </ul>
@@ -85,6 +97,37 @@
 
     <div class="tab-pane fade" id="tab-pane-proyectos-nueva-tarea" role="tabpanel" aria-labelledby="tab-proyectos-nueva-tarea" tabindex="0">
       {% include 'proyectos/partials/nueva_tarea_panel.html' %}
+    </div>
+
+    {# Reglas por tipo de servicio (plantillas de gobernanza) #}
+    <div class="tab-pane fade" id="tab-pane-plantillas-proy" role="tabpanel" aria-labelledby="tab-plantillas-proy" tabindex="0">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <div class="me-auto">
+          <h6 class="mb-0"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de servicio</h6>
+          <div class="text-muted small">Qué debe traer un proyecto para registrarse, los límites de su contrato y lo que se exige para pasar de fase. Los proyectos ya creados conservan la regla con la que nacieron.</div>
+        </div>
+        {% if request.user.rol == "ADMIN" %}
+        <button type="button" class="btn btn-primary btn-sm" id="proy-plantilla-nueva">
+          <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+        </button>
+        {% endif %}
+      </div>
+      <div id="proy-plantillas-lista" class="table-responsive"></div>
+
+      <div class="offcanvas offcanvas-end" tabindex="-1" id="proy-plantilla-offcanvas" aria-labelledby="proy-plantilla-offcanvas-titulo" style="width: min(720px, 100vw);">
+        <div class="offcanvas-header border-bottom">
+          <h6 class="offcanvas-title" id="proy-plantilla-offcanvas-titulo">Plantilla</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+        </div>
+        <div class="offcanvas-body">
+          <div id="proy-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <form id="proy-plantilla-form" novalidate></form>
+        </div>
+        <div class="offcanvas-footer border-top p-3 d-flex gap-2 justify-content-end">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="proy-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+        </div>
+      </div>
     </div>
   </div>
 

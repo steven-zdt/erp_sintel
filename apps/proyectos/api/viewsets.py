@@ -193,7 +193,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         # Orquestacion via Business Service
         try:
             proyecto = self.proyecto_business_service.orchestrate_create_proyecto(
-                serializer.validated_data
+                serializer.validated_data, gobernar=True
             )
         except ValidationError as e:
             logger.error(f"[ProyectoViewSet] Error de negocio: {e.detail}")
