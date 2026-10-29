@@ -52,6 +52,15 @@
             </select>
           </div>
           <div class="col-md-6">
+            <label for="contrato-editar-plantilla" class="form-label">Plantilla de reglas</label>
+            <select class="form-select" id="contrato-editar-plantilla" name="plantilla_uuid">
+              <option value="">{% if contrato and contrato.plantilla_snapshot %}Mantener «{{ contrato.plantilla_snapshot.nombre }}» v{{ contrato.plantilla_snapshot.version }}{% else %}Automática (la vigente de su tipo){% endif %}</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <div class="form-text" id="contrato-plantilla-ayuda">Define prestaciones, PILA y nómina electrónica. Elegir otra plantilla, o cambiar el tipo de contrato, vuelve a tomarla y guarda una copia nueva; los demás cambios no la tocan.</div>
+          </div>
+          <div class="col-md-6">
             <label for="contrato-editar-estado" class="form-label">Estado <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-editar-estado" name="estado" required>
               <option value="ACTIVO" {% if contrato and contrato.estado == "ACTIVO" %}selected{% endif %}>Activo</option>

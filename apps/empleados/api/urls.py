@@ -5,6 +5,7 @@ import logging
 from rest_framework.routers import DefaultRouter
 
 # WARNING: CRITICO: Importar ViewSets directamente (sin try/except para ver errores reales)
+from .plantillas import PlantillaLiquidacionViewSet
 from .viewsets import (
     ContratoViewSet,
     DevengoViewSet,
@@ -29,6 +30,9 @@ router.register(
     r"liquidaciones-prestaciones", LiquidacionPrestacionViewSet, basename="liquidacion-prestacion"
 )
 router.register(r"periodos-nomina", PeriodoNominaViewSet, basename="periodo-nomina")
+router.register(
+    r"plantillas-liquidacion", PlantillaLiquidacionViewSet, basename="plantilla-liquidacion"
+)
 # WARNING: CRITICO: EmpleadoViewSet debe registrarse AL FINAL con r'' para que sea la ruta base
 # Esto genera: /api/v1/empleados/ y /api/v1/empleados/summary/
 router.register(r"", EmpleadoViewSet, basename="empleado")

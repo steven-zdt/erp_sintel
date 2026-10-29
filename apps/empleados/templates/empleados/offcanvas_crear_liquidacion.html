@@ -106,6 +106,13 @@
             </datalist>
           </div>
           <div class="col-md-6">
+            <label for="liquidacion-crear-plantilla" class="form-label">Plantilla de reglas</label>
+            <select class="form-select" id="liquidacion-crear-plantilla" name="plantilla_uuid">
+              <option value="">Automática (la vigente del contrato)</option>
+            </select>
+            <div class="form-text">Define porcentajes, días base y qué se incluye en cada base.</div>
+          </div>
+          <div class="col-md-6">
             <label for="liquidacion-crear-elaboro" class="form-label">Elaboró (Contador)</label>
             <input type="text" class="form-control" id="liquidacion-crear-elaboro" name="elaborado_por" maxlength="120"
                    placeholder="Nombre de quien elabora">

@@ -31,9 +31,14 @@ from apps.empleados.services.crud_service import (
     PeriodoNominaCRUDService,
 )
 from apps.empleados.services.liquidacion_formal import (
+    _NOMBRE_CONCEPTO as _NOMBRE_CONCEPTO_PARCIAL,
+)
+from apps.empleados.services.liquidacion_formal import (
     CONCEPTOS_POR_TIPO,
     LiquidacionFormalService,
 )
+from apps.empleados.services.plantilla_parametros import ParametrosNormativos
+from apps.empleados.services.plantilla_service import parametros_activos, resolver, snapshot
 from apps.empleados.services.selectors import ContratoSelector, EmpleadoSelector
 
 logger = logging.getLogger(__name__)
@@ -716,8 +721,11 @@ class DevengoBusinessService:
         # Crear o actualizar — el @transaction.atomic del metodo ya cubre todo el bloque
         if instance:
             devengo = DevengoCRUDService.actualizar_devengo(instance, data)
-        elif historico:
-            # Nomina ya pagada (carga historica): se registra con el calculo del ERP pero sin consumir
+        elif historico or not parametros_activos(contrato.tipo, contrato).flag(
+            "naturaleza", "nomina_electronica"
+        ):
+            # Nomina ya pagada (carga historica) o contrato cuya plantilla no transmite nomina
+            # electronica (honorarios): se registra con el calculo del ERP pero sin consumir
             # consecutivos de la resolucion ni generar el XML de nomina electronica.
             data_copy = data.copy()
             data_copy.pop("empleado", None)
@@ -1646,15 +1654,20 @@ class NominaCalculationService:
     }
 
     @staticmethod
-    def ibc_por_dias(dias_laborados) -> Decimal:
-        """IBC = salario minimo vigente (`SMLMV_VIGENTE`) x dias / 30."""
-        from django.conf import settings as dj_settings
-
-        smlmv = _to_decimal(dj_settings.SMLMV_VIGENTE)
-        return smlmv * (_to_decimal(dias_laborados) / _DIAS_MENSUALES)
+    def ibc_por_dias(dias_laborados, reglas: ParametrosNormativos | None = None) -> Decimal:
+        """IBC = salario minimo de la plantilla activa (por defecto `SMLMV_VIGENTE`) x dias / dias del mes."""
+        reglas = reglas or parametros_activos()
+        return reglas.dec("general", "smlmv") * (
+            _to_decimal(dias_laborados) / reglas.dec("general", "dias_mes")
+        )
 
     @staticmethod
-    def calcular_aportes_patronales(ibc, tipo_contrato: str, nivel_riesgo_arl: str = "I") -> dict:
+    def calcular_aportes_patronales(
+        ibc,
+        tipo_contrato: str,
+        nivel_riesgo_arl: str = "I",
+        reglas: ParametrosNormativos | None = None,
+    ) -> dict:
         """
         Aportes de seguridad social y parafiscales a cargo del EMPLEADOR
         sobre un IBC ya calculado por calcular_liquidacion() (mismo
@@ -1685,19 +1698,18 @@ class NominaCalculationService:
             "sena": Decimal("0.00"),
             "total_aportes_patronales": Decimal("0.00"),
         }
-        if tipo_contrato == "PRESTACION" or ibc <= Decimal("0"):
+        reglas = reglas or parametros_activos(tipo_contrato)
+        # La plantilla del tipo de contrato dice si la empresa cotiza (p. ej. prestacion de servicios:
+        # el contratista paga toda su PILA).
+        if not reglas.flag("naturaleza", "pila_empleador") or ibc <= Decimal("0"):
             return ceros
 
-        tarifa_arl = NominaCalculationService.ARL_PATRONAL_PCT_POR_RIESGO.get(
-            nivel_riesgo_arl, NominaCalculationService.ARL_PATRONAL_PCT_POR_RIESGO["I"]
-        )
-
-        eps_patronal = ibc * NominaCalculationService.EPS_PATRONAL_PCT
-        pension_patronal = ibc * NominaCalculationService.PENSION_PATRONAL_PCT
-        arl_patronal = ibc * tarifa_arl
-        caja_compensacion = ibc * NominaCalculationService.CAJA_COMPENSACION_PCT
-        icbf = ibc * NominaCalculationService.ICBF_PCT
-        sena = ibc * NominaCalculationService.SENA_PCT
+        eps_patronal = ibc * reglas.pct("pila", "eps_patronal_pct")
+        pension_patronal = ibc * reglas.pct("pila", "pension_patronal_pct")
+        arl_patronal = ibc * reglas.arl(nivel_riesgo_arl)
+        caja_compensacion = ibc * reglas.pct("pila", "caja_pct")
+        icbf = ibc * reglas.pct("pila", "icbf_pct")
+        sena = ibc * reglas.pct("pila", "sena_pct")
         total = eps_patronal + pension_patronal + arl_patronal + caja_compensacion + icbf + sena
 
         def _q(v):
@@ -1725,6 +1737,7 @@ class NominaCalculationService:
         horas_extras_nocturnas=0,
         recargo_nocturno_horas=0,
         recargo_festivo_horas=0,
+        reglas: ParametrosNormativos | None = None,
     ) -> dict:
         """
         Calcula liquidacion de nomina segun normativa colombiana.
@@ -1735,6 +1748,11 @@ class NominaCalculationService:
 
         if contrato.estado != "ACTIVO" or not contrato.activo:
             raise ValueError("No se puede calcular nomina para un contrato inactivo")
+
+        # Reglas normativas: la plantilla activa del tipo de contrato (o la general).
+        reglas = reglas or parametros_activos(contrato.tipo, contrato)
+        dias_mes = reglas.dec("general", "dias_mes")
+        horas_mes = reglas.dec("general", "horas_mes")
 
         # ---------------------------------------------------------------
         # SANITIZACIÓN DE ENTRADAS — Fase 1: todos a Decimal seguro
@@ -1808,7 +1826,7 @@ class NominaCalculationService:
         # VALOR HORA BASE — SSoT para salario proporcional por horas Y para H.E.
         # Ley 2101/2021: base mensual = 200 horas (jornada semanal 42h × 4.76 sem/mes ≈ 200h)
         # _HORAS_MENSUALES = 200 (constante, nunca cero → sin riesgo de ZeroDivisionError)
-        valor_hora_base = salario_mensual / _HORAS_MENSUALES
+        valor_hora_base = salario_mensual / horas_mes
 
         # 1. SALARIO BASE PROPORCIONAL
         # Modo horas: aplica cuando se registran horas efectivas (ej. contratos part-time)
@@ -1819,12 +1837,12 @@ class NominaCalculationService:
         )
 
         # TOPE: horas_trabajadas no puede superar la jornada mensual legal
-        if h_trabajadas > _HORAS_MENSUALES:
+        if h_trabajadas > horas_mes:
             raise ValidationError(
                 {
                     "horas_trabajadas": (
                         f"Las horas trabajadas ({h_trabajadas}h) superan la jornada mensual "
-                        f"maxima de {_HORAS_MENSUALES}h (Ley 2101/2021)."
+                        f"maxima de {horas_mes}h (Ley 2101/2021)."
                     )
                 }
             )
@@ -1832,30 +1850,32 @@ class NominaCalculationService:
         if h_trabajadas > Decimal("0"):
             salario_base = valor_hora_base * h_trabajadas
         else:
-            salario_base = salario_mensual * (dias_laborados / _DIAS_MENSUALES)
+            salario_base = salario_mensual * (dias_laborados / dias_mes)
 
         # 2. AUXILIO DE TRANSPORTE
-        # Normativa: contratos PRESTACION no tienen auxilio (art. 2 Ley 1393/2010).
-        # Se fuerza a 0 explícitamente para blindar el cálculo del IBC.
-        if contrato.tipo == "PRESTACION" or auxilio_mensual <= Decimal("0"):
+        # Normativa: contratos PRESTACION no tienen auxilio (art. 2 Ley 1393/2010); la plantilla del
+        # tipo de contrato dice si lo paga. Se fuerza a 0 para blindar el cálculo del IBC.
+        if not reglas.flag("naturaleza", "auxilio_transporte") or auxilio_mensual <= Decimal("0"):
             auxilio_transporte = Decimal("0")
         else:
-            auxilio_transporte = auxilio_mensual * (dias_laborados / _DIAS_MENSUALES)
+            auxilio_transporte = auxilio_mensual * (dias_laborados / dias_mes)
 
         # 3. IBC (Ingreso Base de Cotizacion)
         # Normativa: el auxilio de transporte NO integra salario ni hace parte del IBC.
         # (art. 30 Ley 100/1993 — excluido expresamente)
         # Decision del usuario (2026-10-28): la base de los aportes es el salario minimo vigente
         # (settings.SMLMV_VIGENTE) proporcional a los dias, no el salario pactado ni el rodamiento.
-        ibc = NominaCalculationService.ibc_por_dias(dias_laborados)
+        ibc = NominaCalculationService.ibc_por_dias(dias_laborados, reglas)
 
         # 4. DEDUCCIONES DE LEY (empleado: 4% salud + 4% pensión sobre IBC)
-        # Solo aplica para contratos laborales; PRESTACION no cotiza por el empleador.
+        # Solo si la plantilla manda que la empresa liquide la PILA (la prestacion de servicios no).
         salud_empleado = Decimal("0")
         pension_empleado = Decimal("0")
-        if contrato.tipo in ("FIJO", "INDEF", "OBRA"):
-            salud_empleado = ibc * Decimal("0.04")  # art. 204 Ley 100/1993
-            pension_empleado = ibc * Decimal("0.04")  # art. 20 Ley 100/1993
+        if reglas.flag("naturaleza", "pila_empleador"):
+            salud_empleado = ibc * reglas.pct("pila", "salud_empleado_pct")  # art. 204 Ley 100/1993
+            pension_empleado = ibc * reglas.pct(
+                "pila", "pension_empleado_pct"
+            )  # art. 20 Ley 100/1993
 
         # 5. HORAS EXTRAS Y RECARGOS (Decreto 2663/1950 — arts. 168, 170, 179 CST)
         # valor_hora_base ya calculado arriba (SSoT, sin recalcular).
@@ -1865,11 +1885,13 @@ class NominaCalculationService:
         #   Rec. Nocturno  × 0.35  (+35% extra sobre hora ordinaria, art. 168 CST)
         #   Rec. Festivo   × 1.75  (política empresa — homologado a H.E. nocturna)
         valor_horas_extras = (
-            h_extra_diurnas * Decimal("1.25")
-            + h_extra_nocturnas * Decimal("1.75")
-            + h_rec_nocturno * Decimal("0.35")
-            + h_rec_festivo * Decimal("1.75")
+            h_extra_diurnas * reglas.dec("recargos", "he_diurna")
+            + h_extra_nocturnas * reglas.dec("recargos", "he_nocturna")
+            + h_rec_nocturno * reglas.dec("recargos", "rec_nocturno")
+            + h_rec_festivo * reglas.dec("recargos", "rec_festivo")
         ) * valor_hora_base
+        if not reglas.flag("naturaleza", "recargos_extras"):
+            valor_horas_extras = Decimal("0")
 
         # 6. NETO A PAGAR
         devengos = salario_base + auxilio_transporte + valor_horas_extras + otros
@@ -1951,22 +1973,37 @@ class NominaCalculationService:
                 "No es posible liquidar a un empleado que no tiene nominas activas registradas en el sistema."
             )
 
+        opciones = dict(opciones or {})
+        plantilla, reglas = resolver(opciones.pop("plantilla_uuid", None), contrato.tipo, contrato)
+        # Que prestaciones causa este contrato lo dice su plantilla (naturaleza del contrato).
+        causa = {c: reglas.flag("naturaleza", c) for c in ("prima", "cesantias", "vacaciones")}
+
         parcial = tipo_liquidacion in CONCEPTOS_POR_TIPO
         if parcial:
             # Las liquidaciones parciales (prima, cesantias, vacaciones) se hacen por empleado
-            # mientras su contrato siga vigente: un contrato de prestacion de servicios no las causa.
-            if contrato.tipo == "PRESTACION":
-                raise ValidationError(
-                    "Un contrato de prestación de servicios no causa prima, cesantías ni vacaciones."
-                )
+            # mientras su contrato siga vigente.
+            pedidos = {"intereses": "cesantias"}
+            for concepto in CONCEPTOS_POR_TIPO[tipo_liquidacion]:
+                if not causa[pedidos.get(concepto, concepto)]:
+                    if not any(causa.values()):
+                        raise ValidationError(
+                            f"Un contrato de {contrato.get_tipo_display().lower()} no causa "
+                            "prima, cesantías ni vacaciones "
+                            f"(plantilla «{plantilla.nombre if plantilla else 'por defecto'}»)."
+                        )
+                    raise ValidationError(
+                        f"Un contrato de {contrato.get_tipo_display().lower()} no causa "
+                        f"{_NOMBRE_CONCEPTO_PARCIAL[tipo_liquidacion]} "
+                        f"(plantilla «{plantilla.nombre if plantilla else 'por defecto'}»)."
+                    )
             if contrato.fecha_fin and fecha_corte > contrato.fecha_fin:
                 raise ValidationError(
                     f"La fecha de corte es posterior a la terminación del contrato "
                     f"({contrato.fecha_fin:%d-%m-%Y})."
                 )
 
-        # Si el contrato es PRESTACION, forzar a cero inmediatamente
-        if contrato.tipo == "PRESTACION":
+        # Si la plantilla no causa ninguna prestacion (p. ej. honorarios), todo va en cero.
+        if not any(causa.values()):
             return {
                 "dias_primas": 0,
                 "dias_cesantias": 0,
@@ -1987,11 +2024,11 @@ class NominaCalculationService:
                 "fecha_inicio_primas": contrato.fecha_inicio.strftime("%Y-%m-%d"),
                 "fecha_inicio_cesantias": contrato.fecha_inicio.strftime("%Y-%m-%d"),
                 "fecha_inicio_vacaciones": contrato.fecha_inicio.strftime("%Y-%m-%d"),
+                "plantilla": snapshot(plantilla, reglas),
             }
 
         # El calculo vive en LiquidacionFormalService (SSoT de la hoja oficial de liquidacion).
 
-        opciones = dict(opciones or {})
         opciones.setdefault("cortes_previos", NominaCalculationService.cortes_liquidados(contrato))
         prestamos = (
             Decimal(str(contrato.prestamos_empresa or "0.00"))
@@ -2008,6 +2045,8 @@ class NominaCalculationService:
                 dias_salario_pendientes=dias_salario_pendiente,
                 indemnizacion=indemnizacion,
                 otras_deducciones=prestamos,
+                parametros=reglas,
+                conceptos_causados=causa,
                 **opciones,
             )
         except ValueError as exc:
@@ -2039,6 +2078,7 @@ class NominaCalculationService:
             "fecha_inicio_cesantias": _iso(f["fecha_corte_cesantias"]),
             "fecha_inicio_vacaciones": _iso(f["fecha_corte_vacaciones"]),
             "formal": f,
+            "plantilla": snapshot(plantilla, reglas),
         }
 
     @staticmethod
@@ -2090,7 +2130,10 @@ class NominaCalculationService:
 
     @staticmethod
     def calcular_indemnizacion_despido(
-        contrato: Contrato, fecha_retiro, motivo_retiro: str
+        contrato: Contrato,
+        fecha_retiro,
+        motivo_retiro: str,
+        reglas: ParametrosNormativos | None = None,
     ) -> dict:
         """
         Indemnizacion por terminacion unilateral del contrato SIN JUSTA CAUSA
@@ -2120,8 +2163,7 @@ class NominaCalculationService:
           falte para terminar la obra" sin un dato inventado -- retorna 0
           con explicacion pidiendo fecha_fin o ajuste manual.
         """
-        from django.conf import settings as dj_settings
-
+        reglas = reglas or parametros_activos(contrato.tipo, contrato)
         base = {
             "aplica": False,
             "dias": 0,
@@ -2144,15 +2186,15 @@ class NominaCalculationService:
             )
             return base
 
-        if contrato.tipo == "PRESTACION":
+        if not reglas.flag("naturaleza", "indemnizacion"):
             base["explicacion"] = (
-                "Contrato de Prestacion de Servicios: no es un contrato laboral "
-                "bajo el CST, no genera indemnizacion por despido."
+                "La plantilla de este contrato no causa indemnizacion por despido "
+                "(p. ej. prestacion de servicios: contrato civil, no laboral bajo el CST)."
             )
             return base
 
         salario_basico = _to_decimal(contrato.salario_mensual)
-        salario_diario = salario_basico / _DIAS_MENSUALES
+        salario_diario = salario_basico / reglas.dec("general", "dias_mes")
 
         if contrato.tipo == "FIJO":
             if not contrato.fecha_fin or contrato.fecha_fin <= fecha_retiro:
@@ -2185,7 +2227,8 @@ class NominaCalculationService:
                 )
                 return base
             dias = max(
-                NominaCalculationService.calcular_dias_360(fecha_retiro, contrato.fecha_fin), 15
+                NominaCalculationService.calcular_dias_360(fecha_retiro, contrato.fecha_fin),
+                reglas.dec("indemnizacion", "obra_minimo_dias"),
             )
             valor = (dias * salario_diario).quantize(MONEY_Q, rounding=ROUND_HALF_UP)
             return {
@@ -2202,16 +2245,18 @@ class NominaCalculationService:
             }
 
         # INDEF -- escala de Ley 789/2002 art. 28 segun umbral de 10 SMLMV.
-        smlmv = _to_decimal(dj_settings.SMLMV_VIGENTE)
-        umbral = smlmv * Decimal("10")
+        smlmv = reglas.dec("general", "smlmv")
+        umbral = smlmv * reglas.dec("indemnizacion", "umbral_smlmv")
         dias_servicio = NominaCalculationService.calcular_dias_360(
             contrato.fecha_inicio, fecha_retiro
         )
 
         if salario_basico < umbral:
-            dias_base, dias_adicional_por_anio = Decimal("30"), Decimal("20")
+            dias_base = reglas.dec("indemnizacion", "indef_menor_dias_base")
+            dias_adicional_por_anio = reglas.dec("indemnizacion", "indef_menor_dias_adicional")
         else:
-            dias_base, dias_adicional_por_anio = Decimal("20"), Decimal("15")
+            dias_base = reglas.dec("indemnizacion", "indef_mayor_dias_base")
+            dias_adicional_por_anio = reglas.dec("indemnizacion", "indef_mayor_dias_adicional")
 
         if dias_servicio <= 360:
             dias = dias_base

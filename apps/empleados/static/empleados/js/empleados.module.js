@@ -135,6 +135,10 @@
 
     async function initSubTab(tabName) {
         if (tabName === 'periodos' || tabName === 'nominas') cargarAlertaResolucion();
+        if (tabName === 'plantillas') {
+            await w.Sintel.Empleados.Plantillas?.init();
+            return;
+        }
         if (state.subTabsInitialized[tabName]) {
             // Ya inicializado, recargar datos en lugar de recrear
             if (tabName === 'empleados' && w.Sintel.Empleados.EmpleadoList) {

@@ -193,6 +193,18 @@ class Contrato(BaseModel):
     fecha_inicio = models.DateField()
     fecha_fin = models.DateField(null=True, blank=True)
 
+    # Plantilla de reglas normativas que gobierna este contrato (prestaciones, PILA, nomina DIAN).
+    # Se asigna al crearlo (la vigente de su tipo, o la elegida) y se guarda una copia: editar la
+    # plantilla despues no cambia contratos ya creados.
+    plantilla = models.ForeignKey(
+        "PlantillaLiquidacion",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="contratos",
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
+
     # Valores económicos (WARNING: v2.95: Todos los valores en COP - Pesos Colombianos)
     salario_mensual = models.DecimalField(
         max_digits=12,
@@ -591,6 +603,53 @@ class TransmisionNominaDIAN(BaseModel):
         verbose_name_plural = "Transmisiones Nomina DIAN"
 
 
+class PlantillaLiquidacion(BaseModel):
+    """
+    Plantilla normativa: porcentajes, bases y formulas con las que se calculan nomina,
+    prestaciones e indemnizacion. Sus `parametros` (JSON, ver services/plantilla_parametros.py)
+    se editan desde la UI cuando cambia la ley, sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o un tipo de contrato). Duplicar crea una version
+    nueva; las liquidaciones guardan una copia de la plantilla con la que se calcularon
+    (`LiquidacionPrestacion.plantilla_snapshot`), asi editarla no altera el historico.
+    """
+
+    AMBITOS = [
+        ("GENERAL", "General (todos los contratos)"),
+        ("INDEF", "Contrato a término indefinido"),
+        ("FIJO", "Contrato a término fijo"),
+        ("OBRA", "Contrato de obra o labor"),
+        ("PRESTACION", "Prestación de servicios"),
+    ]
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True, editable=False)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(max_length=12, choices=AMBITOS, default="GENERAL")
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Plantilla de liquidacion"
+        verbose_name_plural = "Plantillas de liquidacion"
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=Q(activa=True),
+                name="uniq_plantilla_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
+
+
 class LiquidacionPrestacion(BaseModel):
     """
     Liquidacion de prestaciones sociales (Primas, Cesantias, Vacaciones, Liquidacion Definitiva).
@@ -663,6 +722,16 @@ class LiquidacionPrestacion(BaseModel):
     total_deducciones = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     valor_en_letras = models.CharField(max_length=300, blank=True, default="")
     elaborado_por = models.CharField(max_length=120, blank=True, default="")
+    # Regla aplicada: la plantilla (si sigue existiendo) y una COPIA de sus parametros al calcular,
+    # para que cambiar la ley despues no altere liquidaciones ya hechas. `pasos`: el desglose.
+    plantilla = models.ForeignKey(
+        PlantillaLiquidacion,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="liquidaciones",
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True)
 
     class Meta:
         verbose_name = "Liquidacion de Prestacion"

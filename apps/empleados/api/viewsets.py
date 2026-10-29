@@ -52,6 +52,7 @@ from apps.empleados.models import (
     Empleado,
     LiquidacionPrestacion,
     PeriodoNomina,
+    PlantillaLiquidacion,
     ResolucionDIAN,
 )
 from apps.empleados.services import (
@@ -2359,9 +2360,13 @@ _LIQUIDACION_LIST_FIELDS = (
     "causa_liquidacion",
     "cargo",
     "elaborado_por",
+    "desglose_conceptos",
+    "plantilla",
+    "plantilla_snapshot",
     *LiquidacionFormalService.CAMPOS_MODELO,
 )
 _LIQUIDACION_LIST_TRAVERSALS = (
+    "plantilla__uuid",
     "empleado__id",
     "empleado__uuid",
     "empleado__primer_nombre",
@@ -2517,7 +2522,11 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             cargo=str(request.data.get("cargo") or "").strip(),
             elaborado_por=str(request.data.get("elaborado_por") or "").strip(),
             observaciones=observaciones,
+            plantilla_uuid=request.data.get("plantilla_uuid") or None,
         )
+        # La regla aplicada se guarda como copia aparte (no pasa por el serializer).
+        plantilla_uuid = campos.pop("plantilla_uuid", None)
+        plantilla_snapshot = campos.pop("plantilla_snapshot", None)
         # Lo calculado manda sobre lo que haya enviado el cliente.
         full_data = dict(request.data)
         full_data.update(campos)
@@ -2527,7 +2536,13 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             context=self.get_serializer_context(),
         )
         serializer.is_valid(raise_exception=True)
-        serializer.save(estado="PROYECTADO")
+        serializer.save(
+            estado="PROYECTADO",
+            plantilla=PlantillaLiquidacion.objects.filter(uuid=plantilla_uuid).first()
+            if plantilla_uuid
+            else None,
+            plantilla_snapshot=plantilla_snapshot,
+        )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
     @action(
@@ -2554,6 +2569,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             empleados_uuid=empleados,
             aplicar=aplicar,
             elaborado_por=str(datos.get("elaborado_por") or "").strip(),
+            plantilla_uuid=datos.get("plantilla_uuid") or None,
         )
         resultado["total"] = str(resultado["total"])
         return Response(resultado, status=status.HTTP_201_CREATED if aplicar else 200)
@@ -2744,9 +2760,17 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                 fecha_corte=fecha_corte,
                 dias_salario_pendiente=dias_salario_pendiente,
                 indemnizacion=indemnizacion,
-                opciones=LiquidacionFormalService.opciones_desde(request.query_params),
+                opciones={
+                    **LiquidacionFormalService.opciones_desde(request.query_params),
+                    **(
+                        {"plantilla_uuid": request.query_params["plantilla_uuid"]}
+                        if request.query_params.get("plantilla_uuid")
+                        else {}
+                    ),
+                },
             )
             formal = resultados.pop("formal", None)
+            plantilla_usada = resultados.pop("plantilla", None)
             if indemnizacion_info:
                 resultados["indemnizacion_detalle"] = {
                     k: (str(v) if isinstance(v, Decimal) else v)
@@ -2800,10 +2824,14 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                     {
                         k: (v.isoformat() if hasattr(v, "isoformat") else str(v))
                         for k, v in formal.items()
+                        if k != "pasos"
                     }
                     if formal
                     else None
                 ),
+                # Desglose formula por formula y regla normativa aplicada (para revisar antes de confirmar).
+                "pasos": (formal or {}).get("pasos", []),
+                "plantilla": plantilla_usada,
             }
             return Response(response_data, status=200)
         except Exception as e:

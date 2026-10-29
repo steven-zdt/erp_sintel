@@ -134,7 +134,30 @@
             toggleFechaFin();
         }
 
+        _enlazarPlantilla(form);
+
         console.log(`${MOD} Formulario ${formId} inicializado`);
+    }
+
+    // Plantilla de reglas: la vigente de cada tipo se aplica sola; el selector permite elegir otra.
+    function _enlazarPlantilla(form) {
+        const P = w.Sintel.Empleados.Plantillas;
+        const select = form.querySelector('select[name="plantilla_uuid"]');
+        const tipo = form.querySelector('select[name="tipo"]');
+        const ayuda = form.querySelector('#contrato-plantilla-ayuda');
+        if (!P || !select || !tipo || !ayuda) return;
+        const base = ayuda.textContent;
+        const refrescar = () => {
+            const vigente = P.vigente(tipo.value);
+            if (select.value) ayuda.textContent = 'Se aplicará la plantilla elegida.';
+            else if (!tipo.value) ayuda.textContent = base;
+            else ayuda.textContent = vigente
+                ? `Se aplicará «${vigente.nombre}» v${vigente.version}, la vigente para este tipo de contrato.`
+                : 'No hay plantilla vigente para este tipo: se usan las reglas generales de ley.';
+        };
+        P.poblarSelect(select, { soloVigentes: true }).then(refrescar);
+        tipo.addEventListener('change', refrescar);
+        select.addEventListener('change', refrescar);
     }
 
     // Guard: setupOffcanvasLoadListener() y el listener de abajo registran

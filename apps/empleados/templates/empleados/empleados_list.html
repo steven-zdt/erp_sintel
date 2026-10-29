@@ -141,11 +141,52 @@
           </button>
         </li>
         {% endif %}
+        {% if request.user.rol != "VISOR" %}
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="tab-plantillas" data-bs-toggle="tab" data-bs-target="#tab-pane-plantillas"
+            type="button" role="tab" aria-controls="tab-pane-plantillas" aria-selected="false">
+            <i class="bi bi-sliders me-2"></i>Reglas y plantillas
+          </button>
+        </li>
+        {% endif %}
       </ul>
     </div>
 
     <div class="flex-grow-1 d-flex flex-column pt-3">
       <div class="tab-content flex-grow-1" id="empleados-tab-content">
+
+        {% if request.user.rol != "VISOR" %}
+        {# TAB: REGLAS Y PLANTILLAS (parametros normativos de liquidacion y nomina) #}
+        <div class="tab-pane fade" id="tab-pane-plantillas" role="tabpanel" aria-labelledby="tab-plantillas" tabindex="0">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <div class="me-auto">
+              <h6 class="mb-0"><i class="bi bi-sliders me-2 text-primary"></i>Reglas normativas y plantillas</h6>
+              <div class="text-muted small">Porcentajes, días base y bases de cálculo de prima, cesantías, vacaciones, indemnización y seguridad social. Las liquidaciones ya hechas conservan la regla con la que se calcularon.</div>
+            </div>
+            {% if request.user.rol == "ADMIN" %}
+            <button type="button" class="btn btn-primary btn-sm" id="plantilla-nueva">
+              <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+            </button>
+            {% endif %}
+          </div>
+          <div id="plantillas-lista" class="table-responsive"></div>
+
+          <div class="offcanvas offcanvas-end" tabindex="-1" id="plantilla-offcanvas" aria-labelledby="plantilla-offcanvas-titulo" style="width: min(720px, 100vw);">
+            <div class="offcanvas-header border-bottom">
+              <h6 class="offcanvas-title" id="plantilla-offcanvas-titulo">Plantilla</h6>
+              <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+            </div>
+            <div class="offcanvas-body">
+              <div id="plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+              <form id="plantilla-form" novalidate></form>
+            </div>
+            <div class="offcanvas-footer border-top p-3 d-flex gap-2 justify-content-end">
+              <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+              <button type="button" class="btn btn-primary btn-sm" id="plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+            </div>
+          </div>
+        </div>
+        {% endif %}
 
         {# TAB 2: EMPLEADOS #}
         <div class="tab-pane fade{% if request.user.rol == "VISOR" %} show active{% endif %}" id="tab-pane-empleados" role="tabpanel" aria-labelledby="tab-empleados-btn"
@@ -368,6 +409,12 @@
                     <div class="col-md-6">
                       <label for="liq-lote-corte" class="form-label">Fecha de corte</label>
                       <input type="date" id="liq-lote-corte" class="form-control">
+                    </div>
+                    <div class="col-12">
+                      <label for="liq-lote-plantilla" class="form-label">Plantilla de reglas</label>
+                      <select id="liq-lote-plantilla" class="form-select">
+                        <option value="">Automática (la vigente de cada contrato)</option>
+                      </select>
                     </div>
                   </div>
                   <div class="form-text mb-3">Se liquida a cada empleado activo con su contrato, sin repetir periodos ya liquidados. Primero se simula; nada se guarda hasta pulsar «Crear liquidaciones».</div>

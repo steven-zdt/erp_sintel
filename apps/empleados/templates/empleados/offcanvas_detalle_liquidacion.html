@@ -210,6 +210,32 @@
           </tfoot>
         </table>
       </div>
+      {% if desglose.pasos or liquidacion.plantilla_snapshot %}
+      <h6 class="text-muted mb-2" style="font-size:.68rem;text-transform:uppercase;letter-spacing:.07em;font-weight:700;">
+        <i class="bi bi-journal-check me-1"></i>Reglas aplicadas
+      </h6>
+      {% if liquidacion.plantilla_snapshot %}
+      <div class="small text-muted mb-2">
+        Plantilla «{{ liquidacion.plantilla_snapshot.nombre }}» v{{ liquidacion.plantilla_snapshot.version }}
+        <span class="text-body-secondary">(copia guardada: no cambia si la plantilla se edita)</span>
+      </div>
+      {% endif %}
+      {% if desglose.pasos %}
+      <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle mb-0" style="font-size:.78rem;">
+          <tbody>
+            {% for paso in desglose.pasos %}
+            <tr>
+              <td class="ps-3 fw-semibold">{{ paso.concepto }}</td>
+              <td class="text-muted">{{ paso.formula }}</td>
+              <td class="text-end pe-3 font-monospace">{{ paso.valor|currency_cop }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      {% endif %}
       {% else %}
       <div class="alert alert-secondary py-2 small">
         <i class="bi bi-info-circle me-1"></i>

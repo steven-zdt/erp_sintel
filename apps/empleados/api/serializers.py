@@ -314,6 +314,13 @@ class ContratoNestedSerializer(NormalizationMixin, serializers.ModelSerializer):
     )
     fecha_fin = serializers.DateField(required=False, allow_null=True)
     archivo_pdf = serializers.FileField(required=False, allow_null=True)
+    plantilla_uuid = serializers.UUIDField(
+        write_only=True,
+        required=False,
+        allow_null=True,
+        help_text="Plantilla de reglas del contrato; sin ella se usa la vigente de su tipo.",
+    )
+    plantilla_resumen = serializers.SerializerMethodField()
 
     class Meta:
         model = Contrato
@@ -335,8 +342,24 @@ class ContratoNestedSerializer(NormalizationMixin, serializers.ModelSerializer):
             "estado_display",
             "activo",
             "horas_semanales",
+            "plantilla_uuid",
+            "plantilla_resumen",
         )
         read_only_fields = ("id", "uuid", "estado_display", "activo", "empleado_nombre")
+
+    def to_internal_value(self, data):
+        # El formulario manda "" cuando se deja la plantilla automatica.
+        if hasattr(data, "get") and data.get("plantilla_uuid") == "":
+            data = data.copy()
+            data.pop("plantilla_uuid")
+        return super().to_internal_value(data)
+
+    def get_plantilla_resumen(self, obj) -> dict | None:
+        """Plantilla con la que se creo el contrato (copia guardada al crearlo)."""
+        copia = obj.plantilla_snapshot
+        if not copia:
+            return None
+        return {k: copia.get(k) for k in ("uuid", "nombre", "version", "ambito")}
 
     def __init__(self, *args, **kwargs):
         """Inicializa querysets optimizados."""
@@ -1084,6 +1107,7 @@ class LiquidacionPrestacionSerializer(BaseMixin, serializers.ModelSerializer):
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
     empleado_nombre = serializers.CharField(source="empleado.nombre_completo", read_only=True)
     contrato_cargo = serializers.CharField(source="contrato.cargo", read_only=True)
+    plantilla_uuid = serializers.UUIDField(source="plantilla.uuid", read_only=True, allow_null=True)
 
     class Meta:
         model = LiquidacionPrestacion
@@ -1106,13 +1130,23 @@ class LiquidacionPrestacionSerializer(BaseMixin, serializers.ModelSerializer):
             "observaciones",
             "created_at",
             "updated_at",
+            # Regla normativa con la que se calculo (copia inmutable) y la plantilla de origen
+            "plantilla_uuid",
+            "plantilla_snapshot",
             # Hoja oficial de liquidacion (la calcula el servicio al crear)
             "causa_liquidacion",
             "cargo",
             "elaborado_por",
             *LiquidacionFormalService.CAMPOS_MODELO,
         ]
-        read_only_fields = ["id", "uuid", "created_at", "updated_at", "estado"]
+        read_only_fields = [
+            "id",
+            "uuid",
+            "created_at",
+            "updated_at",
+            "estado",
+            "plantilla_snapshot",
+        ]
 
 
 class PeriodoNominaSerializer(NormalizationMixin, serializers.ModelSerializer):

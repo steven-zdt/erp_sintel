@@ -16,6 +16,7 @@ from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
 from apps.empleados.models import Contrato, Devengo, Empleado, PeriodoNomina
+from apps.empleados.services.plantilla_service import parametros_activos
 
 # ==============================================================================
 # CONSTANTES SSoT - Campos para consultas optimizadas
@@ -173,6 +174,7 @@ CONTRATO_DETAIL_FIELDS = (
     "estado",
     "activo",
     "horas_semanales",
+    "plantilla_snapshot",
 )
 
 _CONTRATO_DETAIL_TRAVERSALS = (
@@ -895,13 +897,20 @@ class PeriodoNominaSelector:
         qs_aportes = (
             Devengo.objects.filter(periodo_id=periodo_id, anulado=False)
             .select_related("empleado", "contrato")
-            .only("id", "dias_laborados", "empleado__nivel_riesgo_arl", "contrato__tipo")
+            .only(
+                "id",
+                "dias_laborados",
+                "empleado__nivel_riesgo_arl",
+                "contrato__tipo",
+                "contrato__plantilla_snapshot",
+            )
         )
         for devengo in qs_aportes:
             aportes = NominaCalculationService.calcular_aportes_patronales(
                 ibc=NominaCalculationService.ibc_por_dias(devengo.dias_laborados),
                 tipo_contrato=devengo.contrato.tipo,
                 nivel_riesgo_arl=devengo.empleado.nivel_riesgo_arl,
+                reglas=parametros_activos(devengo.contrato.tipo, devengo.contrato),
             )
             for k in desglose_aportes:
                 desglose_aportes[k] += aportes[k]

@@ -251,7 +251,12 @@
             ];
             const incluidos = CONCEPTOS_TIPO[tipoSeleccionado(offcanvasEl)];
             const claves = ['vacaciones', 'cesantias', 'intereses', 'prima'];
-            const filas = incluidos ? todas.filter((_, i) => incluidos.includes(claves[i])) : todas;
+            let filas = incluidos ? todas.filter((_, i) => incluidos.includes(claves[i])) : todas;
+            // Con plantilla el servidor entrega el paso a paso real (divisores y porcentajes de la regla usada).
+            const pasos = res.data.pasos;
+            if (Array.isArray(pasos) && pasos.length) {
+                filas = pasos.filter((p) => parseFloat(p.valor) >= 0 && p.concepto !== 'Total a pagar').map((p) => [p.concepto, p.formula, p.valor]);
+            }
             if (n(h.salario_pendiente)) filas.push(['Salario pendiente', `${COP(h.sueldo_basico)} / 30 × ${h.dias_salario_pendientes}`, h.salario_pendiente]);
             if (n(h.horas_extras_pendientes)) filas.push(['Horas extras pendientes', 'Según reporte', h.horas_extras_pendientes]);
             if (n(h.indemnizacion)) filas.push(['Indemnización', 'Valor ingresado', h.indemnizacion]);
@@ -356,6 +361,9 @@
             selectEmp.dataset.bound = '1';
             selectEmp.addEventListener('change', (e) => cargarInfoEmpleado(e.target.value, offcanvasEl));
         }
+
+        // Plantilla de reglas (cambiarla recalcula: el formulario ya reacciona a 'change')
+        w.Sintel.Empleados.Plantillas?.poblarSelect(offcanvasEl.querySelector('#liquidacion-crear-plantilla'));
 
         // Botón simular
         const btnSim = offcanvasEl.querySelector('#btn-simular-liquidacion');

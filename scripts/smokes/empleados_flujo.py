@@ -317,6 +317,12 @@ def run(ctx):
     c1 = r.json()
     url_c1 = f"{CON}{c1['uuid']}/"
     chk("contrato ACTIVO", c1.get("estado") == "ACTIVO" and c1.get("activo") is True, c1)
+    resumen = c1.get("plantilla_resumen") or {}
+    chk(
+        "contrato toma la plantilla vigente de su tipo (con copia)",
+        resumen.get("ambito") in ("INDEF", None) and "plantilla_resumen" in c1,
+        resumen,
+    )
     r = api("post", CON, ctx.admin, json=_contrato_payload(e1["id"], cargo=f"{TAG} otro"))
     chk(
         "segundo contrato ACTIVO del mismo empleado rechazado",
@@ -1268,3 +1274,56 @@ def run(ctx):
                 f"{r.status_code} {r.text[:150]}",
             )
             chk("periodo borrado: GET 404", api("get", url_p2b, ctx.admin).status_code == 404)
+
+    # ── Plantillas de reglas normativas (Reglas y plantillas) ─────────────────
+    PLA = BASE + "plantillas-liquidacion/"
+    ctx.cleanup(
+        lambda: (
+            apps.get_model("empleados", "PlantillaLiquidacion")
+            .objects.filter(nombre__startswith=TAG)
+            .delete()
+        )
+    )
+    chk("plantillas VISOR 403", api("get", PLA, ctx.visor).status_code == 403)
+    chk("plantillas OPERADOR lee 200", api("get", PLA, ctx.operador).status_code == 200)
+    r = api("post", PLA, ctx.operador, json={"nombre": f"{TAG} plantilla"})
+    chk("plantillas OPERADOR no crea (403)", r.status_code == 403, r.status_code)
+    r = api(
+        "post",
+        PLA,
+        ctx.admin,
+        json={"nombre": f"{TAG} mala", "parametros": {"prima": {"dias_anio": 900}}},
+    )
+    chk(
+        "plantilla con parametro fuera de rango rechazada",
+        r.status_code in (400, 422),
+        r.status_code,
+    )
+    r = api(
+        "post",
+        PLA,
+        ctx.admin,
+        json={"nombre": f"{TAG} plantilla", "parametros": {"prima": {"dias_anio": 400}}},
+    )
+    chk("plantilla ADMIN crea 201", r.status_code == 201, f"{r.status_code} {r.text[:150]}")
+    if r.status_code == 201:
+        url_pl = f"{PLA}{r.json()['uuid']}/"
+        r = api("post", url_pl + "duplicar/", ctx.admin, json={})
+        chk(
+            "duplicar crea la version 2 inactiva",
+            r.status_code == 201
+            and r.json().get("version") == 2
+            and r.json().get("activa") is False,
+            f"{r.status_code} {r.text[:150]}",
+        )
+        r = api("patch", url_pl, ctx.admin, json={"parametros": {"prima": {"dias_anio": 360}}})
+        chk(
+            "plantilla PATCH 200",
+            r.status_code == 200 and r.json()["parametros"]["prima"]["dias_anio"] == 360,
+            r.text[:150],
+        )
+        chk("plantilla DELETE VISOR 403", api("delete", url_pl, ctx.visor).status_code == 403)
+        chk("plantilla DELETE ADMIN 204", api("delete", url_pl, ctx.admin).status_code == 204)
+        chk("plantilla borrada: GET 404", api("get", url_pl, ctx.admin).status_code == 404)
+    r = api("get", PLA + "esquema/", ctx.admin)
+    chk("esquema de reglas 200", r.status_code == 200 and "esquema" in r.json(), r.status_code)

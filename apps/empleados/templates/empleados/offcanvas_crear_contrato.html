@@ -73,6 +73,15 @@
             </select>
           </div>
           <div class="col-md-6">
+            <label for="contrato-crear-plantilla" class="form-label">Plantilla de reglas</label>
+            <select class="form-select" id="contrato-crear-plantilla" name="plantilla_uuid">
+              <option value="">Automática (la vigente de su tipo)</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <div class="form-text" id="contrato-plantilla-ayuda">Define prestaciones, PILA y nómina electrónica del contrato. Se guarda una copia: si la plantilla cambia después, este contrato no cambia.</div>
+          </div>
+          <div class="col-md-6">
             <label for="contrato-crear-estado" class="form-label">Estado <span class="text-danger">*</span></label>
             <select class="form-select" id="contrato-crear-estado" name="estado" required>
               <option value="ACTIVO" selected>Activo</option>

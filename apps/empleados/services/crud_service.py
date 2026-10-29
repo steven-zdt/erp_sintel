@@ -13,6 +13,7 @@ from decimal import Decimal
 from django.db import transaction
 
 from apps.empleados.models import Contrato, Devengo, Empleado, PeriodoNomina
+from apps.empleados.services.plantilla_service import asignar_plantilla_a_contrato
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +97,11 @@ class ContratoCRUDService:
         if "activo" not in data:
             data["activo"] = True
 
-        contrato = Contrato.objects.create(empleado=empleado, **data)
+        plantilla_uuid = data.pop("plantilla_uuid", None)
+        contrato = Contrato(empleado=empleado, **data)
+        # La plantilla del tipo de contrato (o la elegida) con una copia de sus reglas.
+        asignar_plantilla_a_contrato(contrato, plantilla_uuid)
+        contrato.save()
         logger.info(f"[ContratoCRUD] Creado contrato ID={contrato.id} para empleado {empleado.id}")
         return contrato
 
@@ -108,8 +113,13 @@ class ContratoCRUDService:
         if "estado" in data:
             data["activo"] = data["estado"] == "ACTIVO"
 
+        plantilla_uuid = data.pop("plantilla_uuid", None)
+        tipo_anterior = contrato.tipo
         for key, value in data.items():
             setattr(contrato, key, value)
+        # Elegir otra plantilla, o cambiar de tipo, vuelve a tomar la plantilla y su copia.
+        if plantilla_uuid or contrato.tipo != tipo_anterior:
+            asignar_plantilla_a_contrato(contrato, plantilla_uuid)
         contrato.save()
         logger.info(f"[ContratoCRUD] Actualizado contrato ID={contrato.id}")
         return contrato

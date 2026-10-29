@@ -21,12 +21,19 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.utils.dateparse import parse_date
 
 from apps.core.services.numero_a_letras import monto_a_letras
+from apps.empleados.services.plantilla_parametros import ParametrosNormativos
 
 _Q = Decimal("0.01")
 _PESO = Decimal("1")
-TASA_INTERESES = Decimal("0.12")
-PCT_SALUD = Decimal("4")
-PCT_PENSION = Decimal("4")
+
+
+def _cop(valor: Decimal) -> str:
+    """$1.234.567 (sin decimales) para las formulas legibles del desglose."""
+    return "$" + f"{valor.quantize(_PESO, rounding=ROUND_HALF_UP):,.0f}".replace(",", ".")
+
+
+def _num(valor: Decimal) -> str:
+    return f"{valor.normalize():f}"
 
 
 def _dec(valor) -> Decimal:
@@ -92,13 +99,20 @@ class LiquidacionFormalService:
         otras_deducciones=0,
         aplicar_deducciones_ss: bool = False,
         cortes_previos: dict | None = None,
+        parametros: ParametrosNormativos | None = None,
+        conceptos_causados: dict | None = None,
     ) -> dict:
         """Calcula la hoja. Devuelve los valores con los nombres de los campos del modelo.
 
         `cortes_previos` ({"prima"|"cesantias"|"vacaciones": ultima fecha ya liquidada}) evita volver
         a pagar lo que una liquidacion anterior del mismo contrato ya cubrio: el periodo empieza al
         dia siguiente. En las liquidaciones parciales solo cuenta el concepto del tipo; si no queda
-        ningun dia por liquidar se rechaza."""
+        ningun dia por liquidar se rechaza.
+
+        `parametros` son las reglas normativas (plantilla) con las que se calcula; sin ellas se
+        usan las del sistema. `conceptos_causados` ({"prima": bool, ...}) deja fuera lo que el
+        contrato no causa. Devuelve ademas `pasos`: el desglose formula por formula."""
+        reglas = parametros or ParametrosNormativos()
         fin = _fecha(fecha_terminacion)
         if fin is None:
             raise ValueError("La fecha de terminacion es obligatoria.")
@@ -110,7 +124,23 @@ class LiquidacionFormalService:
         sueldo = _dec(sueldo_basico)
         auxilio = _dec(auxilio_transporte)
         variable = _dec(promedio_salario_variable)
-        total_base = sueldo + auxilio + variable
+
+        def base_de(seccion: str) -> Decimal:
+            """Sueldo mas lo que la plantilla manda incluir en la base de esa prestacion."""
+            return (
+                sueldo
+                + (auxilio if reglas.flag(seccion, "incluir_auxilio") else 0)
+                + (variable if reglas.flag(seccion, "incluir_variable") else 0)
+            )
+
+        base_ces, base_prima, base_vac = (
+            base_de("cesantias"),
+            base_de("prima"),
+            base_de("vacaciones"),
+        )
+        # `total_base_liquidacion` de la hoja es la base de cesantias (con la plantilla por
+        # defecto las de cesantias y prima coinciden, como en la hoja oficial).
+        total_base = base_ces
 
         # --- cortes de cada prestacion ---
         previos = {k: _fecha(v) for k, v in (cortes_previos or {}).items() if v}
@@ -148,9 +178,15 @@ class LiquidacionFormalService:
                     f"La fecha de corte de {nombre} no puede ser posterior a la terminacion."
                 )
 
-        dias_prima = dias_360(corte_prima, fin) if entra("prima") else 0
-        dias_ces = dias_360(corte_ces, fin) if entra("cesantias") else 0
-        dias_vac = dias_360(corte_vac, fin) if entra("vacaciones") else 0
+        # Lo que el contrato no causa segun su plantilla (naturaleza) no entra a la liquidacion.
+        causa = conceptos_causados or {}
+
+        def entra_y_causa(concepto: str) -> bool:
+            return entra(concepto) and causa.get(concepto, True)
+
+        dias_prima = dias_360(corte_prima, fin) if entra_y_causa("prima") else 0
+        dias_ces = dias_360(corte_ces, fin) if entra_y_causa("cesantias") else 0
+        dias_vac = dias_360(corte_vac, fin) if entra_y_causa("vacaciones") else 0
         if parcial and not (dias_prima or dias_ces or dias_vac):
             ya = {
                 "prima": previos.get("prima"),
@@ -166,13 +202,19 @@ class LiquidacionFormalService:
         pendientes_vac = max(Decimal("0"), Decimal(dias_vac) - tomados)
 
         # --- conceptos ---
-        cesantias = total_base / 360 * dias_ces
-        intereses = cesantias * dias_ces * TASA_INTERESES / 360
-        prima = total_base / 360 * dias_prima
-        vacaciones = sueldo / 720 * pendientes_vac
+        anio_ces = reglas.dec("cesantias", "dias_anio")
+        tasa_int = reglas.dec("cesantias", "intereses_pct_anual")
+        anio_prima = reglas.dec("prima", "dias_anio")
+        vac_habiles = reglas.dec("vacaciones", "dias_habiles_anio")
+        anio_vac = reglas.dec("vacaciones", "dias_anio")
+        dias_mes = reglas.dec("general", "dias_mes")
+        cesantias = base_ces / anio_ces * dias_ces
+        intereses = cesantias * dias_ces * tasa_int / 100 / anio_ces
+        prima = base_prima / anio_prima * dias_prima
+        vacaciones = base_vac * vac_habiles / (dias_mes * anio_vac) * pendientes_vac
         # Salario pendiente, extras e indemnizacion solo se pagan al terminar el contrato.
         dias_pend = _dec(dias_salario_pendientes) if not parcial else Decimal("0")
-        salario_pendiente = sueldo / 30 * dias_pend
+        salario_pendiente = sueldo / dias_mes * dias_pend
         extras = _dec(horas_extras) if not parcial else Decimal("0")
         indemn = _dec(indemnizacion) if not parcial else Decimal("0")
 
@@ -182,14 +224,67 @@ class LiquidacionFormalService:
 
         # Salud y pension solo recaen sobre lo que es salario (pendiente y extras), no sobre prestaciones.
         base_ded = (salario_pendiente + extras) if aplicar_deducciones_ss else Decimal("0")
-        salud = base_ded * PCT_SALUD / 100
-        pension = base_ded * PCT_PENSION / 100
+        pct_salud = reglas.dec("pila", "salud_empleado_pct")
+        pct_pension = reglas.dec("pila", "pension_empleado_pct")
+        salud = base_ded * pct_salud / 100
+        pension = base_ded * pct_pension / 100
         otras = _dec(otras_deducciones) if not parcial else Decimal("0")
         total_deducciones = salud + pension + otras
         valor = total_devengos - total_deducciones
 
         valor_q = _q(valor)
+
+        pasos = []
+
+        def paso(concepto: str, formula: str, monto: Decimal):
+            pasos.append({"concepto": concepto, "formula": formula, "valor": str(_q(monto))})
+
+        if dias_ces:
+            paso(
+                "Cesantías",
+                f"Base {_cop(base_ces)} ÷ {_num(anio_ces)} × {dias_ces} días",
+                cesantias,
+            )
+            paso(
+                "Intereses sobre cesantías",
+                f"Cesantías {_cop(cesantias)} × {dias_ces} días × {_num(tasa_int)} % ÷ {_num(anio_ces)}",
+                intereses,
+            )
+        if dias_prima:
+            paso(
+                "Prima de servicios",
+                f"Base {_cop(base_prima)} ÷ {_num(anio_prima)} × {dias_prima} días",
+                prima,
+            )
+        if dias_vac:
+            paso(
+                "Vacaciones",
+                f"Base {_cop(base_vac)} ÷ {_num(dias_mes)} × {_num(vac_habiles)} días por año "
+                f"÷ {_num(anio_vac)} × {_num(pendientes_vac)} días pendientes",
+                vacaciones,
+            )
+        if dias_pend:
+            paso(
+                "Salario pendiente",
+                f"Sueldo {_cop(sueldo)} ÷ {_num(dias_mes)} × {_num(dias_pend)} días",
+                salario_pendiente,
+            )
+        if extras:
+            paso("Horas extra pendientes", "Valor registrado", extras)
+        if indemn:
+            paso("Indemnización", "Calculada según el tipo de contrato y la causa", indemn)
+        if salud or pension:
+            paso(
+                "Salud y pensión del empleado",
+                f"Base {_cop(base_ded)} × ({_num(pct_salud)} % + {_num(pct_pension)} %)",
+                -(salud + pension),
+            )
+        if otras:
+            paso("Otras deducciones", "Valor registrado", -otras)
+        paso("Total a pagar", "Devengos − deducciones", valor)
+
         return {
+            "pasos": pasos,
             "fecha_inicio_contrato": fecha_inicio,
             "fecha_terminacion": fin,
             "sueldo_basico": _q(sueldo),
