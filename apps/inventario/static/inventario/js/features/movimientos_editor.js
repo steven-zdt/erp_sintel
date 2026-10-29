@@ -117,6 +117,31 @@
     // =========================================================================
 
     /**
+     * Muestra bajo el tipo las reglas de su plantilla de gobernanza (el servidor las valida al guardar).
+     */
+    async function mostrarReglasDelTipo(tipo) {
+        const caja = d.getElementById('movimiento-reglas-tipo');
+        if (!caja) return;
+        caja.textContent = '';
+        caja.classList.add('d-none');
+        if (!tipo) return;
+        const res = await w.Sintel.Core.Http.request(
+            'GET', '/api/v1/inventario/plantillas/aplicable/?tipo=' + encodeURIComponent(tipo));
+        if (!res.ok || !res.data) return;
+        const p = res.data.parametros || {};
+        const reglas = [];
+        if (p.requisitos?.observaciones) reglas.push('exige observaciones');
+        if (p.requisitos?.origen_referencia) reglas.push('exige referencia de origen');
+        if (p.costo?.costo_obligatorio) reglas.push('exige costo unitario');
+        if (p.cantidad?.cantidad_maxima > 0) reglas.push('cantidad máxima ' + p.cantidad.cantidad_maxima);
+        if (p.costo?.variacion_costo_max_pct > 0) reglas.push('costo hasta ±' + p.costo.variacion_costo_max_pct + ' % del promedio');
+        if (p.costo?.valor_maximo > 0) reglas.push('valor máximo $' + Number(p.costo.valor_maximo).toLocaleString('es-CO'));
+        if (!reglas.length) return;
+        caja.textContent = 'Reglas de este tipo: ' + reglas.join(' · ') + '.';
+        caja.classList.remove('d-none');
+    }
+
+    /**
      * Actualiza el costo unitario oculto segun el tipo de movimiento.
      * Se llama tambien cuando cambia el tipo (ENTRADA vs SALIDA).
      */
@@ -460,6 +485,7 @@
                     const found = itemsCargadosBuffer.find(i => i.id === itemId || i.uuid === itemId);
                     if (found) actualizarCostoPorTipo(found, 'PRODUCTO');
                 }
+                mostrarReglasDelTipo(tipoSel.value);
                 validarYHabilitarGuardar();
             });
         }

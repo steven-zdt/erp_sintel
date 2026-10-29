@@ -217,7 +217,12 @@ class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
     """
     WARNING: v2.61: ViewSet para PRODUCTOS con Inyección de Servicio.
     """
-    acciones_operador = ("create", "update", "partial_update")  # el OPERADOR registra y edita productos
+
+    acciones_operador = (
+        "create",
+        "update",
+        "partial_update",
+    )  # el OPERADOR registra y edita productos
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -639,7 +644,10 @@ class MovimientoInventarioViewSet(BaseViewSet, inv_services.MovimientoServiceMix
     """
     v2.61: ViewSet para KARDEX con Inyeccion de Servicio.
     """
-    acciones_operador = ("create",)  # el OPERADOR registra movimientos manuales; editar y borrar: ADMIN
+
+    acciones_operador = (
+        "create",
+    )  # el OPERADOR registra movimientos manuales; editar y borrar: ADMIN
 
     def get_serializer_class(self):
         if self.action == "list":
@@ -829,7 +837,10 @@ class TrasladoInventarioViewSet(BaseViewSet, inv_services.TrasladoInventarioServ
     Solo API — sin renderizado de offcanvas HTMX (misma reduccion de alcance
     que RecepcionCompraViewSet, documentada en F21_TRASLADOS_SEDES.md).
     """
-    acciones_operador = ("create",)  # el OPERADOR solicita; aprobar, enviar, recibir y cancelar: ADMIN
+
+    acciones_operador = (
+        "create",
+    )  # el OPERADOR solicita; aprobar, enviar, recibir y cancelar: ADMIN
 
     http_method_names = ["get", "post", "head", "options"]
 

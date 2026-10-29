@@ -245,6 +245,7 @@ class MovimientoServiceMixin:
                 origen_referencia=data.get("origen_referencia"),
                 cliente_referencia=data.get("cliente_referencia"),
                 observaciones=data.get("observaciones"),
+                gobernar=True,
             )
         elif activo_fijo:
             movimiento = KardexService.registrar_movimiento_activo(
@@ -254,6 +255,7 @@ class MovimientoServiceMixin:
                 origen_referencia=data.get("origen_referencia"),
                 cliente_referencia=data.get("cliente_referencia"),
                 observaciones=data.get("observaciones"),
+                gobernar=True,
             )
         else:
             raise ValidationError("Debe especificar un Producto o un Activo Fijo.")

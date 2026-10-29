@@ -25,6 +25,12 @@ from apps.inventario.models import (
     MovimientoInventario,
     Producto,
 )
+from apps.inventario.services.plantilla_service import (
+    GobernanzaMovimiento,
+    reglas_de_snapshot,
+    resolver,
+    snapshot,
+)
 
 # ==============================================================================
 # 1. MOTOR DE KARDEX (Stock Calculation Engine)
@@ -98,9 +104,14 @@ class KardexService:
         documento_origen_app: str = None,
         documento_origen_modelo: str = None,
         documento_origen_id: int = None,
+        gobernar: bool = False,
     ) -> MovimientoInventario:
         """
         Registra un movimiento append-only y actualiza stock en la misma transaccion.
+
+        Gobernanza: todo movimiento guarda la plantilla de su tipo y una copia de las reglas;
+        con `gobernar=True` (registro manual desde el Kardex) ademas se validan contra ellas. Los
+        que generan otros documentos (compra, venta, traslado, ingesta) no se validan aqui.
 
         Idempotencia (F21, mismo patron que AsientoContable/Contabilizador): si se
         pasa documento_origen_app/modelo/id, un segundo llamado con la misma tripleta
@@ -135,6 +146,7 @@ class KardexService:
         # promedio, igual que ventas y notas credito. Con costo 0 el Modelo Pull
         # generaba un asiento vacio que fallaba en cada corrida.
         costo_unitario = Decimal(str(costo_unitario or "0"))
+        costo_informado = costo_unitario
         if tipo in KardexService.TIPOS_SALIDA and costo_unitario <= 0:
             costo_unitario = producto.costo_promedio
 
@@ -143,6 +155,17 @@ class KardexService:
         )
         if tipo not in tipos_validos:
             raise ValidationError(f"Tipo de movimiento invalido: {tipo}")
+
+        plantilla, reglas = resolver(tipo)
+        if gobernar:
+            KardexService._validar_gobernanza(
+                reglas,
+                cantidad=cantidad,
+                costo_unitario=costo_informado,
+                observaciones=observaciones,
+                origen_referencia=origen_referencia,
+                costo_promedio=producto.costo_promedio,
+            )
 
         # Traslado: la suficiencia de stock se valida por sede en el llamador
         # (StockPorSedeSelector), no aqui — stock_actual es agregado global.
@@ -165,6 +188,8 @@ class KardexService:
                     documento_origen_app=documento_origen_app,
                     documento_origen_modelo=documento_origen_modelo,
                     documento_origen_id=documento_origen_id,
+                    plantilla=plantilla,
+                    plantilla_snapshot=snapshot(plantilla, reglas),
                 )
         except IntegrityError as exc:
             if "uniq_movimiento_documento_origen_tipo" in str(exc):
@@ -191,6 +216,22 @@ class KardexService:
             KardexService.recalcular_stock_producto(producto.id)
         return movimiento
 
+    @staticmethod
+    def _validar_gobernanza(
+        reglas, *, cantidad, costo_unitario, observaciones, origen_referencia, costo_promedio=None
+    ) -> None:
+        """Valida un movimiento contra las reglas de su plantilla (ValidationError de DRF)."""
+        GobernanzaMovimiento.validar(
+            reglas,
+            {
+                "cantidad": cantidad,
+                "costo_unitario": costo_unitario,
+                "observaciones": observaciones,
+                "origen_referencia": origen_referencia,
+            },
+            costo_promedio,
+        )
+
     # Mapeo de tipo de movimiento de activo fijo al nuevo estado del activo
     _TRANSICION_ESTADO_ACTIVO = {
         MovimientoInventario.TipoMovimiento.TRASLADO_MANTENIMIENTO: ActivoFijo.Estado.MANTENIMIENTO,
@@ -215,8 +256,10 @@ class KardexService:
         origen_referencia: str = None,
         cliente_referencia: str = None,
         observaciones: str = None,
+        gobernar: bool = False,
     ) -> MovimientoInventario:
-        """Registra un evento de Activo Fijo y actualiza su estado atomicamente."""
+        """Registra un evento de Activo Fijo y actualiza su estado atomicamente. Guarda la
+        plantilla del tipo y, con `gobernar=True` (registro manual), valida contra ella."""
         if tipo not in KardexService._TIPOS_ACTIVO:
             raise ValidationError(f"Tipo de movimiento no valido para Activo Fijo: {tipo}")
 
@@ -233,6 +276,15 @@ class KardexService:
                 f"El activo fijo esta en estado {activo.estado}; no admite mas movimientos."
             )
 
+        plantilla, reglas = resolver(tipo)
+        if gobernar:
+            KardexService._validar_gobernanza(
+                reglas,
+                cantidad=Decimal("1"),
+                costo_unitario=Decimal(str(costo_unitario or "0")),
+                observaciones=observaciones,
+                origen_referencia=origen_referencia,
+            )
         movimiento = MovimientoInventario.objects.create(
             activo_fijo=activo,
             tipo=tipo,
@@ -241,6 +293,8 @@ class KardexService:
             origen_referencia=origen_referencia,
             cliente_referencia=cliente_referencia,
             observaciones=observaciones,
+            plantilla=plantilla,
+            plantilla_snapshot=snapshot(plantilla, reglas),
         )
 
         nuevo_estado = KardexService._TRANSICION_ESTADO_ACTIVO.get(tipo)
@@ -309,9 +363,36 @@ class KardexService:
                 movimiento.cantidad = nueva_cantidad
                 recalcular = True
 
-        if nuevo_tipo is not None and nuevo_tipo != movimiento.tipo:
+        cambia_tipo = nuevo_tipo is not None and nuevo_tipo != movimiento.tipo
+        if cambia_tipo:
             movimiento.tipo = nuevo_tipo
             recalcular = True
+
+        # Gobernanza: rige la copia con la que se creo el movimiento; si cambia el tipo, la
+        # plantilla del tipo nuevo. Los movimientos anteriores a las plantillas no se validan.
+        cambios = {
+            "cantidad": movimiento.cantidad,
+            "costo_unitario": (
+                Decimal(str(nuevo_costo)) if nuevo_costo is not None else movimiento.costo_unitario
+            ),
+            "observaciones": (
+                nuevas_observaciones
+                if nuevas_observaciones is not None
+                else movimiento.observaciones
+            ),
+            "origen_referencia": (
+                nuevo_origen if nuevo_origen is not None else movimiento.origen_referencia
+            ),
+        }
+        if cambia_tipo:
+            plantilla, reglas_mov = resolver(nuevo_tipo)
+            movimiento.plantilla = plantilla
+            movimiento.plantilla_snapshot = snapshot(plantilla, reglas_mov)
+        else:
+            reglas_mov = reglas_de_snapshot(movimiento.plantilla_snapshot)
+        if reglas_mov is not None:
+            promedio = movimiento.producto.costo_promedio if movimiento.producto_id else None
+            KardexService._validar_gobernanza(reglas_mov, costo_promedio=promedio, **cambios)
 
         if nuevo_costo is not None:
             movimiento.costo_unitario = Decimal(str(nuevo_costo))

@@ -190,6 +190,7 @@ MOVIMIENTO_DETAIL_FIELDS = (
     "producto__uuid",
     "producto__codigo",
     "producto__nombre",
+    "producto__costo_promedio",
     "activo_fijo",
     "activo_fijo__id",
     "activo_fijo__uuid",
@@ -201,6 +202,7 @@ MOVIMIENTO_DETAIL_FIELDS = (
     "origen_referencia",
     "cliente_referencia",
     "observaciones",
+    "plantilla_snapshot",
     "sede_id",
     "sede__uuid",
     "sede__nombre",  # DT-SEDE-05

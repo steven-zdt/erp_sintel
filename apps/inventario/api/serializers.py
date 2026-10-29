@@ -664,8 +664,16 @@ class MovimientoInventarioDetailSerializer(NormalizationMixin, serializers.Model
             "factura_uuid",
             "factura_numero",
             "sede_nombre",  # DT-SEDE-05
+            "plantilla_snapshot",
         ]
-        read_only_fields = ["id", "pk", "created_at", "updated_at", "sede_nombre"]
+        read_only_fields = [
+            "id",
+            "pk",
+            "created_at",
+            "updated_at",
+            "sede_nombre",
+            "plantilla_snapshot",
+        ]
 
     def validate(self, attrs):
         """WARNING: v3.8.0: Validar exactly-one de producto/activo_fijo.

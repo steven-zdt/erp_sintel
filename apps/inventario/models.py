@@ -6,6 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
+from apps.inventario.choices.ambito_plantilla import AMBITOS_PLANTILLA_MOVIMIENTO
 
 
 def _hoy():
@@ -188,6 +189,50 @@ class Servicio(TimeStampedModel):
 
 
 # ==============================================================================
+# 4-BIS. PLANTILLAS DE GOBERNANZA DE MOVIMIENTOS
+# ==============================================================================
+class PlantillaMovimiento(TimeStampedModel):
+    """
+    Plantilla de gobernanza de un tipo de movimiento del Kardex: que debe traer el movimiento
+    (observaciones, referencia), el tope de cantidad y de valor y como se controla el costo. Sus
+    `parametros` (JSON, ver services/plantilla_parametros.py) se editan desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o un tipo de movimiento). Duplicar crea una version
+    nueva; cada movimiento guarda una copia (`MovimientoInventario.plantilla_snapshot`), asi
+    editarla no altera el historico.
+    """
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(
+        max_length=30, choices=AMBITOS_PLANTILLA_MOVIMIENTO, default="GENERAL"
+    )
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Plantilla de movimiento"
+        verbose_name_plural = "Plantillas de movimiento"
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_movimiento_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_movimiento_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
+
+
+# ==============================================================================
 # 5. MOVIMIENTOS DE INVENTARIO (Kardex - Backend)
 # ==============================================================================
 class MovimientoInventario(TimeStampedModel):
@@ -288,6 +333,18 @@ class MovimientoInventario(TimeStampedModel):
         blank=True,
         help_text="PK en la app de origen.",
     )
+
+    # Gobernanza: plantilla del tipo de movimiento y copia congelada de sus reglas. Nullable solo
+    # por los movimientos historicos.
+    plantilla = models.ForeignKey(
+        PlantillaMovimiento,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="movimientos",
+        verbose_name=_("Plantilla de gobernanza"),
+    )
+    plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["-created_at"]

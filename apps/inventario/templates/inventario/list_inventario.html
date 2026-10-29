@@ -2,7 +2,7 @@
 {# list_inventario.html - Módulo Inventario v3.5 - Nucleus #}
 {# ⚠️ v3.5: Migrado a Nucleus App y alineado con workspace.html #}
 
-<div id="tab-inventario-content" class="ui-module ui-inventario" role="region" aria-label="Módulo de Inventario">
+<div id="tab-inventario-content" class="ui-module ui-inventario" data-rol="{{ request.user.rol }}" role="region" aria-label="Módulo de Inventario">
   
   {# Navegación por Tabs: Existencias | Movimientos | Servicios | Categorías | Activos Fijos #}
   <ul class="nav nav-tabs mb-3" id="inventario-tabs" role="tablist">
@@ -40,6 +40,12 @@
         <i class="bi bi-arrow-left-right me-2"></i>Movimientos Recientes
       </button>
     </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="tab-plantillas-mov" data-bs-toggle="tab" data-bs-target="#pane-plantillas-mov"
+              type="button" role="tab" aria-controls="pane-plantillas-mov" aria-selected="false">
+        <i class="bi bi-sliders me-2"></i>Reglas por tipo de movimiento
+      </button>
+    </li>
   </ul>
   
   {# Contenido de Tabs #}
@@ -68,6 +74,37 @@
     {# Tab: Activos Fijos #}
     <div class="tab-pane fade" id="pane-activos" role="tabpanel" aria-labelledby="tab-activos">
       {% include 'inventario/list_activos.html' %}
+    </div>
+
+    {# Tab: Reglas por tipo de movimiento (plantillas de gobernanza) #}
+    <div class="tab-pane fade" id="pane-plantillas-mov" role="tabpanel" aria-labelledby="tab-plantillas-mov">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <div class="me-auto">
+          <h6 class="mb-0"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por tipo de movimiento</h6>
+          <div class="text-muted small">Qué debe traer cada movimiento manual del Kardex (motivo, referencia), el tope de cantidad y de valor y cómo se controla su costo. Los movimientos ya registrados conservan la regla con la que se hicieron.</div>
+        </div>
+        {% if request.user.rol == "ADMIN" %}
+        <button type="button" class="btn btn-primary btn-sm" id="movimiento-plantilla-nueva">
+          <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+        </button>
+        {% endif %}
+      </div>
+      <div id="movimiento-plantillas-lista" class="table-responsive"></div>
+
+      <div class="offcanvas offcanvas-end" tabindex="-1" id="movimiento-plantilla-offcanvas" aria-labelledby="movimiento-plantilla-offcanvas-titulo" style="width: min(720px, 100vw);">
+        <div class="offcanvas-header border-bottom">
+          <h6 class="offcanvas-title" id="movimiento-plantilla-offcanvas-titulo">Plantilla</h6>
+          <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+        </div>
+        <div class="offcanvas-body">
+          <div id="movimiento-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <form id="movimiento-plantilla-form" novalidate></form>
+        </div>
+        <div class="offcanvas-footer border-top p-3 d-flex gap-2 justify-content-end">
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cerrar</button>
+          <button type="button" class="btn btn-primary btn-sm" id="movimiento-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+        </div>
+      </div>
     </div>
     
   </div>

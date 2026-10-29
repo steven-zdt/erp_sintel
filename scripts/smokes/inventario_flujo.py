@@ -45,6 +45,7 @@ def _limpiar():
         lambda: _m("inventario.MovimientoInventario").filter(producto__codigo__startswith=TAG),
         lambda: _m("inventario.MovimientoInventario").filter(activo_fijo__codigo__startswith=TAG),
         lambda: _m("inventario.HistorialServicio").filter(servicio__codigo__startswith=TAG),
+        lambda: _m("inventario.PlantillaMovimiento").filter(nombre__startswith=TAG),
         lambda: _m("inventario.Producto").filter(codigo__startswith=TAG),
         lambda: _m("inventario.Servicio").filter(codigo__startswith=TAG),
         lambda: _m("inventario.ActivoFijo").filter(codigo__startswith=TAG),
@@ -333,6 +334,80 @@ def run(ctx):
         in ("200.000", "200"),
     )
 
+    # ------------------------------------------------------------------ gobernanza (plantillas)
+    PLT = INV + "plantillas/"
+    r = api("GET", PLT, visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente GENERAL y por tipo de movimiento",
+        {"GENERAL", "SALIDA_CONSUMO", "ENTRADA_COMPRA"} <= ambitos,
+        str(ambitos),
+    )
+    chk(
+        "VISOR crear plantilla -> 403",
+        api("POST", PLT, visor, json={"nombre": f"{TAG} x"}).status_code == 403,
+    )
+    r = api("GET", PLT + "esquema/", admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("GET", PLT + "aplicable/?tipo=SALIDA_CONSUMO", admin)
+    chk(
+        "reglas aplicables a SALIDA_CONSUMO -> 200",
+        r.status_code == 200 and "requisitos" in _json(r).get("parametros", {}),
+        f"{r.status_code}",
+    )
+    r = api("POST", PLT, admin, json={"nombre": f"{TAG} mal", "parametros": {"costo": {"x": 1}}})
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "POST",
+        PLT,
+        admin,
+        json={
+            "nombre": f"{TAG} Consumo con motivo",
+            "ambito": "SALIDA_CONSUMO",
+            "parametros": {"requisitos": {"observaciones": True}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador, no altera la vigente)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    r = api("POST", f"{PLT}{plt}/duplicar/", admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    dup = _json(r).get("uuid")
+    chk(
+        "VISOR activar plantilla -> 403",
+        api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
+    )
+    chk(
+        "eliminar borrador de plantilla -> 204",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+    )
+    r = api(
+        "POST",
+        MOV,
+        admin,
+        json={"producto": p1_uuid, "tipo": "SALIDA_CONSUMO", "cantidad": "1"},
+    )
+    chk(
+        "movimiento nuevo guarda la copia de la plantilla de su tipo",
+        r.status_code == 201
+        and _json(r).get("plantilla_snapshot", {}).get("ambito") == "SALIDA_CONSUMO",
+        f"{r.status_code} {r.text[:200]}",
+    )
+    if r.status_code == 201:
+        api("DELETE", f"{MOV}{_json(r)['id']}/", admin)
+
     # ------------------------------------------------------------------ ingesta masiva
     ING = PROD + "ingesta-masiva/"
     chk(
@@ -365,7 +440,12 @@ def run(ctx):
                     "costo_promedio": "50",
                     "stock_actual": "7",
                 },
-                {"codigo": f"{TAG}-I2", "nombre": f"{TAG} Item dos", "categoria": f"{TAG} Productos2", "precio_venta": "5"},
+                {
+                    "codigo": f"{TAG}-I2",
+                    "nombre": f"{TAG} Item dos",
+                    "categoria": f"{TAG} Productos2",
+                    "precio_venta": "5",
+                },
             ]
         },
     )
@@ -727,14 +807,23 @@ def run(ctx):
     chk("DELETE de un movimiento de traslado -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
     # sin stock suficiente en origen (I-10: se rechaza ya al solicitar)
     r = api("POST", TRAS, admin, json={**tb, "cantidad": "500"})
-    chk("traslado mayor al stock de la sede origen -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk(
+        "traslado mayor al stock de la sede origen -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}"
+    )
     # el stock baja despues de aprobar -> el envio lo rechaza
     r = api("POST", TRAS, admin, json={**tb, "cantidad": "15"})
     t2 = _json(r).get("uuid")
     chk("traslado de 15 (hay 20 en origen) -> 201", r.status_code == 201, f"{r.status_code}")
     api("POST", f"{TRAS}{t2}/aprobar/", aprobador)
-    api("POST", MOV, admin, json={"producto": str(p2.uuid), "tipo": "SALIDA_CONSUMO", "cantidad": "1"})
-    _m("inventario.MovimientoInventario").filter(producto=p2, tipo="SALIDA_CONSUMO").update(sede=s1, cantidad=10)
+    api(
+        "POST",
+        MOV,
+        admin,
+        json={"producto": str(p2.uuid), "tipo": "SALIDA_CONSUMO", "cantidad": "1"},
+    )
+    _m("inventario.MovimientoInventario").filter(producto=p2, tipo="SALIDA_CONSUMO").update(
+        sede=s1, cantidad=10
+    )
     r = api("POST", f"{TRAS}{t2}/enviar/", admin)
     chk("enviar sin stock en origen -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
     r = api("POST", f"{TRAS}{t2}/cancelar/", admin)

@@ -1,6 +1,7 @@
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
+from .plantillas import PlantillaMovimientoViewSet
 from .viewsets import (
     ActivoFijoViewSet,
     CategoriaItemViewSet,
@@ -29,6 +30,9 @@ router.register(r"movimientos", MovimientoInventarioViewSet, basename="inv-movim
 router.register(
     r"historial-servicios", HistorialServicioViewSet, basename="inv-historial-servicios"
 )
+
+# Plantillas de gobernanza por tipo de movimiento (reglas editables)
+router.register(r"plantillas", PlantillaMovimientoViewSet, basename="inv-plantillas")
 
 # 5. Traslados entre Sedes (F21)
 router.register(r"traslados", TrasladoInventarioViewSet, basename="inv-traslados")
