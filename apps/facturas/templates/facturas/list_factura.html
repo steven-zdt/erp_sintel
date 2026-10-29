@@ -13,7 +13,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
   .ui-facturas .tab-content.border { border-color: #dee2e6 !important; }
 </style>
 
-<div id="tab-facturas-content" class="ui-module ui-facturas" data-facturas-list-root="facturas">
+<div id="tab-facturas-content" class="ui-module ui-facturas" data-facturas-list-root="facturas" data-rol="{{ request.user.rol }}">
 
   <div class="erp-page-header">
     <div class="erp-page-header__text">
@@ -66,6 +66,11 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
             </button>
           </li>
           {% endif %}
+          <li>
+            <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-fac-plantillas">
+              <i class="bi bi-sliders me-2"></i>Reglas por naturaleza de factura
+            </button>
+          </li>
         </ul>
       </div>
       <button type="button" class="btn btn-primary btn-sm"
@@ -137,6 +142,40 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
     </div>
 
   </div>{# /tab-content #}
+</div>
+
+{# Reglas por naturaleza (plantillas de gobernanza): la lista y el formulario comparten el modal #}
+<div class="modal fade" id="modal-fac-plantillas" tabindex="-1" aria-labelledby="modal-fac-plantillas-titulo" aria-hidden="true">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title" id="modal-fac-plantillas-titulo"><i class="bi bi-sliders me-2 text-primary"></i>Reglas por naturaleza de factura</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+      </div>
+      <div class="modal-body">
+        <div id="fac-plantillas-vista-lista">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+            <div class="me-auto text-muted small">Cómo se gestiona una factura de venta o de compra dentro del ERP: qué se exige al registrar su pago, qué fechas de pago se admiten y cuándo se anula. Los datos fiscales vienen de la DIAN y no se tocan. Las facturas ya cargadas conservan la regla con la que llegaron.</div>
+            {% if request.user.rol == "ADMIN" %}
+            <button type="button" class="btn btn-primary btn-sm" id="fac-plantilla-nueva">
+              <i class="bi bi-plus-lg me-1"></i>Nueva plantilla
+            </button>
+            {% endif %}
+          </div>
+          <div id="fac-plantillas-lista" class="table-responsive"></div>
+        </div>
+        <div id="fac-plantillas-vista-editor" class="d-none">
+          <h6 id="fac-plantilla-titulo" class="mb-3">Plantilla</h6>
+          <div id="fac-plantilla-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+          <form id="fac-plantilla-form" novalidate></form>
+          <div class="border-top pt-3 mt-3 d-flex gap-2 justify-content-end">
+            <button type="button" class="btn btn-outline-secondary btn-sm" id="fac-plantilla-volver"><i class="bi bi-arrow-left me-1"></i>Volver a la lista</button>
+            <button type="button" class="btn btn-primary btn-sm" id="fac-plantilla-guardar"><i class="bi bi-check-lg me-1"></i>Guardar</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
 
 {# Contenedor HTMX para offcanvas #}

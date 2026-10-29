@@ -7,6 +7,7 @@ Serializers para la app facturas.
 
 from decimal import Decimal
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.core.api.utils import UUIDOrPKRelatedField
@@ -332,10 +333,16 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
         help_text="UUID de la sede donde se origina/recibe la factura (opcional)",
     )
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
+    plantilla = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.UUIDField(allow_null=True))
+    def get_plantilla(self, obj):
+        return (obj.plantilla_snapshot or {}).get("uuid")
 
     class Meta:
         model = Factura
         fields = tuple(DETAIL_FIELDS) + (
+            "plantilla",
             "has_ubl_xml",
             "has_application_response_xml",
             "has_pdf_file",
@@ -353,6 +360,7 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
         read_only_fields = (
             "id",
             "uuid",
+            "plantilla_snapshot",
             "created_at",
             "updated_at",
             "cufe",

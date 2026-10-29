@@ -31,6 +31,7 @@ from apps.facturas.models import (
     NotaCredito,
 )
 from apps.facturas.services.crud_service import FacturaCRUDService
+from apps.facturas.services.plantilla_service import GobernanzaFactura
 
 # Importación segura para Document Ingest Pipeline Universal
 try:
@@ -254,6 +255,8 @@ class FacturaBusinessService:
         deja de contabilizar a ambas). Una nota parcial no cambia el estado de la factura."""
         factura = Factura.objects.get(pk=nota.factura_id)
         if factura.estado != Factura.Estado.ACEPTADA or not nota.anula_factura:
+            return False
+        if not GobernanzaFactura.nota_total_anula(factura):
             return False
         factura.estado = Factura.Estado.ANULADA
         factura.save(update_fields=["estado", "updated_at"])
@@ -1436,30 +1439,11 @@ class FacturaBusinessService:
         # lo que llega en este PATCH), no solo los campos de este request
         # -- evita que un PATCH que solo manda fecha_pago se salte la
         # consistencia con un estado_pago ya guardado antes, y viceversa.
-        estado_pago_final = update_data.get("estado_pago", factura.estado_pago)
-        fecha_pago_final = update_data.get("fecha_pago", factura.fecha_pago)
-        # 'fecha_pago' en update_data puede llegar como string "YYYY-MM-DD"
-        # (aun no paso por el DateField del ORM) -- normalizar antes de
-        # comparar con objetos date reales.
-        if isinstance(fecha_pago_final, str):
-            fecha_pago_final = parse_date(fecha_pago_final)
-
-        if estado_pago_final == Factura.EstadoPago.PAGADA and not fecha_pago_final:
-            raise ValidationError(
-                {"fecha_pago": 'El estado de pago "Pagada" requiere una fecha_pago.'}
-            )
-
-        if fecha_pago_final:
-            if factura.fecha_emision and fecha_pago_final < factura.fecha_emision.date():
-                raise ValidationError(
-                    {
-                        "fecha_pago": "La fecha de pago no puede ser anterior a la fecha de emision de la factura."
-                    }
-                )
-            if fecha_pago_final > timezone.localdate():
-                raise ValidationError(
-                    {"fecha_pago": "La fecha de pago no puede ser una fecha futura."}
-                )
+        # Gobernanza: las reglas de pago son las de la copia de la factura (o las de siempre si es
+        # anterior a las plantillas).
+        GobernanzaFactura.validar_pago(
+            GobernanzaFactura.reglas_de(factura), factura, update_data, set(data)
+        )
 
         # Nota (reestructuracion arquitectonica facturas=document store): se
         # retiro la validacion de estado_pago vs conciliacion bancaria

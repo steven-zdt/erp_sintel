@@ -96,6 +96,7 @@ def _limpiar():
         lambda: _m("facturas.NotaCredito").filter(factura__numero__startswith=TAG),
         lambda: _m("facturas.ItemFactura").filter(factura__numero__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
+        lambda: _m("facturas.PlantillaFactura").filter(nombre__startswith=TAG),
     ]
     for _ in range(4):
         pendientes = []
@@ -174,7 +175,9 @@ def run(ctx):
     chk("COMPRA con naturaleza COMPRA", fc is not None and fc.naturaleza == "COMPRA")
 
     r = _subir(
-        api, admin, _xml_factura(f"{TAG}-X001", NIT_AJENO1, NIT_AJENO2, f"{TAG}cufefacturaajena0004")
+        api,
+        admin,
+        _xml_factura(f"{TAG}-X001", NIT_AJENO1, NIT_AJENO2, f"{TAG}cufefacturaajena0004"),
     )
     chk(
         "factura ajena a la empresa -> 4xx",
@@ -335,7 +338,14 @@ def run(ctx):
     r = _subir(
         api,
         admin,
-        _xml_nc(f"{TAG}-NC02", f"{TAG}cudenotacredito0002", num_c, f"{TAG}cufefacturacompra0003", NIT_OTRO, nit),
+        _xml_nc(
+            f"{TAG}-NC02",
+            f"{TAG}cudenotacredito0002",
+            num_c,
+            f"{TAG}cufefacturacompra0003",
+            NIT_OTRO,
+            nit,
+        ),
     )
     chk(
         "segunda NC sobre la misma factura -> 4xx",
@@ -401,3 +411,103 @@ def run(ctx):
     chk("DELETE en BORRADOR -> 204", r.status_code == 204, f"{r.status_code} {r.text[:150]}")
     chk("ya no existe", not F.filter(pk=fv.pk).exists())
     chk("DELETE de nuevo -> 404", api("DELETE", f"{FAC}{uv}/", admin).status_code == 404)
+
+    # ---- 12. Gobernanza (plantillas por naturaleza) ----
+    PLT = FAC + "plantillas/"
+    r = api("GET", PLT, visor)
+    chk("VISOR lista plantillas -> 200", r.status_code == 200, f"{r.status_code}")
+    ambitos = {p["ambito"] for p in _json(r)} if r.status_code == 200 else set()
+    chk(
+        "hay plantilla vigente GENERAL, VENTA y COMPRA",
+        {"GENERAL", "VENTA", "COMPRA"} <= ambitos,
+        str(ambitos),
+    )
+    chk(
+        "VISOR crear plantilla -> 403",
+        api("POST", PLT, visor, json={"nombre": f"{TAG} x"}).status_code == 403,
+    )
+    r = api("GET", PLT + "esquema/", admin)
+    chk(
+        "esquema de plantillas -> 200",
+        r.status_code == 200 and _json(r).get("esquema"),
+        f"{r.status_code}",
+    )
+    r = api("GET", PLT + "aplicable/?tipo=COMPRA", admin)
+    chk(
+        "reglas aplicables a COMPRA -> 200",
+        r.status_code == 200 and "pago" in _json(r).get("parametros", {}),
+        f"{r.status_code}",
+    )
+    r = api("POST", PLT, admin, json={"nombre": f"{TAG} mal", "parametros": {"pago": {"x": 1}}})
+    chk("plantilla con parametro desconocido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "POST",
+        PLT,
+        admin,
+        json={
+            "nombre": f"{TAG} Compra con sede",
+            "ambito": "COMPRA",
+            "parametros": {"pago": {"exige_sede": True}},
+        },
+    )
+    chk(
+        "crear plantilla -> 201 (borrador, no altera la vigente)",
+        r.status_code == 201 and not _json(r)["activa"],
+        f"{r.status_code} {r.text[:150]}",
+    )
+    plt = _json(r).get("uuid")
+    r = api("POST", f"{PLT}{plt}/duplicar/", admin, json={})
+    chk(
+        "duplicar plantilla -> 201 version 2",
+        r.status_code == 201 and _json(r).get("version") == 2,
+        f"{r.status_code}",
+    )
+    dup = _json(r).get("uuid")
+    chk(
+        "VISOR activar plantilla -> 403",
+        api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
+    )
+    chk(
+        "eliminar borrador de plantilla -> 204",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+    )
+
+    from django.utils import timezone
+
+    from apps.facturas.services.crud_service import FacturaCRUDService
+
+    fg = FacturaCRUDService.crear(
+        {
+            "numero": f"{TAG}-GOB1",
+            "consecutivo": 0,
+            "fecha_emision": timezone.now(),
+            "emisor_nit": _empresa_nit(),
+            "emisor_razon_social": f"{TAG} emisor",
+            "receptor_nit": NIT_OTRO,
+            "receptor_razon_social": f"{TAG} receptor",
+            "naturaleza": "VENTA",
+            "estado": "ACEPTADA",
+            "subtotal": 100,
+            "impuestos": 19,
+            "total": 119,
+        }
+    )
+    r = api("GET", f"{FAC}{fg.uuid}/", admin)
+    chk(
+        "factura cargada guarda la copia de la plantilla de su naturaleza",
+        r.status_code == 200 and _json(r).get("plantilla_snapshot", {}).get("ambito") == "VENTA",
+        f"{r.status_code} {r.text[:200]}",
+    )
+    r = api("PATCH", f"{FAC}{fg.uuid}/", admin, json={"estado_pago": "PAGADA"})
+    chk(
+        "pagada sin fecha de pago -> 400 (regla de siempre)",
+        r.status_code == 400,
+        f"{r.status_code}",
+    )
+    r = api(
+        "PATCH",
+        f"{FAC}{fg.uuid}/",
+        admin,
+        json={"estado_pago": "PAGADA", "fecha_pago": HOY.isoformat()},
+    )
+    chk("pagada con fecha de hoy -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")

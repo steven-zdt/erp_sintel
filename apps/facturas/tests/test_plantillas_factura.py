@@ -1,0 +1,324 @@
+"""
+Plantillas de gobernanza de factura: una vigente por naturaleza (venta / compra) mas la general, con
+lo que se exige al registrar el pago, las fechas de pago admitidas, la anulacion y el efecto de una
+nota credito total. Cada factura guarda una copia de las reglas con las que se cargo.
+"""
+
+import copy
+import datetime
+
+import pytest
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.facturas.choices.ambito_plantilla import AMBITOS_PLANTILLA_FACTURA
+from apps.facturas.models import Factura, NotaCredito, PlantillaFactura
+from apps.facturas.services.business_service import FacturaBusinessService
+from apps.facturas.services.crud_service import FacturaCRUDService
+from apps.facturas.services.plantilla_parametros import (
+    ReglasFactura,
+    parametros_defecto,
+    validar_parametros,
+)
+from apps.facturas.services.plantilla_service import (
+    PlantillaFacturaService,
+    resolver,
+    snapshot,
+)
+
+FACTURAS = "/api/v1/facturas/"
+PLANTILLAS = "/api/v1/facturas/plantillas/"
+EMISION = timezone.make_aware(datetime.datetime(2026, 3, 10, 9, 0))
+
+
+def _parametros(ambito, **cambios):
+    p = copy.deepcopy(PlantillaFactura.objects.get(ambito=ambito, activa=True).parametros)
+    for seccion, valores in cambios.items():
+        p[seccion].update(valores)
+    return p
+
+
+def _nueva_plantilla(ambito, **cambios):
+    """Plantilla propia ya vigente para el ambito (reemplaza a la sembrada)."""
+    plantilla = PlantillaFacturaService.crear(
+        nombre=f"Prueba {ambito}", ambito=ambito, parametros=_parametros(ambito, **cambios)
+    )
+    return PlantillaFacturaService.activar(plantilla)
+
+
+def _datos(numero, naturaleza="VENTA", **extra):
+    return {
+        "numero": numero,
+        "consecutivo": 0,
+        "fecha_emision": EMISION,
+        "emisor_nit": "901123299",
+        "emisor_razon_social": "SINTEL",
+        "receptor_nit": "900000000",
+        "receptor_razon_social": "Cliente",
+        "naturaleza": naturaleza,
+        "estado": Factura.Estado.ACEPTADA,
+        "subtotal": 100,
+        "impuestos": 19,
+        "total": 119,
+        **extra,
+    }
+
+
+def _factura(numero="GOB-1", naturaleza="VENTA", **extra):
+    """Factura cargada por el camino real (con plantilla y copia)."""
+    return FacturaCRUDService.crear(_datos(numero, naturaleza, **extra))
+
+
+def _url(factura):
+    return f"{FACTURAS}{factura.uuid}/"
+
+
+# ── Esquema, siembra y valores por defecto ─────────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+def test_siembra_una_plantilla_vigente_por_ambito():
+    ambitos = set(PlantillaFactura.objects.filter(activa=True).values_list("ambito", flat=True))
+    assert ambitos == {c for c, _ in AMBITOS_PLANTILLA_FACTURA}
+
+
+def test_defecto_es_el_comportamiento_previo():
+    d = parametros_defecto()
+    assert d["pago"]["exige_fecha_pago"] is True
+    assert d["pago"]["admite_fecha_futura"] is False
+    assert d["pago"]["admite_antes_de_emision"] is False
+    assert d["anulacion"]["nota_total_anula"] is True
+    assert d["anulacion"]["no_anular_si_pagada"] is False
+
+
+def test_validar_parametros_rechaza_lo_invalido():
+    for malo in (
+        {"inventada": {"x": 1}},
+        {"pago": {"no_existe": True}},
+        {"pago": {"exige_sede": "si"}},
+        {"pago": {"plazo_maximo_dias": -1}},
+        {"pago": {"plazo_maximo_dias": 99999}},
+        {"anulacion": {"nota_total_anula": 1}},
+    ):
+        with pytest.raises(ValidationError):
+            validar_parametros(malo)
+    assert validar_parametros(None) == parametros_defecto()
+    assert ReglasFactura({"pago": {"plazo_maximo_dias": 5}}).dec("pago", "plazo_maximo_dias") == 5
+
+
+# ── Resolucion, versionado y copia ─────────────────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+def test_resolver_prefiere_la_de_la_naturaleza_y_cae_a_la_general():
+    plantilla, _ = resolver("COMPRA")
+    assert plantilla.ambito == "COMPRA"
+    PlantillaFactura.objects.filter(ambito="COMPRA").delete()
+    plantilla, _ = resolver("COMPRA")
+    assert plantilla.ambito == "GENERAL"
+    PlantillaFactura.objects.all().delete()
+    plantilla, reglas = resolver("COMPRA")
+    assert plantilla is None and reglas.datos == parametros_defecto()
+    assert snapshot(plantilla, reglas)["uuid"] is None
+
+
+@pytest.mark.django_db
+def test_duplicar_activar_y_eliminar():
+    base = PlantillaFactura.objects.get(ambito="VENTA", activa=True)
+    copia = PlantillaFacturaService.duplicar(base)
+    assert copia.version == base.version + 1 and not copia.activa
+    PlantillaFacturaService.activar(copia)
+    base.refresh_from_db()
+    assert copia.activa and not base.activa
+    with pytest.raises(ValidationError):
+        PlantillaFacturaService.eliminar(copia)  # la vigente no se borra
+    PlantillaFacturaService.eliminar(base)
+
+
+@pytest.mark.django_db
+def test_la_factura_nace_con_la_plantilla_de_su_naturaleza_y_su_copia():
+    plantilla = _nueva_plantilla("VENTA", pago={"exige_sede": True})
+    venta = _factura("GOB-V", "VENTA")
+    compra = _factura("GOB-C", "COMPRA")
+    assert venta.plantilla_id == plantilla.id
+    assert compra.plantilla.ambito == "COMPRA"
+    assert venta.plantilla_snapshot["parametros"]["pago"]["exige_sede"] is True
+
+    # Editar la plantilla no cambia lo ya cargado
+    PlantillaFacturaService.actualizar(
+        plantilla, {"parametros": _parametros("VENTA", pago={"exige_sede": False})}
+    )
+    venta.refresh_from_db()
+    assert venta.plantilla_snapshot["parametros"]["pago"]["exige_sede"] is True
+
+
+# ── Registro del pago ──────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+def test_sin_copia_rigen_las_reglas_de_siempre(api_admin):
+    """Una factura anterior a las plantillas se gestiona como siempre."""
+    f = _factura("GOB-OLD")
+    Factura.objects.filter(pk=f.pk).update(plantilla=None, plantilla_snapshot=None)
+    manana = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+    casos = {
+        "pagada sin fecha": {"estado_pago": "PAGADA"},
+        "fecha futura": {"estado_pago": "PAGADA", "fecha_pago": manana},
+        "antes de la emision": {"estado_pago": "PAGADA", "fecha_pago": "2026-03-01"},
+    }
+    for nombre, cuerpo in casos.items():
+        r = api_admin.patch(_url(f), cuerpo, format="json")
+        assert r.status_code == 400, (nombre, r.content)
+        assert "fecha_pago" in str(r.json()), (nombre, r.content)
+    r = api_admin.patch(
+        _url(f), {"estado_pago": "PAGADA", "fecha_pago": "2026-03-20"}, format="json"
+    )
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_la_plantilla_puede_admitir_fechas_futuras_y_sin_fecha(api_admin):
+    _nueva_plantilla(
+        "VENTA",
+        pago={
+            "exige_fecha_pago": False,
+            "admite_fecha_futura": True,
+            "admite_antes_de_emision": True,
+        },
+    )
+    f = _factura("GOB-LAX")
+    manana = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
+    for cuerpo in (
+        {"estado_pago": "PAGADA"},
+        {"estado_pago": "PAGADA", "fecha_pago": manana},
+        {"estado_pago": "PAGADA", "fecha_pago": "2026-03-01"},
+    ):
+        r = api_admin.patch(_url(f), cuerpo, format="json")
+        assert r.status_code == 200, (cuerpo, r.content)
+
+
+@pytest.mark.django_db
+def test_plazo_maximo_de_pago(api_admin):
+    _nueva_plantilla("VENTA", pago={"plazo_maximo_dias": 30})
+    f = _factura("GOB-PLZ")
+    r = api_admin.patch(
+        _url(f), {"estado_pago": "PAGADA", "fecha_pago": "2026-05-01"}, format="json"
+    )
+    assert r.status_code == 400 and "plazo" in str(r.json()), r.content
+    r = api_admin.patch(
+        _url(f), {"estado_pago": "PAGADA", "fecha_pago": "2026-03-25"}, format="json"
+    )
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_requisitos_del_pago_y_solo_lo_enviado(api_admin):
+    _nueva_plantilla(
+        "VENTA",
+        pago={"exige_sede": True, "exige_forma_pago": True, "exige_categoria_definida": True},
+    )
+    f = _factura("GOB-REQ", categoria="MIXTO")
+    r = api_admin.patch(
+        _url(f), {"estado_pago": "PAGADA", "fecha_pago": "2026-03-20"}, format="json"
+    )
+    assert r.status_code == 400, r.content
+    detalle = str(r.json())
+    assert "sede" in detalle and "forma_pago" in detalle and "categoria" in detalle
+
+    # Editar otro dato no choca con lo que la factura nunca cumplio
+    r = api_admin.patch(_url(f), {"fecha_vencimiento": "2026-04-10"}, format="json")
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_requisitos_del_pago_se_cumplen(api_admin, tenant1):
+    from apps.empresa.models import Sede
+
+    sede = Sede.objects.create(nombre="Principal GOB")
+    _nueva_plantilla("VENTA", pago={"exige_sede": True, "exige_forma_pago": True})
+    f = _factura("GOB-OK", forma_pago="Contado")
+    r = api_admin.patch(
+        _url(f),
+        {"estado_pago": "PAGADA", "fecha_pago": "2026-03-20", "sede": str(sede.uuid)},
+        format="json",
+    )
+    assert r.status_code == 200, r.content
+
+
+# ── Anulacion y notas credito ──────────────────────────────────────────────────────────────────
+
+
+def _nota_total(factura):
+    return NotaCredito.objects.create(
+        factura=factura,
+        numero=f"NC-{factura.numero}",
+        fecha_emision=EMISION,
+        subtotal=100,
+        impuestos=19,
+        total=119,
+    )
+
+
+@pytest.mark.django_db
+def test_nota_credito_total_anula_por_defecto():
+    f = _factura("GOB-NC1")
+    assert FacturaBusinessService.anular_factura_si_la_nota_cubre_el_total(_nota_total(f))
+    f.refresh_from_db()
+    assert f.estado == Factura.Estado.ANULADA
+
+
+@pytest.mark.django_db
+def test_nota_credito_total_no_anula_si_la_plantilla_lo_apaga():
+    _nueva_plantilla("COMPRA", anulacion={"nota_total_anula": False})
+    f = _factura("GOB-NC2", "COMPRA")
+    assert not FacturaBusinessService.anular_factura_si_la_nota_cubre_el_total(_nota_total(f))
+    f.refresh_from_db()
+    assert f.estado == Factura.Estado.ACEPTADA
+
+
+@pytest.mark.django_db
+def test_no_anular_una_factura_pagada(api_admin):
+    _nueva_plantilla("VENTA", anulacion={"no_anular_si_pagada": True})
+    f = _factura("GOB-ANU", estado_pago="PAGADA", fecha_pago="2026-03-20")
+    r = api_admin.post(f"{_url(f)}cambiar-estado/", {"estado": "ANULADA"}, format="json")
+    assert r.status_code == 400 and "plantilla_no_permite_anular" in str(r.json()), r.content
+    g = _factura("GOB-ANU2")  # sin pago: se anula
+    r = api_admin.post(f"{_url(g)}cambiar-estado/", {"estado": "ANULADA"}, format="json")
+    assert r.status_code == 200, r.content
+
+
+# ── API ────────────────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.django_db
+def test_detalle_expone_plantilla_y_copia(api_admin):
+    f = _factura("GOB-DET")
+    r = api_admin.get(_url(f))
+    assert r.status_code == 200, r.content
+    cuerpo = r.json()
+    assert cuerpo["plantilla"] == str(f.plantilla.uuid)
+    assert cuerpo["plantilla_snapshot"]["ambito"] == "VENTA"
+
+
+@pytest.mark.django_db
+def test_api_crud_permisos_y_aplicable(api_admin, api_operador, api_visor):
+    cuerpo = {
+        "nombre": "API compra",
+        "ambito": "COMPRA",
+        "parametros": {"pago": {"exige_sede": True}},
+    }
+    assert api_operador.post(PLANTILLAS, cuerpo, format="json").status_code == 403
+    assert api_visor.get(PLANTILLAS).status_code == 200
+
+    r = api_admin.post(PLANTILLAS, cuerpo, format="json")
+    assert r.status_code == 201, r.content
+    uuid = r.json()["uuid"]
+    r = api_admin.patch(f"{PLANTILLAS}{uuid}/", {"descripcion": "motivo"}, format="json")
+    assert r.status_code == 200 and r.json()["descripcion"] == "motivo", r.content
+    assert api_admin.post(f"{PLANTILLAS}{uuid}/activar/", {}, format="json").status_code == 200
+
+    r = api_operador.get(PLANTILLAS + "aplicable/", {"tipo": "COMPRA"})
+    assert r.status_code == 200
+    assert r.json()["parametros"]["pago"]["exige_sede"] is True
+    r = api_operador.get(PLANTILLAS + "esquema/")
+    assert r.status_code == 200 and r.json()["esquema"]

@@ -18,8 +18,48 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
+from apps.facturas.choices.ambito_plantilla import AMBITOS_PLANTILLA_FACTURA
 
 logger = logging.getLogger(__name__)
+
+
+class PlantillaFactura(BaseModel):
+    """
+    Plantilla de gobernanza de una factura segun su naturaleza (venta / compra): que se exige al
+    registrar su pago, que fechas de pago se admiten y cuando se anula. Sus `parametros` (JSON, ver
+    services/plantilla_parametros.py) se editan desde la UI sin tocar codigo.
+
+    Una plantilla activa por ambito (GENERAL o una naturaleza). Duplicar crea una version nueva;
+    cada factura guarda una copia (`Factura.plantilla_snapshot`), asi editarla no altera las
+    facturas ya cargadas.
+    """
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    nombre = models.CharField(max_length=120)
+    version = models.PositiveIntegerField(default=1)
+    descripcion = models.TextField(blank=True, default="")
+    ambito = models.CharField(max_length=30, choices=AMBITOS_PLANTILLA_FACTURA, default="GENERAL")
+    parametros = models.JSONField(default=dict)
+    activa = models.BooleanField(default=False, db_index=True)
+    vigente_desde = models.DateField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Plantilla de factura")
+        verbose_name_plural = _("Plantillas de factura")
+        ordering = ["-activa", "nombre", "-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["nombre", "version"], name="uniq_plantilla_factura_nombre_version"
+            ),
+            models.UniqueConstraint(
+                fields=["ambito"],
+                condition=models.Q(activa=True),
+                name="uniq_plantilla_factura_activa_por_ambito",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.nombre} v{self.version}"
 
 
 class Factura(BaseModel):
@@ -384,6 +424,23 @@ class Factura(BaseModel):
             "Opcional — si no se asigna aplica a toda la empresa."
         ),
         db_index=True,
+    )
+
+    # Gobernanza: plantilla segun la naturaleza y copia congelada de sus reglas (la plantilla se
+    # asigna al cargar la factura; nullable solo por las facturas anteriores a las plantillas)
+    plantilla = models.ForeignKey(
+        "facturas.PlantillaFactura",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="facturas",
+        verbose_name=_("Plantilla de gobernanza"),
+    )
+    plantilla_snapshot = models.JSONField(
+        null=True,
+        blank=True,
+        editable=False,
+        verbose_name=_("Copia de las reglas de la plantilla"),
     )
 
     # created_at y updated_at heredados de BaseModel

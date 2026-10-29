@@ -108,6 +108,7 @@ DETAIL_FIELDS = (
     "autorizacion_vigencia_inicio",
     "autorizacion_vigencia_fin",
     "sede_id",  # DT-SEDE-02: FK id (valido en Meta.fields y en .only())
+    "plantilla_snapshot",  # gobernanza: copia de las reglas con las que se cargo
     "created_at",
     "updated_at",
 )

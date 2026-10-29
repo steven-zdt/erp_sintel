@@ -15,6 +15,7 @@ from typing import Any
 from django.db import transaction
 
 from apps.facturas.models import Factura, FacturaAnexos
+from apps.facturas.services.plantilla_service import resolver, snapshot
 from apps.facturas.services.selectors import FacturaSelectors
 
 logger = logging.getLogger(__name__)
@@ -41,6 +42,15 @@ class FacturaCRUDService:
         """
         Persistencia básica de Factura y Anexos.
         """
+        # Gobernanza: toda factura nace con la plantilla de su naturaleza (venta / compra) y una
+        # copia de sus reglas. Las facturas llegan de la DIAN o de una venta: no se validan al cargar.
+        if "plantilla_snapshot" not in factura_data:
+            plantilla, reglas = resolver(factura_data.get("naturaleza"))
+            factura_data = {
+                **factura_data,
+                "plantilla": plantilla,
+                "plantilla_snapshot": snapshot(plantilla, reglas),
+            }
         factura = Factura.objects.create(**factura_data)
 
         if anexos_data:

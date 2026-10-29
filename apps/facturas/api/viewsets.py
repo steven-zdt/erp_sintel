@@ -49,6 +49,7 @@ from apps.facturas.services import (
 from apps.facturas.services.electronic_invoice_service import (
     ElectronicInvoiceApplicationService,
 )
+from apps.facturas.services.plantilla_service import GobernanzaFactura
 
 from .serializers import (
     FacturaDetailSerializer,
@@ -657,6 +658,12 @@ class FacturaViewSet(
                     },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
+
+        if nuevo_estado == Factura.Estado.ANULADA:
+            try:
+                GobernanzaFactura.validar_anulacion(GobernanzaFactura.reglas_de(factura), factura)
+            except ValidationError as exc:
+                return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
         try:
             factura = FacturaCRUDService.actualizar(factura, {"estado": nuevo_estado})
