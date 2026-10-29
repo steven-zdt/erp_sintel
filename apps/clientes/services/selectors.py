@@ -1,7 +1,7 @@
 import datetime as dt
 from decimal import Decimal
 
-from django.db.models import Case, Count, DecimalField, F, IntegerField, Q, Sum, When
+from django.db.models import Case, Count, DecimalField, IntegerField, Q, Sum, When
 
 from ..models import Cartera, Cliente, ContactoCliente
 from .vencimiento import anotar_vencimiento
@@ -133,60 +133,6 @@ class ClienteSelector:
     def get_cliente_detail(pk: int):
         """Returns single cliente instance."""
         return Cliente.objects.filter(pk=pk).only(*DETAIL_FIELDS).first()
-
-    @staticmethod
-    def get_cartera_resumen(cliente_uuids: list) -> dict:
-        """
-        Retorna estado de cartera (cuentas por cobrar) para un conjunto de clientes.
-        Una sola query agrupada â€” sin N+1.
-
-        Returns dict keyed by str(uuid):
-          {
-            'pendiente_count': int,    # facturas VENTA no cobradas / cobro parcial
-            'pendiente_monto': Decimal,
-            'cobrada_count':   int,
-            'total_count':     int,
-          }
-        """
-        from django.db.models import Case, Count, DecimalField, IntegerField, Sum, When
-
-        from ..models import Cartera
-
-        if not cliente_uuids:
-            return {}
-
-        rows = (
-            Cartera.objects.filter(cliente__uuid__in=cliente_uuids)
-            .values("cliente__uuid")
-            .annotate(
-                pendiente_count=Count(
-                    Case(
-                        When(estado_pago__in=["SIN_PAGO", "PARCIAL"], then=1),
-                        output_field=IntegerField(),
-                    )
-                ),
-                pendiente_monto=Sum(
-                    Case(
-                        When(estado_pago__in=["SIN_PAGO", "PARCIAL"], then=F("saldo")),
-                        output_field=DecimalField(max_digits=18, decimal_places=2),
-                    )
-                ),
-                cobrada_count=Count(
-                    Case(When(estado_pago="PAGADA", then=1), output_field=IntegerField())
-                ),
-                total_count=Count("id"),
-            )
-        )
-        return {
-            str(r["cliente__uuid"]): {
-                "pendiente_count": r["pendiente_count"] or 0,
-                "pendiente_monto": r["pendiente_monto"] or Decimal("0"),
-                "cobrada_count": r["cobrada_count"] or 0,
-                "total_count": r["total_count"] or 0,
-            }
-            for r in rows
-            if r["cliente__uuid"]
-        }
 
     @staticmethod
     def existe_documento(
@@ -340,11 +286,58 @@ class CarteraSelector:
         )
 
     @staticmethod
+    def ventas_cobrables():
+        """
+        Facturas de venta que pueden ser una cuenta por cobrar: ni las notas credito (reducen la
+        deuda, no la crean), ni las anuladas o rechazadas (no son un documento valido). Es la unica
+        base del listado y de los KPIs de Cartera.
+        """
+        from apps.facturas.models import Factura
+
+        return (
+            Factura.objects.filter(naturaleza=Factura.Naturaleza.VENTA)
+            .exclude(tipo=Factura.TipoFactura.NC)
+            .exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA))
+        )
+
+    @staticmethod
+    def posibles_duplicados() -> list[dict]:
+        """
+        Grupos de facturas de la Cartera que parecen la misma: igual numero normalizado, o mismo
+        cliente, total y fecha de emision. Solo lectura: avisa para que el operador revise.
+        """
+        from collections import defaultdict
+
+        from django.utils import timezone
+
+        from apps.facturas.services.duplicados import clave_numero
+
+        filas = list(
+            CarteraSelector.ventas_cobrables().values(
+                "uuid", "numero", "receptor_nit", "total", "fecha_emision"
+            )
+        )
+        grupos = defaultdict(list)
+        for f in filas:
+            grupos[("numero", clave_numero(f["numero"]))].append(f)
+            dia = timezone.localtime(f["fecha_emision"]).date()
+            grupos[("cliente_total_fecha", f["receptor_nit"], f["total"], dia)].append(f)
+        return [
+            {
+                "criterio": clave[0],
+                "facturas": [{"uuid": str(f["uuid"]), "numero": f["numero"]} for f in miembros],
+            }
+            for clave, miembros in grupos.items()
+            if len(miembros) > 1
+        ]
+
+    @staticmethod
     def qs_list_facturas_venta(
         cliente_uuid=None,
         estado_pago: str = None,
         search: str = None,
         solo_vencidas: bool = False,
+        solo_pendientes: bool = False,
     ):
         """
         Listado de facturas de VENTA (fuente de verdad para la pestaÃ±a Cartera).
@@ -356,8 +349,6 @@ class CarteraSelector:
         """
         from django.db.models import CharField, OuterRef, Q, Subquery
         from django.utils import timezone as tz
-
-        from apps.facturas.models import Factura
 
         from ..models import Cartera
 
@@ -374,9 +365,7 @@ class CarteraSelector:
             "payment_due_date",
         )
 
-        qs = anotar_vencimiento(
-            Factura.objects.filter(naturaleza="VENTA").only(*FACTURA_LIST_FIELDS)
-        )
+        qs = anotar_vencimiento(CarteraSelector.ventas_cobrables().only(*FACTURA_LIST_FIELDS))
 
         if cliente_uuid:
             qs = qs.filter(cliente_uuid=cliente_uuid)
@@ -389,7 +378,7 @@ class CarteraSelector:
         # sin_pago_count/parcial_count (mas abajo), se anota el estado REAL
         # de Cartera cuando existe fila, con fallback a Factura.estado_pago
         # solo si esa factura nunca ha tenido un abono.
-        if estado_pago or solo_vencidas:
+        if estado_pago or solo_vencidas or solo_pendientes:
             cartera_estado_sq = Cartera.objects.filter(
                 factura_uuid=OuterRef("uuid"),
             ).values("estado_pago")[:1]
@@ -403,6 +392,13 @@ class CarteraSelector:
             qs = qs.filter(
                 Q(cartera_estado=estado_pago)
                 | Q(cartera_estado__isnull=True, estado_pago=factura_estado_mapeado)
+            )
+
+        if solo_pendientes:
+            # Lo pagado sale de Cartera: manda la obligacion y, sin ella, el estado de la factura
+            qs = qs.filter(
+                Q(cartera_estado__in=("SIN_PAGO", "PARCIAL"))
+                | Q(cartera_estado__isnull=True, estado_pago__in=("NO_PAGADA", "PAGO_PARCIAL"))
             )
 
         if solo_vencidas:
@@ -470,8 +466,6 @@ class CarteraSelector:
         from django.db.models.functions import Coalesce
         from django.utils import timezone as tz
 
-        from apps.facturas.models import Factura
-
         from ..models import Cartera
 
         PENDIENTE = ("NO_PAGADA", "PAGO_PARCIAL")
@@ -484,7 +478,7 @@ class CarteraSelector:
             factura_uuid=OuterRef("uuid"),
         ).values("estado_pago")[:1]
 
-        qs = anotar_vencimiento(Factura.objects.filter(naturaleza="VENTA")).annotate(
+        qs = anotar_vencimiento(CarteraSelector.ventas_cobrables()).annotate(
             cartera_saldo=Subquery(
                 cartera_saldo_sq, output_field=DecimalField(max_digits=18, decimal_places=2)
             ),
@@ -587,6 +581,7 @@ class CarteraSelector:
             "parcial_count": agg["parcial_count"],
             "vencidas_count": agg["vencidas_count"],
             "vencido_monto": str(agg["vencido_monto"]),
+            "posibles_duplicados": len(CarteraSelector.posibles_duplicados()),
         }
 
     # REM P3-05 (docs/remediation/REM-P3-05.md): get_cartera_kpis() (KPIs

@@ -764,7 +764,12 @@ class CarteraBusinessService:
             atraso = dias_de_atraso(vence)
             if not atraso:
                 return None
-            if Cartera.objects.filter(factura_uuid=factura.uuid).exists():
+            if (
+                Cartera.objects.filter(factura_uuid=factura.uuid).exists()
+                or Cartera.objects.filter(
+                    cliente=cliente, numero_factura__iexact=factura.numero[:50]
+                ).exists()
+            ):
                 return None
             emision = factura.fecha_emision
             emision = timezone.localtime(emision).date() if hasattr(emision, "date") else emision
@@ -830,3 +835,45 @@ class CarteraBusinessService:
             if CarteraBusinessService.registrar_factura_vencida(factura):
                 registradas += 1
         return {"revisadas": revisadas, "registradas": registradas}
+
+    @staticmethod
+    def sincronizar_pago_factura(factura):
+        """
+        Una factura de VENTA registrada como PAGADA sale de Cartera de inmediato: la obligacion que
+        ya tenga (SSoT de los saldos) se salda por lo que faltaba y queda una nota. Sin fila de
+        Cartera no hay nada que cerrar: el listado ya toma el estado de la factura. Nunca propaga
+        una excepcion al caller (guardar la factura no debe fallar por Cartera).
+        """
+        from decimal import Decimal
+
+        from apps.facturas.models import Factura
+
+        from ..models import Cartera, CarteraNota
+
+        try:
+            if (
+                factura.naturaleza != Factura.Naturaleza.VENTA
+                or factura.estado_pago != Factura.EstadoPago.PAGADA
+            ):
+                return None
+            with transaction.atomic():
+                cartera = (
+                    Cartera.objects.select_for_update().filter(factura_uuid=factura.uuid).first()
+                )
+                if not cartera or cartera.estado_pago == "PAGADA":
+                    return cartera
+                saldado = cartera.saldo
+                cartera.valor_pagado = cartera.valor_total
+                cartera.save()
+                CarteraNota.objects.create(
+                    cartera=cartera,
+                    tipo="OTRO",
+                    texto=(
+                        "Pagada: la factura se registro como pagada"
+                        + (f" (saldo saldado: {saldado:,.2f})." if saldado > Decimal("0") else ".")
+                    ),
+                )
+            return cartera
+        except Exception:
+            logger.exception("cartera: no se pudo sincronizar el pago de la factura %s", factura.pk)
+            return None

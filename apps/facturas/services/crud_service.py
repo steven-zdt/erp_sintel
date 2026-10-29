@@ -106,4 +106,10 @@ class FacturaCRUDService:
         else:
             factura.save(update_fields=list(update_data.keys()))
 
+        # Cartera: una venta pagada sale de Cartera de inmediato (nunca bloquea el guardado)
+        if update_data.get("estado_pago") == "PAGADA":
+            from apps.clientes.services.business_service import CarteraBusinessService
+
+            CarteraBusinessService.sincronizar_pago_factura(factura)
+
         return factura

@@ -1,9 +1,10 @@
 """
 Vencimiento de las facturas de venta en Cartera.
 
-Una factura vence en la fecha que ella misma declara (`payment_due_date`); si no trae ninguna, vence
-`Cliente.dias_credito` dias despues de su emision. Sin ninguna de las dos no hay vencimiento que
-contrastar. Este modulo es la unica fuente de esa regla: el listado, los KPIs, el serializer y el
+Una factura vence en la fecha que ella misma declara (`payment_due_date`): es el indicador general.
+El plazo del cliente (`Cliente.dias_credito`, 30 dias calendario por defecto) es solo para el control y
+el cobro de Cartera: reemplaza esa fecha unicamente cuando la factura no trae ninguna. Sin ninguna de
+las dos no hay vencimiento que contrastar. Este modulo es la unica fuente de esa regla: el listado, los KPIs, el serializer y el
 registro automatico la comparten.
 """
 

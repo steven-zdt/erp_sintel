@@ -90,7 +90,12 @@
             tarjeta('VENCIDAS', 'erp-kpi--danger', 'bi-alarm', 'Vencidas', n(k.vencidas_count),
                 vencido > 0 ? `<span class="erp-trend erp-trend--down">${COP(vencido)}</span> ya vencido` : 'Nada vencido', 'Ver las facturas que ya pasaron su fecha de pago') +
             tarjeta('PAGADA', 'erp-kpi--ok', 'bi-check2-all', 'Cobradas', COP(k.pagado_monto), 'Facturas saldadas', 'Ver las facturas ya cobradas') +
-            '</div>';
+            '</div>' +
+            (n(k.posibles_duplicados)
+                ? `<div class="alert alert-warning py-2 small mt-2 mb-0" role="alert"><i class="bi bi-exclamation-triangle me-1"></i>` +
+                  `${n(k.posibles_duplicados)} ${n(k.posibles_duplicados) === 1 ? 'grupo de facturas parece repetido' : 'grupos de facturas parecen repetidos'} ` +
+                  `(mismo número escrito distinto, o mismo cliente, total y fecha). Revísalos en Facturas antes de cobrar.</div>`
+                : '');
         pintarFiltro();
     }
 
@@ -264,7 +269,8 @@
                     ajaxParams: () => {
                         if (state.filtroEstado === 'VENCIDAS') return { vencidas: 1 };
                         if (state.filtroEstado) return { estado_pago: state.filtroEstado };
-                        return {};
+                        // Sin filtro: lo pagado sale de Cartera (se ve con la tarjeta «Pagadas»)
+                        return { pendientes: 1 };
                     },
                 }
             );

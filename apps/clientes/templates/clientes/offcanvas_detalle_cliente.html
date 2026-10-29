@@ -44,22 +44,6 @@
     {# ── TAB: INFORMACIÓN ─────────────────────────────────────── #}
     <div class="tab-pane fade show active p-3" id="tab-info" role="tabpanel" tabindex="0">
 
-      {# Cifras clave: lo primero que se quiere saber de un cliente es si debe #}
-      <div class="erp-stat-row mb-3">
-        <div class="erp-stat {% if cartera.pendiente_count %}erp-stat--accent{% endif %}" {% if cartera.pendiente_count %}style="background:var(--erp-danger-soft)"{% endif %}>
-          <div class="erp-stat__label">Te debe</div>
-          <div class="erp-stat__value erp-num">$ {{ cartera.pendiente_monto|format_cop }}</div>
-          <div class="erp-stat__hint">
-            {% if cartera.pendiente_count %}{{ cartera.pendiente_count }} factura{{ cartera.pendiente_count|pluralize }} por cobrar{% elif cartera.total_count %}Está al día{% else %}Aún sin facturas{% endif %}
-          </div>
-        </div>
-        <div class="erp-stat">
-          <div class="erp-stat__label">Facturas pagadas</div>
-          <div class="erp-stat__value erp-num">{{ cartera.cobrada_count|default:0 }}</div>
-          <div class="erp-stat__hint">de {{ cartera.total_count|default:0 }} en total</div>
-        </div>
-      </div>
-
       <div class="mb-4">
         <p class="erp-section"><i class="bi bi-card-text"></i>Identificación</p>
         <div class="erp-card-soft">

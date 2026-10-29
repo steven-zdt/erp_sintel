@@ -32,7 +32,6 @@ from apps.clientes.services.api_mixins import (
 from apps.clientes.services.business_service import ClienteExistenteError
 from apps.clientes.services.selectors import (
     CarteraSelector,
-    ClienteSelector,
 )
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.pagination import StandardResultsSetPagination
@@ -134,14 +133,7 @@ class ClienteViewSet(
         page = paginator.paginate_queryset(queryset, request)
         rows = page if page is not None else list(queryset)
 
-        # Cartera: una query agrupada para todos los clientes de la pagina
-        uuids = [c.uuid for c in rows if c.uuid]
-        cartera_map = self.cliente_selector.get_cartera_resumen(uuids)
-
-        ctx = self.get_serializer_context()
-        ctx["cartera_map"] = cartera_map
-
-        serializer = ClienteListSerializer(rows, many=True, context=ctx)
+        serializer = ClienteListSerializer(rows, many=True, context=self.get_serializer_context())
         if page is not None:
             return paginator.get_paginated_response(serializer.data)
         return Response(serializer.data)
@@ -152,19 +144,15 @@ class ClienteViewSet(
         DataTables 3.x server-side (mismo patron ya validado en Ventas/
         Bancos/Facturas -- ver docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md).
         Reemplaza ClienteTable/ClienteTableView (django-tables2, retirados).
-        cartera_map se recalcula por pagina (no en `base_qs`) via
-        `serializer_context` -- misma estrategia sin N+1 que ya usa list().
+        La cartera (lo que el cliente debe) no va en esta grilla: se ve solo en la pestana Cartera.
         """
         base_qs = self.cliente_selector.get_cliente_list(None, None)
 
         def _context(req, qs_paginated):
-            uuids = [c.uuid for c in qs_paginated if c.uuid]
-            ctx = self.get_serializer_context()
-            ctx["cartera_map"] = self.cliente_selector.get_cartera_resumen(uuids)
-            return ctx
+            return self.get_serializer_context()
 
         spec = DataTableSpec(
-            fields_map={0: "razon_social", 1: "tipo_persona", 5: "activo"},
+            fields_map={0: "razon_social", 1: "tipo_persona", 4: "activo"},
             search_fields=["razon_social", "nombre_comercial", "numero_documento", "email"],
             base_qs=base_qs,
             serializer=ClienteListSerializer,
@@ -176,7 +164,7 @@ class ClienteViewSet(
                 # que los botones rapidos "Retenedores" ya tenian) -- no hay
                 # 1:1 entre lo que se ve y el campo ORM filtrable aqui.
                 2: ColumnFilter("es_retenedor", ColumnFilterType.EXACT),
-                5: ColumnFilter("activo", ColumnFilterType.EXACT),
+                4: ColumnFilter("activo", ColumnFilterType.EXACT),
             },
             serializer_context=_context,
         )
@@ -461,14 +449,10 @@ class ClienteViewSet(
         # PERFORMANCE BIBLE: Cargar contactos con .only()
         contactos = self.contacto_selector.get_contacto_list(cliente_id=cliente.id)
 
-        cartera = ClienteSelector.get_cartera_resumen([str(cliente.uuid)]).get(
-            str(cliente.uuid), {}
-        )
         context = {
             "cliente": cliente,
             "contactos": contactos,
             "cuentas": list(cliente.cuentas_bancarias.filter(activo=True)),
-            "cartera": cartera,
             "modo": "detalle",
         }
 
@@ -715,12 +699,14 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         estado_pago = request.query_params.get("estado_pago")
         search = request.query_params.get("search", "").strip() or None
         solo_vencidas = request.query_params.get("vencidas") in ("1", "true", "True")
+        solo_pendientes = request.query_params.get("pendientes") in ("1", "true", "True")
 
         qs = CarteraSelector.qs_list_facturas_venta(
             cliente_uuid=cliente_uuid,
             estado_pago=estado_pago,
             search=search,
             solo_vencidas=solo_vencidas,
+            solo_pendientes=solo_pendientes,
         )
 
         paginator = self.pagination_class()
@@ -740,6 +726,12 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         """GET /api/v1/clientes/cartera/kpis/ — KPIs sobre Facturas VENTA."""
         data = CarteraSelector.get_cartera_kpis_facturas_venta()
         return Response(data)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"], url_path="posibles-duplicados")
+    def posibles_duplicados(self, request):
+        """GET /api/v1/clientes/cartera/posibles-duplicados/ — facturas de Cartera que parecen la misma."""
+        return Response(CarteraSelector.posibles_duplicados())
 
     @action(detail=True, methods=["post"], url_path="registrar-abono")
     def registrar_abono(self, request, uuid=None):

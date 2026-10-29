@@ -86,7 +86,6 @@ class ClienteListSerializer(serializers.ModelSerializer):
         source="get_regimen_tributario_display", read_only=True
     )
     encargado = serializers.SerializerMethodField()
-    cartera_resumen = serializers.SerializerMethodField()
 
     def get_encargado(self, obj):
         principal = (
@@ -97,24 +96,6 @@ class ClienteListSerializer(serializers.ModelSerializer):
         if principal:
             return {"nombre": principal.nombre_completo, "email": principal.email}
         return None
-
-    def get_cartera_resumen(self, obj):
-        """Lee del contexto el dict pre-calculado por el ViewSet (cero queries extra)."""
-        cartera_map = self.context.get("cartera_map", {})
-        resumen = cartera_map.get(str(obj.uuid))
-        if not resumen:
-            return {
-                "pendiente_count": 0,
-                "pendiente_monto": "0",
-                "cobrada_count": 0,
-                "total_count": 0,
-            }
-        return {
-            "pendiente_count": resumen["pendiente_count"],
-            "pendiente_monto": str(resumen["pendiente_monto"]),
-            "cobrada_count": resumen["cobrada_count"],
-            "total_count": resumen["total_count"],
-        }
 
     class Meta:
         model = Cliente
@@ -145,7 +126,6 @@ class ClienteListSerializer(serializers.ModelSerializer):
             "ciudad",
             "encargado",
             "activo",
-            "cartera_resumen",
         ]
         read_only_fields = [
             "id",
@@ -154,7 +134,6 @@ class ClienteListSerializer(serializers.ModelSerializer):
             "tipo_persona_display",
             "regimen_tributario_display",
             "encargado",
-            "cartera_resumen",
         ]
 
 

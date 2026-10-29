@@ -31,6 +31,7 @@ from apps.facturas.models import (
     NotaCredito,
 )
 from apps.facturas.services.crud_service import FacturaCRUDService
+from apps.facturas.services.duplicados import documento_con_numero_equivalente
 from apps.facturas.services.plantilla_service import GobernanzaFactura, identificar, snapshot
 
 # Importación segura para Document Ingest Pipeline Universal
@@ -807,6 +808,17 @@ class FacturaBusinessService:
                 "message": (
                     f"Ya existe un documento con el numero {numero} y un CUFE distinto. "
                     "No se importa para no sobrescribir ni duplicar."
+                ),
+            }, 409
+
+        # El mismo documento escrito distinto (`FE 123` / `fe-123`) tampoco se importa dos veces
+        equivalente = documento_con_numero_equivalente(numero, emisor_nit)
+        if equivalente:
+            return {
+                "error": "numero_duplicado",
+                "message": (
+                    f"Ya existe el documento {equivalente.numero}, que es el mismo numero "
+                    f"({numero}) escrito con otro formato. No se importa para no duplicarlo."
                 ),
             }, 409
 

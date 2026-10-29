@@ -114,16 +114,6 @@
         return '<div class="small">' + escapeHtmlCliente(label) + '</div>' + ret;
     }
 
-    function renderCartera(data, type, row) {
-        var c = row.cartera_resumen || { pendiente_count: 0, cobrada_count: 0, total_count: 0 };
-        if (!c.total_count) return '<span class="text-muted small" title="Aun no hay facturas a su nombre">Sin facturas</span>';
-        if (c.pendiente_count > 0) {
-            return '<div class="erp-money erp-num text-start" style="color:var(--erp-danger)">' + fmtCop(c.pendiente_monto) + '</div>' +
-                '<div class="erp-party__meta">' + c.pendiente_count + (c.pendiente_count === 1 ? ' factura por cobrar' : ' facturas por cobrar') + '</div>';
-        }
-        return '<span class="erp-badge erp-badge--ok" title="Todas sus facturas estan cobradas"><i class="bi bi-check-circle-fill"></i>Al día</span>';
-    }
-
     function renderContacto(data, type, row) {
         var parts = [];
         if (row.email) parts.push('<div class="text-truncate small"><i class="bi bi-envelope me-1 text-muted"></i>' + escapeHtmlCliente(row.email) + '</div>');
@@ -150,14 +140,13 @@
         { data: 'razon_social', title: 'Cliente', render: renderClienteNombre },
         { data: 'tipo_persona', title: 'Tipo', render: renderTipoPersona },
         { data: null, title: 'Régimen', orderable: false, render: renderRegimen },
-        { data: 'cartera_resumen', title: 'Te debe', orderable: false, searchable: false, render: renderCartera },
         { data: null, title: 'Contacto', orderable: false, searchable: false, render: renderContacto },
         { data: 'activo', title: 'Estado', render: renderClienteEstado },
         { data: null, title: '', orderable: false, searchable: false, render: renderClienteAcciones },
     ];
 
     // ── Filtros combinados: tarjeta (estado/retenedor) + tipo de persona ─────
-    // Columna 1 = tipo_persona, 2 = es_retenedor, 5 = activo (ClienteViewSet.dt() -- column_filters).
+    // Columna 1 = tipo_persona, 2 = es_retenedor, 4 = activo (ClienteViewSet.dt() -- column_filters).
 
     var ETIQUETA_FILTRO = { ACTIVO: 'Activos', RETENEDOR: 'Retenedores', INACTIVO: 'Inactivos' };
     var filtroTarjeta = '';
@@ -167,7 +156,7 @@
         var Factory = w.Sintel.Core.DataTablesFactory;
         Factory.columnSearch(CLIENTES_SELECTOR, 1, filtroTipo);
         Factory.columnSearch(CLIENTES_SELECTOR, 2, filtroTarjeta === 'RETENEDOR' ? 'true' : '');
-        Factory.columnSearch(CLIENTES_SELECTOR, 5, filtroTarjeta === 'ACTIVO' ? 'true' : filtroTarjeta === 'INACTIVO' ? 'false' : '');
+        Factory.columnSearch(CLIENTES_SELECTOR, 4, filtroTarjeta === 'ACTIVO' ? 'true' : filtroTarjeta === 'INACTIVO' ? 'false' : '');
         pintarFiltrosClientes();
     }
 

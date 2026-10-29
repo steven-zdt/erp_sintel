@@ -347,7 +347,7 @@
     <i class="bi bi-chevron-down erp-step__chev" aria-hidden="true"></i>
   </button>
 
-  <div class="collapse {% if cliente.es_retenedor or cliente.observaciones or cliente.dias_credito is not None %}show{% endif %}" id="cliente-opcionales">
+  <div class="collapse {% if cliente.es_retenedor or cliente.observaciones or cliente and cliente.dias_credito != 30 %}show{% endif %}" id="cliente-opcionales">
     <div class="row g-3 pt-2">
       <div class="col-12">
         <div class="form-check form-switch">
@@ -413,8 +413,8 @@
         <label for="cliente-dias_credito" class="form-label">Plazo de pago (días)</label>
         <input type="number" min="0" max="3650" step="1" class="form-control"
                id="cliente-dias_credito" name="dias_credito"
-               value="{{ cliente.dias_credito|default_if_none:''|unlocalize }}" placeholder="Ej: 30" />
-        <div class="form-text">Días que tiene para pagar desde la emisión. Cartera los usa para saber cuándo vence una factura que no trae fecha de vencimiento. 0 = de contado.</div>
+               value="{% if cliente %}{{ cliente.dias_credito|default_if_none:''|unlocalize }}{% else %}30{% endif %}" placeholder="Ej: 30" />
+        <div class="form-text">Días calendario para pagar desde la emisión (por defecto 30). Sirve para el control y el cobro en Cartera: si la factura trae su propia fecha de vencimiento, esa es la que cuenta. 0 = de contado.</div>
         <div class="invalid-feedback"></div>
       </div>
 

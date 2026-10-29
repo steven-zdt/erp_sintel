@@ -191,3 +191,35 @@ def test_sincronizacion_diaria_registra_solo_las_vencidas_sin_cartera(empresa):
         "revisadas": 0,
         "registradas": 0,
     }
+
+
+@pytest.mark.django_db
+def test_plazo_por_defecto_es_30_dias_calendario(client, admin_user, empresa):
+    client.force_login(admin_user)
+    cliente = Cliente.objects.create(
+        tipo_persona="JURIDICA",
+        tipo_documento="NIT",
+        numero_documento="900555777",
+        razon_social="Cliente sin plazo explicito",
+        regimen_tributario="ORDINARIO",
+    )
+    assert cliente.dias_credito == 30
+
+    resp = client.post(
+        "/api/v1/clientes/",
+        {
+            "tipo_persona": "NATURAL",
+            "tipo_documento": "CC",
+            "numero_documento": "1098765432",
+            "razon_social": "Persona por API",
+            "regimen_tributario": "NO_RESP",
+        },
+        content_type="application/json",
+    )
+    assert resp.status_code == 201, resp.content
+    assert resp.json()["dias_credito"] == 30
+
+    # La factura sin vencimiento propio vence a los 30 dias calendario de emitida
+    _factura(cliente, "FE-C-1", hace_dias=31)
+    fila = client.get("/api/v1/clientes/cartera/").json()["results"][0]
+    assert fila["dias_atraso"] == 1

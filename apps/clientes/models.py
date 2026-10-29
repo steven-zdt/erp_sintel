@@ -109,13 +109,15 @@ class Cliente(BaseModel):
     autoretenedor = models.BooleanField(default=False, help_text="Responsabilidad 15 del RUT")
     activo = models.BooleanField(default=True)
     observaciones = models.TextField(blank=True, help_text="Observaciones adicionales")
-    # Plazo de pago pactado: Cartera lo suma a la fecha de emision cuando la factura no trae su
-    # propia fecha de vencimiento. None = sin plazo declarado (no se infiere vencimiento).
+    # Plazo de pago pactado, en dias calendario desde la emision (por defecto 30). Es solo para el
+    # control y el cobro de Cartera: la fecha de vencimiento de la propia factura manda y este plazo
+    # solo la reemplaza cuando la factura no trae una. None = sin plazo (no se infiere vencimiento).
     dias_credito = models.PositiveSmallIntegerField(
+        default=30,
         null=True,
         blank=True,
         verbose_name="Plazo de pago (dias)",
-        help_text="Dias de plazo pactados desde la emision de la factura (0 = de contado)",
+        help_text="Dias calendario de plazo desde la emision de la factura (0 = de contado)",
     )
 
     # Datos del RUT (DIAN) leidos con el servicio RUT Digest (PLAN_RUT_DIGEST.md): el resultado

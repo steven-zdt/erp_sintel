@@ -8,9 +8,7 @@ Verifica:
    correctamente server-side (ClienteSelector.get_kpis, reutilizado de la API).
 2. POST /api/v1/clientes/dt/ sirve la grilla; el filtro por tipo (columna 1,
    tipo_persona) se aplica correctamente.
-3. La columna Cartera usa ClienteSelector.get_cartera_resumen (misma logica
-   que ClienteViewSet.list() en la API DRF, via serializer_context) — un
-   cliente sin facturas muestra cartera_resumen.total_count == 0.
+3. La grilla no lleva cartera: lo que cada cliente debe se ve solo en la pestana Cartera.
 """
 
 import pytest
@@ -84,9 +82,9 @@ def test_dt_clientes_contrato_y_cartera(client, empresa, admin_user, _dos_client
     nombres = [row["razon_social"] for row in body["data"]]
     assert "Cliente Juridico SAS" in nombres
     assert "Cliente Natural" in nombres
-    # Sin facturas -> cartera_map vacio -> cartera_resumen en cero
+    # La cartera no va en la grilla de clientes: se ve solo en la pestana Cartera
     for row in body["data"]:
-        assert row["cartera_resumen"]["total_count"] == 0
+        assert "cartera_resumen" not in row
 
 
 @pytest.mark.django_db
@@ -112,3 +110,16 @@ def test_dt_clientes_filtro_columna_tipo_persona(client, empresa, admin_user, _d
     nombres = [row["razon_social"] for row in resp.json()["data"]]
     assert "Cliente Juridico SAS" in nombres
     assert "Cliente Natural" not in nombres
+
+
+@pytest.mark.django_db
+def test_dt_clientes_filtro_columna_estado(client, empresa, admin_user, _dos_clientes):
+    """Columnas: cliente, tipo, regimen, contacto, estado (indice 4), acciones."""
+    Cliente.objects.filter(razon_social="Cliente Natural").update(activo=False)
+    client.force_login(admin_user)
+
+    payload = _dt_payload(columns=[{}, {}, {}, {}, {"search": {"value": "false"}}, {}])
+    resp = client.post(DT_URL, data=payload, content_type="application/json")
+
+    assert resp.status_code == 200
+    assert [row["razon_social"] for row in resp.json()["data"]] == ["Cliente Natural"]
