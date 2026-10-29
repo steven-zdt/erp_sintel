@@ -18,8 +18,12 @@
     const BTN_ID     = 'btn-guardar-resolucion-crear';
     const FEEDBACK   = 'form-resolucion-crear-feedback';
 
-    // ── Abrir offcanvas crear ─────────────────────────────────────────────────
-    function open() {
+    // uuid de la resolucion que se esta editando (null = creando una nueva)
+    let _editUuid = null;
+
+    // ── Abrir offcanvas crear (o editar, si llega el uuid) ────────────────────
+    function open(uuid = null) {
+        _editUuid = uuid || null;
         htmx.ajax('GET', `${API_BASE}render-offcanvas/crear/`, {
             target: CONTAINER,
             swap: 'innerHTML',
@@ -84,9 +88,12 @@
 
         try {
             // T-9: delega a la SSoT de endpoints (empleados.api.js).
-            const res = await w.Sintel.Core.Http.request('POST', w.Sintel.Empleados.API.resoluciones.list, payload);
+            const API = w.Sintel.Empleados.API.resoluciones;
+            const res = _editUuid
+                ? await w.Sintel.Core.Http.request('PATCH', API.detail(_editUuid), payload)
+                : await w.Sintel.Core.Http.request('POST', API.list, payload);
             if (res.ok) {
-                w.UIManager?.notifySuccess('Resolución DIAN creada correctamente');
+                w.UIManager?.notifySuccess(_editUuid ? 'Resolución DIAN actualizada' : 'Resolución DIAN creada correctamente');
                 _cerrar();
                 w.Sintel.Empleados.ResolucionList?.reload();
             } else {
@@ -101,8 +108,25 @@
             _mostrarError('Error de conexión. Inténtelo nuevamente.');
         } finally {
             btn.disabled = false;
-            btn.innerHTML = '<i class="bi bi-check-lg me-1"></i>Crear Resolución';
+            btn.innerHTML = '<i class="bi bi-check-lg me-1"></i>' + (_editUuid ? 'Guardar cambios' : 'Crear Resolución');
         }
+    }
+
+    // Modo edicion: carga la resolucion en el mismo formulario (el consecutivo no se edita).
+    async function _cargarParaEditar(offcanvasEl) {
+        const res = await w.Sintel.Core.Http.request('GET', w.Sintel.Empleados.API.resoluciones.detail(_editUuid));
+        if (!res.ok) { _mostrarError(res.data?.detail || 'No se pudo cargar la resolución.'); return; }
+        const r = res.data;
+        const form = offcanvasEl.querySelector(`#${FORM_ID}`);
+        ['numero_resolucion', 'prefijo', 'rango_desde', 'rango_hasta', 'fecha_resolucion', 'fecha_inicio', 'fecha_fin']
+            .forEach((k) => { const el = form.elements[k]; if (el) el.value = r[k] ?? ''; });
+        if (form.elements.vigente) form.elements.vigente.checked = !!r.vigente;
+        const titulo = offcanvasEl.querySelector('.offcanvas-title span');
+        if (titulo) titulo.textContent = 'Editar resolución DIAN';
+        const btn = offcanvasEl.querySelector(`#${BTN_ID}`);
+        if (btn) btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Guardar cambios';
+        const clave = form.elements.clave_tecnica;
+        if (clave) clave.closest('.col-md-12').classList.add('d-none');  // no se devuelve por la API
     }
 
     // ── Setup del offcanvas recién cargado ────────────────────────────────────
@@ -117,6 +141,7 @@
             btn.removeAttribute('hx-target');
             btn.addEventListener('click', () => _guardar(offcanvasEl));
         }
+        if (_editUuid) _cargarParaEditar(offcanvasEl);
     }
 
     // ── Escuchar carga de offcanvas via HTMX (skill: htmx.md §2) ────────────

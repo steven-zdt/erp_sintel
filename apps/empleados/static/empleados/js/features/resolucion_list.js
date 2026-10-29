@@ -84,7 +84,9 @@
     }
 
     function renderAcciones(data, type, row) {
-        return '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-resolucion" ' +
+        return '<button type="button" class="btn btn-outline-primary btn-sm btn-editar-resolucion me-1" ' +
+            'data-uuid="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar resolución"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-resolucion" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar resolución"><i class="bi bi-trash"></i></button>';
     }
 
@@ -160,6 +162,12 @@
     function attachTableListeners() {
         d.body.addEventListener('click', async (ev) => {
             if (!ev.target.closest(TABLA_SELECTOR)) return;
+            const editar = ev.target.closest('.btn-editar-resolucion');
+            if (editar) {
+                ev.preventDefault();
+                w.Sintel.Empleados.ResolucionEditor?.open(editar.dataset.uuid);
+                return;
+            }
             const btn = ev.target.closest('.btn-eliminar-resolucion');
             if (!btn) return;
             ev.preventDefault();
