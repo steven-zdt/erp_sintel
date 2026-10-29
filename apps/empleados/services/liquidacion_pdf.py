@@ -7,7 +7,10 @@ from types import SimpleNamespace
 from django.template.loader import get_template
 
 from apps.empleados.models import LiquidacionPrestacion
-from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
+from apps.empleados.services.liquidacion_formal import (
+    CONCEPTOS_POR_TIPO,
+    LiquidacionFormalService,
+)
 from apps.empresa.models import Empresa
 
 try:
@@ -52,6 +55,7 @@ class LiquidacionPDFService:
             cargo=liquidacion.cargo or liquidacion.contrato.cargo or "",
             causa_liquidacion=liquidacion.causa_liquidacion,
             elaborado_por=liquidacion.elaborado_por,
+            tipo_liquidacion=liquidacion.tipo_liquidacion,
         )
 
     @staticmethod
@@ -61,6 +65,7 @@ class LiquidacionPDFService:
         def m(valor) -> str:
             return f"${int(round(valor)):,}".replace(",", ".")
 
+        parcial = h.tipo_liquidacion in CONCEPTOS_POR_TIPO
         filas = [
             {
                 "concepto": "Vacaciones",
@@ -78,11 +83,26 @@ class LiquidacionPDFService:
                 "total": h.valor_intereses_cesantias,
             },
             {
-                "concepto": f"Prima de servicios {_fmt(h.fecha_corte_prima)} al {_fmt(h.fecha_terminacion)}",
+                "concepto": "Prima de servicios"
+                + (
+                    f" {_fmt(h.fecha_corte_prima)} al {_fmt(h.fecha_terminacion)}"
+                    if h.fecha_corte_prima
+                    else ""
+                ),
                 "calculo": f"{m(h.total_base_liquidacion)} / 360 x {h.dias_prima}",
                 "total": h.valor_prima,
             },
         ]
+        if parcial:
+            # Una liquidacion parcial solo muestra el concepto que paga.
+            incluidos = CONCEPTOS_POR_TIPO[h.tipo_liquidacion]
+            return [
+                fila
+                for fila, clave in zip(
+                    filas, ("vacaciones", "cesantias", "intereses", "prima"), strict=True
+                )
+                if clave in incluidos
+            ]
         if h.salario_pendiente:
             filas.append(
                 {
@@ -115,7 +135,28 @@ class LiquidacionPDFService:
         nit = (empresa.nit or "").strip()
         dv = (empresa.dv or "").strip()
         h = cls.hoja_de(liquidacion)
+        parcial = liquidacion.tipo_liquidacion in CONCEPTOS_POR_TIPO
+        periodo = None
+        if parcial:
+            clave = {
+                "PRIMA_SERVICIOS": ("fecha_corte_prima", "dias_prima", "Prima de servicios"),
+                "CESANTIAS": ("fecha_corte_cesantias", "dias_cesantias", "Cesantías e intereses"),
+                "VACACIONES": ("fecha_corte_vacaciones", "dias_vacaciones", "Vacaciones"),
+            }[liquidacion.tipo_liquidacion]
+            periodo = {
+                "concepto": clave[2],
+                "desde": getattr(h, clave[0]),
+                "hasta": h.fecha_terminacion,
+                "dias": getattr(h, clave[1]),
+            }
         return {
+            "parcial": parcial,
+            "periodo": periodo,
+            "titulo": (
+                f"Liquidación de {periodo['concepto'].lower()}"
+                if parcial
+                else "Liquidación de contrato de trabajo"
+            ),
             "liquidacion": liquidacion,
             "empleado": liquidacion.empleado,
             "contrato": liquidacion.contrato,

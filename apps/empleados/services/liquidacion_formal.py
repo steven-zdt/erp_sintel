@@ -15,7 +15,7 @@ cesantias o la prima de periodos anteriores no se pagaron. Sin ellos se usa el p
 definitiva, todo el contrato para las vacaciones.
 """
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.utils.dateparse import parse_date
@@ -57,6 +57,20 @@ def dias_360(inicio: date, fin: date) -> int:
     return max(0, dias)
 
 
+# Que conceptos entran en cada tipo de liquidacion. La definitiva (fin de contrato) los liquida todos;
+# las parciales (por empleado, mientras sigue vinculado) solo el suyo.
+CONCEPTOS_POR_TIPO = {
+    "PRIMA_SERVICIOS": {"prima"},
+    "CESANTIAS": {"cesantias", "intereses"},
+    "VACACIONES": {"vacaciones"},
+}
+_NOMBRE_CONCEPTO = {
+    "PRIMA_SERVICIOS": "la prima de servicios",
+    "CESANTIAS": "las cesantías",
+    "VACACIONES": "las vacaciones",
+}
+
+
 class LiquidacionFormalService:
     @staticmethod
     def calcular(
@@ -77,8 +91,14 @@ class LiquidacionFormalService:
         indemnizacion=0,
         otras_deducciones=0,
         aplicar_deducciones_ss: bool = False,
+        cortes_previos: dict | None = None,
     ) -> dict:
-        """Calcula la hoja completa. Devuelve los valores con los nombres de los campos del modelo."""
+        """Calcula la hoja. Devuelve los valores con los nombres de los campos del modelo.
+
+        `cortes_previos` ({"prima"|"cesantias"|"vacaciones": ultima fecha ya liquidada}) evita volver
+        a pagar lo que una liquidacion anterior del mismo contrato ya cubrio: el periodo empieza al
+        dia siguiente. En las liquidaciones parciales solo cuenta el concepto del tipo; si no queda
+        ningun dia por liquidar se rechaza."""
         fin = _fecha(fecha_terminacion)
         if fin is None:
             raise ValueError("La fecha de terminacion es obligatoria.")
@@ -93,28 +113,55 @@ class LiquidacionFormalService:
         total_base = sueldo + auxilio + variable
 
         # --- cortes de cada prestacion ---
+        previos = {k: _fecha(v) for k, v in (cortes_previos or {}).items() if v}
+
+        def desde_previo(clave, base: date) -> date:
+            ultimo = previos.get(clave)
+            return max(base, ultimo + timedelta(days=1)) if ultimo else base
+
         semestre = date(fin.year, 1 if fin.month <= 6 else 7, 1)
-        corte_prima = _fecha(fecha_corte_prima) or max(fecha_inicio, semestre)
-        corte_ces = _fecha(fecha_corte_cesantias) or max(fecha_inicio, date(fin.year, 1, 1))
-        if _fecha(fecha_corte_vacaciones):
-            corte_vac = _fecha(fecha_corte_vacaciones)
-        elif tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
-            corte_vac = fecha_inicio
-        else:
-            corte_vac = corte_ces
-        for nombre, corte in (
-            ("prima", corte_prima),
-            ("cesantias", corte_ces),
-            ("vacaciones", corte_vac),
-        ):
-            if corte > fin:
+        corte_prima = _fecha(fecha_corte_prima) or desde_previo(
+            "prima", max(fecha_inicio, semestre)
+        )
+        corte_ces = _fecha(fecha_corte_cesantias) or desde_previo(
+            "cesantias", max(fecha_inicio, date(fin.year, 1, 1))
+        )
+        # Las vacaciones se causan desde el inicio del contrato (o desde la ultima liquidada).
+        corte_vac = _fecha(fecha_corte_vacaciones) or desde_previo("vacaciones", fecha_inicio)
+        incluidos = CONCEPTOS_POR_TIPO.get(tipo_liquidacion)  # None = liquidacion definitiva
+        parcial = incluidos is not None
+
+        def entra(concepto: str) -> bool:
+            return not parcial or concepto in incluidos
+
+        explicitos = {
+            "prima": fecha_corte_prima,
+            "cesantias": fecha_corte_cesantias,
+            "vacaciones": fecha_corte_vacaciones,
+        }
+        cortes = {"prima": corte_prima, "cesantias": corte_ces, "vacaciones": corte_vac}
+        for nombre, corte in cortes.items():
+            if not entra(nombre):
+                continue
+            if corte > fin and _fecha(explicitos[nombre]):
                 raise ValueError(
                     f"La fecha de corte de {nombre} no puede ser posterior a la terminacion."
                 )
 
-        dias_prima = dias_360(corte_prima, fin)
-        dias_ces = dias_360(corte_ces, fin)
-        dias_vac = dias_360(corte_vac, fin)
+        dias_prima = dias_360(corte_prima, fin) if entra("prima") else 0
+        dias_ces = dias_360(corte_ces, fin) if entra("cesantias") else 0
+        dias_vac = dias_360(corte_vac, fin) if entra("vacaciones") else 0
+        if parcial and not (dias_prima or dias_ces or dias_vac):
+            ya = {
+                "prima": previos.get("prima"),
+                "cesantias": previos.get("cesantias"),
+                "vacaciones": previos.get("vacaciones"),
+            }
+            ultimo = next((d for d in ya.values() if d), None)
+            raise ValueError(
+                f"No hay días por liquidar de {_NOMBRE_CONCEPTO[tipo_liquidacion]}"
+                + (f": ya se liquidó hasta el {ultimo:%d-%m-%Y}." if ultimo else ".")
+            )
         tomados = _dec(dias_vacaciones_tomadas)
         pendientes_vac = max(Decimal("0"), Decimal(dias_vac) - tomados)
 
@@ -123,10 +170,11 @@ class LiquidacionFormalService:
         intereses = cesantias * dias_ces * TASA_INTERESES / 360
         prima = total_base / 360 * dias_prima
         vacaciones = sueldo / 720 * pendientes_vac
-        dias_pend = _dec(dias_salario_pendientes)
+        # Salario pendiente, extras e indemnizacion solo se pagan al terminar el contrato.
+        dias_pend = _dec(dias_salario_pendientes) if not parcial else Decimal("0")
         salario_pendiente = sueldo / 30 * dias_pend
-        extras = _dec(horas_extras)
-        indemn = _dec(indemnizacion)
+        extras = _dec(horas_extras) if not parcial else Decimal("0")
+        indemn = _dec(indemnizacion) if not parcial else Decimal("0")
 
         total_devengos = (
             cesantias + intereses + prima + vacaciones + salario_pendiente + extras + indemn
@@ -136,7 +184,7 @@ class LiquidacionFormalService:
         base_ded = (salario_pendiente + extras) if aplicar_deducciones_ss else Decimal("0")
         salud = base_ded * PCT_SALUD / 100
         pension = base_ded * PCT_PENSION / 100
-        otras = _dec(otras_deducciones)
+        otras = _dec(otras_deducciones) if not parcial else Decimal("0")
         total_deducciones = salud + pension + otras
         valor = total_devengos - total_deducciones
 
@@ -153,9 +201,9 @@ class LiquidacionFormalService:
             "horas_extras_pendientes": _q(extras),
             "dias_salario_pendientes": int(dias_pend),
             "salario_pendiente": _q(salario_pendiente),
-            "fecha_corte_prima": corte_prima,
-            "fecha_corte_cesantias": corte_ces,
-            "fecha_corte_vacaciones": corte_vac,
+            "fecha_corte_prima": corte_prima if dias_prima else None,
+            "fecha_corte_cesantias": corte_ces if dias_ces else None,
+            "fecha_corte_vacaciones": corte_vac if dias_vac else None,
             "dias_prima": dias_prima,
             "dias_cesantias": dias_ces,
             "dias_intereses": dias_ces,

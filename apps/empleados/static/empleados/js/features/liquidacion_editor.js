@@ -162,6 +162,26 @@
         return ok;
     }
 
+    // Que filas del cuadro paga cada tipo (la definitiva paga todo).
+    const CONCEPTOS_TIPO = {
+        PRIMA_SERVICIOS: ['prima'],
+        CESANTIAS: ['cesantias', 'intereses'],
+        VACACIONES: ['vacaciones'],
+    };
+    const tipoSeleccionado = (oc) => oc.querySelector(ID('tipo'))?.value || 'LIQUIDACION_DEFINITIVA';
+
+    // Muestra solo los campos que aplican al tipo y desactiva el resto para que no se envien.
+    function aplicarTipo(oc) {
+        const tipo = tipoSeleccionado(oc);
+        oc.querySelectorAll('[data-liq-solo]').forEach((bloque) => {
+            const aplica = bloque.dataset.liqSolo.split(' ').includes(tipo);
+            bloque.classList.toggle('d-none', !aplica);
+            bloque.querySelectorAll('input, select').forEach((campo) => { campo.disabled = !aplica; });
+        });
+        const etq = oc.querySelector(ID('fecha-etq'));
+        if (etq) etq.textContent = tipo === 'LIQUIDACION_DEFINITIVA' ? 'Fecha de terminación' : 'Fecha de corte';
+    }
+
     // Parametros de la hoja tal como los espera el backend (solo los que tienen valor).
     function _parametros(oc) {
         const form = oc.querySelector(`#${FORM_ID}`);
@@ -223,12 +243,15 @@
             set('#sim-val-salario-base', COP(h.total_base_liquidacion));
             set('#sim-sanciones', n(h.sanciones_dias).toLocaleString('es-CO'));
 
-            const filas = [
+            const todas = [
                 ['Vacaciones', `${COP(h.sueldo_basico)} / 720 × ${n(h.dias_vacaciones_pendientes)}`, h.valor_vacaciones],
                 ['Cesantías', `${COP(h.total_base_liquidacion)} / 360 × ${h.dias_cesantias}`, h.valor_cesantias],
                 ['Intereses de cesantías', `${COP(h.valor_cesantias)} / 360 × ${h.dias_intereses} × 12 %`, h.valor_intereses_cesantias],
                 ['Prima de servicios', `${COP(h.total_base_liquidacion)} / 360 × ${h.dias_prima}`, h.valor_prima],
             ];
+            const incluidos = CONCEPTOS_TIPO[tipoSeleccionado(offcanvasEl)];
+            const claves = ['vacaciones', 'cesantias', 'intereses', 'prima'];
+            const filas = incluidos ? todas.filter((_, i) => incluidos.includes(claves[i])) : todas;
             if (n(h.salario_pendiente)) filas.push(['Salario pendiente', `${COP(h.sueldo_basico)} / 30 × ${h.dias_salario_pendientes}`, h.salario_pendiente]);
             if (n(h.horas_extras_pendientes)) filas.push(['Horas extras pendientes', 'Según reporte', h.horas_extras_pendientes]);
             if (n(h.indemnizacion)) filas.push(['Indemnización', 'Valor ingresado', h.indemnizacion]);
@@ -345,7 +368,12 @@
         const form = offcanvasEl.querySelector(`#${FORM_ID}`);
         if (form && !form.dataset.liqBound) {
             form.dataset.liqBound = '1';
-            const alCambiar = () => { validarFormulario(offcanvasEl); _recalcularPronto(offcanvasEl); };
+            aplicarTipo(offcanvasEl);
+            const alCambiar = (e) => {
+                if (e?.target?.id === 'liquidacion-crear-tipo') aplicarTipo(offcanvasEl);
+                validarFormulario(offcanvasEl);
+                _recalcularPronto(offcanvasEl);
+            };
             form.addEventListener('input', alCambiar);
             form.addEventListener('change', alCambiar);
         }

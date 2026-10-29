@@ -1,0 +1,186 @@
+"""
+Liquidaciones de prestaciones por empleado: prima de servicios, cesantias, vacaciones y la
+liquidacion definitiva, todas con la hoja oficial y segun el contrato del empleado.
+
+`preparar` calcula (sin escribir), `crear` guarda y `generar_lote` recorre los empleados activos
+para liquidar un mismo concepto a todos (primero se simula, despues se aplica).
+"""
+
+from datetime import date, datetime
+from decimal import Decimal
+
+from django.db import transaction
+from django.utils.dateparse import parse_date
+from rest_framework.exceptions import ValidationError
+
+from apps.empleados.models import Contrato, Empleado, LiquidacionPrestacion
+from apps.empleados.services.business_service import NominaCalculationService
+from apps.empleados.services.liquidacion_formal import (
+    CONCEPTOS_POR_TIPO,
+    LiquidacionFormalService,
+)
+
+TIPOS_PARCIALES = tuple(CONCEPTOS_POR_TIPO)
+
+
+def _fecha(valor) -> date | None:
+    if isinstance(valor, datetime):
+        return valor.date()
+    if isinstance(valor, date):
+        return valor
+    return parse_date(str(valor)) if valor else None
+
+
+class LiquidacionService:
+    @staticmethod
+    def preparar(
+        contrato: Contrato,
+        tipo_liquidacion: str,
+        fecha_corte,
+        *,
+        dias_salario_pendiente=0,
+        indemnizacion=Decimal("0"),
+        opciones: dict | None = None,
+        causa: str = "",
+        cargo: str = "",
+        elaborado_por: str = "",
+        observaciones: str = "",
+    ) -> dict:
+        """Calcula la liquidacion de un contrato y devuelve los campos de `LiquidacionPrestacion`."""
+        if tipo_liquidacion not in dict(LiquidacionPrestacion.TIPOS):
+            raise ValidationError({"tipo_liquidacion": "Tipo de liquidación no válido."})
+        resultados = NominaCalculationService.calcular_liquidacion_prestaciones(
+            contrato=contrato,
+            tipo_liquidacion=tipo_liquidacion,
+            fecha_corte=fecha_corte,
+            dias_salario_pendiente=dias_salario_pendiente,
+            indemnizacion=indemnizacion,
+            opciones=opciones,
+        )
+        formal = resultados.pop("formal", None)
+
+        if tipo_liquidacion == "PRIMA_SERVICIOS":
+            dias = resultados["dias_primas"]
+        elif tipo_liquidacion == "CESANTIAS":
+            dias = resultados["dias_cesantias"]
+        elif tipo_liquidacion == "VACACIONES":
+            dias = resultados["dias_vacaciones"]
+        else:
+            dias = resultados["dias_cesantias"]
+        # Total neto de la hoja: en cesantias incluye sus intereses.
+        valor = resultados["total_neto"]
+
+        salario_base = Decimal(str(contrato.salario_mensual)) + Decimal(
+            str(contrato.auxilio_transporte)
+        )
+        desglose = {
+            clave: (str(v) if isinstance(v, Decimal) else v)
+            for clave, v in resultados.items()
+            if clave != "formal"
+        }
+        campos = {
+            "tipo_liquidacion": tipo_liquidacion,
+            "fecha_corte": _fecha(fecha_corte),
+            "dias_base_calculo": dias,
+            "base_salarial": salario_base,
+            "valor_total": valor,
+            "desglose_conceptos": desglose,
+            "observaciones": observaciones,
+        }
+        if formal:
+            campos.update(
+                LiquidacionFormalService.campos_modelo(
+                    formal,
+                    causa=causa,
+                    cargo=cargo or contrato.cargo or "",
+                    elaborado_por=elaborado_por,
+                )
+            )
+        return campos
+
+    @classmethod
+    def crear(cls, contrato: Contrato, tipo_liquidacion: str, fecha_corte, **kwargs):
+        campos = cls.preparar(contrato, tipo_liquidacion, fecha_corte, **kwargs)
+        return LiquidacionPrestacion.objects.create(
+            empleado_id=contrato.empleado_id,
+            contrato=contrato,
+            estado="PROYECTADO",
+            **campos,
+        )
+
+    @classmethod
+    def generar_lote(
+        cls,
+        tipo_liquidacion: str,
+        fecha_corte,
+        *,
+        empleados_uuid=None,
+        aplicar: bool = False,
+        elaborado_por: str = "",
+    ) -> dict:
+        """Liquida un concepto a todos los empleados activos con contrato laboral vigente.
+
+        Sin `aplicar` solo simula. Los empleados que no se pueden liquidar (contrato de
+        prestacion de servicios, sin nominas, periodo ya liquidado...) quedan como omitidos con
+        su motivo; lo demas sigue.
+        """
+        if tipo_liquidacion not in TIPOS_PARCIALES:
+            raise ValidationError(
+                {"tipo_liquidacion": "El lote solo aplica a prima, cesantías o vacaciones."}
+            )
+        corte = _fecha(fecha_corte)
+        if corte is None:
+            raise ValidationError({"fecha_corte": "Fecha no válida (AAAA-MM-DD)."})
+
+        contratos = (
+            Contrato.objects.filter(estado="ACTIVO", empleado__estado="ACTIVO")
+            .select_related("empleado")
+            .order_by("empleado__primer_apellido", "empleado__primer_nombre")
+        )
+        if empleados_uuid:
+            contratos = contratos.filter(empleado__uuid__in=empleados_uuid)
+
+        filas = []
+        for contrato in contratos:
+            filas.append(cls._una(contrato, tipo_liquidacion, corte, aplicar, elaborado_por))
+        creadas = [f for f in filas if f["resultado"] in ("creada", "simulada")]
+        return {
+            "tipo_liquidacion": tipo_liquidacion,
+            "fecha_corte": corte.isoformat(),
+            "aplicado": aplicar,
+            "total": sum((Decimal(f["valor_total"]) for f in creadas), Decimal("0")),
+            "liquidadas": len(creadas),
+            "omitidas": len(filas) - len(creadas),
+            "detalle": filas,
+        }
+
+    @classmethod
+    def _una(cls, contrato, tipo, corte, aplicar, elaborado_por) -> dict:
+        empleado: Empleado = contrato.empleado
+        fila = {
+            "empleado_uuid": str(empleado.uuid),
+            "empleado": f"{empleado.primer_nombre} {empleado.primer_apellido}".strip(),
+            "contrato_tipo": contrato.tipo,
+        }
+        try:
+            with transaction.atomic():
+                if aplicar:
+                    liq = cls.crear(contrato, tipo, corte, elaborado_por=elaborado_por)
+                    fila.update(resultado="creada", uuid=str(liq.uuid), dias=liq.dias_base_calculo)
+                    fila["valor_total"] = str(liq.valor_total)
+                else:
+                    campos = cls.preparar(contrato, tipo, corte, elaborado_por=elaborado_por)
+                    fila.update(resultado="simulada", dias=campos["dias_base_calculo"])
+                    fila["valor_total"] = str(campos["valor_total"])
+        except ValidationError as exc:
+            fila.update(resultado="omitida", motivo=_motivo(exc), valor_total="0", dias=0)
+        return fila
+
+
+def _motivo(exc: ValidationError) -> str:
+    detalle = exc.detail
+    if isinstance(detalle, dict):
+        detalle = next(iter(detalle.values()), "")
+    if isinstance(detalle, (list, tuple)):
+        detalle = detalle[0] if detalle else ""
+    return str(detalle)

@@ -65,6 +65,7 @@ from apps.empleados.services.business_service import (
 )
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
+from apps.empleados.services.liquidacion_service import LiquidacionService
 from apps.empleados.services.selectors import (
     ContratoSelector,
     DevengoSelector,
@@ -2451,74 +2452,21 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-        # Calcular prestaciones con NominaCalculationService
-        resultados = NominaCalculationService.calcular_liquidacion_prestaciones(
-            contrato=contrato,
-            tipo_liquidacion=tipo_liq,
-            fecha_corte=fecha_corte,
+        campos = LiquidacionService.preparar(
+            contrato,
+            tipo_liq,
+            fecha_corte,
             dias_salario_pendiente=dias_salario_pendiente,
             indemnizacion=indemnizacion,
             opciones=LiquidacionFormalService.opciones_desde(request.data),
+            causa=str(request.data.get("causa_liquidacion") or "").strip(),
+            cargo=str(request.data.get("cargo") or "").strip(),
+            elaborado_por=str(request.data.get("elaborado_por") or "").strip(),
+            observaciones=observaciones,
         )
-        formal = resultados.pop("formal", None)
-
-        if tipo_liq == "PRIMA_SERVICIOS":
-            dias = resultados["dias_primas"]
-            valor = resultados["valor_primas"]
-        elif tipo_liq == "CESANTIAS":
-            dias = resultados["dias_cesantias"]
-            valor = resultados["valor_cesantias"]
-        elif tipo_liq == "VACACIONES":
-            dias = resultados["dias_vacaciones"]
-            valor = resultados["valor_vacaciones"]
-        else:  # LIQUIDACION_DEFINITIVA
-            dias = resultados["dias_cesantias"]
-            valor = resultados["total_neto"]
-
-        salario_base_liq = Decimal(str(contrato.salario_mensual)) + Decimal(
-            str(contrato.auxilio_transporte)
-        )
-
-        # Serializar desglose para almacenar en JSONField
-        desglose = {
-            "dias_primas": resultados["dias_primas"],
-            "dias_cesantias": resultados["dias_cesantias"],
-            "dias_intereses": resultados["dias_intereses"],
-            "dias_vacaciones": resultados["dias_vacaciones"],
-            "valor_primas": str(resultados["valor_primas"]),
-            "valor_cesantias": str(resultados["valor_cesantias"]),
-            "valor_intereses": str(resultados["valor_intereses"]),
-            "valor_vacaciones": str(resultados["valor_vacaciones"]),
-            "total_prestaciones": str(resultados["total_prestaciones"]),
-            "dias_salario_pendiente": resultados["dias_salario_pendiente"],
-            "salario_pendiente": str(resultados["salario_pendiente"]),
-            "indemnizacion": str(resultados["indemnizacion"]),
-            "prestamos_deducidos": str(resultados["prestamos_deducidos"]),
-            "total_neto": str(resultados["total_neto"]),
-            "fecha_inicio_contrato": resultados["fecha_inicio_contrato"],
-            "fecha_corte": resultados["fecha_corte"],
-            "fecha_inicio_primas": resultados["fecha_inicio_primas"],
-            "fecha_inicio_cesantias": resultados["fecha_inicio_cesantias"],
-            "fecha_inicio_vacaciones": resultados["fecha_inicio_vacaciones"],
-        }
-
-        # Inyectar valores calculados en el payload para que el serializer pase is_valid()
+        # Lo calculado manda sobre lo que haya enviado el cliente.
         full_data = dict(request.data)
-        full_data["dias_base_calculo"] = dias
-        full_data["base_salarial"] = str(salario_base_liq)
-        full_data["valor_total"] = str(valor)
-        full_data["desglose_conceptos"] = desglose
-        full_data["observaciones"] = observaciones
-        if formal:
-            # La hoja oficial: lo calculado manda sobre lo que haya enviado el cliente.
-            full_data.update(
-                LiquidacionFormalService.campos_modelo(
-                    formal,
-                    causa=str(request.data.get("causa_liquidacion") or "").strip(),
-                    cargo=str(request.data.get("cargo") or contrato.cargo or "").strip(),
-                    elaborado_por=str(request.data.get("elaborado_por") or "").strip(),
-                )
-            )
+        full_data.update(campos)
 
         serializer = LiquidacionPrestacionSerializer(
             data=full_data,
@@ -2527,6 +2475,34 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         serializer.is_valid(raise_exception=True)
         serializer.save(estado="PROYECTADO")
         return Response(serializer.data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="generar-lote",
+        permission_classes=[IsAdminOrOperadorReadOnly],
+    )
+    def generar_lote(self, request):
+        """
+        POST /api/v1/empleados/liquidaciones-prestaciones/generar-lote/
+        {tipo_liquidacion: PRIMA_SERVICIOS|CESANTIAS|VACACIONES, fecha_corte, aplicar (bool),
+         empleados (lista de uuid, opcional), elaborado_por}
+        Liquida el concepto a cada empleado activo segun su contrato. Sin `aplicar` solo simula.
+        """
+        datos = request.data
+        aplicar = str(datos.get("aplicar", "")).lower() in ("1", "true", "on", "si")
+        empleados = datos.get("empleados") or None
+        if empleados is not None and not isinstance(empleados, list):
+            raise DRFValidationError({"empleados": "Debe ser una lista de uuid."})
+        resultado = LiquidacionService.generar_lote(
+            str(datos.get("tipo_liquidacion") or ""),
+            datos.get("fecha_corte"),
+            empleados_uuid=empleados,
+            aplicar=aplicar,
+            elaborado_por=str(datos.get("elaborado_por") or "").strip(),
+        )
+        resultado["total"] = str(resultado["total"])
+        return Response(resultado, status=status.HTTP_201_CREATED if aplicar else 200)
 
     @action(
         detail=False,

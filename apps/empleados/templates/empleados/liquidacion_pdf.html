@@ -71,7 +71,7 @@
   <div class="titulo">
     <div class="empresa">{{ empresa.razon_social }}</div>
     <div class="nit">NIT. {{ nit_completo }}</div>
-    <div class="doc">Liquidación de contrato de trabajo{% if tipo_contrato_texto %} {{ tipo_contrato_texto }}{% endif %}</div>
+    <div class="doc">{{ titulo }}{% if not parcial and tipo_contrato_texto %} {{ tipo_contrato_texto }}{% endif %}</div>
   </div>
 
   <table class="ficha">
@@ -81,6 +81,33 @@
     <tr><td class="etq">Causa de la liquidación:</td><td>{{ h.causa_liquidacion|default:liquidacion.get_tipo_liquidacion_display }}</td></tr>
   </table>
 
+  {% if parcial %}
+  <table class="bloque">
+    <tr>
+      <td width="50%" style="padding: 0 6px 0 0;">
+        <table>
+          <tr><th colspan="2">Periodo liquidado — {{ periodo.concepto }}</th></tr>
+          <tr><td class="etq">Desde</td><td class="val">{{ periodo.desde|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Hasta (fecha de corte)</td><td class="val">{{ periodo.hasta|date:"d-m-Y" }}</td></tr>
+          <tr><td class="etq">Días liquidados</td><td class="val">{{ periodo.dias }}</td></tr>
+          {% if liquidacion.tipo_liquidacion == "VACACIONES" %}
+          <tr><td class="etq">Días tomados de vacaciones</td><td class="val">{{ h.dias_vacaciones_tomadas|floatformat:"-2" }}</td></tr>
+          <tr><td class="etq">Días pendientes</td><td class="val">{{ h.dias_vacaciones_pendientes|floatformat:2 }}</td></tr>
+          {% endif %}
+        </table>
+      </td>
+      <td width="50%" style="padding: 0 0 0 6px;">
+        <table>
+          <tr><th colspan="2">Salario base de liquidación</th></tr>
+          <tr><td class="etq">Sueldo básico</td><td class="val">${{ h.sueldo_basico|format_cop }}</td></tr>
+          <tr><td class="etq">Auxilio de transporte</td><td class="val">${{ h.auxilio_transporte|format_cop }}</td></tr>
+          <tr><td class="etq">Promedio salario variable</td><td class="val">${{ h.promedio_salario_variable|format_cop }}</td></tr>
+          <tr><td class="etq">Total base de liquidación</td><td class="val azul">${{ h.total_base_liquidacion|format_cop }}</td></tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+  {% else %}
   <table class="bloque">
     <tr>
       <td width="50%" style="padding: 0 6px 0 0;">
@@ -150,6 +177,8 @@
     </tr>
   </table>
 
+  {% endif %}
+
   <div class="bold azul center" style="margin-top: 12px; text-transform: uppercase; font-size: 9pt;">Resumen liquidación pagos</div>
   <table class="tabla" style="margin-top: 4px;">
     <thead>
@@ -167,6 +196,13 @@
     </tbody>
   </table>
 
+  {% if parcial %}
+  <table class="tabla" style="margin-top: 4px;">
+    <tbody>
+      <tr class="neto"><td colspan="2" class="right">VALOR LIQUIDACIÓN</td><td class="right">${{ liquidacion.valor_total|format_cop }}</td></tr>
+    </tbody>
+  </table>
+  {% else %}
   <div class="bold azul center" style="margin-top: 10px; text-transform: uppercase; font-size: 9pt;">Resumen descuentos liquidación</div>
   <table class="tabla" style="margin-top: 4px;">
     <thead>
@@ -180,14 +216,22 @@
       <tr class="neto"><td colspan="2" class="right">VALOR LIQUIDACIÓN</td><td class="right">${{ liquidacion.valor_total|format_cop }}</td></tr>
     </tbody>
   </table>
+  {% endif %}
 
   <div class="letras"><span class="bold azul">LA SUMA DE:</span> {{ h.valor_en_letras }}</div>
 
+  {% if parcial %}
+  <div class="clausulas">
+    <div class="tit">Se hace constar:</div>
+    <p>Que el valor anotado corresponde al pago de {{ periodo.concepto|lower }} del periodo comprendido entre el {{ periodo.desde|date:"d-m-Y" }} y el {{ periodo.hasta|date:"d-m-Y" }}, causado con ocasión del contrato de trabajo vigente entre {{ empresa.razon_social }} y el trabajador. Esta liquidación parcial no extingue la relación laboral ni los demás derechos del trabajador.</p>
+  </div>
+  {% else %}
   <div class="clausulas">
     <div class="tit">Se hace constar:</div>
     <p>1. Que el patrono ha incorporado en la presente liquidación los importes correspondientes a salarios, horas extras, descansos compensatorios, cesantías, vacaciones, prima de servicios, y en sí, todo concepto relacionado con salarios, prestaciones o indemnizaciones causadas al quedar extinguido el contrato de trabajo.</p>
     <p>2. Que con el pago del dinero anotado en la presente liquidación, queda transada cualquier diferencia relativa al contrato de trabajo extinguido, o a cualquier diferencia anterior. Por lo tanto, esta transacción tiene como efecto la terminación de las obligaciones provenientes de la relación laboral que existió entre {{ empresa.razon_social }} y el trabajador, quienes declaran estar a paz y salvo por todo concepto.</p>
   </div>
+  {% endif %}
 
   <table class="firmas">
     <tr>

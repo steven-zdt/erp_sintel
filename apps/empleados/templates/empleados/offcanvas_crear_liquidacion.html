@@ -125,7 +125,7 @@
         </h6>
         <div class="row g-3">
           <div class="col-md-4">
-            <label for="liquidacion-crear-fecha-corte" class="form-label">Fecha de terminación <span class="text-danger">*</span></label>
+            <label for="liquidacion-crear-fecha-corte" class="form-label"><span id="liquidacion-crear-fecha-etq">Fecha de terminación</span> <span class="text-danger">*</span></label>
             <input type="date" class="form-control" id="liquidacion-crear-fecha-corte" name="fecha_corte" required
                    data-inicio="{{ contrato.fecha_inicio|date:'Y-m-d' }}">
             <div class="invalid-feedback"></div>
@@ -135,35 +135,35 @@
             <input type="text" class="form-control" id="liquidacion-crear-fecha-inicio" readonly
                    value="{{ contrato.fecha_inicio|date:'d-m-Y' }}" placeholder="—">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA">
             <label for="liquidacion-crear-dias-salario" class="form-label">Días de salario pendientes</label>
             <input type="number" class="form-control" id="liquidacion-crear-dias-salario" name="dias_salario_pendiente"
                    value="0" min="0" max="31" step="1">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA PRIMA_SERVICIOS">
             <label for="liquidacion-crear-corte-prima" class="form-label">Corte de prima</label>
             <input type="date" class="form-control liq-corte" id="liquidacion-crear-corte-prima" name="fecha_corte_prima">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA CESANTIAS">
             <label for="liquidacion-crear-corte-cesantias" class="form-label">Corte de cesantías e intereses</label>
             <input type="date" class="form-control liq-corte" id="liquidacion-crear-corte-cesantias" name="fecha_corte_cesantias">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA VACACIONES">
             <label for="liquidacion-crear-corte-vacaciones" class="form-label">Corte de vacaciones</label>
             <input type="date" class="form-control liq-corte" id="liquidacion-crear-corte-vacaciones" name="fecha_corte_vacaciones">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA VACACIONES">
             <label for="liquidacion-crear-vac-tomadas" class="form-label">Días de vacaciones tomados</label>
             <input type="number" class="form-control" id="liquidacion-crear-vac-tomadas" name="dias_vacaciones_tomadas"
                    value="0" min="0" step="0.5">
             <div class="invalid-feedback"></div>
           </div>
           <div class="col-md-8 d-flex align-items-end">
-            <div class="form-text mb-2">Si dejas un corte vacío se usa el período legal: el semestre para la prima, el año para las cesantías y todo el contrato para las vacaciones. Pon la fecha desde la que se debe cuando no se pagó antes.</div>
+            <div class="form-text mb-2">Si dejas un corte vacío se usa el período legal: el semestre para la prima, el año para las cesantías y todo el contrato para las vacaciones, sin repetir lo que ya se liquidó antes a este empleado. Pon la fecha desde la que se debe cuando no se pagó antes.</div>
           </div>
         </div>
       </div>
@@ -190,25 +190,25 @@
                    value="0" min="0" step="1">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA">
             <label for="liquidacion-crear-extras" class="form-label">Horas extras pendientes (COP)</label>
             <input type="number" class="form-control" id="liquidacion-crear-extras" name="horas_extras"
                    value="0" min="0" step="1">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA">
             <label for="liquidacion-crear-indemnizacion" class="form-label">Indemnización (COP)</label>
             <input type="number" class="form-control" id="liquidacion-crear-indemnizacion" name="indemnizacion"
                    value="0" min="0" step="1">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA">
             <label for="liquidacion-crear-sanciones" class="form-label">Sanciones en días</label>
             <input type="number" class="form-control" id="liquidacion-crear-sanciones" name="sanciones_dias"
                    value="0" min="0" step="0.5">
             <div class="invalid-feedback"></div>
           </div>
-          <div class="col-12">
+          <div class="col-12" data-liq-solo="LIQUIDACION_DEFINITIVA">
             <div class="form-check">
               <input class="form-check-input" type="checkbox" id="liquidacion-crear-ss" name="aplicar_deducciones_ss">
               <label class="form-check-label" for="liquidacion-crear-ss">

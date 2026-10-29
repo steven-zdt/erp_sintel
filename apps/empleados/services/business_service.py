@@ -30,10 +30,17 @@ from apps.empleados.services.crud_service import (
     EmpleadoCRUDService,
     PeriodoNominaCRUDService,
 )
-from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
+from apps.empleados.services.liquidacion_formal import (
+    CONCEPTOS_POR_TIPO,
+    LiquidacionFormalService,
+)
 from apps.empleados.services.selectors import ContratoSelector, EmpleadoSelector
 
 logger = logging.getLogger(__name__)
+
+
+def _iso(fecha) -> str | None:
+    return fecha.strftime("%Y-%m-%d") if fecha else None
 
 
 # ---------------------------------------------------------------------------
@@ -1934,6 +1941,20 @@ class NominaCalculationService:
                 "No es posible liquidar a un empleado que no tiene nominas activas registradas en el sistema."
             )
 
+        parcial = tipo_liquidacion in CONCEPTOS_POR_TIPO
+        if parcial:
+            # Las liquidaciones parciales (prima, cesantias, vacaciones) se hacen por empleado
+            # mientras su contrato siga vigente: un contrato de prestacion de servicios no las causa.
+            if contrato.tipo == "PRESTACION":
+                raise ValidationError(
+                    "Un contrato de prestación de servicios no causa prima, cesantías ni vacaciones."
+                )
+            if contrato.fecha_fin and fecha_corte > contrato.fecha_fin:
+                raise ValidationError(
+                    f"La fecha de corte es posterior a la terminación del contrato "
+                    f"({contrato.fecha_fin:%d-%m-%Y})."
+                )
+
         # Si el contrato es PRESTACION, forzar a cero inmediatamente
         if contrato.tipo == "PRESTACION":
             return {
@@ -1961,6 +1982,7 @@ class NominaCalculationService:
         # El calculo vive en LiquidacionFormalService (SSoT de la hoja oficial de liquidacion).
 
         opciones = dict(opciones or {})
+        opciones.setdefault("cortes_previos", NominaCalculationService.cortes_liquidados(contrato))
         prestamos = (
             Decimal(str(contrato.prestamos_empresa or "0.00"))
             if tipo_liquidacion == "LIQUIDACION_DEFINITIVA"
@@ -2003,11 +2025,46 @@ class NominaCalculationService:
             "total_neto": f["valor_liquidacion"],
             "fecha_inicio_contrato": contrato.fecha_inicio.strftime("%Y-%m-%d"),
             "fecha_corte": fecha_corte.strftime("%Y-%m-%d"),
-            "fecha_inicio_primas": f["fecha_corte_prima"].strftime("%Y-%m-%d"),
-            "fecha_inicio_cesantias": f["fecha_corte_cesantias"].strftime("%Y-%m-%d"),
-            "fecha_inicio_vacaciones": f["fecha_corte_vacaciones"].strftime("%Y-%m-%d"),
+            "fecha_inicio_primas": _iso(f["fecha_corte_prima"]),
+            "fecha_inicio_cesantias": _iso(f["fecha_corte_cesantias"]),
+            "fecha_inicio_vacaciones": _iso(f["fecha_corte_vacaciones"]),
             "formal": f,
         }
+
+    @staticmethod
+    def cortes_liquidados(contrato: Contrato) -> dict:
+        """Ultima fecha ya liquidada de cada prestacion del contrato (prima, cesantias, vacaciones).
+
+        Una liquidacion nueva empieza el dia siguiente, asi no se paga dos veces el mismo periodo.
+        Las filas anteriores a la hoja oficial (sin dias por concepto) cuentan por su tipo y su
+        fecha de corte.
+        """
+        ultimos: dict = {}
+
+        def anotar(clave, fecha):
+            if fecha and (clave not in ultimos or fecha > ultimos[clave]):
+                ultimos[clave] = fecha
+
+        filas = LiquidacionPrestacion.objects.filter(contrato=contrato).values(
+            "tipo_liquidacion",
+            "fecha_corte",
+            "fecha_terminacion",
+            "dias_prima",
+            "dias_cesantias",
+            "dias_vacaciones",
+        )
+        for fila in filas:
+            fin = fila["fecha_terminacion"] or fila["fecha_corte"]
+            antigua = fila["fecha_terminacion"] is None
+            tipo = fila["tipo_liquidacion"]
+            definitiva = tipo == "LIQUIDACION_DEFINITIVA"
+            if fila["dias_prima"] or (antigua and (definitiva or tipo == "PRIMA_SERVICIOS")):
+                anotar("prima", fin)
+            if fila["dias_cesantias"] or (antigua and (definitiva or tipo == "CESANTIAS")):
+                anotar("cesantias", fin)
+            if fila["dias_vacaciones"] or (antigua and (definitiva or tipo == "VACACIONES")):
+                anotar("vacaciones", fin)
+        return ultimos
 
     # Motivos que NO generan indemnizacion por despido (CST art. 64): la ley
     # solo indemniza la terminacion UNILATERAL del empleador SIN justa causa.
