@@ -554,6 +554,28 @@
         });
     }
 
+    // Fase 5 de PLAN_SSOT_PAGOS_FACTURACION.md: el sidebar tiene 2 entradas ("Facturas de
+    // Compra"/"Facturas de Venta", data-naturaleza="compra"/"venta") que abren este MISMO modulo
+    // (data-tab="facturas") -- Facturas sigue siendo un solo modulo, no se duplico. Al hacer clic
+    // en cualquiera de las 2, ademas de que workspace.js muestre la seccion, se activa la
+    // sub-pestana interna correspondiente (mismo mecanismo que initFiltroEstadoPagoDesdeKpi).
+    function initNavSidebarNaturaleza() {
+        var links = d.querySelectorAll('#nav a[data-tab="facturas"][data-naturaleza]');
+        if (!links.length) return;
+        links.forEach(function (link) {
+            link.addEventListener('click', function () {
+                var naturaleza = link.getAttribute('data-naturaleza');
+                var tabId = naturaleza === 'venta' ? 'tab-ventas-btn' : 'tab-compras-btn';
+                requestAnimationFrame(function () {
+                    var tabBtn = d.getElementById(tabId);
+                    if (tabBtn && typeof bootstrap !== 'undefined') {
+                        new bootstrap.Tab(tabBtn).show();
+                    }
+                });
+            });
+        });
+    }
+
     // ── Recarga reactiva del resumen + tablas tras guardar factura ──────────
     function initEventListeners() {
         d.addEventListener('facturaGuardada', () => {
@@ -570,6 +592,7 @@
         initListEvents();
         initEventListeners();
         initFiltroEstadoPagoDesdeKpi();
+        initNavSidebarNaturaleza();
         loadSummary();
     }
 

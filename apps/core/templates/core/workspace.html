@@ -39,47 +39,29 @@
         <h2 class="h5 mb-0 fw-bold">SINTEL v2.95</h2>
       </div>
     </div>
+    {# Fase 5 (2026-10-30): secuencia unica sin secciones. Centro de Aprobaciones sigue embebido en Dashboard (Fase 3, sin entrada propia). Usuarios y roles/Gastos/DIAN/Reportes no estaban en la secuencia pedida: se ubicaron junto al grupo mas afin. Facturas de Compra/Venta abren el mismo modulo y activan su sub-pestana interna (data-naturaleza + facturas_list.js::initNavSidebarNaturaleza). #}
     <ul class="nav flex-column" id="nav">
-      <li class="nav-section-header">Inicio</li>
-      {% if "dashboard" in modulos %}<li class="nav-item"><a href="#dashboard" data-tab="dashboard" class="nav-link"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a></li>{% endif %}
-      {# Reporting Hub -- entrada unica de reportes transversales (mision Reporting Hub Frontend) #}
-      {% if "reportes" in modulos %}<li class="nav-item"><a href="#reportes" data-tab="reportes" class="nav-link"><i class="bi bi-bar-chart-line me-2"></i>Reportes</a></li>{% endif %}
-
-      <li class="nav-section-header">Configuración</li>
       {% if "perfil" in modulos %}<li class="nav-item"><a href="#perfil" data-tab="perfil" class="nav-link"><i class="bi bi-person-circle me-2"></i>Usuarios y roles</a></li>{% endif %}
-      {% if "empresa" in modulos %}<li class="nav-item"><a href="#empresa" data-tab="empresa" class="nav-link"><i class="bi bi-building me-2"></i>Mi empresa</a></li>{% endif %}
-      {# Módulo de Empleados con flujo secuencial v2.95 #}
-      {% if "empleados" in modulos %}<li class="nav-item"><a href="#empleados" data-tab="empleados" class="nav-link"><i class="bi bi-people me-2"></i>Equipo</a></li>{% endif %}
-
-      <li class="nav-section-header">Relaciones</li>
+      {% if "empresa" in modulos %}<li class="nav-item"><a href="#empresa" data-tab="empresa" class="nav-link"><i class="bi bi-building me-2"></i>Empresa</a></li>{% endif %}
       {% if "clientes" in modulos %}<li class="nav-item"><a href="#clientes" data-tab="clientes" class="nav-link"><i class="bi bi-person-badge me-2"></i>Clientes</a></li>{% endif %}
       {% if "proveedores" in modulos %}<li class="nav-item"><a href="#proveedores" data-tab="proveedores" class="nav-link"><i class="bi bi-truck me-2"></i>Proveedores</a></li>{% endif %}
-
-      <li class="nav-section-header">Comercial</li>
-      {# Módulo de Cotizaciones v2.60 - DNA Dinámico #}
+      {% if "inventario" in modulos %}<li class="nav-item"><a href="#inventario" data-tab="inventario" class="nav-link"><i class="bi bi-box-seam me-2"></i>Inventario</a></li>{% endif %}
+      {% if "compras" in modulos %}<li class="nav-item"><a href="#compras" data-tab="compras" class="nav-link"><i class="bi bi-cart me-2"></i>Compras</a></li>{% endif %}
+      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" data-naturaleza="compra" class="nav-link"><i class="bi bi-receipt-cutoff me-2"></i>Facturas de Compra</a></li>{% endif %}
       {% if "cotizaciones" in modulos %}<li class="nav-item"><a href="#cotizaciones" data-tab="cotizaciones" class="nav-link"><i class="bi bi-file-earmark-text me-2"></i>Cotizaciones</a></li>{% endif %}
       {% if "ventas" in modulos %}<li class="nav-item"><a href="#ventas" data-tab="ventas" class="nav-link"><i class="bi bi-bag-check me-2"></i>Ventas</a></li>{% endif %}
-      {% if "compras" in modulos %}<li class="nav-item"><a href="#compras" data-tab="compras" class="nav-link"><i class="bi bi-cart me-2"></i>Compras</a></li>{% endif %}
-
-      <li class="nav-section-header">Operación</li>
-      {% if "inventario" in modulos %}<li class="nav-item"><a href="#inventario" data-tab="inventario" class="nav-link"><i class="bi bi-box-seam me-2"></i>Inventario</a></li>{% endif %}
-      {# Módulo de Proyectos alineado con lógica de costos v2.80 #}
+      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" data-naturaleza="venta" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas de Venta</a></li>{% endif %}
       {% if "proyectos" in modulos %}<li class="nav-item"><a href="#proyectos" data-tab="proyectos" class="nav-link"><i class="bi bi-kanban me-2"></i>Proyectos</a></li>{% endif %}
+      {% if "empleados" in modulos %}<li class="nav-item"><a href="#empleados" data-tab="empleados" class="nav-link"><i class="bi bi-people me-2"></i>Empleados</a></li>{% endif %}
       {% if "gastos" in modulos %}<li class="nav-item"><a href="#gastos" data-tab="gastos" class="nav-link"><i class="bi bi-cash-stack me-2"></i>Gastos</a></li>{% endif %}
-
-      <li class="nav-section-header">Finanzas</li>
-      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
-      {# Cartera y CxP (Fase 3b): proyecciones de solo lectura -- se abonan desde la Factura. #}
       {% if "clientes" in modulos %}<li class="nav-item"><a href="#cartera" data-tab="cartera" class="nav-link"><i class="bi bi-cash-coin me-2"></i>Cartera</a></li>{% endif %}
       {% if "proveedores" in modulos %}<li class="nav-item"><a href="#cuentas-pagar" data-tab="cuentas-pagar" class="nav-link"><i class="bi bi-journal-check me-2"></i>Cuentas por pagar</a></li>{% endif %}
       {% if "bancos" in modulos %}<li class="nav-item"><a href="#bancos" data-tab="bancos" class="nav-link"><i class="bi bi-bank me-2"></i>Bancos</a></li>{% endif %}
       {% if "contabilidad" in modulos %}<li class="nav-item"><a href="#contabilidad" data-tab="contabilidad" class="nav-link"><i class="bi bi-journal-text me-2"></i>Contabilidad</a></li>{% endif %}
-
       {# DIAN: obligaciones del RUT, retenciones del F-350 y auxiliar de exógena (VISOR no lo ve: son cifras contables) #}
-      {% if "empresa" in modulos and "contabilidad" in modulos and request.user.rol != "VISOR" %}
-      <li class="nav-section-header">Impuestos</li>
-      <li class="nav-item"><a href="#dian" data-tab="dian" class="nav-link"><i class="bi bi-clipboard2-check me-2"></i>DIAN</a></li>
-      {% endif %}
+      {% if "empresa" in modulos and "contabilidad" in modulos and request.user.rol != "VISOR" %}<li class="nav-item"><a href="#dian" data-tab="dian" class="nav-link"><i class="bi bi-clipboard2-check me-2"></i>DIAN</a></li>{% endif %}
+      {% if "dashboard" in modulos %}<li class="nav-item"><a href="#dashboard" data-tab="dashboard" class="nav-link"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a></li>{% endif %}
+      {% if "reportes" in modulos %}<li class="nav-item"><a href="#reportes" data-tab="reportes" class="nav-link"><i class="bi bi-bar-chart-line me-2"></i>Reportes</a></li>{% endif %}
     </ul>
   </aside>
 

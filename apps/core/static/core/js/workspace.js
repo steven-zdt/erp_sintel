@@ -39,7 +39,7 @@
             'cuentas-pagar': '📑 Cuentas por pagar',
             'contabilidad': '📚 Contabilidad',
             'inventario': '📦 Inventario',
-            'empleados': '👥 Colaboradores',
+            'empleados': '👥 Empleados',
             'gastos': '💰 Gastos',
             'bancos': '🏦 Bancos',
             'proveedores': '🏪 Proveedores',

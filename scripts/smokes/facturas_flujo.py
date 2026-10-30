@@ -1,4 +1,4 @@
-﻿"""
+"""
 CRUD y flujo secuencial de Facturas por la API:
 
     upload-ubl (VENTA / COMPRA, idempotencia por CUFE, XML invalido, ajeno a la empresa, VISOR 403)
@@ -95,6 +95,11 @@ def _limpiar():
         lambda: _m("facturas.NotaCredito").filter(numero__startswith=TAG),
         lambda: _m("facturas.NotaCredito").filter(factura__numero__startswith=TAG),
         lambda: _m("facturas.ItemFactura").filter(factura__numero__startswith=TAG),
+        # PLAN_SSOT_PAGOS_FACTURACION.md Fase 4: un abono sobre una factura de venta sin
+        # cliente_uuid ahora materializa Cartera (y puede crear el Cliente por NIT) -- sin esto,
+        # una corrida deja la Cartera "pagada con fecha de hoy" (#GOB1) y la siguiente corrida
+        # choca contra ella ("La obligacion ya esta pagada en su totalidad.").
+        lambda: _m("clientes.Cartera").filter(numero_factura__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("facturas.PlantillaFactura").filter(nombre__startswith=TAG),
     ]
