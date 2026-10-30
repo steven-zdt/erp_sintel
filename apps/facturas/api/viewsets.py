@@ -235,7 +235,11 @@ class FacturaViewSet(
     def _filtra_por_estado(request) -> bool:
         """True si DataTables envio un filtro en la columna 4 (Estado DIAN)."""
         columnas = request.data.get("columns") if hasattr(request.data, "get") else None
-        if not isinstance(columnas, list) or len(columnas) <= 4 or not isinstance(columnas[4], dict):
+        if (
+            not isinstance(columnas, list)
+            or len(columnas) <= 4
+            or not isinstance(columnas[4], dict)
+        ):
             return False
         busqueda = columnas[4].get("search")
         return bool(isinstance(busqueda, dict) and str(busqueda.get("value") or "").strip())
@@ -778,6 +782,19 @@ class FacturaViewSet(
             status=status.HTTP_200_OK,
         )
 
+    @staticmethod
+    def _decimales_a_str(valor):
+        """Decimal -> str recursivo (dict/list), para serializar `get_summary()` sin perder
+        precision en JSON. `por_estado_pago` (PLAN_SSOT_PAGOS_FACTURACION.md, Fase 0) anida un
+        dict por cada estado -- el casteo plano anterior no bajaba a ese nivel."""
+        if isinstance(valor, Decimal):
+            return str(valor)
+        if isinstance(valor, dict):
+            return {k: FacturaViewSet._decimales_a_str(v) for k, v in valor.items()}
+        if isinstance(valor, list):
+            return [FacturaViewSet._decimales_a_str(v) for v in valor]
+        return valor
+
     @action(detail=False, methods=["get"], url_path="summary")
     def summary(self, request: Request) -> Response:
         """
@@ -786,6 +803,10 @@ class FacturaViewSet(
         # WARNING: v2.40: Excluye facturas con Nota de Crédito asociada.
         Retorna desglose por naturaleza (VENTA/COMPRA) con subtotal, impuestos y total neto.
         `cantidad` cuenta solo facturas vigentes; `anuladas` las ANULADAS (que no suman en nada).
+        `por_estado_pago`/`saldo_pendiente` (Fase 0 de PLAN_SSOT_PAGOS_FACTURACION.md): cantidad y
+        valor BRUTO (Factura.total, sin descontar NC) por cada estado de pago; `saldo_pendiente`
+        es la suma de NO_PAGADA + PAGO_PARCIAL -- una aproximacion por el total de la factura, no
+        el saldo exacto despues de abonos (ese detalle vive hoy en CxP/Cartera, ver el plan).
 
         Returns:
             {
@@ -793,29 +814,21 @@ class FacturaViewSet(
                     "subtotal_neto": "100000.00",
                     "impuestos_neto": "19000.00",
                     "total_neto": "119000.00",
-                    "cantidad": 5
+                    "cantidad": 5,
+                    "anuladas": 0,
+                    "por_estado_pago": {
+                        "NO_PAGADA": {"cantidad": 2, "valor": "40000.00"},
+                        "PAGO_PARCIAL": {"cantidad": 1, "valor": "30000.00"},
+                        "PAGADA": {"cantidad": 2, "valor": "49000.00"}
+                    },
+                    "saldo_pendiente": "70000.00"
                 },
-                "compras": {
-                    "subtotal_neto": "50000.00",
-                    "impuestos_neto": "9500.00",
-                    "total_neto": "59500.00",
-                    "cantidad": 2
-                }
+                "compras": { ... misma forma ... }
             }
         """
         try:
             summary = self.get_summary()
-
-            summary_serialized = {
-                "ventas": {
-                    k: str(v) if isinstance(v, Decimal) else v for k, v in summary["ventas"].items()
-                },
-                "compras": {
-                    k: str(v) if isinstance(v, Decimal) else v
-                    for k, v in summary["compras"].items()
-                },
-            }
-
+            summary_serialized = self._decimales_a_str(summary)
             return Response(summary_serialized, status=status.HTTP_200_OK)
         except Exception as e:
             log_up.error(f"Error obteniendo resumen de facturación: {e}", exc_info=True)

@@ -289,6 +289,31 @@ class FacturaSelectors:
             tot=Coalesce(Sum("total", output_field=DecimalField()), Decimal("0.00")),
         )
 
+        # 3. Desglose por estado de pago (PLAN_SSOT_PAGOS_FACTURACION.md, Fase 0): cantidad y
+        # valor bruto (Factura.total, sin descontar NC -- igual que lo que ve cada fila de la
+        # tabla) por cada estado, mas el saldo pendiente general. Sin NC_FILTER porque es por
+        # Factura, no por naturaleza agregada; misma base_filter (sin ANULADA).
+        por_estado = {
+            (nat, edo): {"cantidad": n, "valor": v}
+            for nat, edo, n, v in Factura.objects.filter(base_filter)
+            .order_by()
+            .values_list("naturaleza", "estado_pago")
+            .annotate(
+                n=Count("id"),
+                v=Coalesce(Sum("total", output_field=DecimalField()), Decimal("0.00")),
+            )
+        }
+
+        def _desglose_pago(naturaleza: str) -> dict[str, Any]:
+            estados = {}
+            saldo_pendiente = Decimal("0.00")
+            for edo in Factura.EstadoPago.values:
+                fila = por_estado.get((naturaleza, edo), {"cantidad": 0, "valor": Decimal("0.00")})
+                estados[edo] = fila
+                if edo != Factura.EstadoPago.PAGADA:
+                    saldo_pendiente += fila["valor"]
+            return {"por_estado_pago": estados, "saldo_pendiente": saldo_pendiente}
+
         return {
             "ventas": {
                 "subtotal_neto": ventas_f["sub"] - ventas_nc["sub"],
@@ -296,6 +321,7 @@ class FacturaSelectors:
                 "total_neto": ventas_f["tot"] - ventas_nc["tot"],
                 "cantidad": ventas_f["qty"],
                 "anuladas": anuladas.get(Factura.Naturaleza.VENTA, 0),
+                **_desglose_pago(Factura.Naturaleza.VENTA),
             },
             "compras": {
                 "subtotal_neto": compras_f["sub"] - compras_nc["sub"],
@@ -303,6 +329,7 @@ class FacturaSelectors:
                 "total_neto": compras_f["tot"] - compras_nc["tot"],
                 "cantidad": compras_f["qty"],
                 "anuladas": anuladas.get(Factura.Naturaleza.COMPRA, 0),
+                **_desglose_pago(Factura.Naturaleza.COMPRA),
             },
         }
 

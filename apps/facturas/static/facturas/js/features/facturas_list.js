@@ -502,9 +502,56 @@
             if (comprasTotalEl) comprasTotalEl.textContent = formatMoney(compras.total_neto || '0.00');
             if (comprasSubtotalEl) comprasSubtotalEl.textContent = formatMoney(compras.subtotal_neto || '0.00');
             if (comprasImpuestosEl) comprasImpuestosEl.textContent = formatMoney(compras.impuestos_neto || '0.00');
+
+            // Saldo pendiente (Fase 0 de PLAN_SSOT_PAGOS_FACTURACION.md): suma del total de las
+            // facturas NO_PAGADA + PAGO_PARCIAL -- aproximado por el total de la factura, no el
+            // saldo exacto tras abonos (ese detalle vive hoy en CxP/Cartera).
+            const ventasSaldoEl = d.getElementById('ventas-saldo-pendiente');
+            if (ventasSaldoEl) ventasSaldoEl.textContent = formatMoney(ventas.saldo_pendiente || '0.00');
+            const comprasSaldoEl = d.getElementById('compras-saldo-pendiente');
+            if (comprasSaldoEl) comprasSaldoEl.textContent = formatMoney(compras.saldo_pendiente || '0.00');
+
+            // Desglose por estado de pago: una tarjeta por naturaleza x estado (data-kpi-pago="venta:NO_PAGADA" ...).
+            [['venta', ventas], ['compra', compras]].forEach(function (par) {
+                var naturaleza = par[0];
+                var porEstado = (par[1] && par[1].por_estado_pago) || {};
+                ['NO_PAGADA', 'PAGO_PARCIAL', 'PAGADA'].forEach(function (estado) {
+                    var card = d.querySelector('[data-kpi-pago="' + naturaleza + ':' + estado + '"]');
+                    if (!card) return;
+                    var fila = porEstado[estado] || { cantidad: 0, valor: '0.00' };
+                    var elCantidad = card.querySelector('[data-campo="cantidad"]');
+                    var elValor = card.querySelector('[data-campo="valor"]');
+                    if (elCantidad) elCantidad.textContent = fila.cantidad || 0;
+                    if (elValor) elValor.textContent = formatMoney(fila.valor || '0.00');
+                });
+            });
         } catch (error) {
             console.error(`${MOD} Error al cargar summary:`, error);
         }
+    }
+
+    // Clic en una tarjeta de #panel-estado-pago: activa la pestana de esa naturaleza y dispara
+    // el mismo filtro "Ver por pago" que ya tiene cada tabla (bindFiltroPago).
+    function initFiltroEstadoPagoDesdeKpi() {
+        var panel = d.getElementById('panel-estado-pago');
+        if (!panel || panel.dataset.listo) return;
+        panel.dataset.listo = '1';
+        panel.addEventListener('click', function (ev) {
+            var card = ev.target.closest('[data-kpi-pago]');
+            if (!card) return;
+            var partes = card.getAttribute('data-kpi-pago').split(':');
+            var naturaleza = partes[0];
+            var estado = partes[1];
+            var tabId = naturaleza === 'venta' ? 'tab-ventas-btn' : 'tab-compras-btn';
+            var tabBtn = d.getElementById(tabId);
+            if (tabBtn && !tabBtn.classList.contains('active') && typeof bootstrap !== 'undefined') {
+                new bootstrap.Tab(tabBtn).show();
+            }
+            var tablaId = naturaleza === 'venta' ? 'tabla-facturas-venta' : 'tabla-facturas-compra';
+            var contenedor = d.querySelector('[data-filtros-pago="' + tablaId + '"]');
+            var boton = contenedor && contenedor.querySelector('[data-estado-pago="' + estado + '"]');
+            if (boton) boton.click();
+        });
     }
 
     // ── Recarga reactiva del resumen + tablas tras guardar factura ──────────
@@ -522,6 +569,7 @@
         initTablas();
         initListEvents();
         initEventListeners();
+        initFiltroEstadoPagoDesdeKpi();
         loadSummary();
     }
 
