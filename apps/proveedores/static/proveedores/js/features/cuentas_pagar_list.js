@@ -140,7 +140,7 @@
   ];
 
   // Filtros desde las tarjetas. "vencidas" es un pseudo-filtro (?vencidas=true), el resto es estado_pago.
-  var ETIQUETA_FILTRO = { SIN_PAGO: 'Sin pago', PARCIAL: 'Pago parcial', PAGADA: 'Pagadas', vencidas: 'Vencidas' };
+  var ETIQUETA_FILTRO = { SIN_PAGO: 'Sin pago', PARCIAL: 'Pago parcial', vencidas: 'Vencidas' };
   var filtroTarjeta = '';
 
   function pintarFiltro() {
@@ -180,7 +180,6 @@
       tarjeta('PARCIAL', 'erp-kpi--info', 'bi-pie-chart', 'Pago parcial', n(k.parcial_count), 'Ya abonaste una parte', 'Ver las facturas con un abono parcial') +
       tarjeta('vencidas', 'erp-kpi--danger', 'bi-alarm', 'Vencidas', n(k.facturas_vencidas_count),
         vencida > 0 ? '<span class="erp-trend erp-trend--down">' + _fmtCop(vencida) + '</span> ya vencido' : 'Nada vencido', 'Ver las facturas que ya pasaron su fecha de pago') +
-      tarjeta('PAGADA', 'erp-kpi--ok', 'bi-check2-all', 'Pagadas', n(k.facturas_pagadas_count), _fmtCop(k.total_pagado_historico) + ' pagado', 'Ver las facturas ya saldadas') +
       '</div>';
     pintarFiltro();
   }

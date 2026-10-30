@@ -466,7 +466,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
 
         Filtros opcionales:
           ?proveedor_uuid=<uuid>  — filtrar por proveedor
-          ?estado_pago=SIN_PAGO|PARCIAL|PAGADA
+          ?estado_pago=SIN_PAGO|PARCIAL  (las PAGADA nunca se listan)
           ?vencidas=true          — solo obligaciones vencidas no pagadas
           ?search=<texto>         — numero de factura/CxP, razon social o NIT del proveedor
         """

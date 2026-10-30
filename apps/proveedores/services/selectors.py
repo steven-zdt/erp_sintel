@@ -625,17 +625,15 @@ class CuentasPagarSelector:
                 )
             )
 
+        # Cuentas por pagar = obligaciones abiertas: lo ya pagado no se lista.
+        filas = [r for r in filas if r.estado_pago != "PAGADA"]
         if estado_pago:
-            mapa_inverso = {"SIN_PAGO": "NO_PAGADA", "PARCIAL": "PAGO_PARCIAL", "PAGADA": "PAGADA"}
+            mapa_inverso = {"SIN_PAGO": "NO_PAGADA", "PARCIAL": "PAGO_PARCIAL"}
             estado_factura = mapa_inverso.get(estado_pago, estado_pago)
             filas = [r for r in filas if r.estado_pago == estado_factura]
         if vencidas:
             hoy = timezone.now().date()
-            filas = [
-                r
-                for r in filas
-                if r.payment_due_date and r.payment_due_date < hoy and r.estado_pago != "PAGADA"
-            ]
+            filas = [r for r in filas if r.payment_due_date and r.payment_due_date < hoy]
 
         def _a_fecha(valor):
             if isinstance(valor, datetime):

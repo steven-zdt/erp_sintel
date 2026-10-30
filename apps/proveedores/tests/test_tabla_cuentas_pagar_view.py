@@ -92,7 +92,9 @@ def _admin_con_cxp(empresa):
         estado_pago=Factura.EstadoPago.PAGADA,
     )
 
-    admin_user = User.objects.create(username="admin_cxp", email="admin_cxp@example.com", rol="ADMIN")
+    admin_user = User.objects.create(
+        username="admin_cxp", email="admin_cxp@example.com", rol="ADMIN"
+    )
     Perfil.objects.get_or_create(user=admin_user)
     return admin_user
 
@@ -112,12 +114,12 @@ def test_dt_cuentas_pagar_render(client, empresa, _admin_con_cxp):
     assert set(body.keys()) == {"draw", "recordsTotal", "recordsFiltered", "data"}
     numeros = [row["numero_factura"] for row in body["data"]]
     assert "FCOMPRA-001" in numeros
-    assert "FCOMPRA-002" in numeros
+    assert "FCOMPRA-002" not in numeros  # PAGADA: no se lista
     nombres = [row["proveedor_nombre"] for row in body["data"]]
     assert "Proveedor CxP SAS" in nombres
     estados = {row["numero_factura"]: row["estado_pago"] for row in body["data"]}
     assert estados["FCOMPRA-001"] == "SIN_PAGO"
-    assert estados["FCOMPRA-002"] == "PAGADA"
+    assert "PAGADA" not in estados.values()
 
 
 @pytest.mark.django_db
@@ -132,7 +134,8 @@ def test_dt_cuentas_pagar_filtro_estado(client, empresa, _admin_con_cxp):
 
     assert r.status_code == 200
     numeros = [row["numero_factura"] for row in r.json()["data"]]
-    assert "FCOMPRA-002" in numeros
+    # Cuentas por pagar no lista lo ya pagado, ni siquiera filtrando por PAGADA.
+    assert "FCOMPRA-002" not in numeros
     assert "FCOMPRA-001" not in numeros
 
 
@@ -178,7 +181,9 @@ def _admin_con_cxp_sin_factura(empresa):
         valor_total=Decimal("11900.00"),
     )
 
-    admin_user = User.objects.create(username="admin_cxp_sf", email="admin_cxp_sf@example.com", rol="ADMIN")
+    admin_user = User.objects.create(
+        username="admin_cxp_sf", email="admin_cxp_sf@example.com", rol="ADMIN"
+    )
     Perfil.objects.get_or_create(user=admin_user)
     return admin_user
 
