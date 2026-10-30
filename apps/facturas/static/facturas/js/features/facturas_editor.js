@@ -367,6 +367,83 @@
     }
 
     /**
+     * Abonar / Pagar completamente (PLAN_SSOT_PAGOS_FACTURACION.md, Fase 3).
+     * POST /api/v1/facturas/{uuid}/abonar/ y .../pagar-completamente/ -- al terminar, recarga el
+     * offcanvas completo (HTML del servidor, ya trae el saldo/estado_pago actualizados) en vez de
+     * intentar reflejarlo a mano en el DOM.
+     */
+    function initPagosFactura() {
+        const btnAbonar = d.querySelector('#btn-factura-abonar');
+        const btnPagar = d.querySelector('#btn-factura-pagar-completo');
+        if (!btnAbonar && !btnPagar) return;
+
+        const feedback = d.querySelector('#factura-pago-feedback');
+        const mostrarError = (mensaje) => {
+            if (!feedback) return;
+            feedback.textContent = mensaje;
+            feedback.classList.remove('d-none');
+        };
+
+        async function ejecutar(boton, url, body) {
+            const facturaUuid = boton.dataset.facturaUuid;
+            if (!facturaUuid) return;
+            if (feedback) feedback.classList.add('d-none');
+            const textoOriginal = boton.innerHTML;
+            boton.disabled = true;
+            boton.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Procesando...';
+            try {
+                const res = await w.Sintel.Core.Http.request(
+                    'POST', `/api/v1/facturas/${facturaUuid}/${url}/`, body
+                );
+                if (!res.ok) {
+                    const detalle = res.data?.detail || res.data?.monto || res.data?.error
+                        || 'No se pudo registrar el pago.';
+                    mostrarError(Array.isArray(detalle) ? detalle.join(' ') : String(detalle));
+                    boton.disabled = false;
+                    boton.innerHTML = textoOriginal;
+                    return;
+                }
+                if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
+                    w.SintelFeedback.success('Pago registrado correctamente.');
+                }
+                d.dispatchEvent(new Event('facturaGuardada'));
+                if (w.AppFacturas && typeof w.AppFacturas.cargarOffcanvas === 'function') {
+                    await w.AppFacturas.cargarOffcanvas(facturaUuid, false);
+                }
+            } catch (error) {
+                console.error(`${MOD} Error registrando pago:`, error);
+                mostrarError('Error inesperado al registrar el pago.');
+                boton.disabled = false;
+                boton.innerHTML = textoOriginal;
+            }
+        }
+
+        if (btnAbonar && !btnAbonar.dataset.pagoListo) {
+            btnAbonar.dataset.pagoListo = 'true';
+            btnAbonar.addEventListener('click', () => {
+                const inputMonto = d.querySelector('#factura-pago-monto');
+                const monto = inputMonto ? inputMonto.value : '';
+                if (!monto || parseFloat(monto) <= 0) {
+                    mostrarError('Indique un monto mayor a cero.');
+                    return;
+                }
+                ejecutar(btnAbonar, 'abonar', { monto });
+            });
+        }
+
+        if (btnPagar && !btnPagar.dataset.pagoListo) {
+            btnPagar.dataset.pagoListo = 'true';
+            btnPagar.addEventListener('click', async () => {
+                const ok = w.UIManager && w.UIManager.confirm
+                    ? await w.UIManager.confirm('¿Liquidar el saldo pendiente de esta factura por completo?')
+                    : true;
+                if (!ok) return;
+                ejecutar(btnPagar, 'pagar-completamente', {});
+            });
+        }
+    }
+
+    /**
      * Configurar listeners del formulario
      * ⚠️ Validación temprana: Solo inicializa si el formulario de edición existe
      */
@@ -405,6 +482,7 @@
         initCotizacionSelect();
         initClienteSelect();
         initProveedorSelect();
+        initPagosFactura();
 
         // ⚠️ Listener para botón agregar ítem
         const btnAgregarItem = d.querySelector('#btn-agregar-item');

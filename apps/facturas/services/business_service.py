@@ -102,6 +102,44 @@ class FacturaBusinessService:
     Servicio de logica de negocio para Facturas.
     """
 
+    @staticmethod
+    def registrar_abono(factura: Factura, monto, observaciones: str = "") -> Factura:
+        """
+        Fase 3 de PLAN_SSOT_PAGOS_FACTURACION.md: registra un abono sobre `factura` segun su
+        naturaleza -- delega en CuentasPagarBusinessService (COMPRA) o CarteraBusinessService
+        (VENTA) CUANDO la factura tiene un proveedor/cliente resoluble (reutiliza su
+        materializacion automatica de CxP/Cartera y su mismo historial, PagoProveedor para
+        Contabilidad). En cualquier otro caso -- sin tercero resoluble, o naturaleza ambigua/None
+        (documento "REVISAR" de `_resolver_naturaleza`, un estado real y valido, no un error) --
+        no hay CxP/Cartera posible: se escribe directo en Factura via PagoFacturaService, sin
+        mirror que sincronizar. La escritura real de Factura.valor_pagado/estado_pago siempre
+        ocurre en PagoFacturaService (Fase 2), nunca aqui directo. Usado por FacturaViewSet.
+        abonar()/pagar_completamente() y por actualizar_factura_limitado() (el PATCH directo a
+        estado_pago="PAGADA").
+        """
+        from apps.facturas.services.pagos_service import PagoFacturaService
+
+        if factura.naturaleza == Factura.Naturaleza.COMPRA:
+            from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+            if CuentasPagarBusinessService.resolver_cuenta_pagar(str(factura.uuid)):
+                CuentasPagarBusinessService.registrar_abono(
+                    cuenta_pagar_uuid=str(factura.uuid), monto=monto, observaciones=observaciones
+                )
+            else:
+                PagoFacturaService.registrar_abono(factura, monto)
+        elif factura.naturaleza == Factura.Naturaleza.VENTA:
+            from apps.clientes.services.business_service import CarteraBusinessService
+
+            if CarteraBusinessService.resolver_cartera(str(factura.uuid)):
+                CarteraBusinessService.registrar_abono(cartera_uuid=str(factura.uuid), monto=monto)
+            else:
+                PagoFacturaService.registrar_abono(factura, monto)
+        else:
+            PagoFacturaService.registrar_abono(factura, monto)
+        factura.refresh_from_db()
+        return factura
+
     # FISCAL-03 (docs/fiscal/FISCAL_03_ESTADOS.md): secuencia fiscal real
     # BORRADOR -> ENVIADA -> ACEPTADA|RECHAZADA|ERROR_TRANSMISION, +ANULADA
     # como excepcion desde cualquier estado no terminal. Unica fuente de
@@ -1495,6 +1533,23 @@ class FacturaBusinessService:
             GobernanzaFactura.reglas_de(factura), factura, update_data, set(data)
         )
 
+        # Fase 3 de PLAN_SSOT_PAGOS_FACTURACION.md: este PATCH directo a estado_pago sigue
+        # existiendo tal cual para NO_PAGADA/PAGO_PARCIAL (lo usan ademas otros callers reales,
+        # ver VentaBusinessService.actualizar_gestion_pago() -- gestion de pago manual desde
+        # Ventas, con su propia suite que exige poder marcar PAGO_PARCIAL como simple etiqueta;
+        # no se reabre esa decision aqui). Solo PAGADA con saldo pendiente cambia: se traduce a
+        # FacturaBusinessService.registrar_abono() (el mismo camino real de 'Pagar completamente'
+        # /el boton nuevo), que ademas de estado_pago actualiza valor_pagado y sincroniza
+        # CxP/Cartera -- antes (Fase 1/2) esto dejaba valor_pagado en 0 pese a decir PAGADA. Si
+        # ya no hay saldo (ya estaba PAGADA, o PATCH idempotente) no se toca nada extra: evita
+        # volver a pasar por aqui con monto 0.
+        estado_pago_pedido = update_data.get("estado_pago")
+        registrar_pago_completo = (
+            estado_pago_pedido == Factura.EstadoPago.PAGADA and factura.saldo > Decimal("0.00")
+        )
+        if registrar_pago_completo:
+            update_data.pop("estado_pago")
+
         # Nota (reestructuracion arquitectonica facturas=document store): se
         # retiro la validacion de estado_pago vs conciliacion bancaria
         # (v3.11.0, dependia 100% de Factura.total_pagado_bancos/
@@ -1505,7 +1560,12 @@ class FacturaBusinessService:
         # resultados). El acoplamiento Bancos<->Facturas de fondo
         # (total_pagado_bancos/saldo_pendiente/BancosBridge en si) sigue
         # como deuda documentada, no se toco.
-        return FacturaCRUDService.actualizar(factura, update_data)
+        factura = FacturaCRUDService.actualizar(factura, update_data) if update_data else factura
+        if registrar_pago_completo:
+            factura = FacturaBusinessService.registrar_abono(
+                factura, factura.saldo, "Marcada pagada desde la edicion de la factura"
+            )
+        return factura
 
 
 class FacturaInterAppAPI:

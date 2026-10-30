@@ -795,6 +795,75 @@ class FacturaViewSet(
             return [FacturaViewSet._decimales_a_str(v) for v in valor]
         return valor
 
+    @action(detail=True, methods=["post"], url_path="abonar")
+    def abonar(self, request: Request, uuid=None) -> Response:
+        """
+        Registra un abono parcial sobre esta factura (Fase 3, PLAN_SSOT_PAGOS_FACTURACION.md).
+
+        POST /api/v1/facturas/{uuid}/abonar/
+        Body: {"monto": "400.00", "observaciones": "..."} ('observaciones' solo aplica a COMPRA,
+        donde queda en el detalle que lee Contabilidad).
+
+        Returns:
+            200 OK con FacturaDetailSerializer (valor_pagado/estado_pago ya actualizados).
+            400 Bad Request si falta el monto, supera el saldo, o la factura no es VENTA/COMPRA.
+        """
+        factura = self.get_object()
+        monto = request.data.get("monto")
+        if monto in (None, ""):
+            return Response(
+                {"error": "missing_param", "detail": "El campo 'monto' es obligatorio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            with transaction.atomic():
+                factura = FacturaBusinessService.registrar_abono(
+                    factura, monto, request.data.get("observaciones", "")
+                )
+        except ValidationError as e:
+            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            log_up.error(f"Error registrando abono de {uuid}: {e}", exc_info=True)
+            return Response(
+                {"error": "abono_fallido", "detail": str(e)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        serializer = self.get_serializer(factura)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    @action(detail=True, methods=["post"], url_path="pagar-completamente")
+    def pagar_completamente(self, request: Request, uuid=None) -> Response:
+        """
+        Liquida el saldo restante de esta factura de una sola vez (Fase 3).
+
+        POST /api/v1/facturas/{uuid}/pagar-completamente/
+
+        Mismo camino que 'abonar', con monto = saldo actual (calculado en el servidor, nunca
+        confiado del cliente).
+        """
+        factura = self.get_object()
+        saldo = factura.saldo
+        if saldo <= Decimal("0.00"):
+            return Response(
+                {"error": "sin_saldo", "detail": "Esta factura no tiene saldo pendiente."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            with transaction.atomic():
+                factura = FacturaBusinessService.registrar_abono(
+                    factura,
+                    saldo,
+                    request.data.get("observaciones", "Pago completo desde la factura"),
+                )
+        except ValidationError as e:
+            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as e:
+            log_up.error(f"Error pagando completamente {uuid}: {e}", exc_info=True)
+            return Response(
+                {"error": "pago_fallido", "detail": str(e)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        serializer = self.get_serializer(factura)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
     @action(detail=False, methods=["get"], url_path="summary")
     def summary(self, request: Request) -> Response:
         """
@@ -981,6 +1050,7 @@ class FacturaViewSet(
                             "subtotal",
                             "impuestos",
                             "total",
+                            "valor_pagado",  # PLAN_SSOT_PAGOS_FACTURACION.md Fase 3: botones Abonar/Pagar
                             "cotizacion_uuid",
                             "cotizacion_numero",
                             "cliente_uuid",

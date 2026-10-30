@@ -67,6 +67,8 @@ DETAIL_FIELDS = (
     "consecutivo",
     "tipo",
     "estado",
+    "estado_pago",
+    "valor_pagado",  # PLAN_SSOT_PAGOS_FACTURACION.md Fase 3: botones Abonar/Pagar
     "naturaleza",
     "origen",  # Facturas Hub FASE 7
     "source_system",  # Facturas Hub FASE 8

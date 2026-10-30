@@ -341,21 +341,25 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Factura
-        fields = tuple(DETAIL_FIELDS) + (
-            "plantilla",
-            "has_ubl_xml",
-            "has_application_response_xml",
-            "has_pdf_file",
-            "anexos_meta",
-            "nota_credito_info",
-            "cliente_vinculado_info",
-            "proveedor_vinculado_info",
-            "orden_compra_vinculada_info",
-            "cotizacion_uuid",
-            "sede",
-            "sede_nombre",
-            "impuestos_desglosados",
-            "valor_en_letras",
+        fields = (
+            tuple(DETAIL_FIELDS)
+            + (
+                "plantilla",
+                "has_ubl_xml",
+                "has_application_response_xml",
+                "has_pdf_file",
+                "anexos_meta",
+                "nota_credito_info",
+                "cliente_vinculado_info",
+                "proveedor_vinculado_info",
+                "orden_compra_vinculada_info",
+                "cotizacion_uuid",
+                "sede",
+                "sede_nombre",
+                "impuestos_desglosados",
+                "valor_en_letras",
+                "saldo",  # PLAN_SSOT_PAGOS_FACTURACION.md Fase 3: property derivada (total - valor_pagado)
+            )
         )
         read_only_fields = (
             "id",

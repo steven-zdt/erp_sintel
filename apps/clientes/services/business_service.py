@@ -541,6 +541,71 @@ class CarteraBusinessService:
         return cartera, created
 
     @staticmethod
+    def _materializar_desde_factura(factura_uuid: str):
+        """
+        Fase 3 de PLAN_SSOT_PAGOS_FACTURACION.md: simetrico a CuentasPagarBusinessService.
+        _materializar_desde_factura() (compras) -- si `factura_uuid` corresponde a una
+        Factura(VENTA) real sin Cartera vinculada aun, la materializa de forma idempotente
+        (get_or_create) para poder operar sobre ella (abonar desde el boton de la Factura, que
+        no tiene por que saber si ya existe una fila de Cartera). Retorna None si el uuid no
+        corresponde a ninguna Factura de venta real, o no tiene cliente vinculado.
+        """
+        from apps.facturas.models import Factura
+
+        from ..models import Cartera
+
+        factura = (
+            Factura.objects.filter(uuid=factura_uuid, naturaleza="VENTA")
+            .only(
+                "id",
+                "uuid",
+                "numero",
+                "cliente_uuid",
+                "total",
+                "fecha_emision",
+                "payment_due_date",
+            )
+            .first()
+        )
+        if not factura or not factura.cliente_uuid:
+            return None
+
+        cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).only("id").first()
+        if not cliente:
+            return None
+
+        fecha_emision = factura.fecha_emision.date() if factura.fecha_emision else None
+        cartera, _created = Cartera.objects.get_or_create(
+            cliente=cliente,
+            numero_factura=factura.numero,
+            defaults={
+                "factura_uuid": factura.uuid,
+                "fecha_emision": fecha_emision or factura.payment_due_date,
+                "fecha_vencimiento": factura.payment_due_date or fecha_emision,
+                "valor_total": factura.total,
+            },
+        )
+        if not cartera.factura_uuid:
+            cartera.factura_uuid = factura.uuid
+            cartera.save(update_fields=["factura_uuid"])
+        return cartera
+
+    @staticmethod
+    def resolver_cartera(cartera_uuid: str):
+        """
+        Resuelve una Cartera por uuid aceptando los 2 origenes posibles del listado unificado:
+        (a) uuid de una Cartera real, o (b) uuid de una Factura(VENTA) sin Cartera aun -- se
+        materializa antes de devolverla. Mismo patron que CuentasPagarBusinessService.
+        resolver_cuenta_pagar() (compras).
+        """
+        from ..models import Cartera
+
+        cartera = Cartera.objects.filter(uuid=cartera_uuid).first()
+        if cartera:
+            return cartera
+        return CarteraBusinessService._materializar_desde_factura(cartera_uuid)
+
+    @staticmethod
     @transaction.atomic
     def registrar_abono(cartera_uuid, monto) -> tuple:
         """
@@ -549,6 +614,10 @@ class CarteraBusinessService:
         Fase 2 de PLAN_SSOT_PAGOS_FACTURACION.md: con `factura_uuid`, la escritura real ocurre en
         `PagoFacturaService` (Factura.valor_pagado/estado_pago -- la autoridad real); esta fila de
         Cartera queda como un ESPEJO de la Factura (muchos consumidores todavia la leen directo).
+
+        Fase 3: `cartera_uuid` tambien acepta el uuid de una Factura(VENTA) sin Cartera aun
+        (se materializa via resolver_cartera()) -- el boton "Abonar" de la Factura no necesita
+        saber si ya existe una fila de Cartera.
         """
         from decimal import Decimal
 
@@ -559,7 +628,10 @@ class CarteraBusinessService:
 
         monto = Decimal(str(monto))
 
-        cartera = Cartera.objects.select_for_update().filter(uuid=cartera_uuid).first()
+        resuelta = CarteraBusinessService.resolver_cartera(cartera_uuid)
+        cartera = (
+            Cartera.objects.select_for_update().filter(pk=resuelta.pk).first() if resuelta else None
+        )
         if not cartera:
             raise ValidationError({"detail": "La obligacion de cartera no existe."})
 
