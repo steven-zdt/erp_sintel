@@ -146,13 +146,15 @@ class Factura(BaseModel):
         ),
     )
     prefijo = models.CharField(max_length=10, blank=True, null=True, verbose_name=_("Prefijo"))
-    consecutivo = models.BigIntegerField(  # numeros reales de 10 digitos (TV4310310207) no caben en 32 bits
-        verbose_name=_("Consecutivo"),
-        help_text=_(
-            "Consecutivo INTERNO (Origen.INTERNO). Para Origen.EXTERNO vale 0 "
-            '(sentinel de "no aplica", nunca un consecutivo real -- ver REM-P3-08). '
-            'La identidad fiscal real de la factura es siempre "numero", no este campo.'
-        ),
+    consecutivo = (
+        models.BigIntegerField(  # numeros reales de 10 digitos (TV4310310207) no caben en 32 bits
+            verbose_name=_("Consecutivo"),
+            help_text=_(
+                "Consecutivo INTERNO (Origen.INTERNO). Para Origen.EXTERNO vale 0 "
+                '(sentinel de "no aplica", nunca un consecutivo real -- ver REM-P3-08). '
+                'La identidad fiscal real de la factura es siempre "numero", no este campo.'
+            ),
+        )
     )
 
     tipo = models.CharField(
@@ -279,6 +281,18 @@ class Factura(BaseModel):
         decimal_places=2,
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    # PLAN_SSOT_PAGOS_FACTURACION.md, Fase 1: SSoT real de lo abonado (antes solo vivia en
+    # CuentasPagar/Cartera, que sincronizaban `estado_pago` hacia aca sin el detalle numerico).
+    # `saldo` NO se persiste -- se deriva de `total - valor_pagado` (property, mas abajo) para que
+    # nunca pueda desincronizarse de los dos valores que sí son la fuente real.
+    valor_pagado = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name=_("Valor pagado"),
+        help_text=_("Suma de los abonos registrados sobre esta factura."),
     )
 
     # Retenciones (v3.7.1: DEPRECATED - Movidas a Contabilidad.Retencion)
@@ -472,6 +486,13 @@ class Factura(BaseModel):
     def tiene_nota_credito(self) -> bool:
         """Verifica si la factura tiene una nota crédito asociada."""
         return hasattr(self, "nota_credito")
+
+    @property
+    def saldo(self) -> Decimal:
+        """Fase 1 de PLAN_SSOT_PAGOS_FACTURACION.md: derivado de total - valor_pagado, nunca
+        persistido (evita que se desincronice de los 2 campos que sí son la fuente real).
+        Nunca negativo: un abono no puede exceder el total (lo valida el servicio de pago)."""
+        return max(self.total - self.valor_pagado, Decimal("0.00"))
 
     # WARNING: [ARQ-C1] Las 3 properties de retencion delegan en RetencionesService
     # (Pull Model, ADR-001) en vez de consultar apps.contabilidad.models.Retencion
@@ -1818,7 +1839,10 @@ class ConciliacionDian(BaseModel):
     """Una ejecucion de conciliacion de un lote importado contra el ERP, con su alcance y sus conteos."""
 
     class Cobertura(models.TextChoices):
-        PARCIAL = "PARCIAL", _("Parcial: el archivo puede no traer todos los documentos del periodo")
+        PARCIAL = (
+            "PARCIAL",
+            _("Parcial: el archivo puede no traer todos los documentos del periodo"),
+        )
         COMPLETA = "COMPLETA", _("Completa: el archivo trae todos los documentos del periodo")
 
     class Estado(models.TextChoices):
@@ -1829,7 +1853,9 @@ class ConciliacionDian(BaseModel):
     batch = models.ForeignKey(
         FacturaImportBatch, on_delete=models.PROTECT, related_name="conciliaciones"
     )
-    cobertura = models.CharField(max_length=10, choices=Cobertura.choices, default=Cobertura.PARCIAL)
+    cobertura = models.CharField(
+        max_length=10, choices=Cobertura.choices, default=Cobertura.PARCIAL
+    )
     periodo_inicio = models.DateField(null=True, blank=True)
     periodo_fin = models.DateField(null=True, blank=True)
     estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.COMPLETADA)
@@ -1864,7 +1890,9 @@ class ConciliacionDianLinea(BaseModel):
         ASIENTO_BORRADOR = "ASIENTO_BORRADOR", _("Asiento en borrador")
         ASIENTO_APROBADO = "ASIENTO_APROBADO", _("Asiento aprobado")
 
-    conciliacion = models.ForeignKey(ConciliacionDian, on_delete=models.CASCADE, related_name="lineas")
+    conciliacion = models.ForeignKey(
+        ConciliacionDian, on_delete=models.CASCADE, related_name="lineas"
+    )
     fila = models.ForeignKey(
         FacturaImportRow, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -1956,7 +1984,9 @@ class PropuestaCorreccion(BaseModel):
 class PropuestaCorreccionEvento(BaseModel):
     """Bitacora inmutable de una propuesta: quien hizo que y en que estado la dejo."""
 
-    propuesta = models.ForeignKey(PropuestaCorreccion, on_delete=models.CASCADE, related_name="eventos")
+    propuesta = models.ForeignKey(
+        PropuestaCorreccion, on_delete=models.CASCADE, related_name="eventos"
+    )
     actor = models.ForeignKey(
         "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
