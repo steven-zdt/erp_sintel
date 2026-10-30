@@ -33,7 +33,10 @@ class WidgetEmpleadosSerializer(serializers.Serializer):
     total_empleados = serializers.IntegerField()
     empleados_activos = serializers.IntegerField()
     nominas_pendientes = serializers.IntegerField()
-    total_nómina_mes = serializers.DecimalField(max_digits=15, decimal_places=2)
+    # D9 (auditoria 2026-10-30): el viewset lo sobrescribe a None para VISOR DESPUES de
+    # serializar (el total agrega salarios, ver DashboardViewSet.list) -- allow_null=True para
+    # que el esquema OpenAPI declarado coincida con lo que un VISOR realmente recibe.
+    total_nómina_mes = serializers.DecimalField(max_digits=15, decimal_places=2, allow_null=True)
 
 
 class WidgetGastosSerializer(serializers.Serializer):

@@ -361,6 +361,15 @@
         btn.addEventListener('click', async () => {
             btn.classList.add('spinning');
             btn.disabled = true;
+            // D8: antes solo volvia a pedir las metricas -- con la cache de backend en pie
+            // (15 min), "Actualizar" mostraba las mismas cifras viejas. Invalidarla primero
+            // fuerza el recalculo real. Solo ADMIN puede invalidar (403 para los demas roles,
+            // IsAdminRole): se ignora ese error puntual y se sigue igual a antes para ellos.
+            try {
+                await w.Sintel.Dashboard.invalidarCache();
+            } catch (error) {
+                if (error.status !== 403) console.error(`${MOD} invalidarCache:`, error);
+            }
             _inicializado = false;
             await inicializar(true);
             btn.classList.remove('spinning');

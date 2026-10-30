@@ -126,6 +126,30 @@ def test_d4_kpis_por_sede_rechaza_fechas_invalidas(api_admin, empresa, query):
     assert api_admin.get(f"{URL}kpis-por-sede/?{query}").status_code == 422
 
 
-@pytest.mark.parametrize("query", ["", "fecha_inicio=", "fecha_inicio=2026-01-01&fecha_fin=2026-12-31"])
+@pytest.mark.parametrize(
+    "query", ["", "fecha_inicio=", "fecha_inicio=2026-01-01&fecha_fin=2026-12-31"]
+)
 def test_d4_kpis_por_sede_acepta_filtros_vacios_o_validos(api_admin, empresa, query):
     assert api_admin.get(f"{URL}kpis-por-sede/?{query}").status_code == 200
+
+
+# D8/D9 (auditoria 2026-10-30): el boton "Actualizar" no invalidaba la cache de backend (ya
+# existia el endpoint, solo faltaba el cable del lado de JS -- sin cobertura de pytest, ver
+# dashboard_main.js) y total_nómina_mes se sobrescribia a None para VISOR sin declarar
+# allow_null=True en el serializer (el esquema OpenAPI prometia un decimal siempre presente).
+
+
+def test_d9_invalidar_cache_solo_admin(api_admin, api_operador, api_visor, empresa):
+    assert api_admin.post(f"{URL}invalidar-cache/").status_code == 200
+    assert api_operador.post(f"{URL}invalidar-cache/").status_code == 403
+    assert api_visor.post(f"{URL}invalidar-cache/").status_code == 403
+
+
+def test_d9_total_nomina_mes_es_null_para_visor_y_numero_para_admin(api_admin, api_visor, empresa):
+    r_admin = api_admin.get(URL)
+    assert r_admin.status_code == 200, r_admin.content
+    assert r_admin.json()["empleados"]["total_nómina_mes"] is not None
+
+    r_visor = api_visor.get(URL)
+    assert r_visor.status_code == 200, r_visor.content
+    assert r_visor.json()["empleados"]["total_nómina_mes"] is None

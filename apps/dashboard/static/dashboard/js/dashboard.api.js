@@ -44,7 +44,10 @@
     async function _fetch(method, url) {
         const res = await window.Sintel.Core.Http.request(method, url);
         if (!res.ok) {
-            throw new Error(`Error ${res.status}: ${res.data?.detail || res.data?.error || ''}`);
+            const error = new Error(`Error ${res.status}: ${res.data?.detail || res.data?.error || ''}`);
+            error.status = res.status;
+            error.data = res.data;
+            throw error;
         }
         return res.data;
     }
