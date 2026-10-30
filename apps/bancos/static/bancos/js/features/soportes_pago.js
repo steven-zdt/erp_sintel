@@ -1,7 +1,9 @@
 /**
  * Feature: soportes de pago hallados en el correo (comprobantes, desprendibles) para la conciliacion bancaria.
- * API: GET /api/v1/bancos/soportes-pago/, POST .../escanear/, GET .../<uuid>/sugerencias/,
- *      POST .../<uuid>/vincular/ y .../<uuid>/estado/. Todo texto del servidor se escribe con textContent.
+ * API: GET /api/v1/bancos/soportes-pago/ (?cliente= filtra y trae la asociacion), POST .../escanear/,
+ *      GET .../<uuid>/sugerencias/, POST .../<uuid>/vincular/ y .../<uuid>/estado/,
+ *      GET .../auditoria-cliente/ (+ exportar/), POST .../auditoria-cliente/confirmar/.
+ *      Todo texto del servidor se escribe con textContent.
  */
 (function (w, d) {
   'use strict';
@@ -10,7 +12,9 @@
   const el = (id) => d.getElementById(id);
   const http = () => w.Sintel && w.Sintel.Core && w.Sintel.Core.Http;
   const cop = (v) => (v === null || v === undefined ? '' : Number(v).toLocaleString('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 }));
-  const fecha = (v) => (v ? new Date(v).toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
+  // Una fecha sin hora (AAAA-MM-DD) se lee en hora local: con new Date('2026-01-20') saldria el dia anterior.
+  const fecha = (v) => (v ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(v) ? v + 'T00:00:00' : v)
+    .toLocaleDateString('es-CO', { day: '2-digit', month: 'short', year: 'numeric' }) : '');
 
   function celda(tr, contenido, clase) {
     const td = d.createElement('td');
@@ -71,7 +75,11 @@
       celda(tr, cop(s.monto), 'text-end');
       celda(tr, s.cuenta_origen_mascara);
       celda(tr, s.cuenta_destino_mascara + (s.cuenta_bancaria_nombre ? ' (' + s.cuenta_bancaria_nombre + ')' : ''));
-      celda(tr, s.facturas_referidas || s.referencia);
+      const asoc = s.asociacion_cliente;
+      const fact = asoc && asoc.facturas && asoc.facturas.length
+        ? asoc.facturas.map((f) => f.numero).join(', ') + (asoc.estado === 'CONFIRMADA' ? '' : ' (propuesta)')
+        : (s.facturas_referidas || s.referencia);
+      celda(tr, fact);
       celda(tr, s.asunto).title = s.motivo_clasificacion;
       const acc = d.createElement('td');
       acc.className = 'text-nowrap';
@@ -89,8 +97,141 @@
   async function cargar() {
     if (!el('soportes-cuerpo') || !http()) return;
     const estado = el('soportes-filtro-estado').value;
-    const r = await http().get(API + '?page_size=100' + (estado ? '&estado=' + estado : ''));
+    const cliente = el('soportes-filtro-cliente').value;
+    const r = await http().get(API + '?page_size=100' + (estado ? '&estado=' + estado : '')
+      + (cliente ? '&cliente=' + encodeURIComponent(cliente) : ''));
     if (r.ok && r.data) pintar(r.data.results || r.data);
+  }
+
+  // ------------------------------------------------------------ auditoria de cobros por cliente
+  async function cargarClientes() {
+    const sel = el('soportes-filtro-cliente');
+    if (!sel || sel.dataset.cargado) return;
+    sel.dataset.cargado = '1';
+    const r = await http().get('/api/v1/clientes/?page_size=200&ordering=razon_social');
+    const lista = r.ok && r.data ? (r.data.results || r.data) : [];
+    lista.forEach((c) => {
+      const o = d.createElement('option');
+      o.value = c.uuid;
+      o.textContent = c.razon_social + (c.numero_documento ? ' · ' + c.numero_documento : '');
+      sel.appendChild(o);
+    });
+  }
+
+  function cambioCliente() {
+    const cliente = el('soportes-filtro-cliente').value;
+    el('soportes-auditar').classList.toggle('d-none', !cliente);
+    const exp = el('soportes-exportar');
+    exp.classList.toggle('d-none', !cliente);
+    exp.href = cliente ? API + 'auditoria-cliente/exportar/?cliente=' + encodeURIComponent(cliente) : '#';
+    el('soportes-auditoria').classList.add('d-none');
+    cargar();
+  }
+
+  function kpi(titulo, valor, sub, clase) {
+    const div = d.createElement('div');
+    div.className = 'erp-kpi ' + (clase || 'erp-kpi--info');
+    const cuerpo = d.createElement('div');
+    cuerpo.className = 'erp-kpi__body';
+    [['erp-kpi__label', titulo], ['erp-kpi__value erp-num', valor], ['erp-kpi__sub', sub]].forEach(([c, t]) => {
+      const x = d.createElement('div');
+      x.className = c;
+      x.textContent = t;
+      cuerpo.appendChild(x);
+    });
+    div.appendChild(cuerpo);
+    return div;
+  }
+
+  async function confirmar(cliente, p, btn) {
+    const lista = p.facturas.map((f) => f.numero + ' ' + cop(f.valor)).join(', ');
+    const ok = w.UIManager && w.UIManager.confirm
+      ? await w.UIManager.confirm('¿Registrar el pago del ' + fecha(p.fecha) + ' por ' + cop(p.valor) + ' en: ' + lista + '? Queda aplicado en Bancos y abonado en Cartera.')
+      : true;
+    if (!ok) return;
+    btn.disabled = true;
+    const r = await http().request('POST', API + 'auditoria-cliente/confirmar/', {
+      cliente,
+      transaccion_uuid: p.transaccion_uuid,
+      soporte_uuid: p.soporte ? p.soporte.uuid : null,
+      asignaciones: p.facturas.map((f) => ({ factura_uuid: f.uuid, monto: f.valor })),
+    });
+    btn.disabled = false;
+    if (!r.ok) {
+      const det = r.data && (r.data.asignaciones || r.data.detail || r.data.monto_aplicado);
+      return aviso('error', det ? String(det) : 'No se pudo registrar la asociación.');
+    }
+    aviso('success', 'Pago registrado en sus facturas.');
+    auditar();
+  }
+
+  async function auditar() {
+    const cliente = el('soportes-filtro-cliente').value;
+    if (!cliente) return;
+    const btn = el('soportes-auditar');
+    btn.disabled = true;
+    const r = await http().get(API + 'auditoria-cliente/?cliente=' + encodeURIComponent(cliente));
+    btn.disabled = false;
+    if (!r.ok || !r.data) return aviso('error', 'No se pudo armar la auditoría del cliente.');
+    const a = r.data;
+    const res = a.resumen;
+    el('soportes-aud-resumen').replaceChildren(
+      kpi('Facturado', cop(res.facturado), res.facturas_emitidas + ' facturas válidas'),
+      kpi('Recibido', cop(res.cobrado), res.pagos + ' pagos del extracto', 'erp-kpi--ok'),
+      kpi('Retenciones sin certificar', cop(res.descontado_retenciones_probables),
+        res.facturas_con_retencion_probable + ' facturas' + (res.retencion_habitual ? ' · ' + res.retencion_habitual : ''), 'erp-kpi--pending'),
+      kpi('Descuento sin explicar', cop(res.descontado_sin_explicar), res.facturas_con_descuento_sin_explicar + ' facturas',
+        Number(res.descontado_sin_explicar) > 0 ? 'erp-kpi--danger' : 'erp-kpi--info'),
+      kpi('Saldo pendiente', cop(res.saldo_pendiente),
+        res.facturas_sin_pago + ' sin pago · ' + res.facturas_pago_parcial + ' con pago parcial', 'erp-kpi--danger'),
+    );
+    const alertas = el('soportes-aud-alertas');
+    alertas.replaceChildren();
+    if (res.pagos_sin_asociar) {
+      const al = d.createElement('div');
+      al.className = 'alert alert-warning py-2 small';
+      al.textContent = res.pagos_sin_asociar + ' pago(s) por ' + cop(res.valor_sin_asociar)
+        + ' no corresponden a ninguna factura cargada en el ERP. Revisa el criterio en la tabla de pagos.';
+      alertas.appendChild(al);
+    }
+
+    const cuerpoP = el('soportes-aud-pagos');
+    cuerpoP.replaceChildren();
+    a.pagos.forEach((p) => {
+      const tr = d.createElement('tr');
+      celda(tr, fecha(p.fecha));
+      celda(tr, cop(p.valor), 'text-end');
+      celda(tr, (p.banco || '').replaceAll('_', ' ') + ' ' + p.cuenta);
+      celda(tr, p.facturas.map((f) => f.numero + ' ' + cop(f.valor)).join(' · ') || '—');
+      const txt = { CONFIRMADA: 'Registrada', PROPUESTA: 'Propuesta', SIN_ASOCIAR: 'Sin asociar' }[p.estado];
+      celda(tr, txt).title = p.razon;
+      const sop = p.soporte;
+      celda(tr, sop ? (sop.archivo || 'cuerpo del correo') + (sop.pagador ? ' · ' + sop.pagador : '') : '—');
+      const acc = d.createElement('td');
+      if (p.estado === 'PROPUESTA' && p.facturas.length) {
+        const b = boton('Confirmar', 'btn-outline-primary', () => confirmar(cliente, p, b));
+        acc.appendChild(b);
+      }
+      tr.appendChild(acc);
+      cuerpoP.appendChild(tr);
+    });
+
+    const cuerpoF = el('soportes-aud-facturas');
+    cuerpoF.replaceChildren();
+    a.facturas.forEach((f) => {
+      const tr = d.createElement('tr');
+      celda(tr, f.numero + (f.nota_credito_numero ? ' (NC ' + f.nota_credito_numero + ')' : ''));
+      celda(tr, fecha(f.fecha));
+      celda(tr, cop(f.total), 'text-end');
+      celda(tr, cop(Number(f.pagado_confirmado) + Number(f.pagado_propuesto)), 'text-end');
+      celda(tr, cop(f.diferencia), 'text-end');
+      const sit = celda(tr, f.situacion);
+      if (/sin explicar|Sin pago|parcial/.test(f.situacion)) sit.className = 'text-danger fw-semibold';
+      else if (/retencion/.test(f.situacion)) sit.className = 'text-warning-emphasis';
+      celda(tr, f.explicacion);
+      cuerpoF.appendChild(tr);
+    });
+    el('soportes-auditoria').classList.remove('d-none');
   }
 
   async function buscar() {
@@ -146,8 +287,10 @@
     b.addEventListener('click', buscar);
     el('soportes-cuentas').addEventListener('click', aprenderCuentas);
     el('soportes-filtro-estado').addEventListener('change', cargar);
+    el('soportes-filtro-cliente').addEventListener('change', cambioCliente);
+    el('soportes-auditar').addEventListener('click', auditar);
     const tab = el('tab-soportes');
-    if (tab) tab.addEventListener('shown.bs.tab', cargar);
+    if (tab) tab.addEventListener('shown.bs.tab', () => { cargarClientes(); cargar(); });
   }
 
   d.addEventListener('DOMContentLoaded', init);

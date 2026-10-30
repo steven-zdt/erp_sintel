@@ -135,8 +135,46 @@
             <option value="IGNORADO">Ignorados</option>
             <option value="">Todos</option>
           </select>
+          <select id="soportes-filtro-cliente" class="form-select form-select-sm w-auto" aria-label="Cliente">
+            <option value="">Todos los clientes</option>
+          </select>
+          <button type="button" id="soportes-auditar" class="btn btn-outline-primary btn-sm d-none"
+                  title="Facturas del cliente, pagos recibidos, a qué facturas corresponde cada pago y cuánto descontó">
+            <i class="bi bi-clipboard-data me-1"></i>Auditoría de cobros
+          </button>
+          <a id="soportes-exportar" class="btn btn-outline-success btn-sm d-none" href="#" download
+             title="La auditoría en Excel, para una reclamación formal">
+            <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
+          </a>
           <span id="soportes-estado" class="small text-muted"></span>
         </div>
+
+        {# Auditoria de cobros del cliente elegido (solo lectura; «Confirmar» registra la asociacion en Bancos) #}
+        <div id="soportes-auditoria" class="d-none mb-4">
+          <div id="soportes-aud-resumen" class="erp-kpi-grid erp-kpi-grid--compact mb-3" style="--erp-kpi-min:180px;"></div>
+          <div id="soportes-aud-alertas"></div>
+          <p class="erp-section mb-1"><i class="bi bi-cash-stack"></i>Pagos recibidos y las facturas que cubren</p>
+          <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle" id="tabla-soportes-aud-pagos">
+              <thead><tr>
+                <th>Fecha</th><th class="text-end">Valor</th><th>Cuenta</th><th>Facturas asociadas</th>
+                <th>Asociación</th><th>Soporte</th><th></th>
+              </tr></thead>
+              <tbody id="soportes-aud-pagos"></tbody>
+            </table>
+          </div>
+          <p class="erp-section mb-1"><i class="bi bi-receipt"></i>Facturas: lo facturado, lo pagado y la diferencia</p>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle" id="tabla-soportes-aud-facturas">
+              <thead><tr>
+                <th>Factura</th><th>Emisión</th><th class="text-end">Total</th><th class="text-end">Pagado</th>
+                <th class="text-end">Diferencia</th><th>Situación</th><th>Explicación</th>
+              </tr></thead>
+              <tbody id="soportes-aud-facturas"></tbody>
+            </table>
+          </div>
+        </div>
+
         <p class="small text-muted mb-2">
           Comprobantes, desprendibles y soportes de pago que llegaron al buzón. Sirven para saber de qué cuenta y banco
           salió o entró cada dinero. Solo se lee el correo; no se mueve ni se borra nada. Las cuentas se muestran enmascaradas.
@@ -145,7 +183,7 @@
           <table class="table table-sm align-middle" id="tabla-soportes-pago">
             <thead><tr>
               <th>Recibido</th><th>Tipo</th><th>Sentido</th><th>Pagador / beneficiario</th><th>Banco</th>
-              <th class="text-end">Monto</th><th>Cuenta origen</th><th>Cuenta destino</th><th>Facturas / ref.</th>
+              <th class="text-end">Monto</th><th>Cuenta origen</th><th>Cuenta destino</th><th>Facturas asociadas / ref.</th>
               <th>Asunto</th><th></th>
             </tr></thead>
             <tbody id="soportes-cuerpo"></tbody>

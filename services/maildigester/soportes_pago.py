@@ -180,8 +180,97 @@ def _sentido(texto: str, remitente: str) -> str:
     return ""
 
 
+# Codigos ACH de banco destino (los usa el formato "Pagos a Terceros" de los portales empresariales).
+_CODIGOS_ACH = {
+    "0001": "BANCO_BOGOTA",
+    "0002": "BANCO_POPULAR",
+    "0006": "ITAU",
+    "0007": "BANCOLOMBIA",
+    "0013": "BBVA",
+    "0019": "SCOTIABANK_COLPATRIA",
+    "0023": "BANCO_OCCIDENTE",
+    "0032": "BANCO_CAJA_SOCIAL",
+    "0051": "DAVIVIENDA",
+    "0052": "AV_VILLAS",
+}
+# "Pagos a Terceros", "Pago a Proveedores Internos"...: el mismo formato de portal empresarial.
+_PAGOS_A_TERCEROS = re.compile(r"tipo\s+archivo\s*:\s*pagos?\s+a\s+\w+", re.IGNORECASE)
+_FECHA_EFECTIVA = re.compile(r"^\s*fecha\s+efectiva\s*$", re.IGNORECASE | re.MULTILINE)
+
+
+def _lineas(texto: str) -> list[str]:
+    return [linea.strip() for linea in texto.splitlines() if linea.strip()]
+
+
+def _valor_tras(lineas: list[str], etiqueta: str, saltos: int = 0) -> str:
+    """La linea con valor que sigue a `etiqueta` (saltando `saltos` lineas mas)."""
+    for i, linea in enumerate(lineas):
+        if re.fullmatch(rf"{etiqueta}\s*:?", linea, re.IGNORECASE):
+            j = i + 1 + saltos
+            return lineas[j] if j < len(lineas) else ""
+    return ""
+
+
+def _pagos_a_terceros(texto: str) -> dict:
+    """
+    Formato "Pagos a Terceros" de los portales empresariales: las etiquetas y los valores vienen en
+    columnas, una por linea (Empresa / No. Identificacion / Fecha Efectiva / Numero Producto Origen /
+    Valor Transaccion / Codigo Banco Destino ... / Numero Producto Destino / Nombre Beneficiario).
+    El pagador es la empresa que cargo el archivo, no un "beneficiario". Vacio si no es ese formato.
+    """
+    if not (_PAGOS_A_TERCEROS.search(texto) and _FECHA_EFECTIVA.search(texto)):
+        return {}
+    lineas = _lineas(texto)
+    datos = {
+        "pagador": _valor_tras(lineas, "Empresa")[:120],
+        "documento_tercero": re.sub(r"\D", "", _valor_tras(lineas, r"No\.\s*Identificaci[oó]n")),
+        "sentido": "",
+    }
+    # Tabla principal: 6 etiquetas seguidas de sus 6 valores en el mismo orden.
+    for i, linea in enumerate(lineas):
+        if re.fullmatch(r"fecha\s+efectiva", linea, re.IGNORECASE) and i + 11 < len(lineas):
+            valores = lineas[i + 6 : i + 12]
+            fecha = _fecha(valores[0])
+            if fecha:
+                datos["fecha_pago"] = fecha
+            datos["cuenta_origen"] = re.sub(r"\D", "", valores[1])
+            monto = _a_monto(valores[2].replace("$", ""))
+            if monto:
+                datos["monto"] = monto
+            banco = _CODIGOS_ACH.get(re.sub(r"\D", "", valores[4]).zfill(4))
+            if banco:
+                datos["banco"] = banco
+            break
+    destino = re.sub(r"\D", "", _valor_tras(lineas, r"N[uú]mero\s+Producto\s+Destino"))
+    if destino:
+        datos["cuenta_destino"] = destino
+    # Beneficiario: el primer valor con letras despues de la cabecera "Estado" de la ultima tabla.
+    for i, linea in enumerate(lineas):
+        if re.fullmatch(r"estado", linea, re.IGNORECASE):
+            for valor in lineas[i + 1 : i + 6]:
+                if re.search(r"[A-Za-zÁÉÍÓÚÑ]{3,}", valor) and not re.fullmatch(r"[A-Z]{3}", valor):
+                    datos["beneficiario"] = valor[:120]
+                    break
+            break
+    if re.search(r"sintel", datos.get("beneficiario", ""), re.IGNORECASE):
+        datos["sentido"] = ENTRADA
+    return datos
+
+
 def extraer_datos(texto: str, asunto: str = "", remitente: str = "") -> dict:
     """Datos del soporte leidos del texto del PDF/cuerpo. Los que no se encuentran quedan en None/''."""
+    texto = texto or ""
+    formato = _pagos_a_terceros(texto)
+    if formato:
+        datos = _extraer_generico(texto, asunto, remitente)
+        datos.update({k: v for k, v in formato.items() if v not in (None, "")})
+        if not formato.get("beneficiario"):
+            datos["beneficiario"] = ""  # el generico toma una etiqueta como beneficiario
+        return datos
+    return _extraer_generico(texto, asunto, remitente)
+
+
+def _extraer_generico(texto: str, asunto: str = "", remitente: str = "") -> dict:
     texto = texto or ""
     monto = None
     for patron in (_MONTO, _MONTO_SIGNO):

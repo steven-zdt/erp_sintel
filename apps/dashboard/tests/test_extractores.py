@@ -128,7 +128,8 @@ class TestProyectosExtractor:
     def test_conteos(self, empresa):
         from apps.proyectos.models import Proyecto
 
-        hoy = timezone.now().date()
+        # La fecha local, como el extractor: con la de UTC fallaba de 19:00 a 24:00 en Colombia.
+        hoy = timezone.localdate()
         Proyecto.objects.create(nombre="P1", estado_tarea="EN_PROCESO",
                                 fecha_fin_estimada=hoy - timedelta(days=1))
         Proyecto.objects.create(nombre="P2", estado_tarea="PENDIENTE",

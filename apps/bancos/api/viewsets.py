@@ -1,10 +1,12 @@
 import logging
 
+from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import filters, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import MethodNotAllowed
+from rest_framework.exceptions import MethodNotAllowed, NotFound
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
@@ -13,7 +15,9 @@ from apps.bancos.api.serializers import (
     AnalizarExtractoInputSerializer,
     AprenderCuentasSerializer,
     AsignarPagoSerializer,
+    AuditoriaCobrosClienteQuerySerializer,
     CambiarEstadoSoportePagoSerializer,
+    ConfirmarAsociacionCobroSerializer,
     CuentaBancariaSerializer,
     EmparejarClientesSerializer,
     EscanearSoportesPagoSerializer,
@@ -44,6 +48,7 @@ from apps.bancos.services.api_mixins import (
     MovimientoBancarioAplicacionServiceMixin,
     TransaccionBancariaServiceMixin,
 )
+from apps.bancos.services.auditoria_cobros_service import AuditoriaCobrosService
 from apps.bancos.services.cuentas_clientes_service import CuentasClientesService
 from apps.bancos.services.emparejamiento_service import EmparejamientoClientesService
 from apps.bancos.services.export_service import ExtractoBancarioExportService
@@ -1026,6 +1031,133 @@ class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
     @extend_schema(exclude=True)  # no hay alta manual: Swagger no debe ofrecer este POST
     def create(self, request, *args, **kwargs):
         raise MethodNotAllowed("POST")  # solo las crea la busqueda en el buzon
+
+    @staticmethod
+    def _cliente_o_404(uuid):
+        from apps.clientes.models import Cliente
+
+        cliente = Cliente.objects.filter(uuid=uuid).first()
+        if cliente is None:
+            raise NotFound("Cliente no encontrado.")
+        return cliente
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "cliente", OpenApiTypes.UUID, description="Solo los soportes de pago del cliente"
+            )
+        ]
+    )
+    def list(self, request, *args, **kwargs):
+        """Con ?cliente=<uuid>: solo los soportes que respaldan pagos de ese cliente (o traen su NIT),
+        cada uno con el pago del extracto y las facturas a las que se asocia."""
+        cliente_uuid = request.query_params.get("cliente")
+        if not cliente_uuid:
+            return super().list(request, *args, **kwargs)
+        consulta = AuditoriaCobrosClienteQuerySerializer(data={"cliente": cliente_uuid})
+        consulta.is_valid(raise_exception=True)
+        cliente = self._cliente_o_404(consulta.validated_data["cliente"])
+        informe = AuditoriaCobrosService.auditar(cliente)
+        mapa = AuditoriaCobrosService.asociaciones_de_soportes(informe, cliente)
+        qs = self.filter_queryset(self.get_queryset()).filter(uuid__in=list(mapa))
+        contexto = {
+            **self.get_serializer_context(),
+            "asociaciones_cliente": AuditoriaCobrosService.a_json(mapa),
+        }
+        page = self.paginate_queryset(qs)
+        filas = page if page is not None else qs
+        datos = SoportePagoCorreoSerializer(filas, many=True, context=contexto).data
+        return self.get_paginated_response(datos) if page is not None else Response(datos)
+
+    @extend_schema(parameters=[AuditoriaCobrosClienteQuerySerializer], responses={200: dict})
+    @action(detail=False, methods=["get"], url_path="auditoria-cliente")
+    def auditoria_cliente(self, request):
+        """
+        GET auditoria-cliente/?cliente=<uuid>&desde=&hasta= -- auditoria de cobros del cliente: sus
+        facturas, los pagos del extracto con su soporte, a que facturas corresponde cada pago y cuanto
+        desconto (con la retencion estandar que lo explicaria, si alguna cuadra). Solo lectura.
+        """
+        consulta = AuditoriaCobrosClienteQuerySerializer(data=request.query_params)
+        consulta.is_valid(raise_exception=True)
+        d = consulta.validated_data
+        cliente = self._cliente_o_404(d["cliente"])
+        informe = AuditoriaCobrosService.auditar(cliente, desde=d["desde"], hasta=d["hasta"])
+        return Response(AuditoriaCobrosService.a_json(informe))
+
+    @extend_schema(
+        parameters=[AuditoriaCobrosClienteQuerySerializer],
+        responses={
+            (200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"): (
+                OpenApiTypes.BINARY
+            )
+        },
+    )
+    @action(detail=False, methods=["get"], url_path="auditoria-cliente/exportar")
+    def auditoria_cliente_exportar(self, request):
+        """GET auditoria-cliente/exportar/?cliente=<uuid> -- la misma auditoria en Excel."""
+        from django.http import HttpResponse
+        from django.utils.text import slugify
+
+        from apps.bancos.services.auditoria_cobros_export import exportar_xlsx
+        from apps.empresa.models import Empresa
+
+        consulta = AuditoriaCobrosClienteQuerySerializer(data=request.query_params)
+        consulta.is_valid(raise_exception=True)
+        d = consulta.validated_data
+        cliente = self._cliente_o_404(d["cliente"])
+        informe = AuditoriaCobrosService.auditar(cliente, desde=d["desde"], hasta=d["hasta"])
+        empresa = Empresa.objects.first()
+        contenido = exportar_xlsx(informe, empresa.razon_social if empresa else "")
+        nombre = (
+            f"auditoria_cobros_{slugify(cliente.razon_social)[:40]}_"
+            f"{informe['generado']:%Y%m%d}.xlsx"
+        )
+        respuesta = HttpResponse(
+            contenido,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        respuesta["Content-Disposition"] = f'attachment; filename="{nombre}"'
+        return respuesta
+
+    @extend_schema(request=ConfirmarAsociacionCobroSerializer, responses={200: dict})
+    @action(detail=False, methods=["post"], url_path="auditoria-cliente/confirmar")
+    def auditoria_cliente_confirmar(self, request):
+        """
+        POST auditoria-cliente/confirmar/ -- registra en Bancos la asociacion de un abono del extracto
+        con sus facturas (MovimientoBancarioAplicacion, con sus validaciones de saldo) y el abono en
+        Cartera. Es la unica accion de la auditoria que escribe.
+        """
+        from apps.bancos.models import TransaccionBancaria
+        from apps.bancos.services.crud_service import MovimientoBancarioAplicacionCRUDService
+
+        entrada = ConfirmarAsociacionCobroSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        cliente = self._cliente_o_404(d["cliente"])
+        tx = TransaccionBancaria.objects.filter(uuid=d["transaccion_uuid"]).first()
+        if tx is None:
+            raise NotFound("Movimiento bancario no encontrado.")
+        try:
+            with transaction.atomic():
+                creadas = MovimientoBancarioAplicacionCRUDService.asignar_pago_multiple(
+                    tx,
+                    [
+                        {
+                            "factura_uuid": str(a["factura_uuid"]),
+                            "monto": a["monto"],
+                            "origen_matching": "MANUAL",
+                        }
+                        for a in d["asignaciones"]
+                    ],
+                    {"tipo": "CLIENTE", "uuid": str(cliente.uuid)},
+                )
+                if d["soporte_uuid"]:
+                    SoportePagoCorreo.objects.filter(uuid=d["soporte_uuid"]).update(
+                        estado=SoportePagoCorreo.Estado.VINCULADO, transaccion=tx
+                    )
+        except Exception as e:
+            return self.handle_service_error(e)
+        return Response({"aplicaciones": len(creadas)}, status=status.HTTP_200_OK)
 
     @extend_schema(request=EscanearSoportesPagoSerializer, responses={200: dict})
     @action(detail=False, methods=["post"], url_path="escanear")

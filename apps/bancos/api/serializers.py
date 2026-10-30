@@ -504,6 +504,7 @@ class SoportePagoCorreoSerializer(serializers.ModelSerializer):
     transaccion_uuid = serializers.UUIDField(
         source="transaccion.uuid", read_only=True, default=None
     )
+    asociacion_cliente = serializers.SerializerMethodField()
 
     class Meta:
         model = SoportePagoCorreo
@@ -531,9 +532,18 @@ class SoportePagoCorreoSerializer(serializers.ModelSerializer):
             "documento_tercero",
             "cuenta_bancaria_nombre",
             "transaccion_uuid",
+            "asociacion_cliente",
             "created_at",
         )
         read_only_fields = fields
+
+    @extend_schema_field(serializers.JSONField(allow_null=True))
+    def get_asociacion_cliente(self, obj):
+        """Con ?cliente=: el pago del extracto que respalda y las facturas a las que se asocia."""
+        mapa = self.context.get("asociaciones_cliente")
+        if mapa is None:
+            return None
+        return mapa.get(str(obj.uuid))
 
     @extend_schema_field(serializers.CharField())
     def get_cuenta_origen_mascara(self, obj) -> str:
@@ -542,6 +552,26 @@ class SoportePagoCorreoSerializer(serializers.ModelSerializer):
     @extend_schema_field(serializers.CharField())
     def get_cuenta_destino_mascara(self, obj) -> str:
         return enmascarar_cuenta(obj.cuenta_destino)
+
+
+class AuditoriaCobrosClienteQuerySerializer(serializers.Serializer):
+    cliente = serializers.UUIDField()
+    desde = serializers.DateField(required=False, allow_null=True, default=None)
+    hasta = serializers.DateField(required=False, allow_null=True, default=None)
+
+
+class AsignacionAuditoriaCobroSerializer(serializers.Serializer):
+    factura_uuid = serializers.UUIDField()
+    monto = serializers.DecimalField(max_digits=15, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class ConfirmarAsociacionCobroSerializer(serializers.Serializer):
+    """Registra en Bancos la asociacion de un abono con sus facturas (y el abono en Cartera)."""
+
+    cliente = serializers.UUIDField()
+    transaccion_uuid = serializers.UUIDField()
+    soporte_uuid = serializers.UUIDField(required=False, allow_null=True, default=None)
+    asignaciones = AsignacionAuditoriaCobroSerializer(many=True, allow_empty=False)
 
 
 class EscanearSoportesPagoSerializer(serializers.Serializer):
