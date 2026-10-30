@@ -548,7 +548,14 @@ class CarteraBusinessService:
         Factura(VENTA) real sin Cartera vinculada aun, la materializa de forma idempotente
         (get_or_create) para poder operar sobre ella (abonar desde el boton de la Factura, que
         no tiene por que saber si ya existe una fila de Cartera). Retorna None si el uuid no
-        corresponde a ninguna Factura de venta real, o no tiene cliente vinculado.
+        corresponde a ninguna Factura de venta real, o no tiene como identificar al cliente
+        (ni `cliente_uuid` ni NIT/razon social de receptor en la factura).
+
+        Fase 4: si la factura aun no tiene `cliente_uuid` pero si trae NIT/razon social del
+        receptor (ingesta XML/correo), resuelve o crea el Cliente -- igual que ya hacia el lado
+        de compras (`ProveedorBusinessService.resolver_o_crear_desde_factura_compra`). Sin esto,
+        un abono sobre una factura de venta sin cliente vinculado caia al camino directo de
+        `PagoFacturaService` sin dejar ningun registro que Contabilidad pueda leer.
         """
         from apps.facturas.models import Factura
 
@@ -561,16 +568,26 @@ class CarteraBusinessService:
                 "uuid",
                 "numero",
                 "cliente_uuid",
+                "receptor_nit",
+                "receptor_razon_social",
                 "total",
                 "fecha_emision",
                 "payment_due_date",
             )
             .first()
         )
-        if not factura or not factura.cliente_uuid:
+        if not factura:
             return None
 
-        cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).only("id").first()
+        cliente = None
+        if factura.cliente_uuid:
+            cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).only("id").first()
+        elif factura.receptor_nit and factura.receptor_razon_social:
+            # La factura aun no esta ligada a un cliente (ingesta por XML/correo): se resuelve
+            # por el NIT del receptor, o se crea con los datos de la factura.
+            cliente, _creado = ClienteBusinessService.resolver_o_crear_desde_factura_venta(
+                factura.receptor_nit, factura.receptor_razon_social
+            )
         if not cliente:
             return None
 

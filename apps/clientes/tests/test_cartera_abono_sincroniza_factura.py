@@ -151,3 +151,55 @@ class TestRevertirAbonoDesdeConciliacionSincronizaFactura:
             factura_uuid=factura.uuid, monto="100.00"
         )
         assert resultado is None
+
+
+class TestMaterializarDesdeFactura:
+    """PLAN_SSOT_PAGOS_FACTURACION.md, Fase 4: sin `cliente_uuid`, resuelve o crea el Cliente
+    desde receptor_nit/receptor_razon_social -- simetrico a CuentasPagarBusinessService.
+    _materializar_desde_factura() (compras), que ya resolvia/creaba el Proveedor desde antes de
+    esta sesion. Sin esto, un abono sobre una factura de venta sin cliente vinculado no dejaba
+    ningun rastro que Contabilidad pudiera leer."""
+
+    def test_sin_cliente_uuid_pero_con_receptor_crea_el_cliente_y_la_cartera(self):
+        factura = _factura_venta("1000.00", numero="FASE4-VENTA-1")
+        assert not Cliente.objects.filter(numero_documento="800777012").exists()
+
+        cartera = CarteraBusinessService.resolver_cartera(str(factura.uuid))
+
+        assert cartera is not None
+        assert cartera.cliente.numero_documento == "800777012"
+        assert cartera.cliente.razon_social == "Cliente Receptor"
+        assert cartera.factura_uuid == factura.uuid
+
+    def test_sin_cliente_uuid_reutiliza_el_cliente_ya_existente_por_nit(self):
+        cliente = _cliente()
+        factura = _factura_venta("1000.00", numero="FASE4-VENTA-2")
+        factura.receptor_nit = cliente.numero_documento
+        factura.receptor_razon_social = cliente.razon_social
+        factura.save(update_fields=["receptor_nit", "receptor_razon_social"])
+
+        cartera = CarteraBusinessService.resolver_cartera(str(factura.uuid))
+
+        assert cartera.cliente_id == cliente.id
+        assert Cliente.objects.filter(numero_documento=cliente.numero_documento).count() == 1
+
+    def test_sin_ningun_dato_de_receptor_no_materializa_nada(self):
+        factura = _factura_venta("1000.00", numero="FASE4-VENTA-3")
+        factura.receptor_nit = ""
+        factura.receptor_razon_social = ""
+        factura.save(update_fields=["receptor_nit", "receptor_razon_social"])
+
+        assert CarteraBusinessService.resolver_cartera(str(factura.uuid)) is None
+
+    def test_abonar_sin_cliente_uuid_delega_en_cartera_materializada(self):
+        factura = _factura_venta("1000.00", numero="FASE4-VENTA-4")
+
+        cartera, monto = CarteraBusinessService.registrar_abono(
+            cartera_uuid=str(factura.uuid), monto="400.00"
+        )
+
+        assert monto == Decimal("400.00")
+        assert cartera.valor_pagado == Decimal("400.00")
+        assert cartera.cliente.numero_documento == "800777012"
+        factura.refresh_from_db()
+        assert factura.valor_pagado == Decimal("400.00")

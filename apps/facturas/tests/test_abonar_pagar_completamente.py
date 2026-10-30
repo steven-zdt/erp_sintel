@@ -40,14 +40,31 @@ def _url(factura, accion):
 
 
 class AbonarPagarCompletamenteTests(APITestCase):
-    def test_abonar_sin_cliente_ni_proveedor_escribe_directo_en_factura(self):
-        """Sin tercero vinculado no hay CxP/Cartera posible -- PagoFacturaService directo."""
+    def test_abonar_sin_cliente_vinculado_pero_con_receptor_materializa_cartera(self):
+        """Fase 4: sin `cliente_uuid` pero con NIT/razon social de receptor (como cualquier
+        factura real ingresada por XML/correo), se resuelve o crea el Cliente y se materializa
+        Cartera -- el abono deja rastro para Contabilidad en vez de caer directo a Factura."""
         f = _factura("ABN-1", total="1000.00")
         r = self.api_client.post(_url(f, "abonar"), {"monto": "400.00"}, format="json")
         self.assertEqual(r.status_code, 200, r.content)
         f.refresh_from_db()
         self.assertEqual(f.valor_pagado, Decimal("400.00"))
         self.assertEqual(f.estado_pago, Factura.EstadoPago.PAGO_PARCIAL)
+        cartera = Cartera.objects.get(factura_uuid=f.uuid)
+        self.assertEqual(cartera.valor_pagado, Decimal("400.00"))
+        self.assertEqual(cartera.cliente.numero_documento, "900000000")
+
+    def test_abonar_sin_ningun_dato_de_tercero_escribe_directo_en_factura(self):
+        """Caso limite real: ni cliente/proveedor vinculado ni NIT/razon social (una Factura asi
+        no deberia existir -- emisor/receptor son obligatorios en el modelo -- pero si ocurriera,
+        no hay como materializar CxP/Cartera: PagoFacturaService escribe directo, sin romper."""
+        f = _factura("ABN-1B", total="1000.00", receptor_nit="", receptor_razon_social="")
+        r = self.api_client.post(_url(f, "abonar"), {"monto": "400.00"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        f.refresh_from_db()
+        self.assertEqual(f.valor_pagado, Decimal("400.00"))
+        self.assertEqual(f.estado_pago, Factura.EstadoPago.PAGO_PARCIAL)
+        self.assertFalse(Cartera.objects.filter(factura_uuid=f.uuid).exists())
 
     def test_abonar_falta_monto_es_400(self):
         f = _factura("ABN-2", total="1000.00")
@@ -87,6 +104,20 @@ class AbonarPagarCompletamenteTests(APITestCase):
         self.assertEqual(f.valor_pagado, Decimal("600.00"))
         cxp = CuentasPagar.objects.get(factura_uuid=f.uuid)
         self.assertEqual(cxp.valor_pagado, Decimal("600.00"))
+
+    def test_abonar_sin_proveedor_vinculado_pero_con_emisor_materializa_cxp(self):
+        """Simetrico al test de Cartera de arriba: sin `proveedor_uuid` pero con NIT/razon social
+        de emisor, se resuelve o crea el Proveedor y se materializa CxP (comportamiento ya
+        existente antes de esta sesion -- aqui se cubre explicitamente desde el boton nuevo de
+        Factura, que es el punto de entrada que puede saltarselo)."""
+        f = _factura("ABN-6B", naturaleza="COMPRA", total="1000.00")
+        r = self.api_client.post(_url(f, "abonar"), {"monto": "600.00"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        f.refresh_from_db()
+        self.assertEqual(f.valor_pagado, Decimal("600.00"))
+        cxp = CuentasPagar.objects.get(factura_uuid=f.uuid)
+        self.assertEqual(cxp.valor_pagado, Decimal("600.00"))
+        self.assertEqual(cxp.proveedor.numero_documento, "901123299")
 
     def test_abonar_con_cliente_vinculado_delega_en_cartera(self):
         cliente = Cliente.objects.create(
