@@ -119,6 +119,10 @@
       <div class="tab-pane fade" id="tab-pane-soportes" role="tabpanel" aria-labelledby="tab-soportes" tabindex="0">
         <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
           <div>
+            <label class="form-label small mb-0" for="soportes-filtro-buzon">Buzón a inspeccionar</label>
+            <select id="soportes-filtro-buzon" class="form-select form-select-sm" aria-label="Buzón a inspeccionar"></select>
+          </div>
+          <div>
             <label class="form-label small mb-0" for="soportes-desde">Buscar desde</label>
             <input type="date" id="soportes-desde" class="form-control form-control-sm" value="2026-01-01">
           </div>
@@ -176,8 +180,10 @@
         </div>
 
         <p class="small text-muted mb-2">
-          Comprobantes, desprendibles y soportes de pago que llegaron al buzón. Sirven para saber de qué cuenta y banco
-          salió o entró cada dinero. Solo se lee el correo; no se mueve ni se borra nada. Las cuentas se muestran enmascaradas.
+          Comprobantes, desprendibles y soportes de pago que llegaron al buzón elegido arriba. Sirven para saber de qué
+          cuenta y banco salió o entró cada dinero. Solo se lee el correo; no se mueve ni se borra nada. Las cuentas se
+          muestran enmascaradas. Cada busqueda retoma donde quedó la anterior en ese buzón: no vuelve a revisar los
+          correos ya vistos.
         </p>
         <div class="table-responsive">
           <table class="table table-sm align-middle" id="tabla-soportes-pago">

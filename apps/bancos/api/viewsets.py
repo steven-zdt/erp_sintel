@@ -992,7 +992,8 @@ class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
     Soportes de pago (comprobantes, desprendibles) hallados en el buzon de correo, para identificar las
     cuentas de origen y los bancos de los clientes en la conciliacion bancaria.
     GET lista (filtros estado, clase, banco, desde, hasta, search);
-    POST escanear/ busca en el buzon (acotado: continuar con after_uid mientras has_more);
+    POST escanear/ busca en el buzon elegido (`buzon`, obligatorio con 2+ buzones activos; acotado:
+    continuar con after_uid mientras has_more, o retoma solo el cursor del buzon si no se envia);
     GET {uuid}/sugerencias/ movimientos del extracto que coinciden; POST {uuid}/vincular/ y {uuid}/estado/.
     """
 

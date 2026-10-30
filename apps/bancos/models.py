@@ -403,3 +403,40 @@ class SoportePagoCorreo(BaseModel):
 
     def __str__(self):
         return f"{self.get_clase_display()} {self.fecha_pago or ''} {self.monto or ''}"
+
+
+class SoportesPagoBuzonEstado(BaseModel):
+    """
+    Cursor incremental (por buzon) de la busqueda de soportes de pago: igual patron que
+    `facturas.MailInboxState`, pero propio de Bancos (cada app que lee el mismo buzon de
+    `empresa.MailInboxConfig` avanza su propio cursor; no comparten progreso).
+
+    `ultimo_uid_visto` NULL = nunca se ha escaneado este buzon para soportes de pago (desde
+    cero). Si existe, una busqueda nueva sin `after_uid` explicito arranca despues de el: no
+    vuelve a descargar ni reclasificar los correos ya revisados (sean o no un soporte).
+    """
+
+    mailbox_config = models.OneToOneField(
+        "empresa.MailInboxConfig",
+        on_delete=models.CASCADE,
+        related_name="estado_soportes_pago",
+        verbose_name=_("Buzon"),
+    )
+    ultimo_uid_visto = models.BigIntegerField(
+        null=True, blank=True, verbose_name=_("Ultimo UID revisado")
+    )
+    ultima_busqueda_en = models.DateTimeField(
+        null=True, blank=True, verbose_name=_("Ultima busqueda")
+    )
+    total_revisados = models.PositiveIntegerField(
+        default=0, verbose_name=_("Total de correos revisados")
+    )
+
+    class Meta(BaseModel.Meta):
+        db_table = "bancos_soportes_pago_buzon_estado"
+        verbose_name = _("Estado de buzon para soportes de pago")
+        verbose_name_plural = _("Estados de buzon para soportes de pago")
+
+    def __str__(self):
+        uid = self.ultimo_uid_visto if self.ultimo_uid_visto is not None else "NULL (sin escanear)"
+        return f"SoportesPagoBuzonEstado(buzon={self.mailbox_config_id}, ultimo_uid={uid})"

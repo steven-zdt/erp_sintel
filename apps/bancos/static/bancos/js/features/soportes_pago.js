@@ -1,6 +1,8 @@
 /**
  * Feature: soportes de pago hallados en el correo (comprobantes, desprendibles) para la conciliacion bancaria.
- * API: GET /api/v1/bancos/soportes-pago/ (?cliente= filtra y trae la asociacion), POST .../escanear/,
+ * API: GET /api/v1/bancos/soportes-pago/ (?cliente= filtra y trae la asociacion), POST .../escanear/
+ *      ({desde, after_uid, buzon}: con 2+ buzones activos, `buzon` es obligatorio -- ver #soportes-filtro-buzon,
+ *      cargado de GET /api/v1/empresas/mail-inbox-config/?is_active=true),
  *      GET .../<uuid>/sugerencias/, POST .../<uuid>/vincular/ y .../<uuid>/estado/,
  *      GET .../auditoria-cliente/ (+ exportar/), POST .../auditoria-cliente/confirmar/.
  *      Todo texto del servidor se escribe con textContent.
@@ -101,6 +103,29 @@
     const r = await http().get(API + '?page_size=100' + (estado ? '&estado=' + estado : '')
       + (cliente ? '&cliente=' + encodeURIComponent(cliente) : ''));
     if (r.ok && r.data) pintar(r.data.results || r.data);
+  }
+
+  // ------------------------------------------------------------ buzon a inspeccionar
+  async function cargarBuzones() {
+    const sel = el('soportes-filtro-buzon');
+    if (!sel || sel.dataset.cargado) return;
+    sel.dataset.cargado = '1';
+    const r = await http().get('/api/v1/empresas/mail-inbox-config/?is_active=true&page_size=50');
+    const lista = (r.ok && r.data ? (r.data.results || r.data) : [])
+      .slice()
+      .sort((a, b) => (a.nombre || '').localeCompare(b.nombre || ''));
+    sel.replaceChildren();
+    if (!lista.length) {
+      sel.appendChild(new Option('Sin buzones activos', ''));
+      sel.disabled = true;
+      return;
+    }
+    let recordado = '';
+    try { recordado = w.localStorage.getItem('bancos_soportes_buzon') || ''; } catch (e) { /* almacenamiento no disponible */ }
+    const hayRecordado = lista.some((c) => c.uuid === recordado);
+    if (lista.length > 1 && !hayRecordado) sel.appendChild(new Option('Elige un buzón…', ''));
+    lista.forEach((c) => sel.appendChild(new Option(c.nombre + ' · ' + c.email_address, c.uuid)));
+    if (hayRecordado) sel.value = recordado;
   }
 
   // ------------------------------------------------------------ auditoria de cobros por cliente
@@ -237,14 +262,26 @@
   async function buscar() {
     const btn = el('soportes-buscar');
     const estado = el('soportes-estado');
+    const buzonSel = el('soportes-filtro-buzon');
+    const buzon = buzonSel ? buzonSel.value : '';
+    if (buzonSel && !buzonSel.disabled && !buzon) {
+      aviso('error', 'Elige el buzón a inspeccionar.');
+      return;
+    }
+    try { if (buzon) w.localStorage.setItem('bancos_soportes_buzon', buzon); } catch (e) { /* almacenamiento no disponible */ }
     btn.disabled = true;
     let afterUid = null;
     let nuevos = 0;
     let revisados = 0;
+    let buzonEmail = '';
     try {
       for (;;) {
         estado.textContent = 'Revisando el correo… ' + revisados + ' correos, ' + nuevos + ' soportes nuevos';
-        const r = await http().request('POST', API + 'escanear/', { desde: el('soportes-desde').value, after_uid: afterUid });
+        const r = await http().request('POST', API + 'escanear/', {
+          desde: el('soportes-desde').value,
+          after_uid: afterUid,
+          buzon: buzon || undefined,
+        });
         if (!r.ok) {
           const msg = r.data && (r.data.buzon || r.data.detail || r.data.message);
           aviso('error', msg ? String(msg) : 'No se pudo revisar el buzón.');
@@ -252,9 +289,11 @@
         }
         nuevos += r.data.nuevos;
         revisados += r.data.revisados;
+        buzonEmail = r.data.buzon || buzonEmail;
         afterUid = r.data.resume_after_uid;
         if (!r.data.has_more || !afterUid) {
-          estado.textContent = 'Listo: ' + revisados + ' correos revisados, ' + nuevos + ' soportes nuevos.';
+          estado.textContent = 'Listo: ' + revisados + ' correos nuevos revisados, ' + nuevos + ' soportes nuevos'
+            + (buzonEmail ? ' en ' + buzonEmail : '') + '.';
           break;
         }
       }
@@ -290,7 +329,7 @@
     el('soportes-filtro-cliente').addEventListener('change', cambioCliente);
     el('soportes-auditar').addEventListener('click', auditar);
     const tab = el('tab-soportes');
-    if (tab) tab.addEventListener('shown.bs.tab', () => { cargarClientes(); cargar(); });
+    if (tab) tab.addEventListener('shown.bs.tab', () => { cargarBuzones(); cargarClientes(); cargar(); });
   }
 
   d.addEventListener('DOMContentLoaded', init);

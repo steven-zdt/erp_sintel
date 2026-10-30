@@ -575,6 +575,11 @@ class ConfirmarAsociacionCobroSerializer(serializers.Serializer):
 
 
 class EscanearSoportesPagoSerializer(serializers.Serializer):
+    """`buzon` es opcional solo si hay un unico buzon activo (o ninguno: 422 claro); con 2+ buzones
+    activos, `SoportesPagoCorreoService._resolver_buzon` exige elegir uno (ya no toma el primero por
+    id en silencio). `after_uid` sin enviar retoma el cursor de ESE buzon (`SoportesPagoBuzonEstado`)
+    en vez de revisar el correo desde cero en cada busqueda."""
+
     desde = serializers.DateField(required=False, default=date(2026, 1, 1))
     hasta = serializers.DateField(required=False, allow_null=True, default=None)
     after_uid = serializers.IntegerField(required=False, allow_null=True, default=None, min_value=1)

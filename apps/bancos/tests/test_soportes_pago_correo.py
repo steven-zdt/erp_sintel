@@ -6,14 +6,17 @@ from email.message import EmailMessage
 from unittest import mock
 
 import pytest
+from rest_framework.exceptions import ValidationError
 
 from apps.bancos.models import (
     CuentaBancaria,
     ExtractoBancario,
     SoportePagoCorreo,
+    SoportesPagoBuzonEstado,
     TransaccionBancaria,
 )
 from apps.bancos.services.soportes_correo_service import SoportesPagoCorreoService
+from apps.empresa.models import MailInboxConfig
 from services.maildigester import soportes_pago
 
 URL = "/api/v1/bancos/soportes-pago/"
@@ -43,6 +46,12 @@ class ClienteFalso:
 
     def get_attachments(self, mensaje):
         return mensaje.get("_adjuntos", [])
+
+    def connect(self, config):
+        pass
+
+    def disconnect(self):
+        pass
 
 
 def _mensaje(uid, asunto, cuerpo="", adjuntos=None, remitente="notificaciones@bancolombia.com.co"):
@@ -137,6 +146,71 @@ class TestBusqueda:
             dt.date(2026, 1, 1),
         )
         assert SoportePagoCorreo.objects.get().cuenta_bancaria == cuenta
+
+
+@pytest.mark.django_db
+class TestBuscarEnBuzon:
+    """buscar_en_buzon(): elegir buzon (2+ activos) y el cursor incremental por buzon."""
+
+    @staticmethod
+    def _buzon(nombre, email):
+        return MailInboxConfig.objects.create(nombre=nombre, email_address=email, is_active=True)
+
+    def test_un_solo_buzon_activo_no_exige_elegir(self):
+        buzon = self._buzon("Principal", "principal@sintel.net.co")
+        cliente = ClienteFalso([_mensaje(1, "Comprobante de pago", TEXTO_COMPROBANTE)])
+        resumen = SoportesPagoCorreoService.buscar_en_buzon(dt.date(2026, 1, 1), cliente=cliente)
+        assert resumen["buzon"] == buzon.email_address
+        assert resumen["buzon_uuid"] == str(buzon.uuid)
+        assert SoportePagoCorreo.objects.count() == 1
+
+    def test_dos_buzones_activos_sin_elegir_es_error_claro(self):
+        self._buzon("Principal", "principal@sintel.net.co")
+        self._buzon("Administrativo", "administrativo@sintel.net.co")
+        with pytest.raises(ValidationError) as exc:
+            SoportesPagoCorreoService.buscar_en_buzon(dt.date(2026, 1, 1), cliente=ClienteFalso([]))
+        mensaje = str(exc.value.detail["buzon"])
+        assert "principal@sintel.net.co" in mensaje and "administrativo@sintel.net.co" in mensaje
+
+    def test_dos_buzones_activos_eligiendo_uno_funciona(self):
+        self._buzon("Principal", "principal@sintel.net.co")
+        admin = self._buzon("Administrativo", "administrativo@sintel.net.co")
+        cliente = ClienteFalso([_mensaje(1, "Comprobante de pago", TEXTO_COMPROBANTE)])
+        resumen = SoportesPagoCorreoService.buscar_en_buzon(
+            dt.date(2026, 1, 1), buzon_uuid=admin.uuid, cliente=cliente
+        )
+        assert resumen["buzon_uuid"] == str(admin.uuid)
+
+    def test_retoma_el_cursor_sin_volver_a_revisar_lo_ya_visto(self):
+        buzon = self._buzon("Principal", "principal@sintel.net.co")
+        cliente = ClienteFalso(
+            [
+                _mensaje(1, "Comprobante de pago", TEXTO_COMPROBANTE),
+                _mensaje(2, "Reunion", "nada"),
+            ]
+        )
+        r1 = SoportesPagoCorreoService.buscar_en_buzon(dt.date(2026, 1, 1), cliente=cliente)
+        assert r1["revisados"] == 2
+        estado = SoportesPagoBuzonEstado.objects.get(mailbox_config=buzon)
+        assert estado.ultimo_uid_visto == 2 and estado.total_revisados == 2
+
+        # Un correo nuevo (uid=3) llega al buzon; la busqueda sin after_uid explicito
+        # retoma despues del cursor: solo revisa el correo nuevo, no los 2 anteriores.
+        cliente.mensajes[3] = _mensaje(
+            3, "Comprobante de pago", TEXTO_COMPROBANTE + "\nreferencia: NUEVO"
+        )
+        r2 = SoportesPagoCorreoService.buscar_en_buzon(dt.date(2026, 1, 1), cliente=cliente)
+        assert r2["revisados"] == 1
+        estado.refresh_from_db()
+        assert estado.ultimo_uid_visto == 3 and estado.total_revisados == 3
+
+    def test_buzon_elegido_que_no_existe_o_no_esta_activo(self):
+        import uuid as uuid_module
+
+        with pytest.raises(ValidationError):
+            SoportesPagoCorreoService.buscar_en_buzon(
+                dt.date(2026, 1, 1), buzon_uuid=uuid_module.uuid4(), cliente=ClienteFalso([])
+            )
 
 
 @pytest.mark.django_db

@@ -4,6 +4,12 @@ para identificar las cuentas de origen y los bancos que usan los clientes y apoy
 
 Solo LEE el buzon (no marca, mueve ni borra correos). Cada hallazgo queda en `SoportePagoCorreo`, unico por
 sha256: una busqueda posterior no vuelve a mostrar lo ya registrado ni lo ya ignorado.
+
+Con 2+ buzones de `empresa.MailInboxConfig` activos, `buscar_en_buzon` exige elegir cual inspeccionar
+(`_resolver_buzon`; antes tomaba el primero por id en silencio). Cada buzon tiene su propio cursor
+incremental (`SoportesPagoBuzonEstado`, mismo patron que `facturas.MailInboxState` pero propio de
+Bancos): una busqueda sin `after_uid` explicito retoma donde quedo la anterior EN ESE buzon, asi que
+no vuelve a descargar ni reclasificar (PDF incluido) los correos ya revisados, sean o no un soporte.
 """
 
 from __future__ import annotations
@@ -173,7 +179,13 @@ class SoportesPagoCorreoService:
     ) -> dict:
         """
         Recorre el buzon (ya conectado) desde `desde` y registra los soportes nuevos. Acota el trabajo por
-        llamada: si quedan correos por revisar devuelve `has_more` y `resume_after_uid` para continuar.
+        llamada: si quedan correos por revisar devuelve `has_more` y `resume_after_uid` para continuar
+        (None cuando termina, el mismo contrato de siempre).
+
+        `ultimo_uid_revisado` (nuevo) nunca se limpia a None al terminar: es el UID mas alto
+        efectivamente revisado en esta llamada (haya o no producido un soporte), lo use
+        `buscar_en_buzon` para avanzar el cursor del buzon sin tocar el contrato de
+        `resume_after_uid` que ya consumen la UI y las pruebas.
         """
         uids = sorted(
             cliente.search_uids_by_date_range(
@@ -189,6 +201,7 @@ class SoportesPagoCorreoService:
             "ya_registrados": 0,
             "has_more": False,
             "resume_after_uid": None,
+            "ultimo_uid_revisado": None,
         }
         for inicio in range(0, len(uids), LOTE_DESCARGA):
             for mensaje in cliente.fetch_messages_by_uid_list(
@@ -199,6 +212,7 @@ class SoportesPagoCorreoService:
                     return resumen
                 resumen["revisados"] += 1
                 resumen["resume_after_uid"] = mensaje.get("uid")
+                resumen["ultimo_uid_revisado"] = mensaje.get("uid")
                 try:
                     for candidato in cls._candidatos(mensaje, cliente):
                         with transaction.atomic():
@@ -213,6 +227,30 @@ class SoportesPagoCorreoService:
         resumen["resume_after_uid"] = None
         return resumen
 
+    @staticmethod
+    def _resolver_buzon(buzon_uuid):
+        """El buzon pedido, o el unico activo; con 2+ activos y ninguno elegido, exige escoger
+        (antes se tomaba el primero por id en silencio, un buzon al azar segun cual se creo primero)."""
+        from apps.empresa.models import MailInboxConfig
+
+        configs = MailInboxConfig.objects.filter(is_active=True)
+        if buzon_uuid:
+            config = configs.filter(uuid=buzon_uuid).first()
+            if config is None:
+                raise ValidationError({"buzon": "Ese buzon no existe o no esta activo."})
+            return config
+        activos = list(configs.order_by("nombre", "id"))
+        if not activos:
+            raise ValidationError({"buzon": "No hay un buzon de correo activo configurado."})
+        if len(activos) > 1:
+            nombres = ", ".join(f"{c.nombre} ({c.email_address})" for c in activos)
+            raise ValidationError(
+                {
+                    "buzon": f"Hay {len(activos)} buzones activos, elige cual inspeccionar: {nombres}."
+                }
+            )
+        return activos[0]
+
     @classmethod
     def buscar_en_buzon(
         cls,
@@ -222,19 +260,24 @@ class SoportesPagoCorreoService:
         buzon_uuid=None,
         cliente=None,
     ) -> dict:
-        """Conecta al buzon configurado (solo lectura), busca soportes de pago y desconecta."""
-        from apps.empresa.models import MailInboxConfig
+        """
+        Conecta al buzon pedido (solo lectura), busca soportes de pago y desconecta.
+
+        Si no se pide `after_uid`, arranca despues del cursor que dejo la ultima busqueda en ESE
+        buzon (`SoportesPagoBuzonEstado`): no vuelve a descargar ni reclasificar correos ya
+        revisados (sean o no un soporte). Al terminar, el cursor avanza al UID mas alto
+        efectivamente revisado en esta llamada.
+        """
+        from apps.bancos.models import SoportesPagoBuzonEstado
         from apps.empresa.services.mailbox_provider import (
             MailboxCredentialsError,
             build_mailbox_config,
         )
 
-        configs = MailInboxConfig.objects.filter(is_active=True)
-        if buzon_uuid:
-            configs = configs.filter(uuid=buzon_uuid)
-        config = configs.order_by("id").first()
-        if config is None:
-            raise ValidationError({"buzon": "No hay un buzon de correo activo configurado."})
+        config = cls._resolver_buzon(buzon_uuid)
+        estado, _creado = SoportesPagoBuzonEstado.objects.get_or_create(mailbox_config=config)
+        if after_uid is None:
+            after_uid = estado.ultimo_uid_visto
         if cliente is None:
             from services.maildigester.inbox_client import RealIMAPClient
 
@@ -249,7 +292,21 @@ class SoportesPagoCorreoService:
             )
         finally:
             cliente.disconnect()
+        ultimo = resumen.pop("ultimo_uid_revisado", None)
+        if ultimo is not None:
+            estado.ultimo_uid_visto = max(estado.ultimo_uid_visto or 0, ultimo)
+            estado.total_revisados += resumen["revisados"]
+            estado.ultima_busqueda_en = timezone.now()
+            estado.save(
+                update_fields=[
+                    "ultimo_uid_visto",
+                    "total_revisados",
+                    "ultima_busqueda_en",
+                    "updated_at",
+                ]
+            )
         resumen["buzon"] = config.email_address
+        resumen["buzon_uuid"] = str(config.uuid)
         return resumen
 
     # ------------------------------------------------------------------ conciliacion
