@@ -64,7 +64,7 @@ class TestReporteRetenciones:
         rtf = body["practicadas"]["RETEFUENTE"]
         assert rtf["monto"] == "130000.00"
         assert rtf["base"] == "1500000.00"
-        assert [t["porcentaje"] for t in rtf["por_tarifa"]] == ["4.00", "11.00"]
+        assert [t["porcentaje"] for t in rtf["por_tarifa"]] == ["4.000", "11.000"]
         assert body["practicadas"]["RETEIVA"]["monto"] == "28500.00"
         cuadre = {c["tipo"]: c for c in body["cuadre"]}
         assert cuadre["RETEFUENTE"]["cuenta"] == "2365"
@@ -95,7 +95,7 @@ class TestReporteRetenciones:
 
         assert body["practicadas"]["RETEFUENTE"]["monto"] == "0.00"
         assert body["sufridas"]["RETEFUENTE"]["monto"] == "35.00"
-        assert body["sufridas"]["RETEFUENTE"]["por_tarifa"][0]["porcentaje"] == "3.50"
+        assert body["sufridas"]["RETEFUENTE"]["por_tarifa"][0]["porcentaje"] == "3.500"
 
     def test_periodo_invalido_es_400_y_sin_login_no_entra(self, api_admin, client):
         assert api_admin.get(URL, {"periodo": "2026-13"}).status_code == 400

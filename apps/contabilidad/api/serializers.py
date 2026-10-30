@@ -673,7 +673,7 @@ class BalancePruebaOutputSerializer(serializers.Serializer):
 class RetencionTarifaSerializer(serializers.Serializer):
     """Una tarifa de retencion dentro de un tipo (la tarifa identifica el concepto del formulario)."""
 
-    porcentaje = serializers.DecimalField(max_digits=5, decimal_places=2)
+    porcentaje = serializers.DecimalField(max_digits=6, decimal_places=3)
     documentos = serializers.IntegerField()
     base = serializers.DecimalField(max_digits=18, decimal_places=2)
     monto = serializers.DecimalField(max_digits=18, decimal_places=2)
@@ -712,7 +712,7 @@ class ClasificarRetencionesInputSerializer(serializers.Serializer):
     )
     uuids = serializers.ListField(child=serializers.UUIDField(), required=False, allow_empty=False)
     porcentaje = serializers.DecimalField(
-        max_digits=5, decimal_places=2, required=False, min_value=0, max_value=100
+        max_digits=6, decimal_places=3, required=False, min_value=0, max_value=100
     )
     naturaleza = serializers.ChoiceField(choices=["COMPRA", "VENTA"], default="COMPRA")
     fecha_inicio = serializers.DateField(required=False)

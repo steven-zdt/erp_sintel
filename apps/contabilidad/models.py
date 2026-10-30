@@ -933,8 +933,8 @@ class ConfiguracionRetenciones(BaseModel):
         help_text=_("Tipo de retención a aplicar (Retefuente, ReteICA, ReteIVA)"),
     )
     porcentaje_por_defecto = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
+        max_digits=6,
+        decimal_places=3,  # reteICA en por mil: 9,66 x mil = 0,966 %
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0.00"))],
         verbose_name=_("Porcentaje por Defecto"),
@@ -1062,8 +1062,8 @@ class Retencion(BaseModel):
 
     # Cálculo
     porcentaje = models.DecimalField(
-        max_digits=5,
-        decimal_places=2,
+        max_digits=6,
+        decimal_places=3,  # reteICA en por mil: 9,66 x mil = 0,966 %
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0.00"))],
         verbose_name=_("Porcentaje Aplicado"),

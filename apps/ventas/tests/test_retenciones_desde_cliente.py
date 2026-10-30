@@ -91,7 +91,7 @@ class TestCapturaEnElCliente:
         assert resp.status_code in (200, 201), resp.content
         cfg = RetencionesService.obtener_retenciones_desde_tercero("800400001", "CLIENTE", "VENTA")
         assert cfg["retefuente_porcentaje"] == Decimal("3.50")
-        assert cfg["reteica_porcentaje"] == Decimal("0.97")  # columna de 2 decimales
+        assert cfg["reteica_porcentaje"] == Decimal("0.966")  # 9,66 por mil, sin redondear
         assert cfg["reteiva_porcentaje"] == Decimal("15.00")
         assert (
             ConfiguracionRetenciones.objects.filter(
@@ -159,16 +159,16 @@ class TestAplicadasEnVentas:
         }
         assert por_tipo["RETEFUENTE"].monto == Decimal("35000.00")
         assert por_tipo["RETEFUENTE"].base == Decimal("1000000.00")
-        assert por_tipo["RETEICA"].monto == Decimal("9700.00")  # 0.97 % (columna a 2 decimales)
+        assert por_tipo["RETEICA"].monto == Decimal("9660.00")  # 9,66 por mil de 1.000.000
         assert por_tipo["RETEIVA"].monto == Decimal("28500.00")  # 15 % de 190.000 de IVA
         assert all(r.naturaleza == "VENTA" for r in por_tipo.values())
 
         detalle = api.get(f"{VENTAS}{venta.uuid}/").json()
         assert detalle["retefuente"] == "35000.00"
         assert detalle["reteiva"] == "28500.00"
-        assert detalle["total_retenciones"] == "73200.00"
+        assert detalle["total_retenciones"] == "73160.00"
         assert detalle["total_neto"] == "1190000.00"
-        assert detalle["total_a_cobrar"] == "1116800.00"
+        assert detalle["total_a_cobrar"] == "1116840.00"
 
     def test_cliente_sin_retenciones_cobra_el_total(self, api):
         _post(api, CLIENTES, _cliente_payload(doc="800400002"))
