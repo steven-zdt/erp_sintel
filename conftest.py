@@ -7,6 +7,32 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 
 
+@pytest.fixture(scope="session")
+def django_db_setup(django_db_setup, django_db_blocker):
+    """Vuelve a sembrar los catalogos que crean las migraciones de datos (plantillas de gobernanza).
+
+    Las pruebas `django_db(transaction=True)` terminan con un flush que vacia TODAS las tablas,
+    tambien lo sembrado por migraciones. pytest-django las corre al final de la sesion, pero con
+    `--reuse-db` la BD vacia pasa a la corrida siguiente y las pruebas de plantillas fallan
+    (`--create-db` lo ocultaba). Se re-ejecuta cada `RunPython(sembrar, ...)` de `apps/` con el
+    estado historico de su migracion; todas son idempotentes (no crean lo que ya existe).
+    """
+    from django.db import connection
+    from django.db.migrations.loader import MigrationLoader
+    from django.db.migrations.operations.special import RunPython
+
+    with django_db_blocker.unblock():
+        loader = MigrationLoader(connection)
+        for clave, migracion in sorted(loader.disk_migrations.items()):
+            if not migracion.__module__.startswith("apps."):
+                continue
+            for op in migracion.operations:
+                if isinstance(op, RunPython) and op.code.__name__ == "sembrar":
+                    estado = loader.project_state(clave, at_end=True)
+                    with connection.schema_editor() as editor:
+                        op.code(estado.apps, editor)
+
+
 @pytest.fixture(autouse=True)
 def _media_root_temporal(settings, tmp_path, monkeypatch):
     """Los uploads de los tests (extractos, facturas, anexos) van a un
