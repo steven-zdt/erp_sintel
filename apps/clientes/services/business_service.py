@@ -545,6 +545,10 @@ class CarteraBusinessService:
     def registrar_abono(cartera_uuid, monto) -> tuple:
         """
         Atomic payment/abono registration on a Cartera record with locking.
+
+        Fase 2 de PLAN_SSOT_PAGOS_FACTURACION.md: con `factura_uuid`, la escritura real ocurre en
+        `PagoFacturaService` (Factura.valor_pagado/estado_pago -- la autoridad real); esta fila de
+        Cartera queda como un ESPEJO de la Factura (muchos consumidores todavia la leen directo).
         """
         from decimal import Decimal
 
@@ -562,16 +566,25 @@ class CarteraBusinessService:
         if cartera.estado_pago == "PAGADA":
             raise ValidationError({"detail": "La obligacion ya esta pagada en su totalidad."})
 
-        if monto > cartera.saldo:
+        factura = None
+        if cartera.factura_uuid:
+            from apps.facturas.models import Factura
+
+            factura = Factura.objects.select_for_update().filter(uuid=cartera.factura_uuid).first()
+
+        limite = factura.saldo if factura else cartera.saldo
+        if monto > limite:
             raise ValidationError(
-                {
-                    "monto": [
-                        f"El abono ({monto}) no puede ser mayor al saldo pendiente ({cartera.saldo})."
-                    ]
-                }
+                {"monto": [f"El abono ({monto}) no puede ser mayor al saldo pendiente ({limite})."]}
             )
 
-        cartera.valor_pagado += monto
+        if factura:
+            from apps.facturas.services.pagos_service import PagoFacturaService
+
+            factura = PagoFacturaService.registrar_abono(factura, monto, bloquear=False)
+            cartera.valor_pagado = factura.valor_pagado
+        else:
+            cartera.valor_pagado += monto
         cartera.save()
 
         return cartera, monto
@@ -625,8 +638,17 @@ class CarteraBusinessService:
         if cartera is None or cartera.valor_pagado <= Decimal("0"):
             return None
 
-        reverso = min(monto, cartera.valor_pagado)
-        cartera.valor_pagado -= reverso
+        from apps.facturas.models import Factura
+        from apps.facturas.services.pagos_service import PagoFacturaService
+
+        factura = Factura.objects.select_for_update().filter(uuid=factura_uuid).first()
+        if factura:
+            factura = PagoFacturaService.revertir_abono(factura, monto, bloquear=False)
+            reverso = cartera.valor_pagado - factura.valor_pagado
+            cartera.valor_pagado = factura.valor_pagado
+        else:
+            reverso = min(monto, cartera.valor_pagado)
+            cartera.valor_pagado -= reverso
         cartera.save()
         CarteraNota.objects.create(
             cartera=cartera,

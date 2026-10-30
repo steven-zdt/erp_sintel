@@ -643,8 +643,13 @@ class CuentasPagarBusinessService:
     ):
         """
         Registra un abono sobre una factura en Cuentas por Pagar.
-        Delega el recalculo del saldo y estado de pago al metodo save() del modelo y deja el
-        detalle (`PagoProveedor`) que Contabilidad lee para cancelar la deuda contra el banco.
+
+        Fase 2 de PLAN_SSOT_PAGOS_FACTURACION.md: con `factura_uuid`, la escritura real ocurre en
+        `PagoFacturaService` (Factura.valor_pagado/estado_pago -- la autoridad real); esta fila de
+        CuentasPagar queda como un ESPEJO de la Factura (muchos consumidores todavia la leen
+        directo, ver `CuentasPagarSelector`). Sin `factura_uuid` (CxP manual, sin documento fiscal
+        aun) sigue siendo autoritativa por si misma, sin cambios de comportamiento.
+        Deja el detalle (`PagoProveedor`) que Contabilidad lee para cancelar la deuda contra el banco.
         """
         from django.utils import timezone
 
@@ -666,13 +671,29 @@ class CuentasPagarBusinessService:
         if monto_dec <= Decimal("0"):
             raise ValidationError("El monto del abono debe ser mayor a cero.")
 
-        if monto_dec > cuenta_pagar_obj.saldo:
-            raise ValidationError(
-                f"El abono ({monto_dec}) supera el saldo pendiente de la factura ({cuenta_pagar_obj.saldo})."
+        factura = None
+        if cuenta_pagar_obj.factura_uuid:
+            from apps.facturas.models import Factura
+
+            factura = (
+                Factura.objects.select_for_update()
+                .filter(uuid=cuenta_pagar_obj.factura_uuid)
+                .first()
             )
 
-        # Sumamos el nuevo abono al acumulado de pagos
-        cuenta_pagar_obj.valor_pagado += monto_dec
+        limite = factura.saldo if factura else cuenta_pagar_obj.saldo
+        if monto_dec > limite:
+            raise ValidationError(
+                f"El abono ({monto_dec}) supera el saldo pendiente de la factura ({limite})."
+            )
+
+        if factura:
+            from apps.facturas.services.pagos_service import PagoFacturaService
+
+            factura = PagoFacturaService.registrar_abono(factura, monto_dec, bloquear=False)
+            cuenta_pagar_obj.valor_pagado = factura.valor_pagado
+        else:
+            cuenta_pagar_obj.valor_pagado += monto_dec
 
         # Anexamos la observacion si se provee alguna
         if observaciones:
@@ -700,6 +721,10 @@ class CuentasPagarBusinessService:
         Reverso (B-07) de un abono hecho por Bancos sobre una CxP: resta `monto` de lo pagado
         (nunca mas de lo pagado) y lo deja anotado en las observaciones. Retorna la CxP, o None
         si no hay nada que revertir.
+
+        Fase 2: esta fila siempre tiene `factura_uuid` (viene de buscar por ese campo) -- el
+        reverso real ocurre en `PagoFacturaService.revertir_abono` y CuentasPagar queda como
+        espejo, mismo criterio que `registrar_abono`.
         """
         from apps.proveedores.models import CuentasPagar
 
@@ -714,8 +739,17 @@ class CuentasPagarBusinessService:
         if cuenta is None or cuenta.valor_pagado <= Decimal("0"):
             return None
 
-        reverso = min(monto, cuenta.valor_pagado)
-        cuenta.valor_pagado -= reverso
+        from apps.facturas.models import Factura
+        from apps.facturas.services.pagos_service import PagoFacturaService
+
+        factura = Factura.objects.select_for_update().filter(uuid=factura_uuid).first()
+        if factura:
+            factura = PagoFacturaService.revertir_abono(factura, monto, bloquear=False)
+            reverso = cuenta.valor_pagado - factura.valor_pagado
+            cuenta.valor_pagado = factura.valor_pagado
+        else:
+            reverso = min(monto, cuenta.valor_pagado)
+            cuenta.valor_pagado -= reverso
         nota = f"Reverso de abono bancario por {reverso}. {motivo}".strip()
         cuenta.observaciones = f"{cuenta.observaciones} | {nota}" if cuenta.observaciones else nota
         cuenta.save()

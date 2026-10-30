@@ -1,19 +1,18 @@
 """
 Regresion (2026-09-12, hallazgo C-1): los filtros (?estado_pago=) y los KPIs
 de Cartera (pendiente_count, pagado_monto, vencidas_count) leian
-Factura.estado_pago, que registrar_abono() -- la unica via de pago
-autorizada -- NUNCA escribe (solo escribe Cartera.valor_pagado/saldo/
-estado_pago). Una factura pagada 100% solo via abono manual (nunca tocada
-por la conciliacion bancaria, que es la unica que si escribe
-Factura.estado_pago) nunca aparecia bajo ?estado_pago=PAGADA, seguia
-contando en pendiente_count/vencidas_count, y su monto nunca entraba a
-pagado_monto.
+Factura.estado_pago, que registrar_abono() entonces NUNCA escribia (solo
+escribia Cartera.valor_pagado/saldo/estado_pago). El fix original de C-1 fue
+hacer que los filtros/KPIs de Cartera lean Cartera.estado_pago directo --
+ese fix sigue vigente y es lo que valida este test.
 
-Nota metodologica (la propia auditoria senala que el test previo,
-test_cartera_pull_model_saldo_real.py, enmascaraba este bug): aqui la
-Factura se crea SIN forzar estado_pago a mano -- se deja en su default real
-(NO_PAGADA) y es registrar_abono() el UNICO mecanismo que cambia el estado,
-igual que en produccion.
+ACTUALIZADO (PLAN_SSOT_PAGOS_FACTURACION.md, Fase 2, 2026-10-30): la causa
+raiz de C-1 (que registrar_abono() nunca tocaba Factura.estado_pago) ya se
+corrigio de fondo -- Factura.valor_pagado/estado_pago son ahora la autoridad
+real, Cartera queda como su espejo. La Factura se crea SIN forzar
+estado_pago a mano -- se deja en su default real (NO_PAGADA) y es
+registrar_abono() el UNICO mecanismo que cambia el estado, igual que en
+produccion; con la Fase 2, eso ahora SI se refleja en la Factura tambien.
 
 Ver docs/remediation/AUDIT_BASELINE_20260912.md hallazgo C-1.
 """
@@ -76,9 +75,10 @@ def test_factura_pagada_solo_via_abono_manual_aparece_en_filtros_y_kpis(
     )
     cartera.refresh_from_db()
     assert cartera.estado_pago == "PAGADA"
-    # Factura.estado_pago nunca se toco -- exactamente el escenario real.
+    # Fase 2: ahora SI se refleja en la Factura (antes quedaba en NO_PAGADA).
     factura.refresh_from_db()
-    assert factura.estado_pago == Factura.EstadoPago.NO_PAGADA
+    assert factura.estado_pago == Factura.EstadoPago.PAGADA
+    assert factura.valor_pagado == Decimal("1000000.00")
 
     # 1) El filtro ?estado_pago=PAGADA debe incluirla.
     resp_pagada = client.get("/api/v1/clientes/cartera/?estado_pago=PAGADA")
