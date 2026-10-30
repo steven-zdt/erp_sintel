@@ -19,9 +19,11 @@
  * facturas_list.js), no por el body de DataTables -- son filtros top-level,
  * no un filtro por columna.
  *
- * El boton "Abono" (.btn-abono-cuentas-pagar) y las acciones Ver/Eliminar
- * siguen siendo manejadas por cuentas_pagar_editor.js (delegacion global en
- * document, sin cambios necesarios ahi).
+ * PLAN_SSOT_PAGOS_FACTURACION.md, Fase 3b: pantalla de solo lectura -- toda
+ * obligacion nace de una Factura y se abona desde ahi (Facturas, Fase 3a).
+ * Solo se renderiza el boton "Ver detalle" (.btn-ver-cuentas-pagar, que
+ * cuentas_pagar_editor.js ya abre en modo=ver); Abonar/Pagar/Eliminar se
+ * retiraron de esta lista.
  */
 (function (w, d) {
   'use strict';
@@ -116,16 +118,6 @@
   function renderAcciones(data, type, row) {
     var botones = '<button type="button" class="btn btn-outline-secondary btn-ver-cuentas-pagar" ' +
       'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
-    if (row.estado_pago !== 'PAGADA') {
-      botones += '<button type="button" class="btn btn-outline-primary btn-abono-cuentas-pagar" ' +
-        'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar un pago a este proveedor"><i class="bi bi-cash-coin"></i> Abonar</button>' +
-        '<button type="button" class="btn btn-outline-success btn-pagar-total-cxp" ' +
-        'data-uuid="' + escapeHtml(row.uuid) + '" title="Marcar esta factura como pagada por completo"><i class="bi bi-check2-circle"></i> Pagar</button>';
-    }
-    if (row.puede_eliminar) {
-      botones += '<button type="button" class="btn btn-outline-danger btn-eliminar-cuentas-pagar" ' +
-        'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>';
-    }
     return '<div class="btn-group btn-group-sm">' + botones + '</div>';
   }
 

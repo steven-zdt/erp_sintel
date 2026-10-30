@@ -1,8 +1,7 @@
 /**
- * Feature: Gestion de Cartera (Cuentas por Cobrar) v3.10
- * ⚠️ Feature-Sliced Architecture: Modulo para listar y abonar cartera
- * ⚠️ Vanilla JS: Sin dependencias de jQuery
- * ⚠️ API-First: Consume DRF REST API
+ * Feature: Cartera (Cuentas por Cobrar) v4.0 -- PLAN_SSOT_PAGOS_FACTURACION.md, Fase 3b.
+ * ⚠️ Solo lectura: toda obligacion nace de una Factura y se abona desde ahi (Facturas, Fase 3a).
+ * ⚠️ Feature-Sliced Architecture · Vanilla JS · API-First (DRF REST API)
  */
 (function(w, d) {
     'use strict';
@@ -13,11 +12,6 @@
         grid: '#grid-cartera',
         search: '#search-cartera',
         btnRefresh: '#btn-refresh-cartera',
-        container: '#offcanvas-container-cartera',
-        offcanvas: 'offcanvas-abono-cartera',
-        form: '#form-abono-cartera',
-        feedback: '#abono-cartera-feedback',
-        btnGuardar: '#btn-guardar-abono',
         kpiSummary: '#cartera-kpi-summary',
         kpiPendienteMonto: '#cartera-pendiente-monto',
         kpiPendienteCount: '#cartera-pendiente-count',
@@ -161,16 +155,6 @@
         return `<span class="erp-badge ${cfg[0]}"><i class="bi ${cfg[1]}"></i>${cfg[2]}</span>`;
     }
 
-    function fmtAcciones(cell) {
-        const row = cell.getRow().getData();
-        if (row.estado_pago === 'PAGADA') {
-            return `<span class="text-muted small"><i class="bi bi-check2-all text-success me-1"></i>Saldada</span>`;
-        }
-        return `<button class="btn btn-sm btn-outline-primary" data-action="abonar" title="Registrar un pago de este cliente">
-            <i class="bi bi-cash-coin me-1"></i>Abonar
-        </button>`;
-    }
-
     // Dias vencida: solo tiene sentido con saldo pendiente (una factura PAGADA no "esta
     // vencida" aunque su fecha de vencimiento ya haya pasado).
     function _diasVencida(row) {
@@ -227,16 +211,6 @@
             }
         },
         { title: 'Estado', field: 'estado_pago', width: 125, hozAlign: 'center', formatter: fmtEstado },
-        {
-            title: '', width: 100, hozAlign: 'center', headerSort: false,
-            formatter: fmtAcciones,
-            cellClick: (e, cell) => {
-                const btn = e.target.closest('[data-action="abonar"]');
-                if (!btn) return;
-                const row = cell.getRow().getData();
-                abrirAbonoOffcanvas(row.uuid);
-            }
-        }
     ];
 
     // ── Table Load ───────────────────────────────────────────────────────────
@@ -354,188 +328,6 @@
         });
     }
 
-    // ── Abono Form & Actions ─────────────────────────────────────────────────
-    // uuid aqui es el UUID de la Factura (fuente de verdad Pull Model)
-    function abrirAbonoOffcanvas(facturaUuid) {
-        htmx.ajax('GET', `/api/v1/clientes/cartera/render-offcanvas/abono-factura/?factura_uuid=${facturaUuid}`, {
-            target: DOM.container,
-            swap: 'innerHTML'
-        });
-    }
-
-    function abrirCrearOffcanvas(clienteUuid) {
-        const qs = clienteUuid ? `?cliente_uuid=${clienteUuid}` : '';
-        htmx.ajax('GET', `/api/v1/clientes/cartera/render-offcanvas/crear/${qs}`, {
-            target: DOM.container,
-            swap: 'innerHTML'
-        });
-    }
-
-    async function initCrearForm(el) {
-        const form = el.querySelector('#form-crear-cartera');
-        if (!form || form.dataset.bound) return;
-        form.dataset.bound = 'true';
-
-        // Si no hay cliente preseleccionado, cargar select
-        // El selector anterior (`[multiple!=""]`) no es CSS valido: lanzaba SyntaxError y el select de
-        // clientes nunca se llenaba (no se podia crear una obligacion sin cliente preseleccionado).
-        const selectCliente = form.querySelector('select#cartera-cliente-id');
-        if (selectCliente) {
-            try {
-                // T-9: delega a la SSoT de endpoints (clientes.api.js).
-                const res = await w.clientesAPI.list({ page_size: 200 });
-                if (res.ok && res.data?.results) {
-                    res.data.results.forEach(c => {
-                        const opt = d.createElement('option');
-                        opt.value = c.id;
-                        opt.textContent = `${c.razon_social} — ${c.nit || c.numero_documento || ''}`;
-                        selectCliente.appendChild(opt);
-                    });
-                    const ayuda = selectCliente.parentElement && selectCliente.parentElement.querySelector('.form-text');
-                    if (ayuda) ayuda.textContent = 'Elige el cliente al que le cobras.';
-                }
-            } catch (_) {}
-        }
-
-        // Preset fecha de hoy
-        const hoy = new Date().toISOString().split('T')[0];
-        const fechaEmision = form.querySelector('#cartera-fecha-emision');
-        if (fechaEmision && !fechaEmision.value) fechaEmision.value = hoy;
-
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const btn = form.querySelector('#btn-guardar-cartera');
-            if (btn) { btn.disabled = true; btn.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Guardando...'; }
-
-            const fd = new FormData(form);
-            const payload = Object.fromEntries(
-                [...fd.entries()].filter(([k]) => k !== 'csrfmiddlewaretoken' && fd.get(k) !== '')
-            );
-            const fb = el.querySelector('#cartera-crear-feedback');
-
-            try {
-                const res = await w.Sintel.Core.Http.request('POST', '/api/v1/clientes/cartera/', payload);
-                if (res.ok) {
-                    showSuccess(res.status === 201 ? 'Obligación registrada exitosamente.' : 'Obligación ya existente actualizada.');
-                    if (w.UIManager?.handleOffcanvas) w.UIManager.handleOffcanvas(el, 'hide');
-                    if (state.table) state.table.replaceData();
-                    cargarCarteraKPIs();
-                } else {
-                    const msg = res.data?.detail || res.data?.numero_factura?.[0] || JSON.stringify(res.data);
-                    if (fb) { fb.textContent = msg; fb.classList.remove('d-none'); }
-                }
-            } catch (err) {
-                if (fb) { fb.textContent = 'Error de conexión.'; fb.classList.remove('d-none'); }
-            } finally {
-                if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-check-circle me-1"></i>Registrar Obligación'; }
-            }
-        });
-    }
-
-    function initAbonoForm(el) {
-        const form = el.querySelector(DOM.form);
-        if (!form) return;
-
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const uuid = form.dataset.carteraUuid;
-            const montoInput = form.querySelector('#abono-monto');
-            const monto = parseFloat(montoInput?.value || 0);
-
-            if (isNaN(monto) || monto <= 0) {
-                showError('Ingrese un monto de abono valido');
-                return;
-            }
-
-            const btnGuardar = form.querySelector(DOM.btnGuardar);
-            if (btnGuardar) {
-                btnGuardar.disabled = true;
-                btnGuardar.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Aplicando...';
-            }
-
-            try {
-                const res = await w.AppCliente.carteraApi.registrarAbono(uuid, { monto: monto }); // BUG FIX: campo es 'monto'
-                if (res.ok) {
-                    showSuccess('Abono registrado correctamente');
-                    if (w.UIManager?.handleOffcanvas) {
-                        w.UIManager.handleOffcanvas('#' + DOM.offcanvas, 'hide');
-                    }
-                    if (state.table) state.table.replaceData();
-                    cargarCarteraKPIs();
-                    
-                    // Notificar cambios para recargar el listado de clientes y sus kpis
-                    if (w.ClientesListModule && typeof w.ClientesListModule.reloadTable === 'function') {
-                        w.ClientesListModule.reloadTable('clientes');
-                    }
-                    d.dispatchEvent(new CustomEvent('clienteGuardado'));
-                } else {
-                    const fb = el.querySelector(DOM.feedback);
-                    if (fb) {
-                        fb.textContent = res.data?.detail || res.data?.abono || 'Ocurrio un error al registrar el abono.';
-                        fb.classList.remove('d-none');
-                    }
-                }
-            } catch (err) {
-                log.error('Error guardando abono', err);
-                showError('Error de conexion al procesar el abono.');
-            } finally {
-                if (btnGuardar) {
-                    btnGuardar.disabled = false;
-                    btnGuardar.innerHTML = '<i class="bi bi-check-circle me-1"></i>Aplicar Pago';
-                }
-            }
-        });
-    }
-
-    // ── Notas de Seguimiento (mision "Clientes + Cartera" seccion 29-30) ──────
-    function _renderNotas(container, notas) {
-        const lista = container.querySelector('#cartera-notas-lista');
-        if (!lista) return;
-        if (!notas || !notas.length) {
-            lista.innerHTML = '<p class="text-muted">Sin notas registradas.</p>';
-            return;
-        }
-        lista.innerHTML = notas.map(n => `
-            <div class="border-bottom pb-2 mb-2">
-              <div class="d-flex justify-content-between text-muted">
-                <span class="badge bg-light text-dark border">${n.tipo_display}</span>
-                <span>${new Date(n.created_at).toLocaleString('es-CO')}${n.usuario_nombre ? ' · ' + n.usuario_nombre : ''}</span>
-              </div>
-              <div>${n.texto.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}</div>
-            </div>`).join('');
-    }
-
-    function initNotaForm(el) {
-        const form = el.querySelector('#form-nota-cartera');
-        if (!form) return;
-
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const uuid = form.dataset.carteraUuid;
-            const texto = form.querySelector('#nota-texto')?.value?.trim();
-            const tipo = form.querySelector('#nota-tipo')?.value || 'SEGUIMIENTO';
-            if (!texto) return;
-
-            const btn = form.querySelector('button[type="submit"]');
-            if (btn) btn.disabled = true;
-
-            try {
-                const res = await w.AppCliente.carteraApi.agregarNota(uuid, { texto, tipo });
-                if (res.ok) {
-                    form.querySelector('#nota-texto').value = '';
-                    _renderNotas(el, res.data);
-                } else {
-                    showError(res.data?.texto?.[0] || res.data?.detail || 'No se pudo guardar la nota.');
-                }
-            } catch (err) {
-                log.error('Error guardando nota', err);
-                showError('Error de conexion al guardar la nota.');
-            } finally {
-                if (btn) btn.disabled = false;
-            }
-        });
-    }
-
     // ── Notifications ────────────────────────────────────────────────────────
     function showSuccess(msg) {
         if (w.UIManager?.success) w.UIManager.success(msg);
@@ -550,49 +342,11 @@
     }
 
     // ── Events ───────────────────────────────────────────────────────────────
-    d.addEventListener('shown.bs.tab', (e) => {
-        if (e.target?.dataset?.bsTarget === '#tab-pane-cartera') {
+    // Cartera ahora es una pestana de primer nivel del workspace (ver workspace.js).
+    d.addEventListener('tab-activated', (e) => {
+        if (e.detail?.tabName === 'cartera') {
             loadCarteraTable();
         }
-    });
-
-    d.body.addEventListener('htmx:afterSettle', (e) => {
-        const tid = e.detail?.target?.id;
-        if (tid !== DOM.container.substring(1)) return;
-
-        requestAnimationFrame(() => {
-            // Offcanvas de abono
-            const elAbono = d.getElementById(DOM.offcanvas);
-            if (elAbono && w.UIManager?.handleOffcanvas) {
-                w.UIManager.handleOffcanvas(elAbono, 'show');
-                initAbonoForm(elAbono);
-                initNotaForm(elAbono);
-            }
-            // Offcanvas de crear nueva obligación
-            const elCrear = d.getElementById('offcanvas-crear-cartera');
-            if (elCrear && w.UIManager?.handleOffcanvas) {
-                w.UIManager.handleOffcanvas(elCrear, 'show');
-                initCrearForm(elCrear);
-            }
-        });
-    });
-
-    // Botón "Nueva Obligación" en la toolbar del tab Cartera
-    d.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-action="nueva-cartera"]');
-        if (!btn) return;
-        abrirCrearOffcanvas(btn.dataset.clienteUuid || '');
-    });
-
-    // "Cobrar todo": rellena el monto con el saldo pendiente
-    d.addEventListener('click', (e) => {
-        const btn = e.target.closest('#btn-cobrar-todo');
-        if (!btn) return;
-        const input = d.querySelector('#abono-monto');
-        if (!input) return;
-        input.value = btn.dataset.saldo || '';
-        input.dispatchEvent(new Event('input', { bubbles: true }));
-        input.focus();
     });
 
     // Search input
@@ -612,8 +366,6 @@
         state,
         loadCarteraTable,
         cargarCarteraKPIs,
-        abrirCrearOffcanvas,
-        abrirAbonoOffcanvas,
     };
     w.AppCliente.cartera = w.CarteraModule;
 

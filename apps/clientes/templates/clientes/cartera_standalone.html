@@ -1,0 +1,49 @@
+{# cartera_standalone.html (Fase 3b): proyeccion de solo lectura de Cartera. Sin "Nueva obligacion" ni "Abonar" -- toda obligacion nace de una Factura y se abona desde ahi. #}
+
+<div class="ui-module ui-cartera" role="region" aria-label="Cartera" data-rol="{{ request.user.rol }}">
+
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Lo que tus clientes te deben. Se abona desde la factura de venta (pestaña Facturas) -- aquí solo se consulta.
+      </p>
+    </div>
+    <div class="erp-page-header__actions">
+      <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-cartera" title="Actualizar" aria-label="Actualizar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>
+  </div>
+
+  {# Indicadores: se pintan desde clientes.cartera.js; las tarjetas con data-filtro-cartera filtran la lista #}
+  <div id="cartera-kpis-panel"></div>
+
+  <div class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-2">
+    <div class="d-flex align-items-center gap-2 small text-muted">
+      <span id="cartera-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+      <span id="cartera-filtro-chip" class="erp-filter-chip d-none">
+        <span id="cartera-filtro-chip-texto"></span>
+        <button type="button" id="cartera-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+      </span>
+    </div>
+    <div class="input-group input-group-sm" style="max-width:300px;">
+      <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
+      <input type="text" id="search-cartera" class="form-control border-start-0 ps-0"
+             placeholder="Buscar por factura o cliente..." data-module="cartera" data-search-input>
+    </div>
+  </div>
+
+  {# Grid #}
+  <div class="erp-table-card">
+    <div data-spinner="cartera" class="text-center py-5" style="display:none;">
+      <div class="spinner-border text-primary" role="status"></div>
+      <p class="mt-2 text-muted small">Cargando cartera...</p>
+    </div>
+    <div id="grid-cartera" data-grid="cartera" style="min-height:360px;"></div>
+    <div data-empty-state="cartera" class="erp-empty" style="display:none;">
+      <i class="bi bi-cash-coin"></i>
+      <strong>Nadie te debe por ahora</strong>
+      Cuando cargues una factura de venta, aquí verás cuánto falta por cobrar.
+    </div>
+  </div>
+</div>

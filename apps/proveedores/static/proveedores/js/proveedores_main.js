@@ -270,14 +270,7 @@
    * Vincula eventos de cambio de subtab (v3.17.0: agregado soporte para Representantes)
    */
   function initSubtabRedraws() {
-    const tabCuentasPagar = d.querySelector('#subtab-cuentas-pagar-btn');
     const tabRepresentantes = d.querySelector('#subtab-representantes-btn');
-
-    if (tabCuentasPagar) {
-      tabCuentasPagar.addEventListener('shown.bs.tab', function() {
-        console.log(`${MOD} Subtab Cuentas por Pagar activado.`);
-      });
-    }
 
     if (tabRepresentantes) {
       // Representantes: inicializado por representantes_directory.html (lazy-load)

@@ -1,0 +1,34 @@
+{# cuentas_pagar_standalone.html (Fase 3b): proyeccion de solo lectura de CxP. Sin "Marcar todas como pagadas" ni Abonar/Pagar/Eliminar -- toda obligacion nace de una Factura y se abona desde ahi; "Ver detalle" se mantiene (modo solo lectura). #}
+
+<div class="ui-module ui-cuentas-pagar" role="region" aria-label="Cuentas por pagar" data-rol="{{ request.user.rol }}">
+
+  <div class="erp-page-header">
+    <div class="erp-page-header__text">
+      <p class="erp-page-header__hint">
+        Lo que le debes a tus proveedores. Se abona desde la factura de compra (pestaña Facturas) -- aquí solo se consulta.
+      </p>
+    </div>
+    <div class="erp-page-header__actions">
+      <button class="btn btn-outline-secondary btn-sm" title="Actualizar" aria-label="Actualizar" id="btn-refresh-cuentas-pagar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>
+  </div>
+
+  {# Indicadores: se pintan desde cuentas_pagar_list.js; las tarjetas con data-filtro-cxp filtran la lista #}
+  <div id="cxp-kpis-panel"></div>
+
+  <div class="d-flex align-items-center gap-2 small text-muted mb-2">
+    <span id="cxp-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
+    <span id="cxp-filtro-chip" class="erp-filter-chip d-none">
+      <span id="cxp-filtro-chip-texto"></span>
+      <button type="button" id="cxp-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
+    </span>
+  </div>
+
+  {# Tabla -- esqueleto estatico, poblado via ajax por cuentas_pagar_list.js #}
+  {% include 'proveedores/partials/tabla_cuentas_pagar.html' %}
+</div>
+
+{# OFFCANVAS CONTAINER (HTMX Injection) -- lo usa "Ver detalle" (cuentas_pagar_editor.js) #}
+<div id="offcanvas-container-cuentas-pagar"></div>

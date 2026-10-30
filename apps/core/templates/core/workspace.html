@@ -69,6 +69,9 @@
 
       <li class="nav-section-header">Finanzas</li>
       {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
+      {# Cartera y CxP (Fase 3b): proyecciones de solo lectura -- se abonan desde la Factura. #}
+      {% if "clientes" in modulos %}<li class="nav-item"><a href="#cartera" data-tab="cartera" class="nav-link"><i class="bi bi-cash-coin me-2"></i>Cartera</a></li>{% endif %}
+      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#cuentas-pagar" data-tab="cuentas-pagar" class="nav-link"><i class="bi bi-journal-check me-2"></i>Cuentas por pagar</a></li>{% endif %}
       {% if "bancos" in modulos %}<li class="nav-item"><a href="#bancos" data-tab="bancos" class="nav-link"><i class="bi bi-bank me-2"></i>Bancos</a></li>{% endif %}
       {% if "contabilidad" in modulos %}<li class="nav-item"><a href="#contabilidad" data-tab="contabilidad" class="nav-link"><i class="bi bi-journal-text me-2"></i>Contabilidad</a></li>{% endif %}
 
@@ -128,6 +131,19 @@
       {% if "facturas" in modulos %}
       <section id="tab-facturas" class="workspace-tab" style="display: none;">
        {% include 'facturas/list_factura.html' %}
+      </section>
+      {% endif %}
+
+      {# Cartera y Cuentas por pagar (Fase 3b): proyecciones de solo lectura de primer nivel. #}
+      {% if "clientes" in modulos %}
+      <section id="tab-cartera" class="workspace-tab" style="display: none;">
+        {% include 'clientes/cartera_standalone.html' %}
+      </section>
+      {% endif %}
+
+      {% if "proveedores" in modulos %}
+      <section id="tab-cuentas-pagar" class="workspace-tab" style="display: none;">
+        {% include 'proveedores/cuentas_pagar_standalone.html' %}
       </section>
       {% endif %}
 

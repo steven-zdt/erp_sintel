@@ -35,6 +35,8 @@
             'dashboard': '📊 Dashboard',
             'empresa': '🏢 Empresa',
             'facturas': '🧾 Facturas',
+            'cartera': '💵 Cartera',
+            'cuentas-pagar': '📑 Cuentas por pagar',
             'contabilidad': '📚 Contabilidad',
             'inventario': '📦 Inventario',
             'empleados': '👥 Colaboradores',

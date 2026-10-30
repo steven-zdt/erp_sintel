@@ -18,18 +18,6 @@
     </li>
     <li class="nav-item" role="presentation">
       <button class="nav-link py-2 px-3 fw-semibold border-0"
-              id="subtab-cuentas-pagar-btn"
-              data-bs-toggle="tab"
-              data-bs-target="#subtab-cuentas-pagar"
-              type="button"
-              role="tab"
-              aria-controls="subtab-cuentas-pagar"
-              aria-selected="false">
-        <i class="bi bi-journal-check me-2"></i>Cuentas por Pagar
-      </button>
-    </li>
-    <li class="nav-item" role="presentation">
-      <button class="nav-link py-2 px-3 fw-semibold border-0"
               id="subtab-representantes-btn"
               data-bs-toggle="tab"
               data-bs-target="#subtab-representantes"
@@ -127,83 +115,6 @@
       {% include 'proveedores/partials/tabla_proveedores.html' %}
     </div>
 
-    {# ── TAB 2: Cuentas por Pagar ──────────────────────────────── #}
-    <div class="tab-pane fade" id="subtab-cuentas-pagar" role="tabpanel" aria-labelledby="subtab-cuentas-pagar-btn">
-
-      <div class="erp-page-header">
-        <div class="erp-page-header__text">
-          <p class="erp-page-header__hint">
-            Lo que le debes a tus proveedores. Registra cada abono cuando pagues y la deuda baja sola hasta quedar saldada.
-          </p>
-        </div>
-        <div class="erp-page-header__actions">
-          <button class="btn btn-primary btn-sm" id="btn-pagar-lote-cxp" title="Salda de una vez todo lo que aparece pendiente">
-            <i class="bi bi-check2-all me-1"></i>Marcar todas como pagadas
-          </button>
-          <button class="btn btn-outline-secondary btn-sm" title="Actualizar" aria-label="Actualizar" id="btn-refresh-cuentas-pagar">
-            <i class="bi bi-arrow-clockwise"></i>
-          </button>
-        </div>
-      </div>
-
-      {# Indicadores: se pintan desde cuentas_pagar_list.js; las tarjetas con data-filtro-cxp filtran la lista #}
-      <div id="cxp-kpis-panel"></div>
-
-      <div class="d-flex align-items-center gap-2 small text-muted mb-2">
-        <span id="cxp-filtro-hint"><i class="bi bi-hand-index me-1"></i>Toca una tarjeta para filtrar la lista</span>
-        <span id="cxp-filtro-chip" class="erp-filter-chip d-none">
-          <span id="cxp-filtro-chip-texto"></span>
-          <button type="button" id="cxp-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
-        </span>
-      </div>
-
-      {# Tabla -- esqueleto estatico, poblado via ajax por cuentas_pagar_list.js #}
-      {% include 'proveedores/partials/tabla_cuentas_pagar.html' %}
-
-      {# Confirmacion del pago rapido (una factura o todas); la llena cuentas_pagar_editor.js #}
-      <div class="modal fade" id="modal-pagar-cxp" tabindex="-1" aria-labelledby="modal-pagar-cxp-titulo" aria-hidden="true">
-        <div class="modal-dialog modal-dialog-centered">
-          <div class="modal-content">
-            <div class="modal-header">
-              <h5 class="modal-title" id="modal-pagar-cxp-titulo">Registrar pago</h5>
-              <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-            </div>
-            <div class="modal-body">
-              <p id="modal-pagar-cxp-resumen" class="mb-2"></p>
-              <ul id="modal-pagar-cxp-muestra" class="small text-muted ps-3 mb-2"></ul>
-              <div class="row g-2 mb-2">
-                <div class="col-sm-5">
-                  <label class="form-label small mb-0" for="modal-pagar-cxp-fecha">Fecha del pago</label>
-                  <input type="date" id="modal-pagar-cxp-fecha" class="form-control form-control-sm">
-                </div>
-                <div class="col-sm-7">
-                  <label class="form-label small mb-0" for="modal-pagar-cxp-nota">Nota (opcional)</label>
-                  <input type="text" id="modal-pagar-cxp-nota" class="form-control form-control-sm" maxlength="200"
-                         placeholder="Ej: pagado por transferencia en enero">
-                </div>
-              </div>
-              <div class="form-check">
-                <input class="form-check-input" type="checkbox" id="modal-pagar-cxp-contabilizar" checked>
-                <label class="form-check-label small" for="modal-pagar-cxp-contabilizar">
-                  Registrar el pago en contabilidad (cancela la deuda contra el banco)
-                </label>
-              </div>
-              <p class="small text-muted mt-2 mb-0">
-                La obligación queda en $0. Si después llega el extracto del banco, no se vuelve a descontar.
-                Desmarca la casilla solo si ya estaban pagadas antes de usar el ERP y no conoces la fecha.
-              </p>
-            </div>
-            <div class="modal-footer">
-              <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
-              <button type="button" class="btn btn-primary" id="modal-pagar-cxp-confirmar">
-                <i class="bi bi-check2-circle me-1"></i>Marcar como pagadas
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-
     {# ── TAB 3: Representantes ──────────────────────────────────────── #}
     <div class="tab-pane fade" id="subtab-representantes" role="tabpanel" aria-labelledby="subtab-representantes-btn">
       {% include 'proveedores/partials/representantes_directory.html' %}
@@ -244,7 +155,6 @@
 
 {# OFFCANVAS CONTAINER (HTMX Injection) #}
 <div id="offcanvas-container-proveedores"></div>
-<div id="offcanvas-container-cuentas-pagar"></div>
 
 {# Offcanvas form Representante — cargado permanentemente para directorio + detalle #}
 {% include "proveedores/offcanvas_representante_form.html" %}
