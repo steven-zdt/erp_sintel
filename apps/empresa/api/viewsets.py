@@ -37,6 +37,8 @@ from apps.empresa.api.serializers import (
     AreaDetailSerializer,
     AreaListSerializer,
     AreaUpsertSerializer,
+    BorradorF350ParamsSerializer,
+    BorradorF2593ParamsSerializer,
     DesdeRutEmpresaSerializer,
     EmpresaDetailSerializer,
     EmpresaHeaderSerializer,
@@ -56,6 +58,7 @@ from apps.empresa.choices.responsabilidad_rut import get_responsabilidad_rut_cho
 from apps.empresa.choices.segmento_dian import get_segmento_dian_choices
 from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 from apps.empresa.services import sincronizacion
+from apps.empresa.services.borradores_dian import borrador_f350, borrador_f2593
 from apps.empresa.services.business_service import (
     AreaService,
     EmpresaExistenteError,
@@ -177,6 +180,46 @@ class EmpresaViewSet(viewsets.ModelViewSet):
                 liquidacion_periodo(d["fecha_inicio"], d["fecha_fin"], d.get("tarifa_simple"))
             )
         )
+
+    @extend_schema(parameters=[BorradorF2593ParamsSerializer], responses=OpenApiTypes.OBJECT)
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="borrador-f2593",
+        url_name="borrador-f2593",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def borrador_f2593(self, request: Request) -> Response:
+        """
+        GET /empresas/borrador-f2593/?anio=&bimestre=&tarifa_simple=[&tarifa_ica_por_mil=...] -- borrador del F-2593
+        (anticipo Simple + IVA bimestral + ICA) casilla por casilla para digitar en MUISCA. No presenta nada.
+        """
+        params = BorradorF2593ParamsSerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        d = dict(params.validated_data)
+        return Response(
+            borrador_f2593(
+                d.pop("anio"),
+                d.pop("bimestre"),
+                d.pop("tarifa_simple"),
+                **{k: v for k, v in d.items() if v is not None},
+            )
+        )
+
+    @extend_schema(parameters=[BorradorF350ParamsSerializer], responses=OpenApiTypes.OBJECT)
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path="borrador-f350",
+        url_name="borrador-f350",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def borrador_f350(self, request: Request) -> Response:
+        """GET /empresas/borrador-f350/?periodo=AAAA-MM -- borrador del F-350 por concepto. No presenta nada."""
+        params = BorradorF350ParamsSerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        anio, mes = params.validated_data["periodo"].split("-")
+        return Response(borrador_f350(int(anio), int(mes)))
 
     @action(detail=False, methods=["get", "patch"], url_path="mi-empresa", url_name="mi-empresa")
     def mi_empresa(self, request: Request) -> Response:

@@ -503,3 +503,43 @@ class LiquidacionPeriodoParamsSerializer(serializers.Serializer):
                 "La fecha de inicio no puede ser mayor a la fecha fin."
             )
         return data
+
+
+def _pesos(requerido: bool = False) -> serializers.DecimalField:
+    return serializers.DecimalField(
+        max_digits=16, decimal_places=2, required=requerido, min_value=0
+    )
+
+
+class BorradorF2593ParamsSerializer(serializers.Serializer):
+    """Parametros de `borrador-f2593/`. Las tarifas las define el contador: la del Simple es obligatoria."""
+
+    anio = serializers.IntegerField(min_value=2019, max_value=2100)
+    bimestre = serializers.IntegerField(min_value=1, max_value=6)
+    tarifa_simple = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        min_value=0,
+        max_value=100,
+        error_messages={
+            "required": "La tarifa del Simple la define el contador; sin ella no hay borrador."
+        },
+    )
+    tarifa_ica_por_mil = serializers.DecimalField(
+        max_digits=6, decimal_places=3, required=False, min_value=0, max_value=100
+    )
+    componente_ica = _pesos()
+    ingresos_no_constitutivos = _pesos()
+    aportes_pension = _pesos()
+    saldo_favor_simple_anio_anterior = _pesos()
+    saldo_favor_iva_anio_anterior = _pesos()
+    iva_descontable = _pesos()
+
+
+class BorradorF350ParamsSerializer(serializers.Serializer):
+    """Parametros de `borrador-f350/`: el mes a declarar (AAAA-MM)."""
+
+    periodo = serializers.RegexField(
+        r"^\d{4}-(0[1-9]|1[0-2])$",
+        error_messages={"invalid": "El periodo va como AAAA-MM."},
+    )

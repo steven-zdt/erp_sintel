@@ -22,7 +22,13 @@ from decimal import Decimal
 from django.db import IntegrityError, transaction
 from django.utils.timezone import now as tz_now
 
-from ..models import AsientoContable, ImpuestoDocumento, MovimientoContable, PeriodoContable
+from ..models import (
+    AsientoContable,
+    ImpuestoDocumento,
+    MovimientoContable,
+    PeriodoContable,
+    Retencion,
+)
 from .dtos import TransaccionEconomica
 from .excepciones import AsientoYaExisteError
 from .resolver import ResolverCuentas
@@ -110,6 +116,14 @@ class Contabilizador:
                     imp_doc.asiento = asiento
                 if impuestos_doc:
                     ImpuestoDocumento.objects.bulk_create(impuestos_doc)
+
+                # 9. Link the source document's withholdings (the F-350 report reads them via the asiento)
+                Retencion.objects.filter(
+                    documento_origen_app=asiento.documento_origen_app,
+                    documento_origen_modelo=asiento.documento_origen_modelo,
+                    documento_origen_id=asiento.documento_origen_id,
+                    asiento_contable__isnull=True,
+                ).update(asiento_contable=asiento)
 
                 return asiento
         except IntegrityError as exc:

@@ -21,6 +21,14 @@
         <i class="bi bi-calculator me-2"></i>Liquidación del periodo
       </button>
     </li>
+    {% if request.user.rol != 'VISOR' %}
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-borradores-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-borradores"
+              type="button" role="tab" aria-controls="dian-pane-borradores" aria-selected="false">
+        <i class="bi bi-file-earmark-text me-2"></i>Borradores de formularios
+      </button>
+    </li>
+    {% endif %}
     <li class="nav-item" role="presentation">
       <button class="nav-link" id="dian-retenciones-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-retenciones"
               type="button" role="tab" aria-controls="dian-pane-retenciones" aria-selected="false">
@@ -106,6 +114,63 @@
         <div data-dian-liq-resultado></div>
       </section>
     </div>
+
+    {% if request.user.rol != 'VISOR' %}
+    <div class="tab-pane fade" id="dian-pane-borradores" role="tabpanel" aria-labelledby="dian-borradores-tab">
+      <section class="erp-dian" aria-label="Borrador del F-2593" data-dian-bor-f2593>
+        <div class="erp-dian__head">
+          <i class="bi bi-file-earmark-text erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Borrador F-2593 (anticipo Simple, IVA e ICA del bimestre)</h6>
+            <p class="erp-dian__hint">Casilla por casilla, para copiar en MUISCA. Las ventas, el IVA y la ReteIVA salen del ERP; los arrastres (casillas 46, 51 y 69), del F-2593 del bimestre anterior cargado en «Declaraciones presentadas». Las tarifas y los demás datos los pone el contador. El ERP no presenta ni paga nada.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros flex-wrap">
+          <label class="form-label mb-0" for="dian-bor-anio">Año</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-anio" min="2019" max="2100" step="1" data-dian-bor-anio>
+          <label class="form-label mb-0" for="dian-bor-bimestre">Bimestre</label>
+          <select class="form-select form-select-sm w-auto" id="dian-bor-bimestre" data-dian-bor-bimestre>
+            <option value="1">1 (ene-feb)</option><option value="2">2 (mar-abr)</option><option value="3">3 (may-jun)</option>
+            <option value="4">4 (jul-ago)</option><option value="5">5 (sep-oct)</option><option value="6">6 (nov-dic)</option>
+          </select>
+          <label class="form-label mb-0" for="dian-bor-tarifa">Tarifa Simple %</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-tarifa" min="0" max="100" step="0.01" placeholder="del contador" data-dian-bor-tarifa>
+          <label class="form-label mb-0" for="dian-bor-ica">Tarifa ICA (por mil)</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-ica" min="0" max="100" step="0.001" placeholder="del contador" data-dian-bor-ica>
+        </div>
+        <div class="erp-dian__filtros flex-wrap">
+          <label class="form-label mb-0" for="dian-bor-noconst">Ingresos no constitutivos</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-noconst" min="0" step="1" placeholder="0" data-dian-bor-noconst>
+          <label class="form-label mb-0" for="dian-bor-pension">Aportes a pensiones pagados (PILA)</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-pension" min="0" step="1" placeholder="0" data-dian-bor-pension>
+          <label class="form-label mb-0" for="dian-bor-descontable">IVA descontable</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-descontable" min="0" step="1" placeholder="el del ERP" data-dian-bor-descontable>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-bor-generar><i class="bi bi-file-earmark-text me-1"></i>Generar borrador</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-dian-bor-copiar disabled><i class="bi bi-clipboard me-1"></i>Copiar</button>
+        </div>
+        <div class="erp-dian__estado d-none" data-dian-bor-estado role="status" aria-live="polite"></div>
+        <div data-dian-bor-resultado></div>
+      </section>
+
+      <section class="erp-dian mt-4" aria-label="Borrador del F-350" data-dian-b350>
+        <div class="erp-dian__head">
+          <i class="bi bi-percent erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Borrador F-350 (retenciones en la fuente del mes)</h6>
+            <p class="erp-dian__hint">Por concepto, con base y valor retenido, y la retención de IVA. Solo cuentan asientos aprobados. Todavía sin número de casilla: hace falta un F-350 presentado para tomarlos.</p>
+          </div>
+        </div>
+        <div class="erp-dian__filtros">
+          <label class="form-label mb-0" for="dian-b350-periodo">Mes</label>
+          <input type="month" class="form-control form-control-sm" id="dian-b350-periodo" data-dian-b350-periodo>
+          <button type="button" class="btn btn-sm btn-primary" data-dian-b350-generar><i class="bi bi-file-earmark-text me-1"></i>Generar borrador</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-dian-b350-copiar disabled><i class="bi bi-clipboard me-1"></i>Copiar</button>
+        </div>
+        <div class="erp-dian__estado d-none" data-dian-b350-estado role="status" aria-live="polite"></div>
+        <div data-dian-b350-resultado></div>
+      </section>
+    </div>
+    {% endif %}
 
     <div class="tab-pane fade" id="dian-pane-retenciones" role="tabpanel" aria-labelledby="dian-retenciones-tab">
       <section class="erp-dian" aria-label="Retenciones del periodo">

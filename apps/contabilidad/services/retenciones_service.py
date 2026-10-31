@@ -425,7 +425,10 @@ class RetencionesService:
         else:
             qs = qs.filter(naturaleza=naturaleza, porcentaje=porcentaje)
             if fecha_inicio and fecha_fin:
-                qs = qs.filter(asiento_contable__fecha__range=(fecha_inicio, fecha_fin))
+                from apps.contabilidad.services.selectors import retenciones_con_asiento_aprobado
+
+                en_rango = retenciones_con_asiento_aprobado(fecha_inicio, fecha_fin, estado=None)
+                qs = qs.filter(pk__in=en_rango.values("pk"))
         if solo_sin_clasificar and concepto:
             qs = qs.filter(concepto="")
         return qs.update(concepto=concepto)

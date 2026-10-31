@@ -12,7 +12,7 @@ from decimal import Decimal
 from typing import Any
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Count, Max, Q, Sum
+from django.db.models import Count, Exists, Max, OuterRef, Q, Sum
 
 from apps.contabilidad.models import (
     AsientoContable,
@@ -1106,6 +1106,30 @@ SIN_CONCEPTO = "SIN_CLASIFICAR"
 CUENTA_RETENCION_PRACTICADA = {"RETEFUENTE": "2365", "RETEIVA": "2367", "RETEICA": "2368"}
 
 
+def retenciones_con_asiento_aprobado(
+    fecha_inicio: Any, fecha_fin: Any, estado: str | None = "APROBADO"
+):
+    """
+    Retenciones cuyo asiento (en `estado`, o cualquiera si es None) cae en el rango. El asiento se busca por la
+    FK `asiento_contable` o, si esta vacia, por el documento de origen: hasta 2026-10-31 el Contabilizador no
+    llenaba la FK y las retenciones de produccion quedaron sin ella.
+    """
+    filtro_asiento = {"fecha__range": (fecha_inicio, fecha_fin)}
+    if estado:
+        filtro_asiento["estado"] = estado
+    asiento_del_documento = AsientoContable.objects.filter(
+        documento_origen_app=OuterRef("documento_origen_app"),
+        documento_origen_modelo=OuterRef("documento_origen_modelo"),
+        documento_origen_id=OuterRef("documento_origen_id"),
+        documento_origen_reversado=False,
+        **filtro_asiento,
+    )
+    por_fk = Q(**{f"asiento_contable__{k}": v for k, v in filtro_asiento.items()})
+    return Retencion.objects.filter(
+        por_fk | (Q(asiento_contable__isnull=True) & Exists(asiento_del_documento))
+    )
+
+
 def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[str, Any]:
     """
     Retenciones del periodo para preparar el F-350 (Declaracion mensual de retenciones en la fuente) y su
@@ -1117,11 +1141,7 @@ def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[
     - `cuadre`: total de las retenciones practicadas contra el movimiento neto (haber - debe) de la cuenta del
       PUC. Una diferencia en 2365 puede ser retencion de nomina, que no pasa por `Retencion`.
     """
-    base = Retencion.objects.filter(
-        asiento_contable__estado="APROBADO",
-        asiento_contable__fecha__range=(fecha_inicio, fecha_fin),
-        reversada=False,
-    )
+    base = retenciones_con_asiento_aprobado(fecha_inicio, fecha_fin).filter(reversada=False)
     cero = Decimal("0.00")
 
     def resumen(naturaleza: str) -> dict[str, Any]:
