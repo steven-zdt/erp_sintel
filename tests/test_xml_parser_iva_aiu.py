@@ -1,0 +1,125 @@
+"""Regresion: el IVA de cada linea sale del TaxAmount del XML, no de subtotal x tarifa.
+
+Hallado con FST355 (Conjunto Cerrado Primavera, 2026-01-21): factura con AIU, IVA 19 % solo sobre la utilidad
+del 5 % ($36.285,10). El parser recalculaba 19 % sobre todo el bruto ($725.701,96) y el desglose por tarifa de la
+liquidacion del F-2593 no cuadraba con la cabecera.
+"""
+
+from decimal import Decimal
+
+import pytest
+from django.test import SimpleTestCase
+
+from apps.facturas.models import Factura, ItemFactura
+from services.document_parser.xml_parser.parser import parse_to_dto
+
+
+def _impuesto(base: str, valor: str, tarifa: str = "19.00", esquema: str = "01") -> str:
+    return f"""
+      <cac:TaxTotal>
+        <cbc:TaxAmount currencyID="COP">{valor}</cbc:TaxAmount>
+        <cac:TaxSubtotal>
+          <cbc:TaxableAmount currencyID="COP">{base}</cbc:TaxableAmount>
+          <cbc:TaxAmount currencyID="COP">{valor}</cbc:TaxAmount>
+          <cac:TaxCategory><cbc:Percent>{tarifa}</cbc:Percent>
+            <cac:TaxScheme><cbc:ID>{esquema}</cbc:ID><cbc:Name>IVA</cbc:Name></cac:TaxScheme>
+          </cac:TaxCategory>
+        </cac:TaxSubtotal>
+      </cac:TaxTotal>"""
+
+
+def _linea(n: int, precio: str, impuestos: str) -> str:
+    return f"""
+  <cac:InvoiceLine>
+    <cbc:ID>{n}</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="ZZ">1</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="COP">{precio}</cbc:LineExtensionAmount>
+    {impuestos}
+    <cac:Item><cbc:Description>Linea {n}</cbc:Description></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="COP">{precio}</cbc:PriceAmount></cac:Price>
+  </cac:InvoiceLine>"""
+
+
+def _factura(lineas: str) -> bytes:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
+  xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+  xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+  <cbc:UBLVersionID>UBL 2.1</cbc:UBLVersionID>
+  <cbc:ID>FST355</cbc:ID>
+  <cbc:IssueDate>2026-01-21</cbc:IssueDate>
+  <cbc:InvoiceTypeCode>01</cbc:InvoiceTypeCode>
+  <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme>
+    <cbc:RegistrationName>SINTEL</cbc:RegistrationName><cbc:CompanyID>901123299</cbc:CompanyID>
+  </cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+  <cac:AccountingCustomerParty><cac:Party><cac:PartyTaxScheme>
+    <cbc:RegistrationName>CLIENTE</cbc:RegistrationName><cbc:CompanyID>901761387</cbc:CompanyID>
+  </cac:PartyTaxScheme></cac:Party></cac:AccountingCustomerParty>
+  <cac:LegalMonetaryTotal>
+    <cbc:LineExtensionAmount currencyID="COP">3819484.00</cbc:LineExtensionAmount>
+    <cbc:PayableAmount currencyID="COP">3855769.10</cbc:PayableAmount>
+  </cac:LegalMonetaryTotal>
+  {lineas}
+</Invoice>""".encode()
+
+
+class IvaDeLineaTests(SimpleTestCase):
+    def test_aiu_toma_el_iva_del_xml(self):
+        dto = parse_to_dto(
+            _factura(_linea(1, "3819484.00", _impuesto("190974.20", "36285.10"))), "f.xml"
+        )
+        item = dto["items"][0]
+        self.assertEqual(item["porcentaje_iva"], Decimal("19.00"))
+        self.assertEqual(item["valor_iva"], Decimal("36285.10"))
+        self.assertEqual(item["total"], Decimal("3855769.10"))
+
+    def test_sin_monto_en_la_linea_calcula_subtotal_por_tarifa(self):
+        sin_monto = _impuesto("1000.00", "").replace(
+            '<cbc:TaxAmount currencyID="COP"></cbc:TaxAmount>', ""
+        )
+        dto = parse_to_dto(_factura(_linea(1, "1000.00", sin_monto)), "f.xml")
+        self.assertEqual(dto["items"][0]["valor_iva"], Decimal("190.0000"))
+
+    def test_linea_excluida_sin_iva(self):
+        dto = parse_to_dto(
+            _factura(_linea(1, "500.00", _impuesto("500.00", "40.00", "8.00", "04"))), "f.xml"
+        )
+        self.assertEqual(dto["items"][0]["valor_iva"], Decimal("0"))
+        self.assertEqual(dto["items"][0]["porcentaje_iva"], Decimal("0.00"))
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("valor_iva", "esperado"),
+    [(Decimal("36285.10"), Decimal("36285.10")), (None, Decimal("725701.96"))],
+)
+def test_item_factura_save_respeta_el_iva_del_documento(valor_iva, esperado):
+    factura = Factura.objects.create(
+        numero="AIU-1",
+        prefijo="AIU",
+        consecutivo=1,
+        tipo="FE",
+        estado="ACEPTADA",
+        naturaleza="VENTA",
+        fecha_emision="2026-01-21T10:00:00Z",
+        emisor_nit="901123299",
+        emisor_razon_social="SINTEL",
+        receptor_nit="901761387",
+        receptor_razon_social="CLIENTE",
+        subtotal=Decimal("3819484"),
+        impuestos=Decimal("36285.10"),
+        total=Decimal("3855769.10"),
+        cufe="CUFE-AIU-1-" + "X" * 20,
+    )
+    extra = {} if valor_iva is None else {"valor_iva": valor_iva}
+    item = ItemFactura.objects.create(
+        factura=factura,
+        descripcion="Obra",
+        cantidad=Decimal("1"),
+        valor_unitario=Decimal("3819484"),
+        porcentaje_iva=Decimal("19"),
+        **extra,
+    )
+    item.refresh_from_db()
+    assert item.valor_iva == esperado
+    assert item.total == Decimal("3819484") + esperado

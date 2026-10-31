@@ -354,7 +354,7 @@ def extraer_decimal(
     if resultado is not None and resultado.text:
         try:
             return Decimal(resultado.text.strip())
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
     return default
 
@@ -381,7 +381,7 @@ def extraer_decimal_xpath(
         return default
     try:
         return Decimal(texto)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return default
 
 
@@ -399,7 +399,7 @@ def extraer_entero(
     if resultado is not None and resultado.text:
         try:
             return int(resultado.text.strip())
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
     return default
 
@@ -417,7 +417,7 @@ def extraer_entero_xpath(
         return default
     try:
         return int(texto)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return default
 
 
@@ -1178,8 +1178,10 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                 unidad_medida = "UND"
             valor_unitario = extraer_decimal(item_elem, ".//cac:Price//cbc:PriceAmount", namespaces)
 
-            # IVA del ítem
+            # IVA del ítem: el monto del XML (TaxAmount) manda -- en una factura con AIU el IVA va solo
+            # sobre la utilidad y subtotal x tarifa lo infla (FST355).
             porcentaje_iva = Decimal("0.00")
+            valor_iva = None
             # Usar xpath para TaxSubtotal (soporta local-name())
             tax_subtotal_nodes = _x(
                 item_elem, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"
@@ -1194,12 +1196,16 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                     else None
                 )
                 if tax_category == "01":  # IVA
-                    porcentaje_iva = extraer_decimal(
-                        tax_elem, ".//cbc:Percent", namespaces, Decimal("0.00")
-                    )
-                    break
-            # Si no se encuentra en TaxTotal del item, buscar en el nivel de factura
-            if porcentaje_iva == Decimal("0.00"):
+                    if porcentaje_iva == Decimal("0.00"):
+                        porcentaje_iva = extraer_decimal(
+                            tax_elem, ".//cbc:Percent", namespaces, Decimal("0.00")
+                        )
+                    monto = _x(tax_elem, "./*[local-name()='TaxAmount']/text()")
+                    if monto and monto[0].strip():
+                        valor_iva = (valor_iva or Decimal("0")) + Decimal(monto[0].strip())
+            # Si la linea no trae IVA, se toma la tarifa del nivel de factura -- solo si la linea no tiene
+            # ningun TaxSubtotal: una linea con impuestos propios sin IVA (excluida) no lleva IVA.
+            if porcentaje_iva == Decimal("0.00") and not tax_subtotal_nodes:
                 # Usar xpath para TaxSubtotal a nivel de factura
                 tax_subtotal_nodes = _x(
                     invoice_root, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"
@@ -1259,6 +1265,7 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                     "unidad_medida": unidad_medida,
                     "valor_unitario": valor_unitario,
                     "porcentaje_iva": porcentaje_iva,
+                    "valor_iva": valor_iva,
                     "porcentaje_retefuente": p_retefuente,
                     "valor_retefuente": v_retefuente,
                     "porcentaje_reteica": p_reteica,
@@ -1292,7 +1299,10 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
             emisor_nit_clean = (emisor_nit or "").strip()
             emisor_razon_social_clean = (emisor_razon_social or "").strip()
 
-            if emisor_nit_clean == empresa_nit and emisor_razon_social_clean == empresa_razon_social:
+            if (
+                emisor_nit_clean == empresa_nit
+                and emisor_razon_social_clean == empresa_razon_social
+            ):
                 # La empresa es el emisor de la factura
                 naturaleza = Factura.Naturaleza.VENTA
             else:
@@ -1364,7 +1374,6 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
             "xml_content": xml_text,
         }
 
-
         if not persist:
             return factura_data
 
@@ -1390,6 +1399,7 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                     unidad_medida=item.get("unidad_medida", "UND"),
                     valor_unitario=item.get("valor_unitario", 0),
                     porcentaje_iva=item.get("porcentaje_iva", 0),
+                    valor_iva=item.get("valor_iva"),
                     porcentaje_retefuente=item.get("porcentaje_retefuente", 0),
                     valor_retefuente=item.get("valor_retefuente", 0),
                     porcentaje_reteica=item.get("porcentaje_reteica", 0),

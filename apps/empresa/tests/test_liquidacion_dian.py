@@ -146,15 +146,16 @@ class TestLiquidacionPeriodo:
 
     def test_avisa_si_el_iva_de_cabecera_difiere_de_los_items(self, sede):
         f = _factura(sede, 1, "COMPRA", "100000", "19000")
-        item = _item(f, "19", "100000", "15000")
-        ItemFactura.objects.filter(pk=item.pk).update(
-            valor_iva=Decimal("15000")
-        )  # save() lo recalcula
+        _item(f, "19", "100000", "15000")  # save() respeta el IVA que trae el documento
+        bien = _factura(sede, 2, "COMPRA", "100000", "19000")
+        _item(bien, "19", "100000", "19000")
+        _factura(sede, 3, "COMPRA", "10000", "1900", tipo="NC")  # nota sin items
 
         r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
 
-        assert r["compras"]["diferencia_items"] == Decimal("4000.00")
-        assert any("difiere" in a for a in r["avisos"])
+        assert r["compras"]["diferencia_items"] == Decimal("2100.00")
+        assert r["compras"]["no_cuadran"] == ["LQ-1", "LQ-3 (sin items)"]
+        assert any("difiere" in a and "LQ-1, LQ-3 (sin items)." in a for a in r["avisos"])
 
 
 @pytest.mark.django_db

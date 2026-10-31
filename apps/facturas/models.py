@@ -747,9 +747,12 @@ class ItemFactura(BaseModel):
         self.subtotal = (self.cantidad or Decimal("0.00")) * (
             self.valor_unitario or Decimal("0.00")
         )
-        self.valor_iva = (self.subtotal or Decimal("0.00")) * (
-            (self.porcentaje_iva or Decimal("0.00")) / Decimal("100.00")
-        )
+        # El IVA que trae el documento manda (en una factura con AIU va solo sobre la utilidad); se calcula
+        # subtotal x tarifa solo si no vino (None, o el 0 por defecto con una tarifa mayor que 0).
+        if not self.valor_iva:
+            self.valor_iva = (self.subtotal or Decimal("0.00")) * (
+                (self.porcentaje_iva or Decimal("0.00")) / Decimal("100.00")
+            )
         self.total = (self.subtotal or Decimal("0.00")) + (self.valor_iva or Decimal("0.00"))
         # Heurística simple: unitCode 'ZZ' suele usarse en servicios (ajustable por catálogo propio)
         if self.unidad_medida and self.unidad_medida.upper() in {"ZZ"}:

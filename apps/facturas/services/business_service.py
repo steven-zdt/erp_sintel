@@ -456,7 +456,11 @@ class FacturaBusinessService:
             pu = Decimal(str(linea.get("valor_unitario", "0")))
             pct_iva = Decimal(str(linea.get("porcentaje_iva", "0")))
             sub = cant * pu
-            iva_val = sub * (pct_iva / Decimal("100"))
+            # El IVA del XML manda (AIU: va solo sobre la utilidad); sin el, subtotal x tarifa.
+            iva_xml = linea.get("valor_iva")
+            iva_val = (
+                Decimal(str(iva_xml)) if iva_xml is not None else sub * (pct_iva / Decimal("100"))
+            )
             items_a_crear.append(
                 ItemFactura(
                     factura=factura,
@@ -1210,7 +1214,7 @@ class FacturaBusinessService:
                 unidad_medida=item.get("unidad_medida", "UND"),
                 valor_unitario=item.get("valor_unitario", 0),
                 porcentaje_iva=item.get("porcentaje_iva", 0),
-                valor_iva=item.get("valor_iva", 0),
+                valor_iva=item.get("valor_iva"),
                 porcentaje_retefuente=item.get("porcentaje_retefuente", 0),
                 valor_retefuente=item.get("valor_retefuente", 0),
                 porcentaje_reteiva=item.get("porcentaje_reteiva", 0),

@@ -205,6 +205,35 @@ def _decimal_desde_xml(texto: str | None, default: str = "0.00") -> Decimal:
         return Decimal(default)
 
 
+def _iva_de_linea(line_elem: etree._Element) -> tuple[Decimal, Decimal | None]:
+    """
+    (tarifa, valor) del IVA de una linea UBL. El valor es la suma de los `TaxAmount` de sus TaxSubtotal de IVA
+    (esquema 01): en una factura con AIU el IVA va solo sobre la utilidad, asi que subtotal x tarifa lo infla
+    (FST355: 19 % sobre $3.819.484 = $725.701,96 en vez de los $36.285,10 facturados). None si la linea no
+    trae el monto: entonces se calcula subtotal x tarifa.
+    """
+    porcentaje = Decimal("0.00")
+    valor: Decimal | None = None
+    for ts in xpath(line_elem, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"):
+        tax_id = (
+            text(
+                first(
+                    ts,
+                    ".//*[local-name()='TaxCategory']//*[local-name()='TaxScheme']//*[local-name()='ID']",
+                )
+            )
+            or ""
+        )
+        if tax_id != "01":  # IVA
+            continue
+        if porcentaje == 0:
+            porcentaje = _decimal_desde_xml(text(first(ts, ".//*[local-name()='Percent']")) or "0")
+        monto = text(first(ts, "./*[local-name()='TaxAmount']"))
+        if monto:
+            valor = (valor or Decimal("0")) + _decimal_desde_xml(monto)
+    return porcentaje, valor
+
+
 def _extract_retentions(root: etree._Element) -> dict[str, str]:
     """
     Extrae retenciones (Retefuente, ReteICA, ReteIVA) de un XML UBL.
@@ -536,31 +565,14 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
         )
         codigo = text(sellers_id) or "" if sellers_id is not None else ""
 
-        # IVA del item
-        porcentaje_iva = Decimal("0.00")
-        tax_subtotals = xpath(
-            line_elem, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"
-        )
-        for ts in tax_subtotals:
-            tax_id = (
-                text(
-                    first(
-                        ts,
-                        ".//*[local-name()='TaxCategory']//*[local-name()='TaxScheme']//*[local-name()='ID']",
-                    )
-                )
-                or ""
-            )
-            if tax_id == "01":  # IVA
-                pct_str = text(first(ts, ".//*[local-name()='Percent']")) or "0"
-                porcentaje_iva = _decimal_desde_xml(pct_str)
-                break
+        # IVA del item: el monto del XML manda (AIU); sin monto, subtotal x tarifa
+        porcentaje_iva, iva_xml = _iva_de_linea(line_elem)
 
         cantidad_dec = _decimal_desde_xml(cantidad_str, default="1")
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
 
         subtotal_item = cantidad_dec * valor_unitario_dec
-        iva_item = subtotal_item * porcentaje_iva / Decimal("100")
+        iva_item = iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
         total_item = subtotal_item + iva_item
 
         items.append(
@@ -572,6 +584,7 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
                 "unidad_medida": sanitize_text(unidad_medida),
                 "valor_unitario": valor_unitario_dec,
                 "porcentaje_iva": porcentaje_iva,
+                "valor_iva": iva_item,
                 "subtotal": subtotal_item,
                 "total": total_item,
             }
@@ -847,31 +860,14 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
         )
         codigo = text(sellers_id) or "" if sellers_id is not None else ""
 
-        # IVA del item
-        porcentaje_iva = Decimal("0.00")
-        tax_subtotals = xpath(
-            line_elem, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"
-        )
-        for ts in tax_subtotals:
-            tax_id = (
-                text(
-                    first(
-                        ts,
-                        ".//*[local-name()='TaxCategory']//*[local-name()='TaxScheme']//*[local-name()='ID']",
-                    )
-                )
-                or ""
-            )
-            if tax_id == "01":  # IVA
-                pct_str = text(first(ts, ".//*[local-name()='Percent']")) or "0"
-                porcentaje_iva = _decimal_desde_xml(pct_str)
-                break
+        # IVA del item: el monto del XML manda (AIU); sin monto, subtotal x tarifa
+        porcentaje_iva, iva_xml = _iva_de_linea(line_elem)
 
         cantidad_dec = _decimal_desde_xml(cantidad_str, default="1")
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
 
         subtotal_item = cantidad_dec * valor_unitario_dec
-        iva_item = subtotal_item * porcentaje_iva / Decimal("100")
+        iva_item = iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
         total_item = subtotal_item + iva_item
 
         items.append(
@@ -883,6 +879,7 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
                 "unidad_medida": sanitize_text(unidad_medida),
                 "valor_unitario": valor_unitario_dec,
                 "porcentaje_iva": porcentaje_iva,
+                "valor_iva": iva_item,
                 "subtotal": subtotal_item,
                 "total": total_item,
             }

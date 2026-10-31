@@ -90,6 +90,13 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "iva_neto": _q(iva_neto),
         "por_tarifa": por_tarifa,
         "diferencia_items": _q(iva_neto - iva_items),
+        "no_cuadran": [
+            f["numero"] if f["iva_items"] is not None else f"{f['numero']} (sin items)"
+            for f in validas.annotate(iva_items=Sum("items__valor_iva"))
+            .values("numero", "impuestos", "iva_items")
+            .order_by("fecha_emision", "numero")
+            if abs(f["impuestos"] - (f["iva_items"] or CERO)) > Decimal("1")
+        ],
         "excluidas": base.exclude(estado__in=ESTADOS_VALIDOS).count(),
         "sin_desglose": validas.filter(source_system="DIAN_LISTADO", subtotal=0).count(),
         "_ids": list(validas.values_list("id", flat=True)),
@@ -155,7 +162,9 @@ def liquidacion_periodo(
         .first()
     )
     simple["ultima_tarifa_declarada"] = (
-        {"tarifa": ultima.tarifa, "anio": ultima.anio, "periodo": ultima.periodo} if ultima else None
+        {"tarifa": ultima.tarifa, "anio": ultima.anio, "periodo": ultima.periodo}
+        if ultima
+        else None
     )
 
     avisos = [
@@ -175,9 +184,16 @@ def liquidacion_periodo(
         )
     for nombre, lado in (("ventas", ventas), ("compras", compras)):
         if abs(lado["diferencia_items"]) > Decimal("1"):
+            facturas = lado["no_cuadran"]
+            cuales = (
+                f" Facturas: {', '.join(facturas[:8])}{' y otras' if len(facturas) > 8 else ''}."
+                if facturas
+                else ""
+            )
             avisos.append(
                 f"En {nombre} el IVA de la cabecera difiere del IVA de los items en {lado['diferencia_items']}: "
-                "puede haber otros impuestos en la cabecera o items sin cargar."
+                "el valor declarado usa el de la cabecera (el que tiene la DIAN); el desglose por tarifa puede "
+                "no cuadrar." + cuales
             )
         if lado["sin_desglose"]:
             avisos.append(
