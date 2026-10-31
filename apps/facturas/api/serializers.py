@@ -7,7 +7,7 @@ Serializers para la app facturas.
 
 from decimal import Decimal
 
-from drf_spectacular.utils import extend_schema_field
+from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
 from apps.core.api.utils import UUIDOrPKRelatedField
@@ -324,6 +324,33 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
     impuestos_desglosados = FacturaImpuestoSerializer(many=True, read_only=True)
     valor_en_letras = serializers.SerializerMethodField()
     nota_credito_info = serializers.SerializerMethodField()
+    iva_aiu = serializers.SerializerMethodField(
+        help_text="Factura con AIU: el IVA va solo sobre la utilidad (base_gravable < subtotal)."
+    )
+
+    @extend_schema_field(
+        inline_serializer(
+            "FacturaIvaAiu",
+            {
+                "es_aiu": serializers.BooleanField(),
+                "tarifa": serializers.DecimalField(max_digits=5, decimal_places=2, allow_null=True),
+                "base_gravable": serializers.DecimalField(
+                    max_digits=16, decimal_places=2, allow_null=True
+                ),
+                "porcentaje_gravado": serializers.DecimalField(
+                    max_digits=7, decimal_places=2, allow_null=True
+                ),
+            },
+        )
+    )
+    def get_iva_aiu(self, obj):
+        from apps.facturas.services.aiu import analisis_iva
+
+        datos = analisis_iva(obj)
+        return {
+            k: (str(v) if v is not None and not isinstance(v, bool) else v)
+            for k, v in datos.items()
+        }
 
     # DT-SEDE-02: sede para KPIs por sede
     sede = UUIDOrPKRelatedField(
@@ -359,6 +386,7 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
                 "impuestos_desglosados",
                 "valor_en_letras",
                 "saldo",  # PLAN_SSOT_PAGOS_FACTURACION.md Fase 3: property derivada (total - valor_pagado)
+                "iva_aiu",
             )
         )
         read_only_fields = (

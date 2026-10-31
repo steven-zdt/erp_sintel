@@ -1076,6 +1076,7 @@ class VentaBusinessService:
             except ValidationError as exc:
                 return False, exc.detail, 400
 
+        total_capturado = venta.total_neto  # vincular_factura lo reemplaza por el de la factura
         venta = VentaCRUDService.vincular_factura(venta, factura)
 
         # V-10: la venta vinculada a su factura es la venta facturada: baja el stock de sus
@@ -1094,13 +1095,15 @@ class VentaBusinessService:
                 422,
             )
 
-        # V-11: el total de la venta deberia coincidir con el de la factura; si no, se vincula
-        # igual (la factura es el documento fiscal) pero se advierte la diferencia.
+        # V-11: el total capturado en la venta deberia coincidir con el de la factura; si no, se
+        # vincula igual (la factura es el documento fiscal y la venta toma sus totales) pero se
+        # advierte la diferencia. En una factura con AIU siempre difiere: el IVA va solo sobre la
+        # utilidad.
         venta._advertencias = []
-        if factura.total is not None and abs(venta.total_neto - factura.total) > Decimal("0.01"):
+        if factura.total is not None and abs(total_capturado - factura.total) > Decimal("0.01"):
             venta._advertencias.append(
-                f"El total de la venta ({venta.total_neto}) no coincide con el de la factura "
-                f"({factura.total}); revise la venta o la factura."
+                f"El total capturado en la venta ({total_capturado}) no coincide con el de la "
+                f"factura ({factura.total}); la venta queda con los totales de la factura."
             )
 
         # Bug real encontrado en auditoria (2026-09-26): `vincular_factura()`
@@ -1192,9 +1195,8 @@ class VentaBusinessService:
             },
             items_data=items_data,
         )
-        # Las retenciones configuradas en el cliente se fotografian mientras la venta aun es
-        # BORRADOR; al vincularse queda FACTURADA y ya no se recalcula.
-        VentaRetencionesService.sincronizar(venta)
+        # vincular_factura toma los totales de la factura (AIU) y fotografia las retenciones del
+        # cliente con ellos mientras la venta aun es BORRADOR; despues ya no se recalculan.
         venta = VentaCRUDService.vincular_factura(venta, factura)
 
         # Mismo bug/fix que en vincular_factura_existente() -- propagar la

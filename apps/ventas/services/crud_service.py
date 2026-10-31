@@ -132,7 +132,21 @@ class VentaCRUDService:
     @staticmethod
     @transaction.atomic
     def vincular_factura(venta: Venta, factura) -> Venta:
-        """Asigna la factura generada y pasa estado a FACTURADA_DIAN."""
+        """Asigna la factura generada y pasa estado a FACTURADA_DIAN.
+
+        La factura es el documento fiscal: la venta toma su subtotal, IVA y total. Los items de la venta dan
+        subtotal x tarifa, que en una factura con AIU (IVA solo sobre la utilidad, base con administracion e
+        imprevistos) no es lo facturado: FST355 quedaba con IVA 725.701,96 y total 4.545.185,96 en vez de
+        36.285,10 y 3.855.769,10. Las retenciones se recalculan con esos totales mientras la venta sigue en
+        BORRADOR (despues ya no se recalculan).
+        """
+        from apps.ventas.services.retenciones import VentaRetencionesService
+
+        venta.subtotal = factura.subtotal
+        venta.impuestos = factura.impuestos
+        venta.total_neto = factura.subtotal + factura.impuestos
+        venta.save(update_fields=["subtotal", "impuestos", "total_neto"])
+        VentaRetencionesService.sincronizar(venta)
         venta.factura_asociada = factura
         venta.estado = Venta.Estado.FACTURADA_DIAN
         venta.save(update_fields=["factura_asociada", "estado"])

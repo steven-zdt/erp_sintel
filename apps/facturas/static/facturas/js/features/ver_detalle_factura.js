@@ -296,6 +296,18 @@
             setElement('view_total', data.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
             setElement('view_total_destacado', data.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
 
+            // Factura con AIU: el IVA va solo sobre la utilidad, no sobre el subtotal (FST355)
+            const aiu = data.iva_aiu || {};
+            const aiuEl = d.getElementById('view_iva_aiu');
+            if (aiuEl) {
+                aiuEl.classList.toggle('d-none', !aiu.es_aiu);
+                if (aiu.es_aiu) {
+                    setElement('view_iva_aiu_texto', 'Factura con AIU: el IVA del ' + Number(aiu.tarifa) + ' % va sobre ' +
+                        formatearMoneda(aiu.base_gravable, data.moneda || 'COP') + ' (' + aiu.porcentaje_gravado +
+                        ' % del subtotal), no sobre todo el subtotal.');
+                }
+            }
+
             // Valor en Letras (FST-375 secc. 7/27) -- SIEMPRE generado por
             // backend (FacturaDetailSerializer.get_valor_en_letras), el
             // frontend solo lo muestra, nunca lo calcula.
