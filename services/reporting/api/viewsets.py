@@ -16,10 +16,10 @@ from drf_spectacular.utils import extend_schema
 from rest_framework import status, viewsets
 from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
+from apps.core.api.permissions import IsOperadorOrAdmin
 from services.reporting.api.serializers import (
     ReportExportRequestSerializer,
     ReportQueryRequestSerializer,
@@ -118,10 +118,15 @@ class ReportingViewSet(viewsets.ViewSet):
 
     El alcance se resuelve dentro de ReportQueryEngine.execute() via el
     Scope Engine (services/reporting/scope.py), no en la capa HTTP.
+
+    Hallazgo S4 (memoria.md, auditoria de services): VISOR no accede a ningun dataset -- decision
+    del usuario (2026-10-30), mismo criterio que DIAN ("son cifras contables"). ADMIN/OPERADOR
+    tienen acceso completo (el Reporting Hub es de solo lectura por naturaleza: `query`/`export`
+    nunca escriben, no hay distincion de permisos entre ambos roles).
     """
 
     authentication_classes = [JWTAuthentication, SessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsOperadorOrAdmin]
     # WARNING: BUGFIX: el regex por defecto de DRF para `pk` ([^/.]+) excluye
     # el punto -- dataset_id usa notacion "app.dataset" (ej. "ventas.resumen"),
     # por lo que GET /reporting/<dataset_id>/ nunca resolvia. Confirmado en
