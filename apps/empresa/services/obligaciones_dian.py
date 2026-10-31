@@ -173,6 +173,44 @@ def _presentada(obligacion: Obligacion, periodo: dict[str, Any] | None) -> dict[
     }
 
 
+def bimestres_f2593(hasta: dict[str, Any]) -> dict[str, Any]:
+    """
+    Todos los bimestres del Simple desde el B1 del primer ano con un F-2593 cargado (o del ano del periodo a
+    declarar si no hay ninguno) hasta el ultimo bimestre terminado, cada uno PRESENTADO (PDF cargado en
+    "Declaraciones presentadas") o PENDIENTE. Los pendientes se calculan con el borrador del F-2593; el ERP no
+    presenta nada: el contador lo digita en MUISCA y despues se carga el PDF.
+    """
+    Declaracion = django_apps.get_model("empresa", "DeclaracionDian")
+    cargadas = {
+        (d.anio, d.periodo): d
+        for d in Declaracion.objects.filter(formulario="F-2593").order_by(
+            "fecha_pago", "created_at"
+        )
+    }
+    primer_anio = min([a for a, _p in cargadas] + [hasta["anio"]])
+    filas = []
+    for anio in range(primer_anio, hasta["anio"] + 1):
+        ultimo = hasta["bimestre"] if anio == hasta["anio"] else 6
+        for b in range(1, ultimo + 1):
+            d = cargadas.get((anio, b))
+            filas.append(
+                {
+                    "anio": anio,
+                    "bimestre": b,
+                    "etiqueta": f"{anio}-B{b} ({MESES[2 * b - 2]}-{MESES[2 * b - 1]})",
+                    "estado": "PRESENTADO" if d else "PENDIENTE",
+                    "numero_formulario": d.numero_formulario if d else None,
+                    "fecha_pago": d.fecha_pago.isoformat() if d and d.fecha_pago else None,
+                }
+            )
+    ultima = max(cargadas.items(), default=None)
+    return {
+        "bimestres": filas,
+        "pendientes": sum(1 for f in filas if f["estado"] == "PENDIENTE"),
+        "ultima_tarifa": f"{ultima[1].tarifa}" if ultima and ultima[1].tarifa is not None else None,
+    }
+
+
 def obligaciones_dian(empresa: Empresa, hoy: date | None = None) -> dict[str, Any]:
     hoy = hoy or date.today()
     codigos = _codigos(empresa)
@@ -188,8 +226,14 @@ def obligaciones_dian(empresa: Empresa, hoy: date | None = None) -> dict[str, An
         atendidos.update(origen)
         periodo = periodo_a_declarar(ob.periodicidad, hoy)
         presentada = _presentada(ob, periodo)
+        historial = (
+            bimestres_f2593(periodo)
+            if ob.formulario == "F-2593" and periodo and "bimestre" in periodo
+            else None
+        )
         items.append(
             {
+                "historial": historial,
                 "formulario": ob.formulario,
                 "nombre": ob.nombre,
                 "periodicidad": ob.periodicidad,

@@ -1097,6 +1097,9 @@ class FacturaBusinessService:
                 RetencionesService.crear_retencion(
                     tipo=tipo_retencion,
                     monto=monto,
+                    # Base y tarifa tal como las trae el XML (TaxableAmount / Percent)
+                    base=Decimal(str(totales.get(f"{clave}_base") or 0)),
+                    porcentaje=Decimal(str(totales.get(f"{clave}_porcentaje") or 0)),
                     documento_origen_app="facturas",
                     documento_origen_modelo="Factura",
                     documento_origen_id=factura.id,

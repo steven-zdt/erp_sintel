@@ -112,7 +112,61 @@
     t.appendChild(meta);
     if (ob.detalle) t.appendChild(el('p', 'erp-dian__hint mb-0', ob.detalle));
     pintarContabilidad(t, ob.contabilidad);
+    if (ob.historial) pintarBimestres(t, ob.historial);
     return t;
+  }
+
+  /**
+   * F-2593: todos los bimestres del Simple, presentados (PDF cargado) o pendientes. "Calcular" abre el borrador del
+   * bimestre en la pestaña Borradores; el ERP no presenta: se digita en MUISCA y luego se carga el PDF.
+   */
+  function pintarBimestres(tarjeta, h) {
+    const caja = el('div', 'erp-dian__retenciones');
+    const pendientes = h.pendientes || 0;
+    caja.appendChild(el('div', 'erp-dian__sub', 'Bimestres del Simple · ' +
+      (pendientes ? pendientes + (pendientes === 1 ? ' pendiente' : ' pendientes') : 'todos presentados')));
+    const borradores = w.Sintel.Empresa.DianBorradores && d.getElementById('dian-borradores-tab');
+    const wrap = el('div', 'table-responsive');
+    const tabla = el('table', 'table table-sm align-middle mb-2 erp-dian__tabla');
+    const cab = el('tr');
+    ['Bimestre', 'Estado', ''].forEach((h2) => cab.appendChild(el('th', null, h2)));
+    const thead = el('thead');
+    thead.appendChild(cab);
+    const cuerpo = el('tbody');
+    (h.bimestres || []).slice().reverse().forEach((b) => {
+      const tr = el('tr');
+      tr.appendChild(el('td', 'text-nowrap', b.etiqueta));
+      const est = el('td');
+      if (b.estado === 'PRESENTADO') {
+        est.appendChild(chip('Presentado ' + (b.numero_formulario || '') + (b.fecha_pago ? ' · pago ' + b.fecha_pago : ''), 'erp-dian__chip--ok', 'bi-check-circle-fill'));
+      } else {
+        est.appendChild(chip('Pendiente', 'erp-dian__chip--aviso', 'bi-exclamation-circle-fill'));
+      }
+      tr.appendChild(est);
+      const acc = el('td', 'text-end');
+      if (b.estado === 'PENDIENTE' && borradores) {
+        const btn = el('button', 'btn btn-sm btn-outline-primary text-nowrap');
+        btn.type = 'button';
+        const i = el('i', 'bi bi-calculator me-1');
+        i.setAttribute('aria-hidden', 'true');
+        btn.append(i, d.createTextNode('Calcular'));
+        btn.setAttribute('aria-label', 'Calcular el borrador del F-2593 ' + b.etiqueta);
+        btn.addEventListener('click', () => w.Sintel.Empresa.DianBorradores.calcularF2593(b.anio, b.bimestre, h.ultima_tarifa));
+        acc.appendChild(btn);
+      }
+      tr.appendChild(acc);
+      cuerpo.appendChild(tr);
+    });
+    tabla.append(thead, cuerpo);
+    wrap.appendChild(tabla);
+    caja.appendChild(wrap);
+    if (pendientes) {
+      caja.appendChild(el('p', 'erp-dian__hint mb-0',
+        '«Calcular» arma el borrador casilla por casilla' +
+        (h.ultima_tarifa ? ' con la última tarifa declarada (' + h.ultima_tarifa + ' %; confírmela con el contador)' : '') +
+        '. Se presenta en MUISCA y después se carga el PDF en «Declaraciones presentadas» para que quede como presentado.'));
+    }
+    tarjeta.appendChild(caja);
   }
 
   function pintar(raiz, datos) {

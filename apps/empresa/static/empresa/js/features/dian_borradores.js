@@ -201,7 +201,22 @@
   if (d.readyState === 'loading') d.addEventListener('DOMContentLoaded', iniciar);
   else iniciar();
 
+  /** Abre la pestaña Borradores con un bimestre (desde Obligaciones: "Calcular") y genera su borrador. */
+  function calcularF2593(anio, bimestre, tarifa) {
+    const raiz = d.getElementById('dian-pane-borradores');
+    const pestana = d.getElementById('dian-borradores-tab');
+    if (!raiz || !pestana) return false;
+    iniciar();
+    q(raiz, 'bor-anio').value = String(anio);
+    q(raiz, 'bor-bimestre').value = String(bimestre);
+    if (tarifa && q(raiz, 'bor-tarifa').value === '') q(raiz, 'bor-tarifa').value = tarifa;
+    w.bootstrap.Tab.getOrCreateInstance(pestana).show();
+    raiz.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    generarF2593(raiz);
+    return true;
+  }
+
   w.Sintel = w.Sintel || {};
   w.Sintel.Empresa = w.Sintel.Empresa || {};
-  w.Sintel.Empresa.DianBorradores = { iniciar };
+  w.Sintel.Empresa.DianBorradores = { iniciar, calcularF2593 };
 })(window, document);

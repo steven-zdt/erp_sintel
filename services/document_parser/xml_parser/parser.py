@@ -234,6 +234,12 @@ def _iva_de_linea(line_elem: etree._Element) -> tuple[Decimal, Decimal | None]:
     return porcentaje, valor
 
 
+# Codigo del tributo en WithholdingTaxTotal (Anexo tecnico DIAN, tabla de tributos): 05 ReteIVA, 06 ReteRenta
+# (retencion en la fuente), 07 ReteICA. Hasta 2026-10-31 el ERP tenia 05 y 06 invertidos ("mapeo legacy"):
+# retenciones de renta al 5 % quedaron como ReteIVA y se contabilizaron en la 2367.
+ESQUEMA_RETENCION = {"05": "reteiva", "06": "retefuente", "07": "reteica"}
+
+
 def _extract_retentions(root: etree._Element) -> dict[str, str]:
     """
     Extrae retenciones (Retefuente, ReteICA, ReteIVA) de un XML UBL.
@@ -244,11 +250,9 @@ def _extract_retentions(root: etree._Element) -> dict[str, str]:
     Returns:
         Dict con strings normalizados: {"retefuente": "0.00", "reteica": "0.00", "reteiva": "0.00"}
     """
-    retentions = {
-        "retefuente": Decimal("0.00"),
-        "reteica": Decimal("0.00"),
-        "reteiva": Decimal("0.00"),
-    }
+    montos = {clave: Decimal("0.00") for clave in ESQUEMA_RETENCION.values()}
+    bases = dict(montos)
+    porcentajes: dict[str, Decimal] = {}
 
     # # WARNING: DIAN UBL 2.1: Las retenciones suelen estar en cac:WithholdingTaxTotal
     # local-name() para robustez ante namespaces.
@@ -257,25 +261,22 @@ def _extract_retentions(root: etree._Element) -> dict[str, str]:
         tax_subtotals = xpath(w_tax, ".//*[local-name()='TaxSubtotal']")
         for ts in tax_subtotals:
             tax_scheme_id = text(first(ts, ".//*[local-name()='TaxScheme']//*[local-name()='ID']"))
-            tax_amount_str = text(first(ts, ".//*[local-name()='TaxAmount']"))
-
-            if not tax_scheme_id or not tax_amount_str:
+            tax_amount_str = text(first(ts, "./*[local-name()='TaxAmount']"))
+            clave = ESQUEMA_RETENCION.get(tax_scheme_id or "")
+            if not clave or not tax_amount_str:
                 continue
+            montos[clave] += _decimal_desde_xml(tax_amount_str)
+            bases[clave] += _decimal_desde_xml(text(first(ts, "./*[local-name()='TaxableAmount']")))
+            pct = text(first(ts, ".//*[local-name()='Percent']"))
+            if pct and clave not in porcentajes:
+                porcentajes[clave] = _decimal_desde_xml(pct)
 
-            amount = _decimal_desde_xml(tax_amount_str)
-
-            # # WARNING: SINTEL v2.62: Mantenemos mapeo legacy del proyecto (ubl_parser.py):
-            # 05 -> Retefuente (DIAN dice ReteIVA)
-            # 06 -> ReteIVA (DIAN dice Retefuente)
-            # 07 -> ReteICA
-            if tax_scheme_id == "05":
-                retentions["retefuente"] += amount
-            elif tax_scheme_id == "06":
-                retentions["reteiva"] += amount
-            elif tax_scheme_id == "07":
-                retentions["reteica"] += amount
-
-    return {k: f"{v:.2f}" for k, v in retentions.items()}
+    salida = {k: f"{v:.2f}" for k, v in montos.items()}
+    for clave in montos:
+        if montos[clave]:
+            salida[f"{clave}_base"] = f"{bases[clave]:.2f}"
+            salida[f"{clave}_porcentaje"] = f"{porcentajes.get(clave, Decimal('0')):.3f}"
+    return salida
 
 
 def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
@@ -572,7 +573,9 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
 
         subtotal_item = cantidad_dec * valor_unitario_dec
-        iva_item = iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
+        iva_item = (
+            iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
+        )
         total_item = subtotal_item + iva_item
 
         items.append(
@@ -867,7 +870,9 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
 
         subtotal_item = cantidad_dec * valor_unitario_dec
-        iva_item = iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
+        iva_item = (
+            iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
+        )
         total_item = subtotal_item + iva_item
 
         items.append(

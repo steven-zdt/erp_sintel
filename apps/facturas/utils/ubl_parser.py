@@ -892,9 +892,10 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                     sub_node, ".//*[local-name()='TaxScheme']//*[local-name()='ID']", namespaces
                 )
                 valor = extraer_decimal(sub_node, ".//*[local-name()='TaxAmount']", namespaces)
-                if scheme_id == "05":  # Retefuente
+                # Codigos DIAN: 05 ReteIVA, 06 ReteRenta (retefuente), 07 ReteICA
+                if scheme_id == "06":  # Retefuente
                     retefuente += valor
-                elif scheme_id == "06":  # ReteIVA
+                elif scheme_id == "05":  # ReteIVA
                     reteiva += valor
                 elif scheme_id == "07":  # ReteICA
                     reteica += valor
@@ -1247,10 +1248,10 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                 )
                 amount = extraer_decimal(w_node, ".//*[local-name()='TaxAmount']", namespaces)
 
-                if scheme_id == "05":
+                if scheme_id == "06":  # ReteRenta (retefuente); 05 = ReteIVA
                     p_retefuente = percent
                     v_retefuente = amount
-                elif scheme_id == "06":
+                elif scheme_id == "05":
                     pass
                 elif scheme_id == "07":
                     p_reteica = percent
@@ -1590,24 +1591,27 @@ def parse_ubl_to_dict(
                 scheme_id = scheme_id_nodes[0].strip().upper() if scheme_id_nodes else ""
                 scheme_name = scheme_name_nodes[0].strip().upper() if scheme_name_nodes else ""
 
+                # Codigos DIAN: 01 IVA, 04 INC, 05 ReteIVA, 06 ReteRenta, 07 ReteICA. Las retenciones se
+                # revisan antes que el IVA ("RETEIVA" contiene "IVA").
                 tipo_impuesto = "OTRO"
-                if scheme_id == "01" or "IVA" in scheme_name:
-                    tipo_impuesto = "IVA"
-                elif scheme_id == "03" or "INC" in scheme_name or "CONSUMO" in scheme_name:
-                    tipo_impuesto = "INC"
-                elif (
-                    scheme_id == "05"
+                if (
+                    scheme_id == "06"
                     or "RETEFUENTE" in scheme_name
+                    or "RETERENTA" in scheme_name
                     or "RETENCION EN LA FUENTE" in scheme_name
                 ):
                     tipo_impuesto = "RETEFUENTE"
                 elif (
-                    scheme_id == "06"
+                    scheme_id == "05"
                     or "RETEIVA" in scheme_name
                     or "RETENCION DE IVA" in scheme_name
                     or "RETENCION IVA" in scheme_name
                 ):
                     tipo_impuesto = "RETEIVA"
+                elif scheme_id == "01" or "IVA" in scheme_name:
+                    tipo_impuesto = "IVA"
+                elif scheme_id == "04" or "INC" in scheme_name or "CONSUMO" in scheme_name:
+                    tipo_impuesto = "INC"
                 elif (
                     scheme_id == "07"
                     or "RETEICA" in scheme_name
@@ -1641,13 +1645,13 @@ def parse_ubl_to_dict(
             "total": total,
             "retefuente": extraer_decimal_xpath(
                 invoice_root,
-                ".//*[local-name()='WithholdingTaxTotal']//*[local-name()='TaxScheme'][*[local-name()='ID']='05']/../..//*[local-name()='TaxAmount']/text()",
+                ".//*[local-name()='WithholdingTaxTotal']//*[local-name()='TaxScheme'][*[local-name()='ID']='06']/../..//*[local-name()='TaxAmount']/text()",
                 namespaces,
                 Decimal("0.00"),
             ),
             "reteiva": extraer_decimal_xpath(
                 invoice_root,
-                ".//*[local-name()='WithholdingTaxTotal']//*[local-name()='TaxScheme'][*[local-name()='ID']='06']/../..//*[local-name()='TaxAmount']/text()",
+                ".//*[local-name()='WithholdingTaxTotal']//*[local-name()='TaxScheme'][*[local-name()='ID']='05']/../..//*[local-name()='TaxAmount']/text()",
                 namespaces,
                 Decimal("0.00"),
             ),

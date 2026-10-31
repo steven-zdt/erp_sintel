@@ -64,6 +64,51 @@ class TestObligacionesDian:
         assert r["ultimo_digito_nit"] == "9"
         assert all(o["vencimiento"] is None for o in r["obligaciones"])
 
+    def test_f2593_lista_los_bimestres_presentados_y_pendientes(self, empresa_simple):
+        from apps.empresa.models import DeclaracionDian
+
+        for periodo in (1, 2):
+            DeclaracionDian.objects.create(
+                empresa=empresa_simple,
+                formulario="F-2593",
+                anio=2025,
+                periodo=periodo,
+                numero_formulario=f"2593-2025-{periodo}",
+                tarifa="2.00",
+                valores={},
+                archivo=f"declaraciones/2025-{periodo}.pdf",
+                sha256=f"{periodo}".ljust(64, "0"),
+            )
+
+        r = obligaciones_dian(empresa_simple, hoy=date(2026, 10, 27))
+        h = next(o for o in r["obligaciones"] if o["formulario"] == "F-2593")["historial"]
+
+        # desde 2025-B1 (primer F-2593 cargado) hasta 2026-B4 (ultimo bimestre terminado)
+        assert [(b["anio"], b["bimestre"]) for b in h["bimestres"]][0] == (2025, 1)
+        assert [(b["anio"], b["bimestre"]) for b in h["bimestres"]][-1] == (2026, 4)
+        assert len(h["bimestres"]) == 10
+        assert [b["estado"] for b in h["bimestres"][:3]] == [
+            "PRESENTADO",
+            "PRESENTADO",
+            "PENDIENTE",
+        ]
+        assert h["bimestres"][0]["numero_formulario"] == "2593-2025-1"
+        assert h["pendientes"] == 8
+        assert h["ultima_tarifa"] == "2.00"
+        otras = [o for o in r["obligaciones"] if o["formulario"] != "F-2593"]
+        assert all(o["historial"] is None for o in otras)
+
+    def test_f2593_sin_formularios_cargados_arranca_en_el_anio_actual(self, empresa_simple):
+        r = obligaciones_dian(empresa_simple, hoy=date(2026, 10, 27))
+        h = next(o for o in r["obligaciones"] if o["formulario"] == "F-2593")["historial"]
+        assert [b["etiqueta"] for b in h["bimestres"]] == [
+            "2026-B1 (ene-feb)",
+            "2026-B2 (mar-abr)",
+            "2026-B3 (may-jun)",
+            "2026-B4 (jul-ago)",
+        ]
+        assert h["pendientes"] == 4 and h["ultima_tarifa"] is None
+
     def test_estado_de_la_contabilidad_del_f350(self, empresa_simple):
         PeriodoContable.objects.create(
             periodo="2026-09", fecha_inicio="2026-09-01", fecha_fin="2026-09-30", estado="CERRADO"
