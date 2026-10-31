@@ -65,6 +65,12 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
               <i class="bi bi-clock-history me-2"></i>Historial de ingestas
             </button>
           </li>
+          <li>
+            <button type="button" class="dropdown-item" id="btn-pdf-sin-xml" data-action="pdf-sin-xml"
+                    title="Facturas o notas que llegaron al correo solo en PDF, sin su XML: no se cargan solas, hay que pedirle el XML al emisor">
+              <i class="bi bi-file-earmark-pdf me-2"></i>PDF de factura sin XML
+            </button>
+          </li>
           {% endif %}
           <li>
             <button type="button" class="dropdown-item" data-bs-toggle="modal" data-bs-target="#modal-fac-plantillas">
@@ -273,6 +279,24 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
   </div>
   <div class="offcanvas-body p-0">
     <div id="detalle-ingesta-list" class="list-group list-group-flush"></div>
+  </div>
+</div>
+
+{# 2026-10-31: Offcanvas "PDF de factura sin XML" -- facturas/notas que llegaron al correo sin su XML UBL. #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-pdf-sin-xml"
+     aria-labelledby="offcanvasPdfSinXmlLabel" style="width: 440px;">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="offcanvasPdfSinXmlLabel">
+      <i class="bi bi-file-earmark-pdf me-2"></i>PDF de factura sin XML
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body p-0">
+    <p class="small text-muted px-3 pt-3 mb-0">
+      Documentos que llegaron al correo en PDF, sin su XML UBL. Un PDF nunca crea una factura por sí
+      solo (la fuente fiscal es el XML): hay que pedirle el XML real al emisor.
+    </p>
+    <div id="pdf-sin-xml-list" class="list-group list-group-flush"></div>
   </div>
 </div>
 {% endif %}

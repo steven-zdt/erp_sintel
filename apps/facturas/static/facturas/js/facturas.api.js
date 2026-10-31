@@ -342,6 +342,20 @@
   }
 
   /**
+   * PDF de factura/nota que llegaron al correo sin su XML (nunca crean una factura,
+   * solo se listan para pedirle el XML real al emisor). GET ingesta-correo/pdf-sin-xml/,
+   * config_uuid del buzon es obligatorio.
+   * @param {string} configId - uuid de MailInboxConfig
+   * @returns {Promise<{ok: boolean, status: number, data: any}>}
+   */
+  async function listPdfSinXml(configId) {
+    return await Http.request(
+      'GET',
+      `${API_BASE}/facturas/ingesta-correo/pdf-sin-xml/?config_uuid=${encodeURIComponent(configId)}&page_size=200`
+    );
+  }
+
+  /**
    * MAIL-18: detalle por documento de una ejecucion de ingesta (DocumentProcessing).
    * @param {string} runId - uuid de MailIngestionRun
    * @returns {Promise<{ok: boolean, status: number, data: any}>}
@@ -516,6 +530,7 @@
       listMailConfigs,
       listMailRuns,
       listRunDocuments,  // MAIL-18: detalle por documento de una ejecucion
+      listPdfSinXml,  // 2026-10-31: facturas/notas que llegaron en PDF sin su XML
       // Busqueda por rango de fechas sin truncamiento + staging de candidatos
       searchMailCandidates,
       getMailRunDetail,

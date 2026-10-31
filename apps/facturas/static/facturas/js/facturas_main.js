@@ -2083,6 +2083,15 @@
                 await abrirHistorialIngestas();
                 return;
             }
+
+            // 2026-10-31: "PDF de factura sin XML" -- pide el buzón (igual que sincronizar) y lista
+            const btnPdfSinXml = e.target.closest('[data-action="pdf-sin-xml"], #btn-pdf-sin-xml');
+            if (btnPdfSinXml) {
+                e.preventDefault();
+                e.stopPropagation();
+                await abrirPdfSinXml();
+                return;
+            }
         };
 
         toolbar.addEventListener('click', toolbar._toolbarClickHandler);
@@ -2109,6 +2118,26 @@
         CANCELED: { icon: 'bi-slash-circle-fill', color: 'text-muted', label: 'Cancelado' },
         CANCEL_REQUESTED: { icon: 'bi-hourglass-split', color: 'text-muted', label: 'Cancelando...' },
         ABORTED: { icon: 'bi-x-circle-fill', color: 'text-danger', label: 'Abortado' },
+    };
+
+    /**
+     * Estados de MailIngestionCandidate (2026-10-31): distintos de ESTADO_ICONOS, que son de
+     * DocumentProcessing/MailIngestionRun. Un candidato que sigue en la bandeja nunca llega a
+     * tener DocumentProcessing (solo se crea al pulsar "Cargar"), por eso el detalle de un run
+     * usa este mapa, no el de arriba.
+     */
+    const CANDIDATO_ESTADO_ICONOS = {
+        DETECTED: { icon: 'bi-hourglass-split', color: 'text-muted', label: 'Detectado' },
+        READY: { icon: 'bi-inbox-fill', color: 'text-primary', label: 'En la bandeja de pendientes' },
+        PROCESSING: { icon: 'bi-arrow-repeat', color: 'text-primary', label: 'Procesando' },
+        IMPORTED: { icon: 'bi-check-circle-fill', color: 'text-success', label: 'Importado' },
+        ALREADY_IMPORTED: { icon: 'bi-check-circle-fill', color: 'text-success', label: 'Ya estaba importado' },
+        DUPLICATE: { icon: 'bi-arrow-repeat', color: 'text-info', label: 'Ya existía' },
+        REQUIRES_REVIEW: { icon: 'bi-exclamation-triangle-fill', color: 'text-warning', label: 'Requiere revisión' },
+        REJECTED: { icon: 'bi-x-circle-fill', color: 'text-danger', label: 'Rechazado' },
+        FAILED: { icon: 'bi-x-circle-fill', color: 'text-danger', label: 'Error' },
+        UNSUPPORTED_FORMAT: { icon: 'bi-file-earmark-x-fill', color: 'text-muted', label: 'Formato no soportado' },
+        IGNORED: { icon: 'bi-eye-slash-fill', color: 'text-muted', label: 'Retirado de la bandeja' },
     };
 
     /**
@@ -2200,7 +2229,12 @@
     }
 
     /**
-     * MAIL-18: abre el offcanvas de detalle por documento (DocumentProcessing) de un run.
+     * MAIL-18 (corregido 2026-10-31): abre el offcanvas de detalle de un run mostrando sus
+     * CANDIDATOS (MailIngestionCandidate), no solo lo ya importado. Antes consultaba
+     * listRunDocuments() (DocumentProcessing, que SOLO se crea al pulsar "Cargar" en la
+     * bandeja) y decia "Sin documentos registrados para esta ejecucion" aunque la busqueda
+     * hubiera encontrado candidatos reales esperando revision -- el buzon si se revisaba
+     * completo, el panel solo mostraba mal el resultado.
      */
     async function abrirDetalleIngesta(runId) {
         const listEl = d.getElementById('detalle-ingesta-list');
@@ -2213,35 +2247,97 @@
 
         listEl.innerHTML = '<div class="text-center text-muted p-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Cargando...</div>';
 
-        const res = await w.facturasAPI.listRunDocuments(runId);
+        const res = await w.facturasAPI.listRunCandidates(runId, { page_size: 200 });
         if (!res.ok) {
             listEl.innerHTML = `<div class="text-center text-danger p-4">Error al cargar detalle: ${_escapeHtml(res.data?.detail || res.status)}</div>`;
             return;
         }
 
-        const docs = res.data?.results || res.data || [];
-        if (docs.length === 0) {
-            // Un run fallido (p. ej. buzon inalcanzable) no tiene documentos: mostrar el motivo.
+        const candidatos = res.data?.results || res.data || [];
+        if (candidatos.length === 0) {
+            // Nada que encontrar en el rango, o el buzon fallo (p. ej. inalcanzable): mostrar el motivo.
             const runRes = await w.facturasAPI.getMailRunDetail(runId);
             const motivo = runRes.ok ? runRes.data?.summary?.error : '';
-            listEl.innerHTML = '<div class="text-center text-muted p-4">Sin documentos registrados para esta ejecución.</div>' +
+            listEl.innerHTML = '<div class="text-center text-muted p-4">No se encontró ningún documento en esta búsqueda.</div>' +
                 (motivo ? `<div class="small text-danger px-4 pb-4">${_escapeHtml(motivo)}</div>` : '');
             return;
         }
 
-        listEl.innerHTML = docs.map((doc) => {
-            const estado = ESTADO_ICONOS[doc.status] || ESTADO_ICONOS.PENDING;
-            const titulo = _escapeHtml(doc.numero ? `Factura ${doc.numero}` : (doc.filename || 'Documento'));
-            const filename = _escapeHtml(doc.filename);
-            const errorMsg = _escapeHtml(doc.error_message);
+        const pendientes = candidatos.filter((c) => c.cargable).length;
+        const aviso = pendientes
+            ? `<div class="small text-muted px-3 pt-3 pb-1">${pendientes} de estos sigue${pendientes === 1 ? '' : 'n'} pendiente${pendientes === 1 ? '' : 's'} de revisar y cargar desde la Bandeja de pendientes del correo.</div>`
+            : '';
+
+        // Estados ya resueltos sin problema: "no se puede cargar" ahi es obvio (ya se cargo
+        // o ya existia), mostrarlo como aviso confundiria con un error real.
+        const SIN_PROBLEMA = new Set(['IMPORTED', 'ALREADY_IMPORTED', 'DUPLICATE']);
+
+        listEl.innerHTML = aviso + candidatos.map((c) => {
+            const estado = CANDIDATO_ESTADO_ICONOS[c.status] || CANDIDATO_ESTADO_ICONOS.DETECTED;
+            const titulo = _escapeHtml(c.numero || c.source_filename || 'Documento');
+            const emisor = _escapeHtml(c.emisor_razon_social);
+            const filename = _escapeHtml(c.source_filename);
+            const mostrarMotivo = !c.cargable && !SIN_PROBLEMA.has(c.status) && (c.motivo_no_cargable || c.validation_message);
+            const motivo = _escapeHtml(c.motivo_no_cargable || c.validation_message);
             return `
               <div class="list-group-item py-3">
                 <div class="d-flex justify-content-between align-items-start">
                   <span class="fw-semibold">${titulo}</span>
                   <span class="${estado.color}"><i class="bi ${estado.icon} me-1"></i>${estado.label}</span>
                 </div>
-                ${doc.filename ? `<div class="small text-muted">${filename}</div>` : ''}
-                ${doc.error_message ? `<div class="small text-danger mt-1">${errorMsg}</div>` : ''}
+                ${c.emisor_razon_social ? `<div class="small text-muted">${emisor}</div>` : ''}
+                ${c.source_filename ? `<div class="small text-muted">${filename}</div>` : ''}
+                ${mostrarMotivo ? `<div class="small text-warning mt-1">${motivo}</div>` : ''}
+              </div>
+            `;
+        }).join('');
+    }
+
+    /**
+     * 2026-10-31: abre el offcanvas "PDF de factura sin XML" -- pide el buzón (reutiliza
+     * resolverConfigBuzonActivo(), la misma eleccion de "Buscar facturas en el correo") y
+     * lista los PDF que el motor clasifico como factura/nota pero sin XML que los respalde
+     * (apps/facturas/services/mail_inventory_service.py::pdfs_sin_xml). Un PDF nunca crea
+     * una factura: esto es solo para saber a quien pedirle el XML real.
+     */
+    async function abrirPdfSinXml() {
+        const listEl = d.getElementById('pdf-sin-xml-list');
+        const offcanvasEl = d.getElementById('offcanvas-pdf-sin-xml');
+        if (!listEl || !offcanvasEl) return;
+
+        const elegido = await resolverConfigBuzonActivo();
+        if (!elegido) return;
+
+        if (w.Sintel && w.Sintel.Core && typeof w.Sintel.Core.mostrarOffcanvasSeguro === 'function') {
+            w.Sintel.Core.mostrarOffcanvasSeguro(offcanvasEl);
+        }
+        listEl.innerHTML = '<div class="text-center text-muted p-4"><div class="spinner-border spinner-border-sm me-2" role="status"></div>Cargando...</div>';
+
+        const res = await w.facturasAPI.listPdfSinXml(elegido.configId);
+        if (!res.ok) {
+            listEl.innerHTML = `<div class="text-center text-danger p-4">Error al cargar: ${_escapeHtml(res.data?.detail || res.data?.message || res.status)}</div>`;
+            return;
+        }
+
+        const items = res.data?.results || res.data || [];
+        if (items.length === 0) {
+            listEl.innerHTML = `<div class="text-center text-muted p-4">Sin PDF de factura pendientes en ${_escapeHtml(elegido.config.email_address || elegido.config.nombre || 'este buzón')}.</div>`;
+            return;
+        }
+
+        listEl.innerHTML = items.map((it) => {
+            const titulo = _escapeHtml(it.detected_number || it.filename || 'Documento');
+            const remitente = _escapeHtml(it.remitente);
+            const filename = _escapeHtml(it.filename);
+            const fecha = _fmtFecha(it.received_at);
+            return `
+              <div class="list-group-item py-3">
+                <div class="d-flex justify-content-between align-items-start">
+                  <span class="fw-semibold">${titulo}</span>
+                  <span class="small text-muted">${fecha}</span>
+                </div>
+                ${it.remitente ? `<div class="small text-muted">${remitente}</div>` : ''}
+                <div class="small text-muted">${filename}</div>
               </div>
             `;
         }).join('');
