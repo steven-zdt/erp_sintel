@@ -14,6 +14,8 @@ sigue con el siguiente modelo de la lista.
 #>
 
 # Modelos gratuitos de OpenCode, en orden de preferencia (opencode models | grep free).
+# Al final, respaldo local (LM Studio en 192.168.2.15, ver opencode.jsonc global) para cuando
+# los 9 anteriores agoten su cuota el mismo dia (verificado 2026-10-31).
 $script:ModelosGratuitos = @(
     "opencode/big-pickle",
     "opencode/deepseek-v4.1-flash-free",
@@ -23,7 +25,8 @@ $script:ModelosGratuitos = @(
     "opencode/nemotron-3.5-super-vl-free",
     "opencode/nemotron-3.5-lightning-free",
     "opencode/beam-free",
-    "opencode/flint-40b-free"
+    "opencode/flint-40b-free",
+    "lmstudio/qwen2.5-coder-7b-instruct"
 )
 
 function Get-OpencodeExe {
