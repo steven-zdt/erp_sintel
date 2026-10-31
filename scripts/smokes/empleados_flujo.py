@@ -37,6 +37,7 @@ APR = "/api/v1/dashboard/aprobaciones/"
 MES = f"{ANIO}-06"
 MES_ANULAR = f"{ANIO}-08"
 MES_LIBRE = f"{ANIO}-07"
+OTRO_ADMIN_EMAIL = f"{TAG}-otro-admin@sintel.local".lower()
 
 
 def _m(label):
@@ -84,6 +85,9 @@ def _limpiar(vistos: set[str] | None = None):
         lambda: _m("empleados.Contrato").filter(**docs),
         lambda: _m("empleados.Empleado").filter(numero_documento__startswith=TAG),
         lambda: _m("empleados.ResolucionDIAN").filter(numero_resolucion__startswith=TAG),
+        # Hallazgo A7 (2026-10-30): nomina ya no se autoaprueba -- "otro_admin" (ver run())
+        # aprueba de verdad en el Centro de Aprobaciones.
+        lambda: _m("usuarios.User").filter(email=OTRO_ADMIN_EMAIL),
     ]
     for _ in range(4):
         pendientes = []
@@ -157,6 +161,19 @@ def run(ctx):
     empresa = Empresa.get_solo() if hasattr(Empresa, "get_solo") else None
     if not chk("hay Empresa con NIT (requisito de la nomina electronica)", empresa and empresa.nit):
         return
+
+    # Hallazgo A7 (2026-10-30): el motor generico de aprobaciones ya no permite
+    # aprobador == solicitante -- nomina ya no se autoaprueba al enviarla un ADMIN; un
+    # segundo ADMIN aprueba de verdad en el Centro de Aprobaciones. `get_or_create` en el
+    # manager base deja `username` vacio (colisiona con su UNIQUE) -- hay que pasar por
+    # `create_user`, que lo genera solo.
+    from django.contrib.auth import get_user_model
+
+    otro_admin = get_user_model().objects.filter(email__iexact=OTRO_ADMIN_EMAIL).first()
+    if otro_admin is None:
+        otro_admin = get_user_model().objects.create_user(
+            email=OTRO_ADMIN_EMAIL, password=ctx._clave, rol="ADMIN"
+        )
 
     # ---- Lectura: anonimo 401; VISOR solo ve empleados y resoluciones (la nomina trae salarios: 403) ----
     for ruta in (BASE, CON, DEV, RES, LIQ, PER):
@@ -662,13 +679,23 @@ def run(ctx):
     chk("nomina enviar-revision VISOR 403", r.status_code == 403, r.status_code)
     r = api("post", url_d1 + "enviar-revision/", ctx.admin)
     chk("nomina enviar-revision 200", r.status_code == 200, r.text[:300])
-    # Politica de aprobacion: lo que envia un ADMIN queda aprobado solo (la solicitud se cierra APROBADA)
+    # Hallazgo A7 (2026-10-30): nomina ya NO se autoaprueba (la politica "ADMIN autoaprueba lo
+    # que envia" quedo bloqueada por el motor generico, decision del usuario) -- la solicitud
+    # queda PENDIENTE y la aprueba de verdad un segundo ADMIN en el Centro de Aprobaciones.
     solicitud = (
         _m("approvals.SolicitudAprobacion")
-        .filter(objeto_uuid=d1["uuid"], estado="APROBADA")
+        .filter(objeto_uuid=d1["uuid"], estado="PENDIENTE")
         .first()
     )
-    if chk("nomina enviada por ADMIN: solicitud APROBADA (politica)", solicitud is not None):
+    if chk("nomina enviada por ADMIN queda PENDIENTE (A7)", solicitud is not None):
+        r = api("post", f"{APR}{solicitud.uuid}/aprobar/", ctx.admin, json={"observacion": TAG})
+        chk(
+            "el propio ADMIN no puede aprobarla (A7)",
+            r.status_code == 403 and r.json().get("error") == "autoaprobacion_no_permitida",
+            f"{r.status_code} {r.text[:200]}",
+        )
+        r = api("post", f"{APR}{solicitud.uuid}/aprobar/", otro_admin, json={"observacion": TAG})
+        chk("otro ADMIN si la aprueba", r.status_code == 200, r.text[:300])
         d1c = _json(api("get", url_d1, ctx.admin))
         chk("nomina queda APROBADO", d1c.get("estado_pago") == "APROBADO", d1c.get("estado_pago"))
         r = api("post", url_d1 + "enviar-revision/", ctx.admin)

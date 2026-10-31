@@ -110,6 +110,28 @@ class TestDevengoAprobacionPagoIndividual(APITestCase):
         type(self.user).objects.filter(pk=self.user.pk).update(rol=rol)
         self.user.refresh_from_db()
 
+    def _aprobar_con_otro_admin(self, solicitud_uuid):
+        """Hallazgo A7 (2026-10-30): el motor generico ya no permite
+        aprobador == solicitante -- estos tests enviaban y aprobaban con el
+        mismo `self.user` (son pruebas de la mecanica del Centro de
+        Aprobaciones, no de la politica ADMIN/OPERADOR, que vive en
+        test_politica_aprobacion_nomina.py); aprueban con un segundo ADMIN."""
+        from django.test import Client
+
+        if not hasattr(self, "_otro_admin_client"):
+            from django.contrib.auth import get_user_model
+
+            otro = get_user_model().objects.create_user(
+                email="otro-admin-devengo@sintel.co", password="x-Clave-123", rol="ADMIN"
+            )
+            client = Client()
+            client.force_login(otro)
+            self._otro_admin_client = client
+        return self._otro_admin_client.post(
+            f"{self.URL_APROBACIONES}{solicitud_uuid}/aprobar/",
+            content_type="application/json",
+        )
+
     def _solicitud_pendiente(self):
         from apps.approvals.models import SolicitudAprobacion
 
@@ -131,7 +153,7 @@ class TestDevengoAprobacionPagoIndividual(APITestCase):
         self.assertEqual(res_rev.data["estado_pago"], "PENDIENTE")
 
         solicitud = self._solicitud_pendiente()
-        res_aprob = self.tpost(f"{self.URL_APROBACIONES}{solicitud.uuid}/aprobar/")
+        res_aprob = self._aprobar_con_otro_admin(solicitud.uuid)
         self.assertJSONResponse(res_aprob, status.HTTP_200_OK)
 
         devengo = Devengo.objects.get(uuid=self.devengo_uuid)
@@ -172,9 +194,7 @@ class TestDevengoAprobacionPagoIndividual(APITestCase):
         detail_url = f"{self.URL_DEVENGOS}{self.devengo_uuid}/"
         self.tpost(f"{detail_url}enviar-revision/")
         solicitud = self._solicitud_pendiente()
-        self.assertJSONResponse(
-            self.tpost(f"{self.URL_APROBACIONES}{solicitud.uuid}/aprobar/"), status.HTTP_200_OK
-        )
+        self.assertJSONResponse(self._aprobar_con_otro_admin(solicitud.uuid), status.HTTP_200_OK)
         self.assertJSONResponse(self.tpost(f"{detail_url}marcar-pagado/"), status.HTTP_200_OK)
 
         res2 = self.tpost(f"{detail_url}marcar-pagado/")
@@ -200,7 +220,7 @@ class TestDevengoAprobacionPagoIndividual(APITestCase):
         self.tpost(f"{detail_url}enviar-revision/")
         solicitud = self._solicitud_pendiente()
 
-        res1 = self.tpost(f"{self.URL_APROBACIONES}{solicitud.uuid}/aprobar/")
+        res1 = self._aprobar_con_otro_admin(solicitud.uuid)
         self.assertJSONResponse(res1, status.HTTP_200_OK)
 
         devengo = Devengo.objects.get(uuid=self.devengo_uuid)
@@ -208,7 +228,7 @@ class TestDevengoAprobacionPagoIndividual(APITestCase):
 
         # Doble clic / reintento de red: la 2a aprobacion sobre la misma
         # solicitud (ya no PENDIENTE) no debe lanzar error ni recalcular.
-        res2 = self.tpost(f"{self.URL_APROBACIONES}{solicitud.uuid}/aprobar/")
+        res2 = self._aprobar_con_otro_admin(solicitud.uuid)
         self.assertJSONResponse(res2, status.HTTP_200_OK)
 
         devengo = Devengo.objects.get(uuid=self.devengo_uuid)
@@ -328,7 +348,7 @@ class TestDevengoAprobacionPagoIndividual(APITestCase):
             estado=SolicitudAprobacion.Estado.PENDIENTE,
         )
         self.assertJSONResponse(
-            self.tpost(f"{self.URL_APROBACIONES}{solicitud_periodo.uuid}/aprobar/"),
+            self._aprobar_con_otro_admin(solicitud_periodo.uuid),
             status.HTTP_200_OK,
         )
         self.assertJSONResponse(self.tpost(f"{detail_periodo}marcar-pagado/"), status.HTTP_200_OK)

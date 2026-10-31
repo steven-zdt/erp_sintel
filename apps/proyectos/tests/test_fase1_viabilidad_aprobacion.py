@@ -216,12 +216,16 @@ class TestGateAprobacionInicio:
     """Seccion 34/87 del plan: 'No hay Planeacion sin aprobacion del Inicio economico.'"""
 
     @pytest.fixture(autouse=True)
-    def setup(self, tenant1, usuario_admin):
+    def setup(self, tenant1, usuario_admin, usuario_operador):
         self.empresa = Empresa.objects.first()
         # En el CRM el fixture de tenant creaba un TenantProfile; aqui el
         # solicitante de la SolicitudAprobacion (FK obligatoria) es el Perfil
         # del admin.
         self.usuario, _ = Perfil.objects.get_or_create(user=usuario_admin)
+        # Hallazgo A7 (2026-10-30): el motor generico ya no permite
+        # aprobador == solicitante -- un segundo perfil para aprobar de
+        # verdad en los tests que no estan probando ese bloqueo en si.
+        self.otro_aprobador, _ = Perfil.objects.get_or_create(user=usuario_operador)
         self.proyecto = orchestrate_create_proyecto(
             {"nombre": "Proyecto Gate Test", "tipo_servicio": "PROYECTO_INTEGRAL"}
         )
@@ -239,7 +243,7 @@ class TestGateAprobacionInicio:
             proyecto=self.proyecto, usuario=self.usuario
         )
         ok, solicitud, _ = ProyectoInicioAprobacionService.aprobar(
-            proyecto=self.proyecto, usuario=self.usuario, observacion="test"
+            proyecto=self.proyecto, usuario=self.otro_aprobador, observacion="test"
         )
         assert ok is True
         return solicitud
@@ -266,6 +270,28 @@ class TestGateAprobacionInicio:
         ProyectoInicioAprobacionService.enviar_aprobacion(
             proyecto=self.proyecto, usuario=self.usuario
         )
+        with pytest.raises(ValidationError):
+            cambiar_fase_proyecto(self.proyecto, "PLANEACION")
+
+    def test_quien_solicito_no_puede_aprobar_su_propio_inicio(self, tenant1):
+        """Hallazgo A7 (memoria.md, 2026-10-30): un ADMIN que envia su propio
+        proyecto a aprobacion y luego intenta autoaprobarlo queda bloqueado
+        -- este era exactamente el escenario real que confirmo el hallazgo."""
+        factura = _crear_factura(
+            self.empresa, "FE-GATE-A7", Factura.Naturaleza.VENTA, Factura.Estado.ACEPTADA
+        )
+        ProyectoFacturaVentaService.vincular_factura(
+            proyecto=self.proyecto, factura_uuid=str(factura.uuid), usuario=self.usuario
+        )
+        ProyectoInicioAprobacionService.enviar_aprobacion(
+            proyecto=self.proyecto, usuario=self.usuario
+        )
+        ok, resultado, status_code = ProyectoInicioAprobacionService.aprobar(
+            proyecto=self.proyecto, usuario=self.usuario, observacion="autoaprobacion"
+        )
+        assert ok is False
+        assert resultado["error"] == "autoaprobacion_no_permitida"
+        assert status_code == 403
         with pytest.raises(ValidationError):
             cambiar_fase_proyecto(self.proyecto, "PLANEACION")
 

@@ -25,6 +25,7 @@ TAREAS = PRY + "tareas-diarias/"
 CORTAS = PRY + "tareas-cortas/"
 APR = "/api/v1/dashboard/aprobaciones/"
 HOY = dt.date.today()
+OTRO_ADMIN_EMAIL = f"{TAG}-otro-admin@sintel.local".lower()
 
 
 def _m(label):
@@ -55,6 +56,9 @@ def _limpiar():
         lambda: _m("proyectos.PlantillaProyecto").filter(nombre__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
+        # Hallazgo A7 (2026-10-30): el motor generico de aprobaciones ya no permite
+        # aprobador == solicitante -- "aprobar Inicio" necesita un segundo ADMIN (ver run()).
+        lambda: _m("usuarios.User").filter(email=OTRO_ADMIN_EMAIL),
     ]
     for _ in range(4):
         pendientes = []
@@ -77,6 +81,18 @@ def run(ctx):
     api = ctx.api
     chk = ctx.check
     admin, visor = ctx.admin, ctx.visor
+    # Hallazgo A7 (2026-10-30): el motor generico de aprobaciones ya no permite
+    # aprobador == solicitante -- un segundo ADMIN para aprobar de verdad el Inicio que
+    # envia `admin` mas abajo. `get_or_create` en el manager base deja `username`
+    # vacio (colisiona con su UNIQUE) -- hay que pasar por `create_user`, que lo
+    # genera solo.
+    from django.contrib.auth import get_user_model
+
+    otro_admin = get_user_model().objects.filter(email__iexact=OTRO_ADMIN_EMAIL).first()
+    if otro_admin is None:
+        otro_admin = get_user_model().objects.create_user(
+            email=OTRO_ADMIN_EMAIL, password=ctx._clave, rol="ADMIN"
+        )
     Pry = _m("proyectos.Proyecto")
 
     cli = _m("clientes.Cliente").create(
@@ -385,12 +401,12 @@ def run(ctx):
         _m("approvals.SolicitudAprobacion").filter(objeto_uuid=up, estado="PENDIENTE").first()
     )
     if solicitud is not None:
-        r = api("POST", f"{APR}{solicitud.uuid}/aprobar/", admin, json={"observacion": TAG})
+        r = api("POST", f"{APR}{solicitud.uuid}/aprobar/", otro_admin, json={"observacion": TAG})
         chk(
             "aprobar Inicio en el Centro de Aprobaciones -> 200", r.status_code == 200, r.text[:200]
         )
     else:
-        r = api("POST", URL + "aprobar-inicio/", admin, json={"observacion": TAG})
+        r = api("POST", URL + "aprobar-inicio/", otro_admin, json={"observacion": TAG})
         chk("aprobar-inicio -> 2xx", r.status_code < 300, f"{r.status_code} {r.text[:200]}")
     r = api("PATCH", URL, admin, json={"supervisor_nombre": "Otro"})
     chk(

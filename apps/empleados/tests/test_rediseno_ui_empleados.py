@@ -155,8 +155,20 @@ class TestRevisionNominaIndividual(APITestCase):
         # Reenviada: vuelve a quedar pendiente del Admin (otra solicitud).
         self.tpost(f"{URL_DEVENGOS}{self.devengo.uuid}/enviar-revision/")
         self.assertEqual(self._estado()["estado"], "EN_REVISION")
+        # Hallazgo A7 (2026-10-30): el motor generico ya no permite
+        # aprobador == solicitante -- un segundo perfil para aprobar de
+        # verdad (la politica ADMIN/OPERADOR se prueba aparte).
+        from django.contrib.auth import get_user_model
+
+        from apps.perfil.services.crud_service import PerfilCRUDService
+
+        otro_admin = PerfilCRUDService.perfil_de(
+            get_user_model().objects.create_user(
+                email="otro-admin-rediseno@sintel.co", password="x-Clave-123", rol="ADMIN"
+            )
+        )
         ok, _data, _codigo = ApprovalBusinessService.aprobar(
-            str(self._solicitud().uuid), self.perfil, ""
+            str(self._solicitud().uuid), otro_admin, ""
         )
         self.assertTrue(ok)
         self.assertEqual(self._estado()["estado"], "APROBADO")

@@ -8,6 +8,8 @@ ApprovalBusinessService directo, simulando lo que Fase 5 hara.
 
 from datetime import date, timedelta
 
+from django.contrib.auth import get_user_model
+
 from apps.approvals.models import SolicitudAprobacion, SolicitudAprobacionHistorial
 from apps.approvals.services.business_service import ApprovalBusinessService
 from apps.compras.requisiciones.services.business_service import (
@@ -27,6 +29,17 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         self.solicitante = Perfil.objects.get_or_create(
             user=self.user,
             defaults={"cargo": "Analista"},
+        )[0]
+        # Hallazgo A7 (2026-10-30): el motor generico ya no permite
+        # aprobador == solicitante -- un segundo perfil para los tests que
+        # ejercen `aprobar()` de verdad (no los que prueban el bloqueo en si).
+        self.aprobador = Perfil.objects.get_or_create(
+            user=get_user_model().objects.create_user(
+                email="aprobador-approvals@sintel.co",
+                password="x-Clave-123",
+                rol="ADMIN",
+            ),
+            defaults={"cargo": "Aprobador"},
         )[0]
         self.cotizacion = Cotizacion.objects.create(
             numero_cotizacion="COT-APPROVALS-1",
@@ -199,7 +212,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         solicitud = self._crear_pendiente()
         ok, solicitud, code = ApprovalBusinessService.aprobar(
             str(solicitud.uuid),
-            self.solicitante,
+            self.aprobador,
         )
         self.assertTrue(ok, solicitud)
         self.assertEqual(solicitud.estado, SolicitudAprobacion.Estado.APROBADA)
@@ -216,9 +229,9 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         """#28 del plan: doble aprobacion (concurrencia o doble clic) nunca
         duplica efectos ni el historial de la segunda transicion real."""
         solicitud = self._crear_pendiente()
-        ApprovalBusinessService.aprobar(str(solicitud.uuid), self.solicitante)
+        ApprovalBusinessService.aprobar(str(solicitud.uuid), self.aprobador)
         ok2, solicitud2, code2 = ApprovalBusinessService.aprobar(
-            str(solicitud.uuid), self.solicitante
+            str(solicitud.uuid), self.aprobador
         )
         self.assertTrue(ok2, solicitud2)
         self.assertEqual(solicitud2.estado, SolicitudAprobacion.Estado.APROBADA)
@@ -264,6 +277,37 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         self.assertFalse(ok)
         self.assertEqual(code, 404)
 
+    def test_aprobar_la_propia_solicitud_esta_bloqueado(self):
+        """Hallazgo A7 (memoria.md, 2026-10-30): nadie aprueba su propia
+        solicitud en el motor generico, decision del usuario -- bloqueo sin
+        excepcion de rol, ni siquiera ADMIN."""
+        solicitud = self._crear_pendiente()
+        ok, result, code = ApprovalBusinessService.aprobar(
+            str(solicitud.uuid),
+            self.solicitante,
+        )
+        self.assertFalse(ok)
+        self.assertEqual(code, 403)
+        self.assertEqual(result["error"], "autoaprobacion_no_permitida")
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudAprobacion.Estado.PENDIENTE)
+        self.requisicion.refresh_from_db()
+        self.assertEqual(self.requisicion.estado, "PENDIENTE_APROBACION")
+
+    def test_aprobar_la_propia_solicitud_ya_decidida_no_filtra_el_bloqueo(self):
+        """Una solicitud que ya no esta PENDIENTE responde por el camino de
+        idempotencia (#28), no por el bloqueo de autoaprobacion -- el orden
+        de los chequeos en aprobar() no debe cambiar este comportamiento."""
+        solicitud = self._crear_pendiente()
+        ApprovalBusinessService.aprobar(str(solicitud.uuid), self.aprobador)
+
+        ok, result, code = ApprovalBusinessService.aprobar(
+            str(solicitud.uuid),
+            self.solicitante,
+        )
+        self.assertTrue(ok, result)
+        self.assertEqual(code, 200)
+
     def test_aprobar_requisicion_directo_cierra_la_solicitud_sin_pasar_por_approvals(self):
         """El camino actual real (boton "Aprobar" de la UI de Requisiciones
         llama a RequisicionCompraBusinessService.aprobar_requisicion()
@@ -296,7 +340,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         solicitud.snapshot_financiero["valor"] = "999999.00"
         solicitud.save(update_fields=["snapshot_financiero"])
 
-        ok, result, code = ApprovalBusinessService.aprobar(str(solicitud.uuid), self.solicitante)
+        ok, result, code = ApprovalBusinessService.aprobar(str(solicitud.uuid), self.aprobador)
         self.assertFalse(ok)
         self.assertEqual(code, 409)
         self.assertEqual(result["error"], "documento_modificado")

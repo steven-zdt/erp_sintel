@@ -106,6 +106,21 @@ def run(ctx):
     datos.update(_apoyo())
     producto = datos["producto"]
 
+    # Hallazgo A7 (2026-10-30): el motor generico de aprobaciones ya no permite
+    # aprobador == solicitante -- cambiar-estado de la OC a PENDIENTE (mas abajo) toma a
+    # ctx.admin como solicitante (la orden no tiene creador propio, ver
+    # OrdenCompraBusinessService._crear_solicitud_aprobacion); un segundo ADMIN para
+    # aprobarla de verdad en el Centro de Aprobaciones.
+    from django.contrib.auth import get_user_model
+
+    email_otro_admin = f"{TAG}-otro-admin@sintel.local"
+    otro_admin = get_user_model().objects.filter(email__iexact=email_otro_admin).first()
+    if otro_admin is None:
+        otro_admin = get_user_model().objects.create_user(
+            email=email_otro_admin, password=ctx._clave, rol="ADMIN"
+        )
+    datos["otro_admin"] = otro_admin
+
     # ---- Requisicion ----
     payload = {
         "plantilla": str(datos["plantilla_req"].uuid),
@@ -231,7 +246,7 @@ def run(ctx):
     ctx.check("solicitud GET 200", r.status_code == 200, r.text[:200])
     r = ctx.api("post", url_sol + "aprobar/", ctx.visor, json={"observacion": TAG})
     ctx.check("aprobar solicitud VISOR 403", r.status_code == 403, r.status_code)
-    r = ctx.api("post", url_sol + "aprobar/", ctx.admin, json={"observacion": TAG})
+    r = ctx.api("post", url_sol + "aprobar/", otro_admin, json={"observacion": TAG})
     ctx.check("aprobar solicitud 200", r.status_code == 200, r.text[:300])
     estado_oc = ctx.api("get", url_oc, ctx.admin).json().get("estado")
     ctx.check("OC APROBADA tras el Centro de Aprobaciones", estado_oc == "APROBADA", estado_oc)

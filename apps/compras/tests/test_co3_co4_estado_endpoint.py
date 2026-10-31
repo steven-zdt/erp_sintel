@@ -104,7 +104,18 @@ class CO3EstadoNoEditableViaPatchGenericoTests(SintelTestCase):
             estado=SolicitudAprobacion.Estado.PENDIENTE,
         )
 
-        resp = self.api_client.post(
+        # Hallazgo A7 (2026-10-30): el motor generico ya no permite
+        # aprobador == solicitante -- un segundo ADMIN aprueba de verdad.
+        from django.contrib.auth import get_user_model
+        from rest_framework.test import APIClient
+
+        otro_admin = get_user_model().objects.create_user(
+            email="otro-admin-co3@sintel.co", password="x-Clave-123", rol="ADMIN"
+        )
+        otro_cliente = APIClient()
+        otro_cliente.force_authenticate(user=otro_admin)
+
+        resp = otro_cliente.post(
             f"/api/v1/dashboard/aprobaciones/{solicitud.uuid}/aprobar/",
             {},
             format="json",

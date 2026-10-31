@@ -85,6 +85,28 @@ class TestPeriodoNominaStateMachine(APITestCase):
         type(self.user).objects.filter(pk=self.user.pk).update(rol=rol)
         self.user.refresh_from_db()
 
+    def _aprobar_con_otro_admin(self, solicitud_uuid):
+        """Hallazgo A7 (2026-10-30): el motor generico ya no permite
+        aprobador == solicitante -- estos tests enviaban y aprobaban con el
+        mismo `self.user` (son pruebas de la mecanica del Centro de
+        Aprobaciones, no de la politica ADMIN/OPERADOR, que vive en
+        test_politica_aprobacion_nomina.py); aprueban con un segundo ADMIN."""
+        from django.test import Client
+
+        if not hasattr(self, "_otro_admin_client"):
+            from django.contrib.auth import get_user_model
+
+            otro = get_user_model().objects.create_user(
+                email="otro-admin-periodo@sintel.co", password="x-Clave-123", rol="ADMIN"
+            )
+            client = Client()
+            client.force_login(otro)
+            self._otro_admin_client = client
+        return self._otro_admin_client.post(
+            f"/api/v1/dashboard/aprobaciones/{solicitud_uuid}/aprobar/",
+            content_type="application/json",
+        )
+
     # -- Flujo feliz completo -------------------------------------------------
 
     def test_flujo_completo_abierto_hasta_cerrado(self):
@@ -120,7 +142,7 @@ class TestPeriodoNominaStateMachine(APITestCase):
             objeto_uuid=periodo_uuid,
             estado=SolicitudAprobacion.Estado.PENDIENTE,
         )
-        res_aprob = self.tpost(f"/api/v1/dashboard/aprobaciones/{solicitud.uuid}/aprobar/")
+        res_aprob = self._aprobar_con_otro_admin(solicitud.uuid)
         self.assertJSONResponse(res_aprob, status.HTTP_200_OK)
 
         periodo = PeriodoNomina.objects.get(uuid=periodo_uuid)
@@ -206,7 +228,7 @@ class TestPeriodoNominaStateMachine(APITestCase):
             estado=SolicitudAprobacion.Estado.PENDIENTE,
         )
         self.assertJSONResponse(
-            self.tpost(f"/api/v1/dashboard/aprobaciones/{solicitud.uuid}/aprobar/"),
+            self._aprobar_con_otro_admin(solicitud.uuid),
             status.HTTP_200_OK,
         )
         self.assertJSONResponse(self.tpost(f"{detail_url}marcar-pagado/"), status.HTTP_200_OK)
