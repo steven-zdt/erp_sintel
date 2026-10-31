@@ -67,10 +67,25 @@
   }
 
   // ------------------------------------------------------------------ F-2593
-  const valorCasilla = (c) => {
+  // En el F-2593 la casilla 36 es la tarifa; en el F-350 es una base en pesos.
+  const valorCasilla = (c, formulario) => {
     if (c.valor === null || c.valor === undefined) return '—';
-    return c.casilla === 36 ? c.valor + ' %' : cop(c.valor);
+    return formulario === 'F-2593' && c.casilla === 36 ? c.valor + ' %' : cop(c.valor);
   };
+
+  function pintarSecciones(caja, b) {
+    b.secciones.forEach((s) => {
+      caja.appendChild(el('div', 'erp-dian__sub', s.titulo));
+      const t = tabla(['Casilla', 'Concepto', 'Valor', 'De dónde sale'], [0, 2]);
+      s.casillas.forEach((c) => fila(t.cuerpo, [
+        [String(c.casilla), 'text-end text-tabular fw-semibold'],
+        [c.concepto],
+        [valorCasilla(c, b.formulario), 'text-end text-tabular' + (c.valor === null ? ' text-muted' : '')],
+        [c.origen, 'small text-muted'],
+      ]));
+      caja.appendChild(t.wrap);
+    });
+  }
 
   function pintarF2593(raiz, b) {
     const caja = q(raiz, 'bor-resultado');
@@ -80,32 +95,24 @@
       caja.appendChild(el('p', 'erp-dian__hint', 'Arrastres tomados del F-2593 ' + b.f2593_anterior.anio +
         ' bimestre ' + b.f2593_anterior.periodo + ' (formulario ' + b.f2593_anterior.numero_formulario + ').'));
     }
-    b.secciones.forEach((s) => {
-      caja.appendChild(el('div', 'erp-dian__sub', s.titulo));
-      const t = tabla(['Casilla', 'Concepto', 'Valor', 'De dónde sale'], [0, 2]);
-      s.casillas.forEach((c) => fila(t.cuerpo, [
-        [String(c.casilla), 'text-end text-tabular fw-semibold'],
-        [c.concepto],
-        [valorCasilla(c), 'text-end text-tabular' + (c.valor === null ? ' text-muted' : '')],
-        [c.origen, 'small text-muted'],
-      ]));
-      caja.appendChild(t.wrap);
-    });
+    pintarSecciones(caja, b);
     const total = el('div', 'erp-dian__nota', 'Total a pagar del recibo (casillas 76 a 79): ' +
       (b.total_a_pagar === null ? 'falta la tarifa ICA' : cop(b.total_a_pagar)));
     caja.appendChild(total);
     caja.appendChild(avisos(b.avisos));
   }
 
-  function textoF2593(b) {
-    const lineas = ['Borrador F-2593 año ' + b.anio + ' bimestre ' + b.periodo + ' (no es una declaración presentada)'];
+  function textoSecciones(titulo, b, etiquetaTotal) {
+    const lineas = [titulo + ' (no es una declaración presentada)'];
     b.secciones.forEach((s) => {
       lineas.push('', s.titulo);
-      s.casillas.forEach((c) => lineas.push('Casilla ' + c.casilla + ' - ' + c.concepto + ': ' + valorCasilla(c)));
+      s.casillas.forEach((c) => lineas.push('Casilla ' + c.casilla + ' - ' + c.concepto + ': ' + valorCasilla(c, b.formulario)));
     });
-    lineas.push('', 'Total a pagar: ' + (b.total_a_pagar === null ? 'falta la tarifa ICA' : cop(b.total_a_pagar)));
+    lineas.push('', etiquetaTotal + ': ' + (b.total_a_pagar === null ? 'falta la tarifa ICA' : cop(b.total_a_pagar)));
     return lineas.join('\n');
   }
+
+  const textoF2593 = (b) => textoSecciones('Borrador F-2593 año ' + b.anio + ' bimestre ' + b.periodo, b, 'Total a pagar');
 
   async function generarF2593(raiz) {
     const anio = q(raiz, 'bor-anio').value;
@@ -133,30 +140,13 @@
     const caja = q(raiz, 'b350-resultado');
     caja.replaceChildren();
     caja.appendChild(cabecera(b, 'F-350 ' + String(b.periodo).padStart(2, '0') + '/' + b.anio));
-    const t = tabla(['Concepto', 'Documentos', 'Base', 'Valor retenido'], [1, 2, 3]);
-    caja.appendChild(el('div', 'erp-dian__sub', 'Retenciones a título de renta'));
-    if (!b.renta.length) fila(t.cuerpo, [['Sin retenciones de renta en el mes', 'text-muted'], [''], [''], ['']]);
-    b.renta.forEach((r) => fila(t.cuerpo, [
-      [r.concepto], [String(r.documentos), 'text-end text-tabular'],
-      [cop(r.base), 'text-end text-tabular'], [cop(r.retencion), 'text-end text-tabular'],
-    ]));
-    fila(t.cuerpo, [['Total renta'], [''], [''], [cop(b.total_renta), 'text-end text-tabular']], 'fw-semibold');
-    fila(t.cuerpo, [['Retenciones a título de IVA'], [''], [cop(b.iva.base), 'text-end text-tabular'],
-      [cop(b.iva.retencion), 'text-end text-tabular']]);
-    fila(t.cuerpo, [['Total retenciones a declarar y pagar (F-490)'], [''], [''],
-      [cop(b.total_retenciones), 'text-end text-tabular']], 'fw-semibold');
-    caja.appendChild(t.wrap);
+    pintarSecciones(caja, b);
+    caja.appendChild(el('div', 'erp-dian__nota', 'Total retenciones más sanciones (casilla 138): ' + cop(b.total_a_pagar)));
     caja.appendChild(avisos(b.avisos));
   }
 
-  function textoF350(b) {
-    const lineas = ['Borrador F-350 ' + String(b.periodo).padStart(2, '0') + '/' + b.anio + ' (no es una declaración presentada)', ''];
-    b.renta.forEach((r) => lineas.push(r.concepto + ': base ' + cop(r.base) + ' · retención ' + cop(r.retencion)));
-    lineas.push('Total renta: ' + cop(b.total_renta));
-    lineas.push('Retención de IVA: base ' + cop(b.iva.base) + ' · retención ' + cop(b.iva.retencion));
-    lineas.push('Total retenciones: ' + cop(b.total_retenciones));
-    return lineas.join('\n');
-  }
+  const textoF350 = (b) => textoSecciones('Borrador F-350 ' + String(b.periodo).padStart(2, '0') + '/' + b.anio, b,
+    'Total retenciones más sanciones (138)');
 
   async function generarF350(raiz) {
     const periodo = q(raiz, 'b350-periodo').value;

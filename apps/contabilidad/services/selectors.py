@@ -1130,6 +1130,75 @@ def retenciones_con_asiento_aprobado(
     )
 
 
+def persona_por_nit(nit: str | None) -> str | None:
+    """
+    JURIDICA / NATURAL segun el numero de identificacion del tercero (None si no hay). La DIAN asigna a las
+    personas juridicas NIT de 9 digitos que empiezan por 8 o 9 (10 con el DV pegado); el resto son cedulas.
+    """
+    digitos = "".join(ch for ch in (nit or "").split("-")[0] if ch.isdigit())
+    if not digitos:
+        return None
+    return "JURIDICA" if digitos[0] in "89" and len(digitos) in (9, 10) else "NATURAL"
+
+
+def _por_concepto_y_persona(retenciones) -> list[dict[str, Any]]:
+    """
+    Agrupa por (concepto, persona del tercero): el F-350 tiene una casilla por concepto para personas juridicas
+    y otra para naturales. El tercero sale de los movimientos del asiento del documento (`tercero_nit`).
+    """
+    filas = list(
+        retenciones.values(
+            "asiento_contable_id",
+            "documento_origen_app",
+            "documento_origen_modelo",
+            "documento_origen_id",
+            "concepto",
+            "base",
+            "monto",
+        )
+    )
+    movimientos = MovimientoContable.objects.filter(
+        Q(asiento_id__in={f["asiento_contable_id"] for f in filas if f["asiento_contable_id"]})
+        | Q(
+            asiento__documento_origen_reversado=False,
+            asiento__documento_origen_id__in={f["documento_origen_id"] for f in filas},
+        ),
+        tercero_nit__gt="",
+    ).values(
+        "asiento_id",
+        "asiento__documento_origen_app",
+        "asiento__documento_origen_modelo",
+        "asiento__documento_origen_id",
+        "tercero_nit",
+    )
+    nit_por_asiento: dict[int, str] = {}
+    nit_por_documento: dict[tuple, str] = {}
+    for m in movimientos:
+        nit_por_asiento.setdefault(m["asiento_id"], m["tercero_nit"])
+        clave = (
+            m["asiento__documento_origen_app"],
+            m["asiento__documento_origen_modelo"],
+            m["asiento__documento_origen_id"],
+        )
+        nit_por_documento.setdefault(clave, m["tercero_nit"])
+
+    cero = Decimal("0.00")
+    grupos: dict[tuple, dict[str, Any]] = {}
+    for f in filas:
+        nit = nit_por_asiento.get(f["asiento_contable_id"]) or nit_por_documento.get(
+            (f["documento_origen_app"], f["documento_origen_modelo"], f["documento_origen_id"])
+        )
+        clave = (f["concepto"] or SIN_CONCEPTO, persona_por_nit(nit))
+        g = grupos.setdefault(clave, {"documentos": 0, "base": cero, "monto": cero})
+        g["documentos"] += 1
+        g["base"] += f["base"] or cero
+        g["monto"] += f["monto"] or cero
+    return [
+        {"concepto": concepto, "persona": persona, **g}
+        for (concepto, persona), g in sorted(grupos.items(), key=lambda x: (x[0][0], x[0][1] or ""))
+    ]
+
+
 def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[str, Any]:
     """
     Retenciones del periodo para preparar el F-350 (Declaracion mensual de retenciones en la fuente) y su
@@ -1183,6 +1252,11 @@ def retenciones_declaracion_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[
                 "monto": sum((t["monto"] for t in por_tarifa), cero),
                 "por_tarifa": por_tarifa,
                 "por_concepto": por_concepto,
+                "por_concepto_persona": (
+                    _por_concepto_y_persona(base.filter(naturaleza=naturaleza, tipo=tipo))
+                    if tipo == "RETEFUENTE"
+                    else []
+                ),
                 "sin_clasificar": sum(
                     (c["documentos"] for c in por_concepto if c["concepto"] == SIN_CONCEPTO), 0
                 ),

@@ -5,11 +5,13 @@ La prueba central reproduce las casillas de los seis F-2593 de 2025 que SINTEL p
 si el calculo del borrador no da exactamente lo que se presento, el borrador no sirve.
 """
 
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from apps.contabilidad.services.selectors import persona_por_nit, retenciones_declaracion_selector
 from apps.empresa.models import DeclaracionDian, Sede
 from apps.empresa.services.borradores_dian import (
     _mil,
@@ -217,50 +219,123 @@ def test_sin_formulario_anterior_avisa_y_deja_arrastres_en_cero(empresa):
     assert "arrastres" in texto and "tarifa ICA" in texto
 
 
-@pytest.mark.django_db
-def test_borrador_f350_agrupa_por_concepto_y_redondea(monkeypatch):
-    datos = {
+def _datos_f350(por_concepto_persona, reteiva="0", dif_iva="0"):
+    return {
         "practicadas": {
-            "RETEFUENTE": {
-                "por_concepto": [
-                    {
-                        "concepto": "HONORARIOS",
-                        "documentos": 2,
-                        "base": Decimal("3200400"),
-                        "monto": Decimal("352044"),
-                    },
-                    {
-                        "concepto": "SIN_CLASIFICAR",
-                        "documentos": 1,
-                        "base": Decimal("1000000"),
-                        "monto": Decimal("40000"),
-                    },
-                ],
-                "sin_clasificar": 1,
-            },
-            "RETEIVA": {"base": Decimal("315800"), "monto": Decimal("47370")},
+            "RETEFUENTE": {"por_concepto_persona": por_concepto_persona},
+            "RETEIVA": {"base": Decimal("0"), "monto": Decimal(reteiva)},
         },
         "cuadre": [
             {"tipo": "RETEFUENTE", "cuenta": "2365", "diferencia": Decimal("0")},
-            {"tipo": "RETEIVA", "cuenta": "2367", "diferencia": Decimal("10")},
+            {"tipo": "RETEIVA", "cuenta": "2367", "diferencia": Decimal(dif_iva)},
         ],
     }
+
+
+def _grupo(concepto, persona, base, monto, documentos=1):
+    return {
+        "concepto": concepto,
+        "persona": persona,
+        "documentos": documentos,
+        "base": Decimal(base),
+        "monto": Decimal(monto),
+    }
+
+
+@pytest.mark.django_db
+def test_borrador_f350_reproduce_el_presentado_octubre_2024(monkeypatch):
+    """F-350 3510611697553 (2024-10): compras a juridicas 36/49 y a naturales 86/102; 130 = 136 = 138 = 337.000."""
+    datos = _datos_f350(
+        [
+            _grupo("COMPRAS", "JURIDICA", "10758000", "231000", documentos=3),
+            _grupo("COMPRAS", "NATURAL", "2640000", "106000"),
+        ]
+    )
+    monkeypatch.setattr(
+        "apps.contabilidad.services.selectors.retenciones_declaracion_selector", lambda i, f: datos
+    )
+    c = _casillas(borrador_f350(2024, 10))
+    assert (c[36]["valor"], c[49]["valor"]) == ("10758000", "231000")
+    assert (c[86]["valor"], c[102]["valor"]) == ("2640000", "106000")
+    assert all(c[n]["valor"] == "0" for n in (29, 42, 31, 44, 79, 95, 131, 134, 137))
+    assert c[130]["valor"] == c[136]["valor"] == c[138]["valor"] == "337000"
+    assert "3 retencion(es)" in c[49]["origen"]
+
+
+@pytest.mark.django_db
+def test_borrador_f350_redondea_iva_y_avisa_lo_que_no_ubica(monkeypatch):
+    datos = _datos_f350(
+        [
+            _grupo("HONORARIOS", "JURIDICA", "3200400", "352044", documentos=2),
+            _grupo("SIN_CLASIFICAR", "NATURAL", "1000000", "40000"),
+            _grupo("SERVICIOS", None, "500000", "20000"),
+        ],
+        reteiva="47370",
+        dif_iva="10",
+    )
     monkeypatch.setattr(
         "apps.contabilidad.services.selectors.retenciones_declaracion_selector", lambda i, f: datos
     )
     b = borrador_f350(2026, 1)
-    assert [(f["concepto"], f["base"], f["retencion"]) for f in b["renta"]] == [
-        ("Honorarios", "3200000", "352000"),
-        ("Sin clasificar", "1000000", "40000"),
-    ]
-    assert b["iva"] == {"base": "316000", "retencion": "47000"}
-    assert b["total_retenciones"] == "439000"
+    c = _casillas(b)
+    assert (c[29]["valor"], c[42]["valor"]) == ("3200000", "352000")
+    assert c[131]["valor"] == c[134]["valor"] == "47000"
+    assert c[130]["valor"] == "352000"  # lo no ubicado no entra: se avisa
+    assert b["total_a_pagar"] == c[138]["valor"] == "399000"
     texto = " ".join(b["avisos"])
-    assert (
-        "sin concepto DIAN" in texto
-        and "2367 no cuadra" in texto
-        and "Sin numero de casilla" in texto
-    )
+    assert "sin concepto DIAN" in texto and "sin tercero" in texto and "2367 no cuadra" in texto
+
+
+@pytest.mark.parametrize(
+    ("nit", "persona"),
+    [
+        ("901123299", "JURIDICA"),
+        ("9011232991", "JURIDICA"),
+        ("800.123.456-7", "JURIDICA"),
+        ("79123456", "NATURAL"),
+        ("1023456789", "NATURAL"),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_persona_por_nit(nit, persona):
+    assert persona_por_nit(nit) == persona
+
+
+@pytest.mark.django_db
+def test_selector_separa_juridicas_y_naturales_por_el_tercero_del_asiento():
+    from apps.contabilidad.models import AsientoContable, MovimientoContable, Retencion
+
+    for n, nit in ((1, "900111222"), (2, "79123456")):
+        asiento = AsientoContable.objects.create(
+            numero=f"PN-{n}",
+            fecha="2026-05-06",
+            descripcion="x",
+            estado="APROBADO",
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id=n,
+        )
+        MovimientoContable.objects.create(
+            asiento=asiento, cuenta_codigo="236540", haber=Decimal("25"), tercero_nit=nit
+        )
+        Retencion.objects.create(
+            tipo="RETEFUENTE",
+            porcentaje=Decimal("2.5"),
+            base=Decimal("1000"),
+            monto=Decimal("25"),
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id=n,
+            naturaleza="COMPRA",
+            concepto="COMPRAS",
+        )
+    datos = retenciones_declaracion_selector(date(2026, 5, 1), date(2026, 5, 31))
+    grupos = datos["practicadas"]["RETEFUENTE"]["por_concepto_persona"]
+    assert [(g["concepto"], g["persona"], g["monto"]) for g in grupos] == [
+        ("COMPRAS", "JURIDICA", Decimal("25")),
+        ("COMPRAS", "NATURAL", Decimal("25")),
+    ]
 
 
 # ------------------------------------------------------------------ API

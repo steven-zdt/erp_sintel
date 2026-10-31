@@ -364,6 +364,10 @@ def borrador_f2593(
     }
 
 
+def _casilla(numero: int, concepto: str, valor: Decimal, origen: str) -> dict[str, Any]:
+    return {"casilla": numero, "concepto": concepto, "valor": _texto(valor), "origen": origen}
+
+
 CONCEPTOS_RETENCION = {
     "HONORARIOS": "Honorarios",
     "COMISIONES": "Comisiones",
@@ -374,6 +378,25 @@ CONCEPTOS_RETENCION = {
 }
 
 
+# Casillas (base, retencion) del F-350 por (concepto, persona del tercero). Tomadas del formulario
+# 3510611697553 (2024-10) que SINTEL presento: compras a juridicas 36/49 y a naturales 86/102.
+CASILLAS_F350 = {
+    ("HONORARIOS", "JURIDICA"): (29, 42),
+    ("COMISIONES", "JURIDICA"): (30, 43),
+    ("SERVICIOS", "JURIDICA"): (31, 44),
+    ("ARRENDAMIENTOS", "JURIDICA"): (33, 46),
+    ("COMPRAS", "JURIDICA"): (36, 49),
+    ("OTROS", "JURIDICA"): (41, 54),
+    ("HONORARIOS", "NATURAL"): (79, 95),
+    ("COMISIONES", "NATURAL"): (80, 96),
+    ("SERVICIOS", "NATURAL"): (81, 97),
+    ("ARRENDAMIENTOS", "NATURAL"): (83, 99),
+    ("COMPRAS", "NATURAL"): (86, 102),
+    ("OTROS", "NATURAL"): (92, 108),
+}
+PERSONAS_F350 = {"JURIDICA": "A personas juridicas", "NATURAL": "A personas naturales"}
+
+
 def borrador_f350(anio: int, mes: int) -> dict[str, Any]:
     from apps.contabilidad.services.selectors import retenciones_declaracion_selector
 
@@ -382,32 +405,109 @@ def borrador_f350(anio: int, mes: int) -> dict[str, Any]:
     renta = datos["practicadas"]["RETEFUENTE"]
     iva = datos["practicadas"]["RETEIVA"]
 
-    filas_renta = [
-        {
-            "concepto": CONCEPTOS_RETENCION.get(c["concepto"], "Sin clasificar"),
-            "codigo": c["concepto"],
-            "documentos": c["documentos"],
-            "base": _texto(_mil(c["base"])),
-            "retencion": _texto(_mil(c["monto"])),
-        }
-        for c in renta["por_concepto"]
-    ]
-    total_renta = sum((_mil(c["monto"]) for c in renta["por_concepto"]), CERO)
+    por_casilla = {c: None for c in CASILLAS_F350}
+    fuera: list[dict[str, Any]] = []
+    for g in renta["por_concepto_persona"]:
+        clave = (g["concepto"], g["persona"])
+        if clave in por_casilla:
+            por_casilla[clave] = g
+        else:
+            fuera.append(g)
+
+    secciones = []
+    total_renta = CERO
+    for persona, titulo in PERSONAS_F350.items():
+        casillas = []
+        for (concepto, p), (c_base, c_ret) in CASILLAS_F350.items():
+            if p != persona:
+                continue
+            g = por_casilla[(concepto, p)]
+            nombre = CONCEPTOS_RETENCION[concepto]
+            origen = (
+                f"{g['documentos']} retencion(es) de {nombre.lower()} del mes"
+                if g
+                else "Sin retenciones"
+            )
+            ret = _mil(g["monto"]) if g else CERO
+            total_renta += ret
+            casillas.append(
+                _casilla(
+                    c_base,
+                    f"{nombre}: base sujeta a retencion",
+                    _mil(g["base"]) if g else CERO,
+                    origen,
+                )
+            )
+            casillas.append(_casilla(c_ret, f"{nombre}: retencion a titulo de renta", ret, origen))
+        secciones.append(
+            {"titulo": f"Retenciones a titulo de renta {titulo.lower()}", "casillas": casillas}
+        )
+
     total_iva = _mil(iva["monto"])
     total = total_renta + total_iva
+    secciones.append(
+        {
+            "titulo": "Totales",
+            "casillas": [
+                _casilla(
+                    129,
+                    "Menos retenciones practicadas en exceso o indebidas",
+                    CERO,
+                    "Lo define el contador",
+                ),
+                _casilla(
+                    130,
+                    "Total retenciones renta y complementario",
+                    total_renta,
+                    "Suma de las retenciones de renta",
+                ),
+                _casilla(
+                    131,
+                    "Retencion de IVA a responsables del impuesto sobre las ventas",
+                    total_iva,
+                    "ReteIVA practicada en el mes",
+                ),
+                _casilla(
+                    132,
+                    "Retencion de IVA por servicios a no residentes",
+                    CERO,
+                    "El ERP no registra pagos al exterior",
+                ),
+                _casilla(
+                    133,
+                    "Menos retenciones de IVA en exceso o indebidas",
+                    CERO,
+                    "Lo define el contador",
+                ),
+                _casilla(134, "Total retenciones IVA", total_iva, "131 + 132 - 133"),
+                _casilla(135, "Retenciones impuesto timbre nacional", CERO, "No aplica"),
+                _casilla(136, "Total retenciones", total, "130 + 134 + 135"),
+                _casilla(
+                    137, "Sanciones", CERO, "Solo si se presenta tarde: la liquida el contador"
+                ),
+                _casilla(138, "Total retenciones mas sanciones", total, "136 + 137"),
+            ],
+        }
+    )
 
     avisos = [
         AVISO_NO_PRESENTA,
         AVISO_REDONDEO,
-        "Sin numero de casilla: el ERP no tiene un F-350 presentado del cual tomarlos. Descargue uno de MUISCA "
-        "('Consultar documento diligenciado', formato 350) para numerar este borrador.",
+        "Casillas tomadas del F-350 3510611697553 (octubre 2024) presentado por SINTEL. Las que no aparecen "
+        "(rentas de trabajo, autorretenciones, exterior...) van en 0.",
+        "Persona juridica o natural se deduce del NIT del tercero (9 digitos que empiezan por 8 o 9 = juridica).",
         "La ReteICA no va en el F-350: es de la Secretaria de Hacienda de Bogota.",
         "Solo cuentan retenciones de asientos APROBADOS del mes.",
     ]
-    if renta["sin_clasificar"]:
+    for g in fuera:
+        motivo = (
+            "sin tercero en el asiento"
+            if g["persona"] is None
+            else "sin concepto DIAN (clasifiquelas en 'Retenciones (F-350)')"
+        )
         avisos.append(
-            f"{renta['sin_clasificar']} retenciones sin concepto DIAN: clasifiquelas en 'Retenciones (F-350)' "
-            "antes de presentar (el concepto define la fila del formulario)."
+            f"{g['documentos']} retencion(es) por {_mil(g['monto'])} quedaron fuera del borrador: {motivo}. "
+            "Ubiquelas antes de presentar o el total quedara corto."
         )
     for c in datos["cuadre"]:
         if c["tipo"] in ("RETEFUENTE", "RETEIVA") and c["diferencia"] != 0:
@@ -427,9 +527,9 @@ def borrador_f350(anio: int, mes: int) -> dict[str, Any]:
         "fecha_inicio": inicio.isoformat(),
         "fecha_fin": fin.isoformat(),
         "cabecera": _cabecera(),
-        "renta": filas_renta,
+        "secciones": secciones,
         "total_renta": _texto(total_renta),
-        "iva": {"base": _texto(_mil(iva["base"])), "retencion": _texto(total_iva)},
-        "total_retenciones": _texto(total),
+        "total_iva": _texto(total_iva),
+        "total_a_pagar": _texto(total),
         "avisos": avisos,
     }
