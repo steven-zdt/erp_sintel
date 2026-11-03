@@ -38,8 +38,9 @@ UMBRAL_AIU = Decimal("0.90")
 
 def analisis_iva(factura) -> dict[str, Any]:
     """{es_aiu, tarifa, base_gravable, porcentaje_gravado} de una factura (sin consultar su XML)."""
-    tarifas = [t for t in factura.items.values_list("porcentaje_iva", flat=True) if t and t > 0]
-    tarifa = max(tarifas) if tarifas else TARIFA_GENERAL
+    tarifas_todas = list(factura.items.values_list("porcentaje_iva", flat=True))
+    tarifas_no_cero = [t for t in tarifas_todas if t and t > 0]
+    tarifa = max(tarifas_no_cero) if tarifas_no_cero else TARIFA_GENERAL
     subtotal = factura.subtotal or Decimal("0")
     impuestos = factura.impuestos or Decimal("0")
     if impuestos <= 0 or subtotal <= 0:
@@ -47,8 +48,13 @@ def analisis_iva(factura) -> dict[str, Any]:
     base = (impuestos * 100 / tarifa).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     proporcion = base / subtotal
     return {
-        # Varias tarifas (5 % y 19 %) tambien bajan la proporcion: solo es AIU con una sola tarifa.
-        "es_aiu": proporcion < UMBRAL_AIU and len(set(tarifas)) <= 1,
+        # Varias tarifas -- INCLUIDO el 0 % de lineas excluidas/exentas -- tambien bajan la
+        # proporcion: solo es AIU si TODAS las lineas comparten una unica tarifa, y esa tarifa no
+        # es cero. Hallazgo real 2026-11-03 (PLAN_ACCION_AUDITORIA_FACTURAS.md, usando las
+        # facturas AIU ya procesadas como ejemplo): antes de contar el 0 % aqui, 18 de 24 facturas
+        # reales marcadas AIU eran facturas normales con una linea excluida/exenta mezclada
+        # (telefonia, suscripciones de software, mercado) -- ver memoria.md 2026-11-03.
+        "es_aiu": proporcion < UMBRAL_AIU and len(set(tarifas_todas)) == 1,
         "tarifa": tarifa,
         "base_gravable": base,
         "porcentaje_gravado": (proporcion * 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),

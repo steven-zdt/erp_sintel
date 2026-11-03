@@ -69,6 +69,17 @@ class AnalisisIvaTests(SintelTestCase):
             analisis_iva(_factura("FST901", "500.00", "0.00", tarifas=("0",)))["es_aiu"]
         )
 
+    def test_linea_excluida_mezclada_no_se_confunde_con_aiu(self):
+        """Hallazgo real 2026-11-03 (PLAN_ACCION_AUDITORIA_FACTURAS.md, usando facturas AIU ya
+        procesadas como ejemplo): 18 de 24 facturas reales marcadas AIU eran en realidad facturas
+        normales con una linea excluida/exenta (0 %) mezclada con una linea gravada -- p. ej. una
+        cuenta de celular ("Valor de tu plan" 19 % + "Total Cargos Excluidos" 0 %, caso real
+        BEC518493433) o una suscripcion de software con un cargo de certificado aparte. Antes del
+        fix, `analisis_iva` ignoraba las tarifas en 0 % al decidir "una sola tarifa" y las
+        clasificaba como AIU."""
+        a = analisis_iva(_factura("FST902", "100890.00", "17100.00", tarifas=("19.00", "0.00")))
+        self.assertFalse(a["es_aiu"])
+
 
 class VentaTomaLosTotalesDeLaFacturaTests(SintelTestCase):
     def test_sincronizar_factura_aiu_crea_la_venta_con_sus_totales(self):
