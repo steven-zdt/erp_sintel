@@ -1686,6 +1686,108 @@ class FacturaInterAppAPI:
     # ::conciliar_transaccion()`) se actualizo en la misma pasada para dejar
     # de invocarlo.
 
+    @staticmethod
+    def contrato_fiscal(factura) -> dict:
+        """
+        Fase 1 de PLAN_ACCION_AUDITORIA_FACTURAS.md: contrato fiscal normalizado de una
+        Factura, independiente de su canal de origen (XML, mail digester, carga manual).
+        Ver CONTRATO_DATOS_FISCALES.md para el mapeo completo campo -> fuente -> disponibilidad.
+
+        Regla del propio plan ("no inventar nombres... documentar NO VERIFICADO"): cada campo
+        que el contrato ilustrativo del plan pide pero el sistema NO calcula hoy (descuentos y
+        cargos de cabecera, los componentes A/I/U de AIU por separado, y la taxonomia completa
+        de clasificacion fiscal -- EXENTA/EXCLUIDA/NO_GRAVADA/MIXTA, que requieren el Motor de
+        Clasificacion de la Fase 2, todavia no construido) se devuelve en `None` + una entrada en
+        `no_disponible` con el motivo exacto -- nunca un 0 ni un valor inventado que parezca dato
+        real. `clasificacion_fiscal` solo distingue hoy lo que el sistema puede determinar de
+        verdad: IVA_AIU, IVA_NORMAL o SIN_CLASIFICACION (fallback honesto, no EXENTA/EXCLUIDA/
+        NO_GRAVADA porque no hay evidencia verificada de que el sistema los distinga).
+        """
+        from apps.facturas.services.aiu import analisis_iva
+
+        analisis = analisis_iva(factura)
+        es_aiu = bool(analisis["es_aiu"])
+
+        if es_aiu:
+            clasificacion_fiscal = "IVA_AIU"
+        elif factura.impuestos and factura.impuestos > 0:
+            clasificacion_fiscal = "IVA_NORMAL"
+        else:
+            clasificacion_fiscal = "SIN_CLASIFICACION"
+
+        iva_row = (
+            factura.impuestos_desglosados.filter(tipo_impuesto="IVA")
+            .values("porcentaje", "base_imponible", "valor_impuesto")
+            .first()
+        )
+
+        tiene_nota_credito = hasattr(factura, "nota_credito")
+        tiene_anexos_xml = hasattr(factura, "anexos") and bool(
+            getattr(factura.anexos, "ubl_xml", None)
+        )
+
+        no_disponible = [
+            "totales.descuentos: el sistema no extrae AllowanceCharge del XML UBL en ningun "
+            "parser -- ver docstring de apps/facturas/services/aiu.py (gotcha FV318, "
+            "2026-11-03)",
+            "totales.cargos: no modelado (no existe ningun campo ni parseo de cargos "
+            "adicionales de cabecera)",
+        ]
+        if es_aiu:
+            no_disponible.append(
+                "aiu.administracion/imprevistos/utilidad: no se guardan por separado -- solo "
+                "se calcula la base gravable total y la tarifa (apps/facturas/services/aiu.py)"
+            )
+        if clasificacion_fiscal == "SIN_CLASIFICACION":
+            no_disponible.append(
+                "clasificacion_fiscal: el sistema hoy solo distingue IVA_AIU/IVA_NORMAL -- "
+                "EXENTA/EXCLUIDA/NO_GRAVADA/MIXTA son la Fase 2 (Motor de Clasificacion) del "
+                "plan, todavia no construida"
+            )
+
+        return {
+            "factura_uuid": str(factura.uuid),
+            "numero": factura.numero,
+            "tipo_documento": factura.tipo,
+            "sentido": factura.naturaleza,
+            "clasificacion_fiscal": clasificacion_fiscal,
+            "estado_documento_dian": factura.estado,
+            "estado_pago": factura.estado_pago,
+            "totales": {
+                "subtotal": factura.subtotal,
+                "descuentos": None,
+                "cargos": None,
+                "base_gravable": analisis["base_gravable"] if es_aiu else factura.subtotal,
+                "iva_normal": (iva_row["valor_impuesto"] if (iva_row and not es_aiu) else None),
+                "iva_aiu": factura.impuestos if es_aiu else None,
+                "retenciones": {
+                    "retefuente": factura.total_retencion_fuente,
+                    "reteiva": factura.total_reteiva,
+                    "reteica": factura.total_reteica,
+                },
+                "total_documento": factura.total,
+            },
+            "aiu": (
+                {
+                    "tarifa": analisis["tarifa"],
+                    "base_gravable": analisis["base_gravable"],
+                    "porcentaje_gravado": analisis["porcentaje_gravado"],
+                    "administracion": None,
+                    "imprevistos": None,
+                    "utilidad": None,
+                }
+                if es_aiu
+                else None
+            ),
+            "nota_credito_uuid": (str(factura.nota_credito.uuid) if tiene_nota_credito else None),
+            "trazabilidad": {
+                "xml_original_disponible": tiene_anexos_xml,
+                "cufe": factura.cufe,
+                "estado_validacion": None,  # Fase 4 (Motor de Validacion), no construida aun
+            },
+            "no_disponible": no_disponible,
+        }
+
 
 class FacturaService:
     """
