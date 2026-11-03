@@ -268,6 +268,38 @@ class OrdenCompraViewSet(OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelVi
         except Exception as e:
             return self.handle_service_error(e)
 
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="abonar",
+        permission_classes=[IsAdminOrReadOnly],
+    )
+    def abonar(self, request, uuid=None):
+        """
+        Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): Compras es la UNICA
+        duena del proceso de pago de sus facturas -- abono parcial (monto propio, a diferencia
+        de registrar-pago que siempre liquida el saldo completo) sobre la obligacion de esta
+        orden. Solo ADMIN.
+
+        POST /api/v1/compras/{uuid}/abonar/
+        Body: {"monto": "400.00", "observaciones": "..."}
+        """
+        monto = request.data.get("monto")
+        if monto in (None, ""):
+            return Response(
+                {"error": "missing_param", "detail": "El campo 'monto' es obligatorio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            success, result, status_code = self.service_abonar(
+                uuid, monto, (request.data.get("observaciones") or "").strip()
+            )
+            if not success:
+                return Response(result, status=status_code)
+            return Response(OrdenCompraDetailSerializer(result).data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)
+
     @action(detail=True, methods=["post"], url_path="vincular-requisicion")
     def vincular_requisicion(self, request, uuid=None):
         """Vincula manualmente una Requisicion existente (con saldo

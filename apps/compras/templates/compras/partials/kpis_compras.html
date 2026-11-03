@@ -62,3 +62,70 @@
   </button>
 
 </div>
+
+{# ── Estado de pago (SSoT: Factura; opcion B de AUDITORIA_DOMINIOS_FACTURACION.md) ── #}
+{# Solo lectura: lee /api/v1/facturas/summary/ (el mismo que llena el panel de Facturas) #}
+{# filtrado a "compras" -- el pago se sigue gestionando SOLO desde el modulo Facturas.   #}
+<div class="erp-kpi-grid erp-kpi-grid--compact mt-2" id="compras-resumen-pago" style="--erp-kpi-min: 170px;">
+  <div class="erp-kpi erp-kpi--danger">
+    <span class="erp-kpi__icon"><i class="bi bi-exclamation-circle"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Compras sin pago</span>
+      <span class="erp-kpi__value d-block erp-num" id="cp-resumen-no_pagada-cantidad">0</span>
+      <span class="erp-kpi__sub d-block" id="cp-resumen-no_pagada-valor">$0</span>
+    </span>
+  </div>
+  <div class="erp-kpi erp-kpi--pending">
+    <span class="erp-kpi__icon"><i class="bi bi-clock-history"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Pago parcial</span>
+      <span class="erp-kpi__value d-block erp-num" id="cp-resumen-pago_parcial-cantidad">0</span>
+      <span class="erp-kpi__sub d-block" id="cp-resumen-pago_parcial-valor">$0</span>
+    </span>
+  </div>
+  <div class="erp-kpi erp-kpi--ok">
+    <span class="erp-kpi__icon"><i class="bi bi-check2-all"></i></span>
+    <span class="erp-kpi__body">
+      <span class="erp-kpi__label d-block">Pagadas</span>
+      <span class="erp-kpi__value d-block erp-num" id="cp-resumen-pagada-cantidad">0</span>
+      <span class="erp-kpi__sub d-block" id="cp-resumen-pagada-valor">$0</span>
+    </span>
+  </div>
+</div>
+<p class="small text-muted mt-1 mb-0">Estado de pago de las facturas de compra (se gestiona desde el módulo Facturas).</p>
+
+<script>
+(function () {
+  function money(v) {
+    var n = parseFloat(v);
+    if (!v || isNaN(n)) return '$0';
+    if (window.DOMUtils && typeof window.DOMUtils.formatCurrency === 'function') {
+      return window.DOMUtils.formatCurrency(n, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+    }
+    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', minimumFractionDigits: 0 }).format(n);
+  }
+  function pintar(estado, fila) {
+    var cant = document.getElementById('cp-resumen-' + estado.toLowerCase() + '-cantidad');
+    var val = document.getElementById('cp-resumen-' + estado.toLowerCase() + '-valor');
+    if (cant) cant.textContent = (fila && fila.cantidad) || 0;
+    if (val) val.textContent = money(fila && fila.valor);
+  }
+  async function cargar() {
+    try {
+      var res;
+      if (window.Sintel && window.Sintel.Core && window.Sintel.Core.Http) {
+        res = await window.Sintel.Core.Http.request('GET', '/api/v1/facturas/summary/');
+      } else {
+        var r = await fetch('/api/v1/facturas/summary/', { credentials: 'same-origin' });
+        res = { ok: r.ok, data: await r.json() };
+      }
+      if (!res.ok) return;
+      var porEstado = (res.data && res.data.compras && res.data.compras.por_estado_pago) || {};
+      ['NO_PAGADA', 'PAGO_PARCIAL', 'PAGADA'].forEach(function (e) { pintar(e, porEstado[e]); });
+    } catch (e) {
+      console.warn('[compras] No se pudo cargar el resumen de pago de Facturas', e);
+    }
+  }
+  cargar();
+})();
+</script>

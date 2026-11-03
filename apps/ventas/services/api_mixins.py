@@ -74,6 +74,20 @@ class VentaServiceMixin(BaseServiceMixin):
             data=data,
         )
 
+    def service_registrar_abono(self, venta, monto, observaciones: str = ""):
+        """Auditoria 2026-11-01: Ventas es la unica duena del pago de sus facturas."""
+        return self.business_service_class.registrar_abono(
+            venta=venta,
+            monto=monto,
+            observaciones=observaciones,
+        )
+
+    def service_pagar_completamente(self, venta, observaciones: str = ""):
+        return self.business_service_class.pagar_completamente(
+            venta=venta,
+            observaciones=observaciones,
+        )
+
     def service_listar_pendientes_sincronizacion(self, search: str | None = None):
         """PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: Facturas naturaleza
         VENTA (FE) sin Venta comercial vinculada aun."""

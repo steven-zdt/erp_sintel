@@ -1147,12 +1147,11 @@ class OrdenCompraBusinessService:
             return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
 
     @staticmethod
-    @transaction.atomic
-    def registrar_pago_orden(orden_uuid: str, observaciones: str = "") -> tuple[bool, Any, int]:
+    def _resolver_cuenta_pagar_de_orden(orden_uuid: str):
         """
-        Pago rapido desde Compras: salda por completo la obligacion (CuentasPagar) de la orden, sea la
-        generada al aprobarla o la de su Factura vinculada. La plata se controla en Cuentas por Pagar:
-        esto solo es la puerta de entrada desde la orden (mismo `registrar_abono`, misma regla de saldo).
+        DSV comun de registrar_abono()/registrar_pago_orden(): resuelve la Orden (con lock) y su
+        CuentasPagar (la generada al aprobarla, o la de su Factura vinculada). Retorna
+        (orden, cuenta, error) -- error es (dict, status_code) o None.
         """
         from apps.proveedores.models import CuentasPagar
         from apps.proveedores.services.business_service import CuentasPagarBusinessService
@@ -1165,9 +1164,9 @@ class OrdenCompraBusinessService:
         )
         if not orden:
             return (
-                False,
-                {"error": "orden_no_encontrada", "message": "La orden de compra no existe."},
-                404,
+                None,
+                None,
+                ({"error": "orden_no_encontrada", "message": "La orden de compra no existe."}, 404),
             )
         cuenta = CuentasPagar.objects.filter(orden_compra_uuid=orden.uuid).first()
         if cuenta is None and orden.factura_asociada_id:
@@ -1176,13 +1175,34 @@ class OrdenCompraBusinessService:
             )
         if cuenta is None:
             return (
-                False,
-                {
-                    "error": "sin_cuenta_por_pagar",
-                    "message": "Esta orden aun no tiene una obligacion por pagar: aprobala o vincula su factura.",
-                },
-                409,
+                orden,
+                None,
+                (
+                    {
+                        "error": "sin_cuenta_por_pagar",
+                        "message": "Esta orden aun no tiene una obligacion por pagar: "
+                        "aprobala o vincula su factura.",
+                    },
+                    409,
+                ),
             )
+        return orden, cuenta, None
+
+    @staticmethod
+    @transaction.atomic
+    def registrar_pago_orden(orden_uuid: str, observaciones: str = "") -> tuple[bool, Any, int]:
+        """
+        Pago rapido desde Compras: salda por completo la obligacion (CuentasPagar) de la orden, sea la
+        generada al aprobarla o la de su Factura vinculada. La plata se controla en Cuentas por Pagar:
+        esto solo es la puerta de entrada desde la orden (mismo `registrar_abono`, misma regla de saldo).
+        """
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        orden, cuenta, error = OrdenCompraBusinessService._resolver_cuenta_pagar_de_orden(
+            orden_uuid
+        )
+        if error:
+            return False, error[0], error[1]
         if cuenta.saldo <= Decimal("0"):
             return (
                 False,
@@ -1194,6 +1214,32 @@ class OrdenCompraBusinessService:
             cuenta.saldo,
             observaciones or f"Pago total desde la orden {orden.consecutivo}",
         )
+        return True, orden, 200
+
+    @staticmethod
+    @transaction.atomic
+    def registrar_abono(orden_uuid: str, monto, observaciones: str = "") -> tuple[bool, Any, int]:
+        """
+        Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): Compras es la UNICA
+        duena del proceso de pago de sus facturas -- abono PARCIAL (monto propio, no solo pago
+        total como registrar_pago_orden) sobre la obligacion de esta orden. Misma resolucion de
+        CuentasPagar que registrar_pago_orden(); la escritura real sigue en PagoFacturaService
+        (via CuentasPagarBusinessService.registrar_abono(), sin duplicar esa logica).
+        """
+        from rest_framework.exceptions import ValidationError
+
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        orden, cuenta, error = OrdenCompraBusinessService._resolver_cuenta_pagar_de_orden(
+            orden_uuid
+        )
+        if error:
+            return False, error[0], error[1]
+        try:
+            CuentasPagarBusinessService.registrar_abono(str(cuenta.uuid), monto, observaciones)
+        except ValidationError as exc:
+            detail = exc.detail if hasattr(exc, "detail") else {"detail": str(exc)}
+            return False, detail, 400
         return True, orden, 200
 
     @staticmethod

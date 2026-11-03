@@ -773,55 +773,88 @@
         }
     }
 
-    // ── Gestion Manual de Pago (integracion Facturas<->Ventas) ─────────────
-    // Pass-through hacia la Factura vinculada -- Factura sigue siendo el
-    // SSoT de estos campos (ver PATCH /api/v1/ventas/{uuid}/gestion-pago/).
+    // ── Pagos (Ventas es la UNICA duena del pago de sus facturas) ──────────
+    // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): punto de entrada
+    // real de Abonar/Pagar completamente (antes vivia en Facturas, ver facturas_editor.js).
+    // La escritura real sigue en PagoFacturaService via VentaBusinessService.registrar_abono();
+    // al terminar, recarga el offcanvas completo (HTML del servidor, ya trae el saldo/estado_pago
+    // actualizados) en vez de intentar reflejarlo a mano en el DOM -- mismo patron que Facturas
+    // usaba antes.
 
-    function bindGestionPagoWidget(offcanvasEl) {
-        var widget = offcanvasEl.querySelector('#venta-gestion-pago-widget');
-        if (!widget) return;
+    function bindPagosWidget(offcanvasEl) {
+        var card = offcanvasEl.querySelector('#venta-pagos-card');
+        if (!card) return;
 
-        var ventaUuid = widget.getAttribute('data-venta-uuid');
-        var btnGuardar = widget.querySelector('#btn-guardar-gestion-pago');
-        if (!btnGuardar) return;
+        var ventaUuid = card.getAttribute('data-venta-uuid');
+        var btnAbonar = card.querySelector('#btn-venta-abonar');
+        var btnPagar = card.querySelector('#btn-venta-pagar-completo');
+        if (!btnAbonar && !btnPagar) return;
 
-        btnGuardar.addEventListener('click', function () {
-            var data = {
-                estado_pago: widget.querySelector('#gp-estado-pago').value,
-                fecha_pago: widget.querySelector('#gp-fecha-pago').value || '',
-                payment_due_date: widget.querySelector('#gp-fecha-limite').value || '',
-                forma_pago: widget.querySelector('#gp-forma-pago').value || '',
-                medio_pago_codigo: widget.querySelector('#gp-medio-pago').value || '',
-            };
+        var feedback = card.querySelector('#venta-pago-feedback');
+        var mostrarError = function (mensaje) {
+            if (!feedback) return;
+            feedback.textContent = mensaje;
+            feedback.classList.remove('d-none');
+        };
 
-            btnGuardar.disabled = true;
-            var feedbackEl = widget.querySelector('#venta-gestion-pago-feedback');
-            if (feedbackEl) { feedbackEl.classList.add('d-none'); feedbackEl.textContent = ''; }
+        function recargarDetalle() {
+            var url = w.Sintel.Ventas.API.renderDetalle(ventaUuid);
+            var container = d.getElementById('offcanvas-container-ventas');
+            if (container && w.htmx) {
+                w.htmx.ajax('GET', url, { target: '#offcanvas-container-ventas', swap: 'innerHTML' });
+            }
+            if (w.Sintel.Ventas.List) { w.Sintel.Ventas.List.recargar(); }
+        }
 
-            w.Sintel.Ventas.API.actualizarGestionPago(ventaUuid, data).then(function () {
-                btnGuardar.disabled = false;
-                if (feedbackEl) {
-                    feedbackEl.className = 'alert alert-success p-2 small mb-2';
-                    feedbackEl.textContent = 'Gestion de pago actualizada.';
+        function ejecutar(boton, llamada) {
+            if (feedback) feedback.classList.add('d-none');
+            var textoOriginal = boton.innerHTML;
+            boton.disabled = true;
+            boton.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Procesando...';
+            llamada().then(function () {
+                if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
+                    w.SintelFeedback.success('Pago registrado correctamente.');
                 }
-                if (w.Sintel.Ventas.List) { w.Sintel.Ventas.List.recargar(); }
+                recargarDetalle();
             }).catch(function (err) {
-                btnGuardar.disabled = false;
-                var msg = 'Error al actualizar la gestion de pago.';
+                boton.disabled = false;
+                boton.innerHTML = textoOriginal;
+                var msg = 'No se pudo registrar el pago.';
                 if (err.data) {
-                    var msgs = [];
-                    Object.keys(err.data).forEach(function (k) {
-                        var v = err.data[k];
-                        msgs.push(k + ': ' + (Array.isArray(v) ? v.join(', ') : String(v)));
-                    });
-                    if (msgs.length) msg = msgs.join(' | ');
+                    var detalle = err.data.detail || err.data.monto || err.data.error;
+                    if (detalle) msg = Array.isArray(detalle) ? detalle.join(' ') : String(detalle);
                 }
-                if (feedbackEl) {
-                    feedbackEl.className = 'alert alert-danger p-2 small mb-2';
-                    feedbackEl.textContent = msg;
-                }
+                mostrarError(msg);
             });
-        });
+        }
+
+        if (btnAbonar && !btnAbonar.dataset.pagoListo) {
+            btnAbonar.dataset.pagoListo = 'true';
+            btnAbonar.addEventListener('click', function () {
+                var inputMonto = card.querySelector('#venta-pago-monto');
+                var monto = inputMonto ? inputMonto.value : '';
+                if (!monto || parseFloat(monto) <= 0) {
+                    mostrarError('Indique un monto mayor a cero.');
+                    return;
+                }
+                ejecutar(btnAbonar, function () {
+                    return w.Sintel.Ventas.API.abonar(ventaUuid, monto, '');
+                });
+            });
+        }
+
+        if (btnPagar && !btnPagar.dataset.pagoListo) {
+            btnPagar.dataset.pagoListo = 'true';
+            btnPagar.addEventListener('click', async function () {
+                var ok = w.UIManager && w.UIManager.confirm
+                    ? await w.UIManager.confirm('¿Liquidar el saldo pendiente de esta factura por completo?')
+                    : true;
+                if (!ok) return;
+                ejecutar(btnPagar, function () {
+                    return w.Sintel.Ventas.API.pagarCompletamente(ventaUuid, '');
+                });
+            });
+        }
     }
 
     // ── API Publica del Modulo ────────────────────────────────────────────
@@ -846,7 +879,7 @@
             }
             bindDetalleAcciones(offcanvasEl);
             bindFacturaWidget(offcanvasEl);
-            bindGestionPagoWidget(offcanvasEl);
+            bindPagosWidget(offcanvasEl);
         },
 
         abrirCrear: function () {

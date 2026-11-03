@@ -205,6 +205,25 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
     factura_numero = serializers.CharField(
         source="factura_asociada.numero", read_only=True, default=""
     )
+    # Auditoria 2026-11-01: estado de pago de la Factura vinculada, para la tarjeta de Pagos
+    # editable del detalle (Compras es la unica duena de este proceso para naturaleza COMPRA).
+    factura_estado_pago = serializers.CharField(
+        source="factura_asociada.estado_pago", read_only=True, default=None
+    )
+    factura_valor_pagado = serializers.DecimalField(
+        source="factura_asociada.valor_pagado",
+        read_only=True,
+        default=None,
+        max_digits=15,
+        decimal_places=2,
+    )
+    factura_saldo = serializers.DecimalField(
+        source="factura_asociada.saldo",
+        read_only=True,
+        default=None,
+        max_digits=15,
+        decimal_places=2,
+    )
     # N:N (2026-09-26) -- ver nota en OrdenCompraCreateUpdateSerializer.
     requisiciones_vinculadas = OrdenCompraRequisicionSerializer(many=True, read_only=True)
 
@@ -246,6 +265,9 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
             "area_nombre",
             "factura_uuid",
             "factura_numero",
+            "factura_estado_pago",
+            "factura_valor_pagado",
+            "factura_saldo",
             "requisiciones_vinculadas",
             "items",
             "created_at",

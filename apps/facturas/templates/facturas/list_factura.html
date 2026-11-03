@@ -111,57 +111,10 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
     </div>
   </div>
 
-  {# Desglose por estado de pago (PLAN_SSOT_PAGOS_FACTURACION.md, Fase 0): lo llena facturas_list.js::loadSummary() por data-kpi-pago; clic en una tarjeta activa el filtro "Ver por pago" de esa naturaleza (bindFiltroPago). #}
-  <div class="erp-kpi-grid erp-kpi-grid--compact" id="panel-estado-pago" style="--erp-kpi-min: 170px;">
-    <button type="button" class="erp-kpi erp-kpi--danger" data-kpi-pago="venta:NO_PAGADA" title="Ver ventas sin pago">
-      <span class="erp-kpi__icon"><i class="bi bi-exclamation-circle"></i></span>
-      <span class="erp-kpi__body">
-        <span class="erp-kpi__label d-block">Ventas sin pago</span>
-        <span class="erp-kpi__value d-block erp-num" data-campo="cantidad">0</span>
-        <span class="erp-kpi__sub d-block" data-campo="valor">$0</span>
-      </span>
-    </button>
-    <button type="button" class="erp-kpi erp-kpi--pending" data-kpi-pago="venta:PAGO_PARCIAL" title="Ver ventas con pago parcial">
-      <span class="erp-kpi__icon"><i class="bi bi-clock-history"></i></span>
-      <span class="erp-kpi__body">
-        <span class="erp-kpi__label d-block">Ventas con pago parcial</span>
-        <span class="erp-kpi__value d-block erp-num" data-campo="cantidad">0</span>
-        <span class="erp-kpi__sub d-block" data-campo="valor">$0</span>
-      </span>
-    </button>
-    <button type="button" class="erp-kpi erp-kpi--ok" data-kpi-pago="venta:PAGADA" title="Ver ventas pagadas">
-      <span class="erp-kpi__icon"><i class="bi bi-check2-all"></i></span>
-      <span class="erp-kpi__body">
-        <span class="erp-kpi__label d-block">Ventas pagadas</span>
-        <span class="erp-kpi__value d-block erp-num" data-campo="cantidad">0</span>
-        <span class="erp-kpi__sub d-block" data-campo="valor">$0</span>
-      </span>
-    </button>
-    <button type="button" class="erp-kpi erp-kpi--danger" data-kpi-pago="compra:NO_PAGADA" title="Ver compras sin pago">
-      <span class="erp-kpi__icon"><i class="bi bi-exclamation-circle"></i></span>
-      <span class="erp-kpi__body">
-        <span class="erp-kpi__label d-block">Compras sin pago</span>
-        <span class="erp-kpi__value d-block erp-num" data-campo="cantidad">0</span>
-        <span class="erp-kpi__sub d-block" data-campo="valor">$0</span>
-      </span>
-    </button>
-    <button type="button" class="erp-kpi erp-kpi--pending" data-kpi-pago="compra:PAGO_PARCIAL" title="Ver compras con pago parcial">
-      <span class="erp-kpi__icon"><i class="bi bi-clock-history"></i></span>
-      <span class="erp-kpi__body">
-        <span class="erp-kpi__label d-block">Compras con pago parcial</span>
-        <span class="erp-kpi__value d-block erp-num" data-campo="cantidad">0</span>
-        <span class="erp-kpi__sub d-block" data-campo="valor">$0</span>
-      </span>
-    </button>
-    <button type="button" class="erp-kpi erp-kpi--ok" data-kpi-pago="compra:PAGADA" title="Ver compras pagadas">
-      <span class="erp-kpi__icon"><i class="bi bi-check2-all"></i></span>
-      <span class="erp-kpi__body">
-        <span class="erp-kpi__label d-block">Compras pagadas</span>
-        <span class="erp-kpi__value d-block erp-num" data-campo="cantidad">0</span>
-        <span class="erp-kpi__sub d-block" data-campo="valor">$0</span>
-      </span>
-    </button>
-  </div>
+  {# Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): el desglose por estado   #}
+  {# de pago que vivia aqui se quito -- Ventas y Compras ya lo muestran (y lo gestionan) cada uno #}
+  {# en su propia pantalla (kpis_ventas.html/kpis_compras.html). Facturas vuelve a ser solo buzon  #}
+  {# + intake + clasificacion venta/compra: no procesa ni presenta estado de pago.                #}
 
   <div id="feedback-facturas-list" class="alert d-none mb-2" role="alert" aria-live="polite"></div>
 

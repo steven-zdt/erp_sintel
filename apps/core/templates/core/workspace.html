@@ -47,15 +47,20 @@
       {% if "proveedores" in modulos %}<li class="nav-item"><a href="#proveedores" data-tab="proveedores" class="nav-link"><i class="bi bi-truck me-2"></i>Proveedores</a></li>{% endif %}
       {% if "inventario" in modulos %}<li class="nav-item"><a href="#inventario" data-tab="inventario" class="nav-link"><i class="bi bi-box-seam me-2"></i>Inventario</a></li>{% endif %}
       {% if "compras" in modulos %}<li class="nav-item"><a href="#compras" data-tab="compras" class="nav-link"><i class="bi bi-cart me-2"></i>Compras</a></li>{% endif %}
-      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" data-naturaleza="compra" class="nav-link"><i class="bi bi-receipt-cutoff me-2"></i>Facturas de Compra</a></li>{% endif %}
+      {# Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md): antes habia 2 links           #}
+      {# ("Facturas de Compra"/"Facturas de Venta") que abrian el MISMO modulo -- se veian como   #}
+      {# 2 modulos separados. Ahora es 1 solo link (la sub-pestana interna de Facturas sigue       #}
+      {# dejando elegir venta/compra). Cartera y Cuentas por pagar (antes junto a Gastos/Bancos,   #}
+      {# lejos de su factura) se mueven justo despues: son proyecciones de solo lectura de la      #}
+      {# misma Factura (PLAN_SSOT_PAGOS_FACTURACION.md).                                           #}
+      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
+      {% if "clientes" in modulos %}<li class="nav-item"><a href="#cartera" data-tab="cartera" class="nav-link"><i class="bi bi-cash-coin me-2"></i>Cartera</a></li>{% endif %}
+      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#cuentas-pagar" data-tab="cuentas-pagar" class="nav-link"><i class="bi bi-journal-check me-2"></i>Cuentas por pagar</a></li>{% endif %}
       {% if "cotizaciones" in modulos %}<li class="nav-item"><a href="#cotizaciones" data-tab="cotizaciones" class="nav-link"><i class="bi bi-file-earmark-text me-2"></i>Cotizaciones</a></li>{% endif %}
       {% if "ventas" in modulos %}<li class="nav-item"><a href="#ventas" data-tab="ventas" class="nav-link"><i class="bi bi-bag-check me-2"></i>Ventas</a></li>{% endif %}
-      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" data-naturaleza="venta" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas de Venta</a></li>{% endif %}
       {% if "proyectos" in modulos %}<li class="nav-item"><a href="#proyectos" data-tab="proyectos" class="nav-link"><i class="bi bi-kanban me-2"></i>Proyectos</a></li>{% endif %}
       {% if "empleados" in modulos %}<li class="nav-item"><a href="#empleados" data-tab="empleados" class="nav-link"><i class="bi bi-people me-2"></i>Empleados</a></li>{% endif %}
       {% if "gastos" in modulos %}<li class="nav-item"><a href="#gastos" data-tab="gastos" class="nav-link"><i class="bi bi-cash-stack me-2"></i>Gastos</a></li>{% endif %}
-      {% if "clientes" in modulos %}<li class="nav-item"><a href="#cartera" data-tab="cartera" class="nav-link"><i class="bi bi-cash-coin me-2"></i>Cartera</a></li>{% endif %}
-      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#cuentas-pagar" data-tab="cuentas-pagar" class="nav-link"><i class="bi bi-journal-check me-2"></i>Cuentas por pagar</a></li>{% endif %}
       {% if "bancos" in modulos %}<li class="nav-item"><a href="#bancos" data-tab="bancos" class="nav-link"><i class="bi bi-bank me-2"></i>Bancos</a></li>{% endif %}
       {% if "contabilidad" in modulos %}<li class="nav-item"><a href="#contabilidad" data-tab="contabilidad" class="nav-link"><i class="bi bi-journal-text me-2"></i>Contabilidad</a></li>{% endif %}
       {# DIAN: obligaciones del RUT, retenciones del F-350 y auxiliar de exógena (VISOR no lo ve: son cifras contables) #}

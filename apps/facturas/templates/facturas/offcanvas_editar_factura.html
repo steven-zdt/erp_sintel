@@ -157,15 +157,6 @@
                   </select>
                 </div>
                 <div class="col-md-4">
-                  <label for="factura-estado-pago" class="form-label small fw-semibold">¿Ya se pagó?</label>
-                  <input type="hidden" name="estado_pago" value="{% if factura %}{{ factura.estado_pago|default_if_none:"" }}{% endif %}">
-                  <select class="form-select form-select-sm select-shield" id="factura-estado-pago" data-target="estado_pago">
-                    {% for value, label in estados_pago %}
-                      <option value="{{ value }}" {% if factura and factura.estado_pago == value %}selected{% endif %}>{{ label }}</option>
-                    {% endfor %}
-                  </select>
-                </div>
-                <div class="col-md-4">
                   <label for="factura-categoria" class="form-label small fw-semibold">Categoría</label>
                   <input type="hidden" name="categoria" value="{% if factura %}{{ factura.categoria|default_if_none:"" }}{% endif %}">
                   <select class="form-select form-select-sm select-shield" id="factura-categoria" data-target="categoria">
@@ -180,63 +171,37 @@
                          id="factura-fecha-vencimiento" name="fecha_vencimiento"
                          value="{% if factura and factura.fecha_vencimiento %}{{ factura.fecha_vencimiento|date:'Y-m-d' }}{% endif %}">
                 </div>
-                <div class="col-md-4">
-                  <label for="factura-forma-pago" class="form-label small fw-semibold">Forma de pago</label>
-                  <input type="text" class="form-control form-control-sm"
-                         id="factura-forma-pago" name="forma_pago"
-                         value="{% if factura %}{{ factura.forma_pago|default_if_none:"" }}{% endif %}"
-                         placeholder="Ej: Transferencia">
-                </div>
-                <div class="col-md-4">
-                  <label for="factura-payment-due-date" class="form-label small fw-semibold">Fecha límite de pago</label>
-                  <input type="date" class="form-control form-control-sm"
-                         id="factura-payment-due-date" name="payment_due_date"
-                         value="{% if factura and factura.payment_due_date %}{{ factura.payment_due_date|date:'Y-m-d' }}{% endif %}">
-                </div>
-                <div class="col-md-4">
-                  <label for="factura-medio-pago-codigo" class="form-label small fw-semibold">Código del medio de pago</label>
-                  <input type="text" class="form-control form-control-sm"
-                         id="factura-medio-pago-codigo" name="medio_pago_codigo"
-                         value="{% if factura %}{{ factura.medio_pago_codigo|default_if_none:"" }}{% endif %}"
-                         placeholder="Ej: 10 = Efectivo, 01 = Transferencia">
-                </div>
               </div>
 
             </div>
           </div>
 
-          {# Fila 3: Abonar/Pagar completamente (PLAN_SSOT_PAGOS_FACTURACION.md, Fase 3) -- solo con factura ya guardada (saldo no existe para una que aun no se crea). #}
+          {# Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): el estado de pago #}
+          {# (¿ya se pagó?, forma de pago, fecha límite, medio de pago) y el Abonar/Pagar           #}
+          {# completamente (con monto real) se GESTIONAN desde Ventas o Compras -- Facturas solo    #}
+          {# clasifica y muestra, nunca edita, el estado de pago. Aquí solo lectura.                 #}
           {% if factura %}
-          <div class="card border-success mb-3" id="factura-pagos-card">
-            <div class="card-header bg-success bg-opacity-10 border-success py-2 d-flex align-items-center gap-2">
-              <i class="bi bi-cash-coin text-success"></i>
-              <span class="small fw-semibold text-success">Pagos</span>
-              <span class="small text-muted ms-auto">
-                Pagado <strong id="factura-pago-valor-pagado">{{ factura.valor_pagado|default:0|currency_cop }}</strong>
-                · Saldo <strong id="factura-pago-saldo">{{ factura.saldo|default:0|currency_cop }}</strong>
-              </span>
+          <div class="card border-secondary mb-3" id="factura-pagos-card">
+            <div class="card-header bg-light border-secondary py-2 d-flex align-items-center gap-2">
+              <i class="bi bi-cash-coin text-secondary"></i>
+              <span class="small fw-semibold text-secondary">Estado de pago (solo lectura)</span>
             </div>
             <div class="card-body py-3">
-              <div id="factura-pago-feedback" class="alert alert-danger d-none py-2 small mb-2" role="alert"></div>
-              <div class="row g-2 align-items-end">
-                <div class="col-md-4">
-                  <label for="factura-pago-monto" class="form-label small fw-semibold">Monto a abonar</label>
-                  <input type="number" step="0.01" min="0.01" class="form-control form-control-sm"
-                         id="factura-pago-monto" placeholder="0.00">
-                </div>
-                <div class="col-md-4">
-                  <button type="button" class="btn btn-outline-success btn-sm w-100" id="btn-factura-abonar"
-                          data-factura-uuid="{{ factura.uuid }}">
-                    <i class="bi bi-cash me-1"></i>Abonar
-                  </button>
-                </div>
-                <div class="col-md-4">
-                  <button type="button" class="btn btn-success btn-sm w-100" id="btn-factura-pagar-completo"
-                          data-factura-uuid="{{ factura.uuid }}" {% if factura.saldo <= 0 %}disabled{% endif %}>
-                    <i class="bi bi-check2-all me-1"></i>Pagar completamente
-                  </button>
-                </div>
-              </div>
+              <p class="small mb-2">
+                {% if factura.estado_pago == "PAGADA" %}
+                  <span class="erp-badge erp-badge--ok">Pagada</span>
+                {% elif factura.estado_pago == "PAGO_PARCIAL" %}
+                  <span class="erp-badge erp-badge--pending">Pago parcial</span>
+                {% else %}
+                  <span class="erp-badge erp-badge--danger">Sin pago</span>
+                {% endif %}
+                · Pagado <strong>{{ factura.valor_pagado|default:0|currency_cop }}</strong>
+                · Saldo <strong>{{ factura.saldo|default:0|currency_cop }}</strong>
+              </p>
+              <p class="small text-muted mb-0">
+                El abono y el saldo se gestionan desde el módulo <strong>Ventas</strong> (facturas de
+                venta) o <strong>Compras</strong> (facturas de compra), no desde aquí.
+              </p>
             </div>
           </div>
           {% endif %}

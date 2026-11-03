@@ -119,6 +119,11 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
         """Pago rapido: salda la obligacion por pagar de la orden."""
         return self.business_service_class.registrar_pago_orden(orden_uuid, observaciones)
 
+    def service_abonar(self, orden_uuid: str, monto, observaciones: str = ""):
+        """Auditoria 2026-11-01: Compras es la unica duena del pago de sus facturas --
+        abono parcial (monto propio) sobre la obligacion de esta orden."""
+        return self.business_service_class.registrar_abono(orden_uuid, monto, observaciones)
+
     def service_vincular_requisicion(self, orden_uuid: str, requisicion_uuid: str):
         """Vinculacion manual de una Requisicion existente (con saldo) a
         una Orden ya creada -- complementa la seleccion obligatoria al

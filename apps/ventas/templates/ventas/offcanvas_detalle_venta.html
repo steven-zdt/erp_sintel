@@ -112,48 +112,50 @@
         {% endif %}
       </div>
 
-      {# ── Gestion Manual de Pago (integracion Facturas<->Ventas) ──────── #}
-      {# SSoT sigue siendo Factura -- este bloque es un pass-through hacia  #}
-      {# PATCH /api/v1/ventas/{uuid}/gestion-pago/, que a su vez delega en  #}
-      {# FacturaBusinessService.actualizar_factura_limitado(). Solo tiene  #}
-      {# sentido si ya hay una Factura vinculada.                          #}
+      {# ── Pagos (Ventas es la UNICA duena del pago de sus facturas) ──────── #}
+      {# Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C):    #}
+      {# este es ahora el punto de entrada real para Abonar/Pagar completamente #}
+      {# (antes vivia en Facturas, que paso a ser solo lectura). La escritura   #}
+      {# real de Factura.valor_pagado/estado_pago sigue en PagoFacturaService  #}
+      {# (vía VentaBusinessService.registrar_abono), sin duplicar esa logica.  #}
       {% if venta.factura_asociada %}
-      <div class="mb-4" id="venta-gestion-pago-widget" data-venta-uuid="{{ venta.uuid }}">
-        <p class="erp-section"><i class="bi bi-wallet2"></i>Seguimiento del pago</p>
-        <div id="venta-gestion-pago-feedback" class="alert d-none p-2 small mb-2" role="alert"></div>
-        <div class="row g-2">
-          <div class="col-6">
-            <label class="form-label small mb-1" for="gp-estado-pago">Estado de Pago</label>
-            <select class="form-select form-select-sm" id="gp-estado-pago">
-              <option value="NO_PAGADA" {% if venta.factura_asociada.estado_pago == 'NO_PAGADA' %}selected{% endif %}>No Pagada</option>
-              <option value="PAGO_PARCIAL" {% if venta.factura_asociada.estado_pago == 'PAGO_PARCIAL' %}selected{% endif %}>Pago Parcial</option>
-              <option value="PAGADA" {% if venta.factura_asociada.estado_pago == 'PAGADA' %}selected{% endif %}>Pagada</option>
-            </select>
+      <div class="mb-4" id="venta-pagos-card" data-venta-uuid="{{ venta.uuid }}">
+        <p class="erp-section"><i class="bi bi-wallet2"></i>Pagos</p>
+        <div class="card border-success">
+          <div class="card-header bg-success bg-opacity-10 border-success py-2 d-flex align-items-center gap-2">
+            <i class="bi bi-cash-coin text-success"></i>
+            <span class="small fw-semibold text-success">
+              {% if venta.factura_asociada.estado_pago == 'PAGADA' %}Pagada
+              {% elif venta.factura_asociada.estado_pago == 'PAGO_PARCIAL' %}Pago parcial
+              {% else %}Sin pago{% endif %}
+            </span>
+            <span class="small text-muted ms-auto">
+              Pagado <strong>${{ venta.factura_asociada.valor_pagado|default:0|format_cop }}</strong>
+              · Saldo <strong>${{ venta.factura_asociada.saldo|default:0|format_cop }}</strong>
+            </span>
           </div>
-          <div class="col-6">
-            <label class="form-label small mb-1" for="gp-fecha-pago">Fecha de Pago</label>
-            <input type="date" class="form-control form-control-sm" id="gp-fecha-pago"
-                   value="{% if venta.factura_asociada.fecha_pago %}{{ venta.factura_asociada.fecha_pago|date:'Y-m-d' }}{% endif %}">
-          </div>
-          <div class="col-6">
-            <label class="form-label small mb-1" for="gp-fecha-limite">Fecha Limite de Pago</label>
-            <input type="date" class="form-control form-control-sm" id="gp-fecha-limite"
-                   value="{% if venta.factura_asociada.payment_due_date %}{{ venta.factura_asociada.payment_due_date|date:'Y-m-d' }}{% endif %}">
-          </div>
-          <div class="col-6">
-            <label class="form-label small mb-1" for="gp-forma-pago">Forma de Pago</label>
-            <input type="text" class="form-control form-control-sm" id="gp-forma-pago"
-                   placeholder="Ej: Credito, Contado" value="{{ venta.factura_asociada.forma_pago|default:'' }}">
-          </div>
-          <div class="col-6">
-            <label class="form-label small mb-1" for="gp-medio-pago">Codigo Medio de Pago</label>
-            <input type="text" class="form-control form-control-sm" id="gp-medio-pago"
-                   placeholder="Ej: 10, 01" value="{{ venta.factura_asociada.medio_pago_codigo|default:'' }}">
+          <div class="card-body py-3">
+            <div id="venta-pago-feedback" class="alert alert-danger d-none py-2 small mb-2" role="alert"></div>
+            <div class="row g-2 align-items-end">
+              <div class="col-md-4">
+                <label for="venta-pago-monto" class="form-label small fw-semibold">Monto a abonar</label>
+                <input type="number" step="0.01" min="0.01" class="form-control form-control-sm"
+                       id="venta-pago-monto" placeholder="0.00">
+              </div>
+              <div class="col-md-4">
+                <button type="button" class="btn btn-outline-success btn-sm w-100" id="btn-venta-abonar">
+                  <i class="bi bi-cash me-1"></i>Abonar
+                </button>
+              </div>
+              <div class="col-md-4">
+                <button type="button" class="btn btn-success btn-sm w-100" id="btn-venta-pagar-completo"
+                        {% if venta.factura_asociada.saldo <= 0 %}disabled{% endif %}>
+                  <i class="bi bi-check2-all me-1"></i>Pagar completamente
+                </button>
+              </div>
+            </div>
           </div>
         </div>
-        <button type="button" class="btn btn-outline-primary btn-sm mt-2" id="btn-guardar-gestion-pago">
-          <i class="bi bi-save me-1"></i>Guardar Gestion de Pago
-        </button>
       </div>
       {% endif %}
 

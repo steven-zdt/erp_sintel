@@ -554,11 +554,16 @@
         });
     }
 
-    // Fase 5 de PLAN_SSOT_PAGOS_FACTURACION.md: el sidebar tiene 2 entradas ("Facturas de
-    // Compra"/"Facturas de Venta", data-naturaleza="compra"/"venta") que abren este MISMO modulo
+    // Fase 5 de PLAN_SSOT_PAGOS_FACTURACION.md: el sidebar tenia 2 entradas ("Facturas de
+    // Compra"/"Facturas de Venta", data-naturaleza="compra"/"venta") que abrian este MISMO modulo
     // (data-tab="facturas") -- Facturas sigue siendo un solo modulo, no se duplico. Al hacer clic
-    // en cualquiera de las 2, ademas de que workspace.js muestre la seccion, se activa la
+    // en cualquiera de las 2, ademas de que workspace.js mostrara la seccion, se activaba la
     // sub-pestana interna correspondiente (mismo mecanismo que initFiltroEstadoPagoDesdeKpi).
+    // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md): esas 2 entradas se fusionaron en
+    // 1 solo link "Facturas" sin data-naturaleza (workspace.html) porque se veian como 2 modulos
+    // separados -- el querySelectorAll de abajo ya no encuentra nada y la funcion queda sin
+    // efecto (codigo muerto inalcanzable, mismo patron ya usado en Fase 3b de Cartera/CxP); se
+    // deja sin borrar por si se reintroduce el atajo por naturaleza mas adelante.
     function initNavSidebarNaturaleza() {
         var links = d.querySelectorAll('#nav a[data-tab="facturas"][data-naturaleza]');
         if (!links.length) return;

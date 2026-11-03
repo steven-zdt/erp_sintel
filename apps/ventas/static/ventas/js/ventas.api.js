@@ -121,6 +121,16 @@
             return _fetch('PATCH', API_ROOT + uuid + '/gestion-pago/', data);
         },
 
+        // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): Ventas es la
+        // UNICA duena del pago de sus facturas -- punto de entrada real (antes en Facturas).
+        abonar: function (uuid, monto, observaciones) {
+            return _fetch('POST', API_ROOT + uuid + '/abonar/', { monto: monto, observaciones: observaciones || '' });
+        },
+
+        pagarCompletamente: function (uuid, observaciones) {
+            return _fetch('POST', API_ROOT + uuid + '/pagar-completamente/', { observaciones: observaciones || '' });
+        },
+
         // ── Endpoints de renderizado HTMX — Venta ───────────────────────
 
         renderCrear: function () {

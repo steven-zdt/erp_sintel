@@ -94,6 +94,57 @@
             }
         },
 
+        // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): tarjeta "Pagos"
+        // del detalle (#compra-pagos-card) -- Compras es la UNICA duena del pago de sus
+        // facturas. La escritura real sigue en PagoFacturaService (sin duplicar esa logica).
+
+        _mostrarErrorPago: function(card, mensaje) {
+            const feedback = card && card.querySelector('#compra-pago-feedback');
+            if (!feedback) return;
+            feedback.textContent = mensaje;
+            feedback.classList.remove('d-none');
+        },
+
+        abonarCompra: async function(card, boton, monto) {
+            const uuid = card.getAttribute('data-compra-uuid');
+            const feedback = card.querySelector('#compra-pago-feedback');
+            if (feedback) feedback.classList.add('d-none');
+            const textoOriginal = boton.innerHTML;
+            boton.disabled = true;
+            boton.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Procesando...';
+            try {
+                await w.Sintel.Compras.API.abonar(uuid, monto, '');
+                w.UIManager?.notifySuccess('Pago registrado correctamente.');
+                this.refresh();
+                this.verDetalle(uuid);
+            } catch (error) {
+                boton.disabled = false;
+                boton.innerHTML = textoOriginal;
+                const detalle = error.data && (error.data.detail || error.data.monto || error.data.error);
+                this._mostrarErrorPago(card, Array.isArray(detalle) ? detalle.join(' ') : (detalle || 'No se pudo registrar el pago.'));
+            }
+        },
+
+        pagarCompletoDesdeDetalle: async function(card, boton) {
+            const uuid = card.getAttribute('data-compra-uuid');
+            const feedback = card.querySelector('#compra-pago-feedback');
+            if (feedback) feedback.classList.add('d-none');
+            const textoOriginal = boton.innerHTML;
+            boton.disabled = true;
+            boton.innerHTML = '<i class="bi bi-hourglass-split me-1"></i>Procesando...';
+            try {
+                await w.Sintel.Compras.API.registrarPago(uuid, '');
+                w.UIManager?.notifySuccess('Pago registrado correctamente.');
+                this.refresh();
+                this.verDetalle(uuid);
+            } catch (error) {
+                boton.disabled = false;
+                boton.innerHTML = textoOriginal;
+                const detalle = error.data && (error.data.detail || error.data.error);
+                this._mostrarErrorPago(card, Array.isArray(detalle) ? detalle.join(' ') : (detalle || 'No se pudo registrar el pago.'));
+            }
+        },
+
         loadAndShowOffcanvas: async function(url) {
             const container = d.querySelector("#offcanvas-container-compras");
             if (!container) return;
@@ -257,13 +308,15 @@
         var deleteCls = canDelete ? 'btn-outline-danger' : 'btn-light disabled';
         var editTitle = canEdit ? 'Editar' : 'Solo se edita en borrador o pendiente';
         var deleteTitle = canDelete ? 'Eliminar' : 'Solo se elimina un borrador';
+        // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion A): el
+        // boton "Pagar" de aqui duplicaba Abonar/Pagar completamente, que ya vive
+        // en Facturas -- se quita de la lista; el detalle de la orden (ver
+        // offcanvas_detalle_compras.html) ya muestra el estado de pago de solo
+        // lectura con un enlace a gestionarlo desde Facturas.
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-view-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn ' + editCls + ' btn-edit-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
-            (['APROBADA', 'PARCIAL', 'RECIBIDA'].indexOf(row.estado) >= 0
-                ? '<button type="button" class="btn btn-outline-success btn-pagar-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Marcar esta orden como pagada" aria-label="Pagar"><i class="bi bi-cash-coin"></i></button>'
-                : '') +
             '</div>';
     }
 
@@ -455,6 +508,37 @@
                     e.stopPropagation();
                     const uuid = btnPagar.getAttribute('data-uuid');
                     if (uuid) ComprasList.pagarCompra(uuid);
+                    return;
+                }
+
+                // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): tarjeta
+                // "Pagos" del detalle (#compra-pagos-card, ver offcanvas_detalle_compras.html) --
+                // Compras es la UNICA duena del pago de sus facturas (antes vivia en Facturas).
+                const btnAbonar = e.target.closest('#btn-compra-abonar');
+                if (btnAbonar) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const card = btnAbonar.closest('#compra-pagos-card');
+                    const montoInput = card && card.querySelector('#compra-pago-monto');
+                    const monto = montoInput ? montoInput.value : '';
+                    if (!monto || parseFloat(monto) <= 0) {
+                        ComprasList._mostrarErrorPago(card, 'Indique un monto mayor a cero.');
+                        return;
+                    }
+                    ComprasList.abonarCompra(card, btnAbonar, monto);
+                    return;
+                }
+
+                const btnPagarCompleto = e.target.closest('#btn-compra-pagar-completo');
+                if (btnPagarCompleto) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const card = btnPagarCompleto.closest('#compra-pagos-card');
+                    const confirmed = await w.UIManager?.confirm(
+                        '¿Liquidar el saldo pendiente de esta factura por completo?'
+                    );
+                    if (!confirmed) return;
+                    ComprasList.pagarCompletoDesdeDetalle(card, btnPagarCompleto);
                     return;
                 }
 

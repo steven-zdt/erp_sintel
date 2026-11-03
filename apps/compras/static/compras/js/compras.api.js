@@ -123,6 +123,13 @@
             return _fetch('POST', `${API_ROOT}${uuid}/registrar-pago/`, { observaciones: observaciones || '' });
         },
 
+        // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): Compras es la
+        // UNICA duena del pago de sus facturas -- abono PARCIAL (monto propio, a diferencia
+        // de registrarPago que siempre liquida todo). Solo ADMIN.
+        abonar: function(uuid, monto, observaciones) {
+            return _fetch('POST', `${API_ROOT}${uuid}/abonar/`, { monto: monto, observaciones: observaciones || '' });
+        },
+
         // PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS: elimina unicamente el vinculo
         // (nunca la Factura fiscal en si).
         desvincularFactura: function(uuid) {

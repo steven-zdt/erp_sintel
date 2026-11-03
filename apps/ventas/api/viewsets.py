@@ -248,6 +248,54 @@ class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
         out = VentaDetailSerializer(result, context=self.get_serializer_context())
         return Response(out.data, status=status.HTTP_200_OK)
 
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="abonar",
+        permission_classes=[IsAdminOrReadOnly],
+    )
+    def abonar(self, request, uuid=None):
+        """
+        Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): Ventas es la
+        UNICA duena del proceso de pago de sus facturas -- este es el punto de entrada real
+        (antes vivia en Facturas). Registra un abono sobre la Factura vinculada a esta Venta.
+
+        POST /api/v1/ventas/{uuid}/abonar/
+        Body: {"monto": "400.00", "observaciones": "..."}
+        """
+        venta = self.get_object()
+        monto = request.data.get("monto")
+        if monto in (None, ""):
+            return Response(
+                {"error": "missing_param", "detail": "El campo 'monto' es obligatorio."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        ok, result, status_code = self.service_registrar_abono(
+            venta, monto, (request.data.get("observaciones") or "").strip()
+        )
+        if not ok:
+            return Response(result, status=status_code)
+        out = VentaDetailSerializer(result, context=self.get_serializer_context())
+        return Response(out.data, status=status.HTTP_200_OK)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="pagar-completamente",
+        permission_classes=[IsAdminOrReadOnly],
+    )
+    def pagar_completamente(self, request, uuid=None):
+        """Liquida el saldo restante de la Factura vinculada de una sola vez (monto =
+        saldo actual, calculado en el servidor). Ver abonar()."""
+        venta = self.get_object()
+        ok, result, status_code = self.service_pagar_completamente(
+            venta, (request.data.get("observaciones") or "").strip()
+        )
+        if not ok:
+            return Response(result, status=status_code)
+        out = VentaDetailSerializer(result, context=self.get_serializer_context())
+        return Response(out.data, status=status.HTTP_200_OK)
+
     # ------------------------------------------------------------------
     # HTMX offcanvas renders
     # ------------------------------------------------------------------

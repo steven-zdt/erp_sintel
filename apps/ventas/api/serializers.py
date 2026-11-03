@@ -180,6 +180,8 @@ class VentaDetailSerializer(serializers.ModelSerializer):
     factura_estado = serializers.SerializerMethodField()
     factura_cufe = serializers.SerializerMethodField()
     estado_pago = serializers.SerializerMethodField()
+    valor_pagado = serializers.SerializerMethodField()
+    saldo = serializers.SerializerMethodField()
     forma_pago = serializers.SerializerMethodField()
     medio_pago_codigo = serializers.SerializerMethodField()
     payment_due_date = serializers.SerializerMethodField()
@@ -252,6 +254,8 @@ class VentaDetailSerializer(serializers.ModelSerializer):
             "factura_estado",
             "factura_cufe",
             "estado_pago",
+            "valor_pagado",
+            "saldo",
             "forma_pago",
             "medio_pago_codigo",
             "payment_due_date",
@@ -302,6 +306,18 @@ class VentaDetailSerializer(serializers.ModelSerializer):
     def get_estado_pago(self, obj) -> str | None:
         if obj.factura_asociada_id and obj.factura_asociada:
             return obj.factura_asociada.estado_pago
+        return None
+
+    def get_valor_pagado(self, obj) -> str | None:
+        """Auditoria 2026-11-01: Ventas muestra el abono real de la Factura vinculada
+        (PagoFacturaService sigue siendo el unico escritor)."""
+        if obj.factura_asociada_id and obj.factura_asociada:
+            return str(obj.factura_asociada.valor_pagado)
+        return None
+
+    def get_saldo(self, obj) -> str | None:
+        if obj.factura_asociada_id and obj.factura_asociada:
+            return str(obj.factura_asociada.saldo)
         return None
 
     def get_forma_pago(self, obj) -> str | None:

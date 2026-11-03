@@ -1300,6 +1300,84 @@ class VentaBusinessService:
         )
         return True, venta, 200
 
+    @staticmethod
+    def _resolver_factura_vinculada(venta: Venta):
+        """DSV comun de registrar_abono()/pagar_completamente(): re-resuelve la Factura
+        vinculada via FacturaSelectors (nunca el objeto cacheado en venta.factura_asociada).
+        Retorna (factura, error) -- error es (dict, status_code) o None."""
+        if not venta.factura_asociada_id:
+            return None, (
+                {
+                    "error": "sin_factura_vinculada",
+                    "message": "Esta Venta no tiene ninguna Factura vinculada todavia.",
+                },
+                404,
+            )
+
+        from apps.facturas.services.selectors import FacturaSelectors
+
+        factura = FacturaSelectors.qs_detail().filter(pk=venta.factura_asociada_id).first()
+        if not factura:
+            return None, (
+                {"error": "factura_not_found", "message": "La Factura vinculada no existe."},
+                404,
+            )
+        return factura, None
+
+    @staticmethod
+    @transaction.atomic
+    def registrar_abono(venta: Venta, monto, observaciones: str = "") -> tuple:
+        """
+        Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): Ventas es la
+        UNICA duena del proceso de pago de las facturas de venta -- este es el punto real
+        de entrada (botones "Abonar"/"Pagar completamente" de offcanvas_detalle_venta.html,
+        ya no en Facturas). La escritura real de Factura.valor_pagado/estado_pago sigue
+        ocurriendo en FacturaBusinessService.registrar_abono() -> PagoFacturaService (SSoT
+        del dato, sin duplicar la logica de resolucion de Cartera/CxP ni el calculo de saldo).
+
+        Retorna (ok, resultado, status_code).
+        """
+        from rest_framework.exceptions import ValidationError
+
+        factura, error = VentaBusinessService._resolver_factura_vinculada(venta)
+        if error:
+            return False, error[0], error[1]
+
+        from apps.facturas.services.business_service import FacturaBusinessService
+
+        try:
+            FacturaBusinessService.registrar_abono(factura, monto, observaciones)
+        except ValidationError as exc:
+            detail = exc.detail if hasattr(exc, "detail") else {"detail": str(exc)}
+            return False, detail, 400
+        logger.info(
+            "[VentaBS] Abono de %s registrado para Venta id=%s (Factura id=%s).",
+            monto,
+            venta.id,
+            factura.id,
+        )
+        return True, venta, 200
+
+    @staticmethod
+    @transaction.atomic
+    def pagar_completamente(venta: Venta, observaciones: str = "") -> tuple:
+        """Liquida el saldo restante de la Factura vinculada de una sola vez (mismo
+        camino que registrar_abono(), con monto = saldo actual calculado en el servidor)."""
+        factura, error = VentaBusinessService._resolver_factura_vinculada(venta)
+        if error:
+            return False, error[0], error[1]
+
+        if factura.saldo <= Decimal("0.00"):
+            return (
+                False,
+                {"error": "sin_saldo", "message": "Esta factura no tiene saldo pendiente."},
+                400,
+            )
+
+        return VentaBusinessService.registrar_abono(
+            venta, factura.saldo, observaciones or "Pago completo desde Ventas"
+        )
+
     # ------------------------------------------------------------------
     # F23: salida de inventario real por venta facturada (Pull hacia
     # Contabilidad se resuelve solo -- ExtractorInventario, sin cambios)
