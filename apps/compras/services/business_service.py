@@ -969,6 +969,195 @@ class OrdenCompraBusinessService:
 
     @staticmethod
     @transaction.atomic
+    def crear_requisicion_y_orden_desde_factura_compra(factura, solicitante) -> OrdenCompra:
+        """
+        Reconciliacion masiva Facturas->Compras (espejo de
+        VentaBusinessService.crear_venta_desde_factura, ver
+        apps/facturas/management/commands/migrar_facturas_a_compras.py).
+
+        A diferencia de Ventas, `OrdenCompraBusinessService.crear_orden_compra()`
+        no sirve aqui: exige >=1 Requisicion APROBADA real con control de
+        presupuesto (DSV, "sin excepcion posible", linea ~343 de este mismo
+        archivo), pensado para solicitudes NUEVAS que se van a comprar, no
+        para reconstruir compras historicas ya recibidas y pagadas. Por eso
+        este metodo crea la RequisicionCompra y la OrdenCompra por ORM
+        directo, sin pasar por esa orquestacion ni por `GobernanzaCompra`
+        (decision explicita del usuario, 2026-11-03): ambas quedan en estado
+        APROBADA desde el inicio (nunca pasaron por un Centro de Aprobaciones
+        real, igual que `crear_venta_desde_factura` tampoco simula un flujo
+        comercial que nunca ocurrio) y sin `plantilla`/`cliente`/presupuesto
+        -- mismo patron que las ~30 filas historicas reales que ya existian
+        sin esos campos antes de que fueran obligatorios en el Service Layer
+        (ver comentarios de esos campos en apps/compras/requisiciones/models.py).
+
+        La CuentasPagar de la orden NO se crea aqui: `_resolver_cuenta_pagar_
+        de_orden()` ya la materializa de la Factura bajo demanda la primera
+        vez que alguien use Abonar/Pagar completamente (via
+        `CuentasPagarBusinessService.resolver_cuenta_pagar()`), asi que no
+        hay que duplicar esa logica ni arriesgar que quede desincronizada
+        del saldo real de la Factura (SSoT).
+
+        Raises:
+            ValueError: la Factura no tiene items, o ya tiene una OrdenCompra
+            vinculada (factura.orden_compra_origen).
+        """
+        from apps.compras.models import OrdenCompraRequisicion
+        from apps.compras.requisiciones.models import (
+            RequisicionCompra,
+            RequisicionCompraItem,
+            RequisicionFactura,
+        )
+        from apps.empresa.models import Sede
+        from apps.proveedores.services.business_service import ProveedorBusinessService
+
+        if hasattr(factura, "orden_compra_origen"):
+            raise ValueError("La Factura ya tiene una Orden de Compra vinculada.")
+
+        items = list(factura.items.all())
+        if not items:
+            raise ValueError(
+                "La Factura no tiene items -- no se puede crear una Orden de Compra sin "
+                "al menos un item."
+            )
+
+        proveedor, _created = ProveedorBusinessService.resolver_o_crear_desde_factura_compra(
+            emisor_nit=factura.emisor_nit,
+            emisor_razon_social=factura.emisor_razon_social,
+            emisor_email=getattr(factura, "emisor_email", None),
+            emisor_telefono=getattr(factura, "emisor_telefono", None),
+            emisor_direccion=getattr(factura, "emisor_direccion", None),
+        )
+
+        sede = Sede.objects.first()
+        if sede is None:
+            raise ValueError("No hay ninguna Sede registrada -- requerida para migrar.")
+
+        fecha = factura.fecha_emision
+        fecha = fecha.date() if hasattr(fecha, "date") else fecha
+
+        siguiente_consecutivo = (
+            RequisicionCompra.objects.filter(plantilla__isnull=True, consecutivo__gte=900000)
+            .order_by("-consecutivo")
+            .values_list("consecutivo", flat=True)
+            .first()
+            or 899999
+        ) + 1
+        # numero_documento es UNIQUE a nivel de BD en ambos modelos: factura.numero por si solo
+        # no basta (nada impide que 2 proveedores distintos compartan numeracion), se sufija con
+        # los primeros 8 caracteres del uuid de la Factura (unicidad garantizada).
+        sufijo_unico = str(factura.uuid)[:8]
+        numero_doc = f"MIGOC-{factura.numero}-{sufijo_unico}"
+
+        requisicion = RequisicionCompra.objects.create(
+            sede=sede,
+            plantilla=None,
+            numero_documento=f"MIGREQ-{factura.numero}-{sufijo_unico}",
+            consecutivo=siguiente_consecutivo,
+            fecha_solicitud=fecha,
+            fecha_necesidad=fecha,
+            solicitante=solicitante,
+            responsable_aprobacion=None,
+            tipo=RequisicionCompra.Tipo.MIXTO,
+            prioridad=RequisicionCompra.Prioridad.MEDIA,
+            estado=RequisicionCompra.Estado.APROBADA,
+            justificacion=f"Requisicion de migracion automatica desde Factura {factura.numero}.",
+            observaciones=(
+                f"Migrada automaticamente desde Factura {factura.numero} (uuid={factura.uuid}). "
+                "Sin cliente ni plantilla: reconciliacion historica, no una solicitud real."
+            ),
+            cliente=None,
+            proyecto=None,
+            subtotal_estimado=factura.subtotal or Decimal("0.00"),
+            impuestos_estimados=factura.impuestos or Decimal("0.00"),
+            descuento_estimado=Decimal("0.00"),
+            retenciones_estimadas=Decimal("0.00"),
+            total_estimado=factura.total or Decimal("0.00"),
+        )
+        RequisicionCompraItem.objects.bulk_create(
+            [
+                RequisicionCompraItem(
+                    requisicion=requisicion,
+                    descripcion=item.descripcion,
+                    item_inventario_uuid=item.item_inventario_uuid,
+                    tipo_item=(
+                        RequisicionCompraItem.TipoItem.SERVICIO
+                        if item.item_inventario_tipo == "SERVICIO"
+                        else RequisicionCompraItem.TipoItem.BIEN
+                    ),
+                    cantidad_solicitada=item.cantidad,
+                    cantidad_aprobada=item.cantidad,
+                    cantidad_ordenada=item.cantidad,
+                    cantidad_cancelada=Decimal("0.00"),
+                    unidad_medida=item.unidad_medida or "UND",
+                    valor_unitario_estimado=item.valor_unitario,
+                    porcentaje_iva=item.porcentaje_iva,
+                    valor_iva_estimado=item.valor_iva,
+                    subtotal_estimado=item.cantidad * item.valor_unitario,
+                    total_estimado=item.cantidad * item.valor_unitario + item.valor_iva,
+                    observaciones="",
+                )
+                for item in items
+            ]
+        )
+        RequisicionFactura.objects.create(
+            requisicion=requisicion,
+            factura=factura,
+            tipo_relacion="MIGRACION",
+            es_principal=True,
+            observacion="Factura de origen de esta requisicion de migracion automatica.",
+        )
+
+        orden = OrdenCompra.objects.create(
+            sede=sede,
+            plantilla=None,
+            numero_documento=numero_doc,
+            consecutivo=siguiente_consecutivo,
+            proveedor=proveedor,
+            proyecto=None,
+            documento_soporte=None,
+            factura_asociada=factura,
+            fecha=fecha,
+            fecha_entrega=None,
+            estado="APROBADA",
+            subtotal=factura.subtotal or Decimal("0.00"),
+            impuestos=factura.impuestos or Decimal("0.00"),
+            total=factura.total or Decimal("0.00"),
+            observaciones=(
+                f"Migrada automaticamente desde Factura {factura.numero} (uuid={factura.uuid})."
+            ),
+        )
+        ItemOrdenCompra.objects.bulk_create(
+            [
+                ItemOrdenCompra(
+                    orden_compra=orden,
+                    descripcion=item.descripcion,
+                    item_inventario_uuid=item.item_inventario_uuid,
+                    cantidad=item.cantidad,
+                    valor_unitario=item.valor_unitario,
+                    porcentaje_iva=item.porcentaje_iva,
+                    valor_iva=item.valor_iva,
+                    subtotal=item.cantidad * item.valor_unitario,
+                    total=item.cantidad * item.valor_unitario + item.valor_iva,
+                )
+                for item in items
+            ]
+        )
+        OrdenCompraRequisicion.objects.create(
+            orden_compra=orden,
+            requisicion=requisicion,
+            monto_asignado=orden.total,
+        )
+
+        logger.info(
+            "[ComprasBS] Orden id=%s y Requisicion id=%s creadas por migracion desde Factura id=%s.",
+            orden.id,
+            requisicion.id,
+            factura.id,
+        )
+        return orden
+
+    @staticmethod
+    @transaction.atomic
     def vincular_factura_existente(orden_uuid: str, factura_uuid: str) -> tuple[bool, Any, int]:
         """
         FACTURAS-UI-CRONO-01: vincula manualmente una Factura YA PERSISTIDA
