@@ -205,24 +205,27 @@ def _decimal_desde_xml(texto: str | None, default: str = "0.00") -> Decimal:
         return Decimal(default)
 
 
-def _iva_de_linea(line_elem: etree._Element) -> tuple[Decimal, Decimal | None]:
+def _iva_de_linea(line_elem: etree._Element) -> tuple[Decimal, Decimal | None, str]:
     """
-    (tarifa, valor) del IVA de una linea UBL. El valor es la suma de los `TaxAmount` de sus TaxSubtotal de IVA
-    (esquema 01): en una factura con AIU el IVA va solo sobre la utilidad, asi que subtotal x tarifa lo infla
-    (FST355: 19 % sobre $3.819.484 = $725.701,96 en vez de los $36.285,10 facturados). None si la linea no
-    trae el monto: entonces se calcula subtotal x tarifa.
+    (tarifa, valor, codigo_exencion) del IVA de una linea UBL. El valor es la suma de los `TaxAmount` de sus
+    TaxSubtotal de IVA (esquema 01): en una factura con AIU el IVA va solo sobre la utilidad, asi que
+    subtotal x tarifa lo infla (FST355: 19 % sobre $3.819.484 = $725.701,96 en vez de los $36.285,10
+    facturados). None si la linea no trae el monto: entonces se calcula subtotal x tarifa.
+
+    `codigo_exencion` (PLAN_ACCION_AUDITORIA_FACTURAS.md, Fase 2, decision explicita del usuario
+    2026-11-03): el codigo crudo de `cbc:TaxExemptionReasonCode` tal como lo declara el XML, SIN
+    interpretarlo. El sistema hoy no puede distinguir EXENTA/EXCLUIDA/NO_GRAVADA entre si (las 3 se ven
+    igual, 0 % de IVA) sin este dato; capturarlo es el primer paso, clasificarlo requiere el mapeo de
+    codigos DIAN confirmado por el contador (pendiente, ver CONTRATO_DATOS_FISCALES.md). Cadena vacia si
+    el XML no lo trae -- nunca se infiere ni se adivina.
     """
     porcentaje = Decimal("0.00")
     valor: Decimal | None = None
+    codigo_exencion = ""
     for ts in xpath(line_elem, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"):
+        tax_category = first(ts, ".//*[local-name()='TaxCategory']")
         tax_id = (
-            text(
-                first(
-                    ts,
-                    ".//*[local-name()='TaxCategory']//*[local-name()='TaxScheme']//*[local-name()='ID']",
-                )
-            )
-            or ""
+            text(first(tax_category, ".//*[local-name()='TaxScheme']//*[local-name()='ID']")) or ""
         )
         if tax_id != "01":  # IVA
             continue
@@ -231,7 +234,11 @@ def _iva_de_linea(line_elem: etree._Element) -> tuple[Decimal, Decimal | None]:
         monto = text(first(ts, "./*[local-name()='TaxAmount']"))
         if monto:
             valor = (valor or Decimal("0")) + _decimal_desde_xml(monto)
-    return porcentaje, valor
+        if not codigo_exencion:
+            codigo_exencion = (
+                text(first(tax_category, "./*[local-name()='TaxExemptionReasonCode']")) or ""
+            ).strip()
+    return porcentaje, valor, codigo_exencion
 
 
 # Codigo del tributo en WithholdingTaxTotal (Anexo tecnico DIAN, tabla de tributos): 05 ReteIVA, 06 ReteRenta
@@ -567,7 +574,7 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
         codigo = text(sellers_id) or "" if sellers_id is not None else ""
 
         # IVA del item: el monto del XML manda (AIU); sin monto, subtotal x tarifa
-        porcentaje_iva, iva_xml = _iva_de_linea(line_elem)
+        porcentaje_iva, iva_xml, codigo_exencion_iva = _iva_de_linea(line_elem)
 
         cantidad_dec = _decimal_desde_xml(cantidad_str, default="1")
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
@@ -588,6 +595,7 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
                 "valor_unitario": valor_unitario_dec,
                 "porcentaje_iva": porcentaje_iva,
                 "valor_iva": iva_item,
+                "codigo_exencion_iva": codigo_exencion_iva,
                 "subtotal": subtotal_item,
                 "total": total_item,
             }
@@ -864,7 +872,7 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
         codigo = text(sellers_id) or "" if sellers_id is not None else ""
 
         # IVA del item: el monto del XML manda (AIU); sin monto, subtotal x tarifa
-        porcentaje_iva, iva_xml = _iva_de_linea(line_elem)
+        porcentaje_iva, iva_xml, codigo_exencion_iva = _iva_de_linea(line_elem)
 
         cantidad_dec = _decimal_desde_xml(cantidad_str, default="1")
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
@@ -885,6 +893,7 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
                 "valor_unitario": valor_unitario_dec,
                 "porcentaje_iva": porcentaje_iva,
                 "valor_iva": iva_item,
+                "codigo_exencion_iva": codigo_exencion_iva,
                 "subtotal": subtotal_item,
                 "total": total_item,
             }

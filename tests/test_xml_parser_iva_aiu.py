@@ -14,14 +14,21 @@ from apps.facturas.models import Factura, ItemFactura
 from services.document_parser.xml_parser.parser import parse_to_dto
 
 
-def _impuesto(base: str, valor: str, tarifa: str = "19.00", esquema: str = "01") -> str:
+def _impuesto(
+    base: str, valor: str, tarifa: str = "19.00", esquema: str = "01", codigo_exencion: str = ""
+) -> str:
+    exencion_xml = (
+        f"<cbc:TaxExemptionReasonCode>{codigo_exencion}</cbc:TaxExemptionReasonCode>"
+        if codigo_exencion
+        else ""
+    )
     return f"""
       <cac:TaxTotal>
         <cbc:TaxAmount currencyID="COP">{valor}</cbc:TaxAmount>
         <cac:TaxSubtotal>
           <cbc:TaxableAmount currencyID="COP">{base}</cbc:TaxableAmount>
           <cbc:TaxAmount currencyID="COP">{valor}</cbc:TaxAmount>
-          <cac:TaxCategory><cbc:Percent>{tarifa}</cbc:Percent>
+          <cac:TaxCategory><cbc:Percent>{tarifa}</cbc:Percent>{exencion_xml}
             <cac:TaxScheme><cbc:ID>{esquema}</cbc:ID><cbc:Name>IVA</cbc:Name></cac:TaxScheme>
           </cac:TaxCategory>
         </cac:TaxSubtotal>
@@ -87,6 +94,23 @@ class IvaDeLineaTests(SimpleTestCase):
         self.assertEqual(dto["items"][0]["valor_iva"], Decimal("0"))
         self.assertEqual(dto["items"][0]["porcentaje_iva"], Decimal("0.00"))
 
+    def test_captura_codigo_exencion_crudo_sin_interpretar(self):
+        """PLAN_ACCION_AUDITORIA_FACTURAS.md Fase 2: el codigo de TaxExemptionReasonCode se
+        guarda tal cual, el parser nunca lo clasifica (EXENTA/EXCLUIDA/NO_GRAVADA)."""
+        dto = parse_to_dto(
+            _factura(
+                _linea(1, "100.00", _impuesto("100.00", "0.00", "0.00", "01", codigo_exencion="02"))
+            ),
+            "f.xml",
+        )
+        self.assertEqual(dto["items"][0]["codigo_exencion_iva"], "02")
+
+    def test_sin_codigo_de_exencion_en_el_xml_queda_vacio(self):
+        dto = parse_to_dto(
+            _factura(_linea(1, "3819484.00", _impuesto("190974.20", "36285.10"))), "f.xml"
+        )
+        self.assertEqual(dto["items"][0]["codigo_exencion_iva"], "")
+
 
 @pytest.mark.django_db
 @pytest.mark.parametrize(
@@ -123,3 +147,35 @@ def test_item_factura_save_respeta_el_iva_del_documento(valor_iva, esperado):
     item.refresh_from_db()
     assert item.valor_iva == esperado
     assert item.total == Decimal("3819484") + esperado
+
+
+@pytest.mark.django_db
+def test_item_factura_guarda_codigo_exencion_iva_crudo():
+    factura = Factura.objects.create(
+        numero="AIU-EXENCION-1",
+        prefijo="AIU",
+        consecutivo=2,
+        tipo="FE",
+        estado="ACEPTADA",
+        naturaleza="VENTA",
+        fecha_emision="2026-01-21T10:00:00Z",
+        emisor_nit="901123299",
+        emisor_razon_social="SINTEL",
+        receptor_nit="901761387",
+        receptor_razon_social="CLIENTE",
+        subtotal=Decimal("100.00"),
+        impuestos=Decimal("0.00"),
+        total=Decimal("100.00"),
+        cufe="CUFE-AIU-EXENCION-1-" + "X" * 20,
+    )
+    item = ItemFactura.objects.create(
+        factura=factura,
+        descripcion="Producto excluido",
+        cantidad=Decimal("1"),
+        valor_unitario=Decimal("100.00"),
+        porcentaje_iva=Decimal("0.00"),
+        valor_iva=Decimal("0.00"),
+        codigo_exencion_iva="04",
+    )
+    item.refresh_from_db()
+    assert item.codigo_exencion_iva == "04"

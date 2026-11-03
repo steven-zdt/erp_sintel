@@ -661,6 +661,22 @@ class ItemFactura(BaseModel):
         validators=[MinValueValidator(Decimal("0.00"))],
     )
 
+    # PLAN_ACCION_AUDITORIA_FACTURAS.md Fase 2 (decision del usuario 2026-11-03): codigo crudo de
+    # cbc:TaxExemptionReasonCode del XML UBL, SIN interpretar -- el sistema hoy no puede distinguir
+    # EXENTA/EXCLUIDA/NO_GRAVADA entre si (las 3 se ven igual, 0 % de IVA) sin este dato. Clasificarlo
+    # requiere el mapeo de codigos DIAN confirmado por el contador (ver CONTRATO_DATOS_FISCALES.md);
+    # mientras tanto se guarda tal cual, vacio si el XML no lo trae.
+    codigo_exencion_iva = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        verbose_name=_("Código de Exención de IVA (DIAN, sin clasificar)"),
+        help_text=_(
+            "cbc:TaxExemptionReasonCode del XML tal cual, sin interpretar. Vacío si el "
+            "documento no lo trae."
+        ),
+    )
+
     # Retenciones por ítem (v3.7.1: DEPRECATED - Movidas a Contabilidad.Retencion)
     porcentaje_retefuente = models.DecimalField(
         max_digits=5,

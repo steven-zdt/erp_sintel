@@ -1183,6 +1183,10 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
             # sobre la utilidad y subtotal x tarifa lo infla (FST355).
             porcentaje_iva = Decimal("0.00")
             valor_iva = None
+            # PLAN_ACCION_AUDITORIA_FACTURAS.md Fase 2 (decision del usuario 2026-11-03): codigo
+            # crudo de TaxExemptionReasonCode, SIN interpretar -- ver docstring de _iva_de_linea()
+            # en services/document_parser/xml_parser/parser.py (parser primario, misma logica).
+            codigo_exencion_iva = ""
             # Usar xpath para TaxSubtotal (soporta local-name())
             tax_subtotal_nodes = _x(
                 item_elem, ".//*[local-name()='TaxTotal']//*[local-name()='TaxSubtotal']"
@@ -1204,6 +1208,13 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                     monto = _x(tax_elem, "./*[local-name()='TaxAmount']/text()")
                     if monto and monto[0].strip():
                         valor_iva = (valor_iva or Decimal("0")) + Decimal(monto[0].strip())
+                    if not codigo_exencion_iva:
+                        exencion_nodes = _x(
+                            tax_elem,
+                            ".//*[local-name()='TaxCategory']/*[local-name()='TaxExemptionReasonCode']/text()",
+                        )
+                        if exencion_nodes and exencion_nodes[0].strip():
+                            codigo_exencion_iva = exencion_nodes[0].strip()
             # Si la linea no trae IVA, se toma la tarifa del nivel de factura -- solo si la linea no tiene
             # ningun TaxSubtotal: una linea con impuestos propios sin IVA (excluida) no lleva IVA.
             if porcentaje_iva == Decimal("0.00") and not tax_subtotal_nodes:
@@ -1267,6 +1278,7 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                     "valor_unitario": valor_unitario,
                     "porcentaje_iva": porcentaje_iva,
                     "valor_iva": valor_iva,
+                    "codigo_exencion_iva": codigo_exencion_iva,
                     "porcentaje_retefuente": p_retefuente,
                     "valor_retefuente": v_retefuente,
                     "porcentaje_reteica": p_reteica,

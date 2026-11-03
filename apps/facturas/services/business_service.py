@@ -1218,6 +1218,7 @@ class FacturaBusinessService:
                 valor_unitario=item.get("valor_unitario", 0),
                 porcentaje_iva=item.get("porcentaje_iva", 0),
                 valor_iva=item.get("valor_iva"),
+                codigo_exencion_iva=item.get("codigo_exencion_iva", ""),
                 porcentaje_retefuente=item.get("porcentaje_retefuente", 0),
                 valor_retefuente=item.get("valor_retefuente", 0),
                 porcentaje_reteiva=item.get("porcentaje_reteiva", 0),
