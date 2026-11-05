@@ -8,9 +8,16 @@
  *   de una lista fija de 2 selectores -- permite incrustar la MISMA tabla de
  *   Facturas de Compra en otro módulo (Compras) sin lógica nueva. Cada
  *   `<table>` declara su naturaleza (`data-naturaleza`) y opcionalmente
- *   `data-readonly="true"` (oculta Editar/Eliminar -- política de
- *   inmutabilidad fiscal de documentos importados; ver
- *   PLAN_FACTURAS_COMPRA_EN_COMPRAS). La delegación de eventos de fila y la
+ *   `data-readonly="true"` (oculta Editar/Eliminar por completo -- sin uso
+ *   actual, se deja disponible para una tabla que de verdad deba ser de solo
+ *   lectura). La inmutabilidad fiscal real (NIT/totales/items) la impone el
+ *   backend (`FacturaDetailSerializer.read_only_fields`), no esta tabla.
+ * - 2026-11-05 (decision del usuario): dentro del root
+ *   `data-facturas-list-root="compras-facturas"` (la vista incrustada en
+ *   Compras) el botón Editar NO abre el editor fiscal -- delega a
+ *   `Sintel.Compras.gestionarPagoFactura()` (Abonar/Pagar completamente,
+ *   mismo SSoT `FacturaBusinessService.registrar_abono()` que usa Ventas).
+ *   Eliminar no cambia. La delegación de eventos de fila y la
  *   resolución del Offcanvas de detalle también son genéricas: cualquier
  *   contenedor con `[data-facturas-list-root]` se auto-registra, emparejado
  *   con su propio `[data-offcanvas-container-for]` (mismo valor de atributo)
@@ -253,7 +260,13 @@
                 return;
             }
 
-            // Botón Editar — delega al offcanvas completo (offcanvas_editar_factura.html, simple=false)
+            // Botón Editar — delega al offcanvas completo (offcanvas_editar_factura.html, simple=false).
+            // Excepcion (2026-11-05, Compras: "estado de pago vive en la app, el boton editar es
+            // para eso"): dentro de la vista incrustada de Facturas de Compra (root
+            // data-facturas-list-root="compras-facturas") Editar NO abre el editor fiscal -- abre
+            // gestion de pago (Abonar/Pagar completamente). La inmutabilidad fiscal sigue aplicando
+            // (nunca se editan NIT/totales/items desde aqui); Eliminar y el estado de pago no
+            // forman parte de esa regla.
             const btnEdit = e.target.closest('.btn-edit-factura');
             if (btnEdit) {
                 e.preventDefault();
@@ -262,6 +275,12 @@
                 const id = btnEdit.getAttribute('data-id');
                 if (!id) {
                     console.warn(`${MOD} Botón editar sin data-id`);
+                    return;
+                }
+
+                const root = gridElement.getAttribute('data-facturas-list-root');
+                if (root === 'compras-facturas' && w.Sintel.Compras && typeof w.Sintel.Compras.gestionarPagoFactura === 'function') {
+                    w.Sintel.Compras.gestionarPagoFactura(id, () => recargarTablas());
                     return;
                 }
 

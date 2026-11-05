@@ -265,6 +265,38 @@
   }
 
   /**
+   * Registra un abono parcial sobre esta factura.
+   * POST /api/v1/facturas/{uuid}/abonar/ -- FacturaViewSet.abonar() (SSoT de
+   * pago: FacturaBusinessService.registrar_abono()). Existia a nivel de API
+   * sin boton que lo disparara (AUDITORIA_DOMINIOS_FACTURACION.md opcion C) --
+   * usado desde Compras (2026-11-05) para gestionar el pago de una factura de
+   * compra directo desde su propio registro, sin pasar por una Orden.
+   * @param {string} uuid
+   * @param {string|number} monto
+   * @param {string} [observaciones]
+   * @returns {Promise<{ok: boolean, status: number, data: any}>}
+   */
+  async function abonarFactura(uuid, monto, observaciones) {
+    return await Http.request('POST', `${FACTURAS_API_BASE}/${uuid}/abonar/`, {
+      monto,
+      observaciones: observaciones || '',
+    });
+  }
+
+  /**
+   * Liquida el saldo restante de esta factura de una sola vez.
+   * POST /api/v1/facturas/{uuid}/pagar-completamente/
+   * @param {string} uuid
+   * @param {string} [observaciones]
+   * @returns {Promise<{ok: boolean, status: number, data: any}>}
+   */
+  async function pagarCompletamenteFactura(uuid, observaciones) {
+    return await Http.request('POST', `${FACTURAS_API_BASE}/${uuid}/pagar-completamente/`, {
+      observaciones: observaciones || '',
+    });
+  }
+
+  /**
    * Elimina una factura (alias de deleteFactura para compatibilidad)
    * ⚠️ v2.61.1: DEPRECATED - Usar deleteFactura() en su lugar
    * @param {number} facturaId - ID de la factura
@@ -525,6 +557,8 @@
       getDocumentXML,
       deleteDocument,
       deleteFactura,
+      abonarFactura,
+      pagarCompletamenteFactura,
       createFacturaFromDTO,
       syncMailbox,
       listMailConfigs,

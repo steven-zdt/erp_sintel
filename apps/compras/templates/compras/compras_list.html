@@ -167,22 +167,29 @@
     </div>
 
     {# ── TAB 4: Facturas de Compra ────────────────────────────────────── #}
-    {# Vista de solo lectura: incrusta la MISMA tabla/JS/endpoint que la    #}
-    {# pestana "Compras" del modulo Facturas (#tab-facturas), sin logica    #}
-    {# nueva de backend ni un 2do motor de importacion -- ver              #}
-    {# facturas_list.js (init generico por data-naturaleza) y              #}
-    {# apps/facturas/services/business_service.py::_resolver_naturaleza()#}
+    {# Incrusta la MISMA tabla/JS/endpoint que la pestana "Compras" del     #}
+    {# modulo Facturas (#tab-facturas), sin logica nueva de backend ni un  #}
+    {# 2do motor de importacion -- ver facturas_list.js (init generico por #}
+    {# data-naturaleza) y                                                  #}
+    {# apps/facturas/services/business_service.py::_resolver_naturaleza()  #}
     {# (SSoT: naturaleza COMPRA ya exige receptor_nit == NIT de la empresa).#}
     {# Sincronizar buzon / Importar Listado DIAN se gestionan desde         #}
     {# Facturas -- no se duplica ese toolbar aqui (evita 2 motores de       #}
     {# importacion y botones con estado compartido duplicados en el DOM).  #}
-    {# Sin Editar/Eliminar (readonly=True): política de inmutabilidad       #}
-    {# fiscal de documentos electronicos importados.                       #}
+    {# readonly=False (decision del usuario, 2026-11-05): la inmutabilidad #}
+    {# fiscal (NIT/totales/items) sigue aplicando -- nunca se editan desde #}
+    {# aqui ni desde Facturas (FacturaDetailSerializer.read_only_fields =  #}
+    {# subtotal/impuestos/total) -- pero Compras SI debe poder eliminar su #}
+    {# factura y gestionar el pago (Abonar/Pagar completamente). El boton  #}
+    {# Editar de esta tabla se reusa para eso, NO para el documento fiscal #}
+    {# (ver el hook data-facturas-list-root="compras-facturas" en          #}
+    {# facturas_list.js::bindListEvents -> ComprasList.gestionarPagoFactura#}
+    {# en compras_list.js). Eliminar usa el mismo endpoint ya existente.   #}
     <div class="tab-pane fade" id="subtab-facturas-compra" role="tabpanel" aria-labelledby="subtab-facturas-compra-btn">
       <div class="erp-page-header">
         <div class="erp-page-header__text">
           <p class="erp-page-header__hint">
-            Las facturas que tus proveedores te emitieron. Aquí solo se consultan: se importan desde el módulo Facturas.
+            Las facturas que tus proveedores te emitieron. Se importan desde el módulo Facturas; aquí se gestiona su pago.
           </p>
         </div>
         <div class="erp-page-header__actions">
@@ -192,7 +199,7 @@
         </div>
       </div>
       <div data-facturas-list-root="compras-facturas">
-        {% include 'facturas/partials/tabla_facturas.html' with table_id="tabla-facturas-compra-modulo-compras" tipo="compra" readonly=True %}
+        {% include 'facturas/partials/tabla_facturas.html' with table_id="tabla-facturas-compra-modulo-compras" tipo="compra" readonly=False %}
       </div>
     </div>
 
