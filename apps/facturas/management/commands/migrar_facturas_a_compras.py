@@ -46,7 +46,6 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, transaction
 from rest_framework.exceptions import ValidationError as DRFValidationError
 
-from apps.compras.services.business_service import OrdenCompraBusinessService
 from apps.empresa.models import Empresa
 from apps.facturas.models import Factura
 from apps.perfil.services.crud_service import PerfilCRUDService
@@ -82,6 +81,9 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        from apps.compras.services.business_service import OrdenCompraBusinessService
+
+        self.OrdenCompraBusinessService = OrdenCompraBusinessService
         apply_changes = options.get("apply")
         limit_detalle = options.get("limit_detalle", 20)
 
@@ -159,7 +161,7 @@ class Command(BaseCommand):
                     if hasattr(factura_lock, "orden_compra_origen"):
                         stats["ya_vinculadas"] += 1
                         continue
-                    OrdenCompraBusinessService.crear_requisicion_y_orden_desde_factura_compra(
+                    self.OrdenCompraBusinessService.crear_requisicion_y_orden_desde_factura_compra(
                         factura_lock, solicitante
                     )
                     stats["ordenes_creadas"] += 1
