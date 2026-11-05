@@ -565,10 +565,10 @@ def _extraer_invoice_desde_attached_document(
         # Método normal (para archivos pequeños o fallback)
         # Buscar en múltiples ubicaciones
         # 1. //cac:Attachment//cbc:Description (CDATA o texto)
-        attachment_nodes = xpath(root, "//*[local-name()='Attachment']", ns=_ns(root))
+        attachment_nodes = xpath(root, "//*[local-name()='Attachment']")
         for attachment in attachment_nodes:
             # Buscar Description directamente
-            description_nodes = xpath(attachment, ".//*[local-name()='Description']", ns=_ns(root))
+            description_nodes = xpath(attachment, ".//*[local-name()='Description']")
             for desc in description_nodes:
                 if desc.text:
                     invoice_xml = desc.text.strip()
@@ -586,11 +586,9 @@ def _extraer_invoice_desde_attached_document(
                             continue
 
             # 2. //cac:ExternalReference//cbc:Description (alternativa)
-            external_ref_nodes = xpath(
-                attachment, ".//*[local-name()='ExternalReference']", ns=_ns(root)
-            )
+            external_ref_nodes = xpath(attachment, ".//*[local-name()='ExternalReference']")
             for ext_ref in external_ref_nodes:
-                desc_nodes = xpath(ext_ref, ".//*[local-name()='Description']", ns=_ns(root))
+                desc_nodes = xpath(ext_ref, ".//*[local-name()='Description']")
                 for desc in desc_nodes:
                     if desc.text:
                         invoice_xml = desc.text.strip()
@@ -1512,7 +1510,6 @@ def parse_ubl_to_dict(
             prefix_nodes = xpath(
                 invoice_root,
                 "//*[local-name()='AuthorizedInvoices']//*[local-name()='Prefix']/text()",
-                ns=namespaces,
             )
             if prefix_nodes:
                 prefijo = prefix_nodes[0].strip()
@@ -1528,7 +1525,7 @@ def parse_ubl_to_dict(
             raise ValueError("issue_datetime_invalid") from None
 
         # CUFE
-        cufe_nodes = xpath(invoice_root, ".//*[local-name()='UUID']/text()", ns=namespaces)
+        cufe_nodes = xpath(invoice_root, ".//*[local-name()='UUID']/text()")
         cufe = cufe_nodes[0].strip() if cufe_nodes else ""
         if not cufe:
             cufe = extraer_texto(invoice_root, ".//cbc:UUID", namespaces, "")
