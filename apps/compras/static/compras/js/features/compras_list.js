@@ -1320,10 +1320,39 @@
 
     // ─── Setup ─────────────────────────────────────────────────────────────
 
+    // Bug real (2026-11-05): la deteccion automatica de "tabla oculta" de
+    // DataTablesFactory (ver datatables.factory.js::observarVisibilidad) no es
+    // confiable con 2 niveles de pestana anidada (pestana del workspace +
+    // sub-pestana de Bootstrap de este modulo) -- una sub-pestana que arranca
+    // inactiva puede quedar marcada como "ya solicitada" con 0 resultados
+    // (el estado real al momento de esa 1a carga) y nunca se vuelve a pedir
+    // al mostrarla despues, aunque ya haya datos. Mismo patron ya usado en
+    // bancos.main.js/clientes.list.js: recargar cada tabla al mostrar su
+    // sub-pestana, sin depender de esa deteccion automatica.
+    function bindSubTabsReload() {
+        var mapa = [
+            ['subtab-ordenes-btn', TABLA_ORDENES_SELECTOR],
+            ['subtab-plantillas-btn', TABLA_PLANTILLAS_SELECTOR],
+            ['subtab-requisiciones-btn', '#tabla-requisiciones-compra'],
+            ['subtab-facturas-compra-btn', '#tabla-facturas-compra-modulo-compras'],
+        ];
+        mapa.forEach(function (par) {
+            var btn = d.getElementById(par[0]);
+            if (btn) {
+                btn.addEventListener('shown.bs.tab', function () {
+                    if (w.Sintel.Core && w.Sintel.Core.DataTablesFactory) {
+                        w.Sintel.Core.DataTablesFactory.reload(par[1]);
+                    }
+                });
+            }
+        });
+    }
+
     function setup() {
         initOrdenesTabla();
         initPlantillasTabla();
         initListEvents();
+        bindSubTabsReload();
     }
 
     if (d.readyState === 'loading') {
