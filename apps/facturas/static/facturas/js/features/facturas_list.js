@@ -227,6 +227,84 @@
         });
     }
 
+    // ─── Gestion de pago (Abonar / Pagar completamente) de una Factura ─────
+    // Decision del usuario (2026-11-05): la inmutabilidad fiscal de una
+    // factura (NIT/totales/items) no bloquea gestionar su pago ni eliminarla
+    // -- usado por el boton Editar en Compras (Facturas de Compra) y en la
+    // pestaña Ventas de este modulo (ver bindListEvents). Mismo SSoT que ya
+    // usan Ventas/Compras (FacturaBusinessService.registrar_abono(), via
+    // FacturaViewSet.abonar()/pagar-completamente()), llamado directo por
+    // uuid de Factura, sin pasar por Venta/OrdenCompra.
+    function formatoCop(valor) {
+        return (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
+            ? w.DOMUtils.formatCurrency(valor) : valor;
+    }
+
+    async function gestionarPagoFactura(uuid, onDone) {
+        if (typeof Swal === 'undefined' || !w.facturasAPI) {
+            console.error(`${MOD} SweetAlert2 o facturasAPI no disponibles para gestionar el pago`);
+            return;
+        }
+        const resp = await w.facturasAPI.getFactura(uuid);
+        if (!resp.ok) {
+            w.showError && w.showError('No fue posible cargar la factura.');
+            return;
+        }
+        const f = resp.data;
+        const saldo = Number(f.saldo || 0);
+        const estadoTxt = f.estado_pago === 'PAGADA' ? 'Pagada'
+            : f.estado_pago === 'PAGO_PARCIAL' ? 'Pago parcial' : 'Sin pago';
+
+        const result = await Swal.fire({
+            title: 'Gestionar pago',
+            html:
+                '<p class="text-start small mb-3"><strong>' + (f.numero || '') + '</strong><br>' +
+                estadoTxt + ' · Pagado ' + formatoCop(f.valor_pagado) + ' · Saldo ' + formatoCop(saldo) + '</p>' +
+                (saldo > 0
+                    ? '<input id="swal-monto-abono" type="number" step="0.01" min="0.01" max="' + saldo + '" ' +
+                      'class="swal2-input" placeholder="Monto a abonar">'
+                    : '<p class="text-muted small mb-0">Esta factura no tiene saldo pendiente.</p>'),
+            showDenyButton: saldo > 0,
+            showCancelButton: true,
+            confirmButtonText: 'Abonar',
+            denyButtonText: 'Pagar completamente',
+            cancelButtonText: 'Cerrar',
+            focusConfirm: false,
+            showConfirmButton: saldo > 0,
+            preConfirm: function () {
+                var input = d.getElementById('swal-monto-abono');
+                var monto = input ? Number(input.value) : 0;
+                if (!monto || monto <= 0) {
+                    Swal.showValidationMessage('Ingresa un monto valido.');
+                    return false;
+                }
+                if (monto > saldo) {
+                    Swal.showValidationMessage('El monto supera el saldo (' + formatoCop(saldo) + ').');
+                    return false;
+                }
+                return monto;
+            },
+        });
+
+        if (result.isConfirmed) {
+            var abono = await w.facturasAPI.abonarFactura(uuid, result.value);
+            if (abono.ok) {
+                w.showSuccess && w.showSuccess('Abono registrado.');
+                if (typeof onDone === 'function') onDone();
+            } else {
+                w.showError && w.showError(abono.data?.detail || 'No fue posible registrar el abono.');
+            }
+        } else if (result.isDenied) {
+            var completo = await w.facturasAPI.pagarCompletamenteFactura(uuid);
+            if (completo.ok) {
+                w.showSuccess && w.showSuccess('Factura pagada completamente.');
+                if (typeof onDone === 'function') onDone();
+            } else {
+                w.showError && w.showError(completo.data?.detail || 'No fue posible registrar el pago.');
+            }
+        }
+    }
+
     // ── Event Delegation (Editar / Ver / Eliminar) ─────────────────────────────
     // Los botones son server-rendered por tables.py (render_acciones) y
     // conservan las mismas clases/data-id que antes, por eso esta delegacion
@@ -261,12 +339,13 @@
             }
 
             // Botón Editar — delega al offcanvas completo (offcanvas_editar_factura.html, simple=false).
-            // Excepcion (2026-11-05, Compras: "estado de pago vive en la app, el boton editar es
-            // para eso"): dentro de la vista incrustada de Facturas de Compra (root
-            // data-facturas-list-root="compras-facturas") Editar NO abre el editor fiscal -- abre
-            // gestion de pago (Abonar/Pagar completamente). La inmutabilidad fiscal sigue aplicando
-            // (nunca se editan NIT/totales/items desde aqui); Eliminar y el estado de pago no
-            // forman parte de esa regla.
+            // Excepcion (decision del usuario, 2026-11-05: "la inmutabilidad fiscal es del documento
+            // -- NIT/totales/items -- no del estado de pago ni de eliminar"): en la vista incrustada
+            // de Facturas de Compra (root="compras-facturas") y en la pestaña Ventas de este mismo
+            // módulo (root="facturas", naturaleza=venta) Editar NO abre el editor fiscal -- abre
+            // gestión de pago (Abonar/Pagar completamente). La pestaña Compras de este módulo NO
+            // cambia (sigue abriendo el editor fiscal completo -- ahi se editan fecha de vencimiento/
+            // forma de pago/medio de pago/cotización/sede de una factura de compra).
             const btnEdit = e.target.closest('.btn-edit-factura');
             if (btnEdit) {
                 e.preventDefault();
@@ -279,8 +358,11 @@
                 }
 
                 const root = gridElement.getAttribute('data-facturas-list-root');
-                if (root === 'compras-facturas' && w.Sintel.Compras && typeof w.Sintel.Compras.gestionarPagoFactura === 'function') {
-                    w.Sintel.Compras.gestionarPagoFactura(id, () => recargarTablas());
+                const tabla = btnEdit.closest('table[data-naturaleza]');
+                const naturaleza = tabla ? (tabla.getAttribute('data-naturaleza') || '').toLowerCase() : '';
+                const esGestionPago = root === 'compras-facturas' || (root === 'facturas' && naturaleza === 'venta');
+                if (esGestionPago) {
+                    gestionarPagoFactura(id, recargarTablas);
                     return;
                 }
 

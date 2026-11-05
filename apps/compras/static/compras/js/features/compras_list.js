@@ -1411,87 +1411,8 @@
         }
     });
 
-    // ─── Gestion de pago de una Factura de Compra (2026-11-05) ─────────────
-    // Decision del usuario: dentro de "Facturas de Compra" el boton Editar NO
-    // toca el documento fiscal (NIT/totales/items siguen inmutables, igual
-    // que siempre) -- se reutiliza para Abonar/Pagar completamente, que es la
-    // unica cosa que de verdad hace falta "editar" en una factura ya
-    // importada. Mismo SSoT que usa Ventas (FacturaBusinessService.
-    // registrar_abono(), via FacturaViewSet.abonar()/pagar-completamente()),
-    // llamado directo por uuid de Factura -- sin pasar por una OrdenCompra.
-    function formatoCop(valor) {
-        return (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-            ? w.DOMUtils.formatCurrency(valor) : valor;
-    }
-
-    async function gestionarPagoFactura(uuid, onDone) {
-        if (typeof Swal === 'undefined' || !w.facturasAPI) {
-            console.error('[ComprasList] SweetAlert2 o facturasAPI no disponibles para gestionar el pago');
-            return;
-        }
-        const resp = await w.facturasAPI.getFactura(uuid);
-        if (!resp.ok) {
-            w.showError && w.showError('No fue posible cargar la factura.');
-            return;
-        }
-        const f = resp.data;
-        const saldo = Number(f.saldo || 0);
-        const estadoTxt = f.estado_pago === 'PAGADA' ? 'Pagada'
-            : f.estado_pago === 'PAGO_PARCIAL' ? 'Pago parcial' : 'Sin pago';
-
-        const result = await Swal.fire({
-            title: 'Gestionar pago',
-            html:
-                '<p class="text-start small mb-3"><strong>' + (f.numero || '') + '</strong><br>' +
-                estadoTxt + ' · Pagado ' + formatoCop(f.valor_pagado) + ' · Saldo ' + formatoCop(saldo) + '</p>' +
-                (saldo > 0
-                    ? '<input id="swal-monto-abono" type="number" step="0.01" min="0.01" max="' + saldo + '" ' +
-                      'class="swal2-input" placeholder="Monto a abonar">'
-                    : '<p class="text-muted small mb-0">Esta factura no tiene saldo pendiente.</p>'),
-            showDenyButton: saldo > 0,
-            showCancelButton: true,
-            confirmButtonText: 'Abonar',
-            denyButtonText: 'Pagar completamente',
-            cancelButtonText: 'Cerrar',
-            focusConfirm: false,
-            showConfirmButton: saldo > 0,
-            preConfirm: function () {
-                var input = d.getElementById('swal-monto-abono');
-                var monto = input ? Number(input.value) : 0;
-                if (!monto || monto <= 0) {
-                    Swal.showValidationMessage('Ingresa un monto valido.');
-                    return false;
-                }
-                if (monto > saldo) {
-                    Swal.showValidationMessage('El monto supera el saldo (' + formatoCop(saldo) + ').');
-                    return false;
-                }
-                return monto;
-            },
-        });
-
-        if (result.isConfirmed) {
-            var abono = await w.facturasAPI.abonarFactura(uuid, result.value);
-            if (abono.ok) {
-                w.showSuccess && w.showSuccess('Abono registrado.');
-                if (typeof onDone === 'function') onDone();
-            } else {
-                w.showError && w.showError(abono.data?.detail || 'No fue posible registrar el abono.');
-            }
-        } else if (result.isDenied) {
-            var completo = await w.facturasAPI.pagarCompletamenteFactura(uuid);
-            if (completo.ok) {
-                w.showSuccess && w.showSuccess('Factura pagada completamente.');
-                if (typeof onDone === 'function') onDone();
-            } else {
-                w.showError && w.showError(completo.data?.detail || 'No fue posible registrar el pago.');
-            }
-        }
-    }
-
     // API Publica
     w.Sintel.Compras.ComprasList = ComprasList;
     w.Sintel.Compras.List = ComprasList; // Alias
-    w.Sintel.Compras.gestionarPagoFactura = gestionarPagoFactura;
 
 })(window, document);

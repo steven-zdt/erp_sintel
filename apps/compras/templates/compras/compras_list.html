@@ -183,8 +183,9 @@
     {# factura y gestionar el pago (Abonar/Pagar completamente). El boton  #}
     {# Editar de esta tabla se reusa para eso, NO para el documento fiscal #}
     {# (ver el hook data-facturas-list-root="compras-facturas" en          #}
-    {# facturas_list.js::bindListEvents -> ComprasList.gestionarPagoFactura#}
-    {# en compras_list.js). Eliminar usa el mismo endpoint ya existente.   #}
+    {# facturas_list.js::bindListEvents -> gestionarPagoFactura(), misma   #}
+    {# funcion generica que usa la pestaña Ventas de Facturas, 2026-11-05).#}
+    {# Eliminar usa el mismo endpoint ya existente.                       #}
     <div class="tab-pane fade" id="subtab-facturas-compra" role="tabpanel" aria-labelledby="subtab-facturas-compra-btn">
       <div class="erp-page-header">
         <div class="erp-page-header__text">
