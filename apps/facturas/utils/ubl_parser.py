@@ -1179,6 +1179,24 @@ def importar_factura_desde_ubl(xml_text: str, persist: bool = True):
                 unidad_medida = "UND"
             valor_unitario = extraer_decimal(item_elem, ".//cac:Price//cbc:PriceAmount", namespaces)
 
+            # Subtotal real de la linea: LineExtensionAmount del XML manda sobre cantidad x precio de
+            # lista -- un AllowanceCharge a nivel de LINEA (descuento o cargo) hace que difieran
+            # (hallazgo real 395A231913, 2026-11-03; mismo principio ya usado para el IVA: el monto
+            # que el XML ya calculo manda, no se recalcula). `ItemFactura.save()` siempre recalcula
+            # subtotal = cantidad x valor_unitario, asi que aqui se ajusta valor_unitario (no hay
+            # campo subtotal propio en este dict) para que ese recalculo de el valor correcto.
+            linea_extension_nodes = _x(item_elem, "./*[local-name()='LineExtensionAmount']/text()")
+            linea_extension_str = (
+                linea_extension_nodes[0].strip()
+                if linea_extension_nodes and linea_extension_nodes[0].strip()
+                else None
+            )
+            if linea_extension_str and cantidad:
+                try:
+                    valor_unitario = Decimal(linea_extension_str) / cantidad
+                except Exception:
+                    pass
+
             # IVA del ítem: el monto del XML (TaxAmount) manda -- en una factura con AIU el IVA va solo
             # sobre la utilidad y subtotal x tarifa lo infla (FST355).
             porcentaje_iva = Decimal("0.00")

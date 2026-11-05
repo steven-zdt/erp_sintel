@@ -568,6 +568,13 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
             text(first(line_elem, ".//*[local-name()='Price']//*[local-name()='PriceAmount']"))
             or "0"
         )
+        # Subtotal real de la linea: LineExtensionAmount del XML manda sobre cantidad x precio de
+        # lista -- un AllowanceCharge a nivel de LINEA (descuento o cargo) hace que difieran
+        # (hallazgo real 395A231913, 2026-11-03: Price=24990 pero LineExtensionAmount=17129.46 por
+        # un descuento de linea en cac:AllowanceCharge que el XML ya aplico). Mismo principio ya
+        # usado para el IVA: el monto que el XML ya calculo manda, no se recalcula. Sin el nodo, se
+        # recalcula cantidad x precio (compatibilidad con XML sin este campo).
+        linea_extension_str = text(first(line_elem, "./*[local-name()='LineExtensionAmount']"))
         sellers_id = first(
             line_elem, ".//*[local-name()='SellersItemIdentification']//*[local-name()='ID']"
         )
@@ -579,7 +586,12 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
         cantidad_dec = _decimal_desde_xml(cantidad_str, default="1")
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
 
-        subtotal_item = cantidad_dec * valor_unitario_dec
+        if linea_extension_str:
+            subtotal_item = _decimal_desde_xml(linea_extension_str)
+            if cantidad_dec:
+                valor_unitario_dec = subtotal_item / cantidad_dec
+        else:
+            subtotal_item = cantidad_dec * valor_unitario_dec
         iva_item = (
             iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
         )
@@ -866,6 +878,13 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
             text(first(line_elem, ".//*[local-name()='Price']//*[local-name()='PriceAmount']"))
             or "0"
         )
+        # Subtotal real de la linea: LineExtensionAmount del XML manda sobre cantidad x precio de
+        # lista -- un AllowanceCharge a nivel de LINEA (descuento o cargo) hace que difieran
+        # (hallazgo real 395A231913, 2026-11-03: Price=24990 pero LineExtensionAmount=17129.46 por
+        # un descuento de linea en cac:AllowanceCharge que el XML ya aplico). Mismo principio ya
+        # usado para el IVA: el monto que el XML ya calculo manda, no se recalcula. Sin el nodo, se
+        # recalcula cantidad x precio (compatibilidad con XML sin este campo).
+        linea_extension_str = text(first(line_elem, "./*[local-name()='LineExtensionAmount']"))
         sellers_id = first(
             line_elem, ".//*[local-name()='SellersItemIdentification']//*[local-name()='ID']"
         )
@@ -877,7 +896,12 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
         cantidad_dec = _decimal_desde_xml(cantidad_str, default="1")
         valor_unitario_dec = _decimal_desde_xml(valor_unitario_str, default="0")
 
-        subtotal_item = cantidad_dec * valor_unitario_dec
+        if linea_extension_str:
+            subtotal_item = _decimal_desde_xml(linea_extension_str)
+            if cantidad_dec:
+                valor_unitario_dec = subtotal_item / cantidad_dec
+        else:
+            subtotal_item = cantidad_dec * valor_unitario_dec
         iva_item = (
             iva_xml if iva_xml is not None else subtotal_item * porcentaje_iva / Decimal("100")
         )

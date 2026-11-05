@@ -47,6 +47,24 @@ def _linea(n: int, precio: str, impuestos: str) -> str:
   </cac:InvoiceLine>"""
 
 
+def _linea_con_descuento_de_linea(
+    n: int, precio_lista: str, linea_extension: str, impuestos: str
+) -> str:
+    """Patron real 395A231913 (2026-11-03): Price (precio de lista) distinto de
+    LineExtensionAmount por un AllowanceCharge de linea -- el nodo AllowanceCharge en si no se
+    parsea (el parser confia directo en LineExtensionAmount, igual que confia en el TaxAmount
+    para el IVA), asi que no hace falta incluirlo en el fixture."""
+    return f"""
+  <cac:InvoiceLine>
+    <cbc:ID>{n}</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="94">1</cbc:InvoicedQuantity>
+    <cbc:LineExtensionAmount currencyID="COP">{linea_extension}</cbc:LineExtensionAmount>
+    {impuestos}
+    <cac:Item><cbc:Description>Linea {n}</cbc:Description></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="COP">{precio_lista}</cbc:PriceAmount></cac:Price>
+  </cac:InvoiceLine>"""
+
+
 def _factura(lineas: str) -> bytes:
     return f"""<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
@@ -110,6 +128,35 @@ class IvaDeLineaTests(SimpleTestCase):
             _factura(_linea(1, "3819484.00", _impuesto("190974.20", "36285.10"))), "f.xml"
         )
         self.assertEqual(dto["items"][0]["codigo_exencion_iva"], "")
+
+    def test_descuento_de_linea_usa_lineextensionamount_no_precio_lista(self):
+        """Hallazgo real 395A231913 (2026-11-03, usando facturas ya procesadas como ejemplo):
+        Price=24990.00 (precio de lista) pero LineExtensionAmount=17129.46 por un AllowanceCharge
+        de linea -- 43 de 215 facturas reales (20%) tenian este mismo patron. El subtotal debe
+        salir de LineExtensionAmount, igual principio que ya se usa para el IVA."""
+        linea = _linea_con_descuento_de_linea(
+            1, "24990.00", "17129.46", _impuesto("15055.46", "2860.54")
+        )
+        dto = parse_to_dto(_factura(linea), "f.xml")
+        item = dto["items"][0]
+        self.assertEqual(item["subtotal"], Decimal("17129.46"))
+        self.assertEqual(item["valor_unitario"], Decimal("17129.46"))
+        self.assertEqual(item["valor_iva"], Decimal("2860.54"))
+        self.assertEqual(item["total"], Decimal("17129.46") + Decimal("2860.54"))
+
+    def test_sin_lineextensionamount_sigue_usando_cantidad_por_precio(self):
+        """Compatibilidad: XML sin LineExtensionAmount en la linea no debe romperse -- se mantiene
+        el calculo anterior (cantidad x precio de lista)."""
+        linea = """
+  <cac:InvoiceLine>
+    <cbc:ID>1</cbc:ID>
+    <cbc:InvoicedQuantity unitCode="ZZ">2</cbc:InvoicedQuantity>
+    <cac:Item><cbc:Description>Linea sin LineExtensionAmount</cbc:Description></cac:Item>
+    <cac:Price><cbc:PriceAmount currencyID="COP">500.00</cbc:PriceAmount></cac:Price>
+  </cac:InvoiceLine>"""
+        dto = parse_to_dto(_factura(linea), "f.xml")
+        self.assertEqual(dto["items"][0]["subtotal"], Decimal("1000.00"))
+        self.assertEqual(dto["items"][0]["valor_unitario"], Decimal("500.00"))
 
 
 @pytest.mark.django_db
