@@ -1391,25 +1391,20 @@ class FacturaBusinessService:
                 file_bytes=file_bytes,
             )
 
-        # Fallback legacy
-        from apps.facturas.utils.ubl_parser import _parse_xml, parse_ubl_to_dict
-
-        try:
-            xml_str = file_bytes.decode("utf-8") if isinstance(file_bytes, bytes) else file_bytes
-            root = _parse_xml(xml_str)
-            dto = parse_ubl_to_dict(root, xml_bytes=file_bytes)
-            if preview:
-                return {"persisted": False, "dto": dto}, 200
-            xml_text = (
-                xml_str if isinstance(xml_str, str) else xml_str.decode("utf-8", errors="ignore")
-            )
-            return FacturaBusinessService.guardar_desde_dto(
-                dto,
-                xml_text=xml_text,
-                file_bytes=file_bytes,
-            )
-        except Exception as e:
-            return {"error": "parse_error", "message": str(e)}, 422
+        # DEF-002 (CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md 2026-11-06): el fallback
+        # legacy que vivia aqui (apps/facturas/utils/ubl_parser.py::parse_ubl_to_dict) se retiro
+        # -- dormido en los 3 entornos reales (dev/test/Docker, FEATURE_DOCUMENT_PIPELINE=True sin
+        # override en ninguno), sin test que dependiera de el, y 0/40 equivalente al pipeline
+        # primario incluso despues de corregir su crash (DEF-001). Si el pipeline primario esta
+        # apagado, el error ahora es honesto en vez de intentar un segundo parser roto.
+        return {
+            "error": "document_pipeline_disabled",
+            "message": (
+                "El pipeline de importacion de documentos esta deshabilitado "
+                "(FEATURE_DOCUMENT_PIPELINE/HAS_DOCUMENT_INGEST). No hay una via alterna "
+                "para procesar este XML."
+            ),
+        }, 503
 
     @staticmethod
     def materializar_desde_result(result):

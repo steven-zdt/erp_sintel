@@ -521,3 +521,35 @@ def test_el_formulario_de_contrato_ofrece_la_plantilla_y_acepta_vacia(api_admin,
     assert r.status_code == 201, r.content  # "" = automatica (lo que manda el formulario)
     editar = api_admin.get(f"{CONTRATOS}{r.json()['uuid']}/render-offcanvas/editar/")
     assert "Mantener" in editar.content.decode()
+
+
+# SMLMV_VIGENTE (hallazgo Etapa 7, CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md
+# 2026-11-06): sin tabla versionada por año, sin alerta si queda desactualizado. Estos
+# tests verifican la alerta nueva (log WARNING, nunca bloquea) en parametros_defecto().
+def test_smlmv_sin_confirmar_deja_warning(settings, caplog):
+    settings.SMLMV_VIGENTE_ACTUALIZADO = ""
+    with caplog.at_level("WARNING", logger="empleados"):
+        parametros_defecto()
+    assert "nunca se confirmo" in caplog.text
+
+
+def test_smlmv_confirmado_este_anio_no_deja_warning(settings, caplog):
+    settings.SMLMV_VIGENTE_ACTUALIZADO = f"{date.today().year}-01-01"
+    with caplog.at_level("WARNING", logger="empleados"):
+        parametros_defecto()
+    assert "SMLMV_VIGENTE" not in caplog.text
+
+
+def test_smlmv_confirmado_otro_anio_deja_warning(settings, caplog):
+    settings.SMLMV_VIGENTE_ACTUALIZADO = "2020-01-01"
+    with caplog.at_level("WARNING", logger="empleados"):
+        parametros_defecto()
+    assert "se confirmo en 2020" in caplog.text
+
+
+def test_smlmv_fecha_invalida_deja_warning_sin_reventar(settings, caplog):
+    settings.SMLMV_VIGENTE_ACTUALIZADO = "no-es-una-fecha"
+    with caplog.at_level("WARNING", logger="empleados"):
+        parametros = parametros_defecto()
+    assert "no es una fecha" in caplog.text
+    assert "smlmv" in parametros["general"]  # nunca bloquea la creacion de la plantilla

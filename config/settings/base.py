@@ -427,6 +427,17 @@ CELERY_BEAT_SCHEDULE: dict = {
 # ============================================================================
 # Nomina: actualizar cada enero (umbral 10 SMLMV de indemnizacion, CST art. 64).
 SMLMV_VIGENTE = os.getenv("SMLMV_VIGENTE", "1750000")
+# SMLMV_VIGENTE (hallazgo Etapa 7, CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md
+# 2026-11-06): un unico valor "vigente", sin tabla versionada por año y sin alerta si
+# queda desactualizado -- mitigado para plantillas YA creadas (leen su
+# `plantilla_snapshot` congelado, nunca el setting en vivo), el riesgo es solo para
+# plantillas NUEVAS si el 1 de enero nadie lo actualiza. Companion: la fecha (AAAA-MM-DD)
+# en que se confirmo/actualizo este valor -- parametros_defecto() (empleados) compara su
+# año contra el año actual y deja un WARNING en el log (nunca bloquea) si no coinciden o
+# si queda vacio. No se inventa una tabla de valores historicos reales por año: confirmar
+# esa fuente normativa es trabajo del contador (sección 19.1 del plan maestro), no de este
+# codigo.
+SMLMV_VIGENTE_ACTUALIZADO = os.getenv("SMLMV_VIGENTE_ACTUALIZADO", "")
 
 # Contabilidad: los documentos emitidos hasta esta fecha (inclusive) ya estan en el asiento de saldos
 # iniciales; el Pull contable no los contabiliza de nuevo (formato AAAA-MM-DD).

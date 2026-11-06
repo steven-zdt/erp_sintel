@@ -142,10 +142,16 @@ def run(ctx):
         ),
     )
     ctx.check(
-        "el tercero requiere revision y no es cargable",
+        # E2E-07: `MailIngestionCandidate.CARGABLES` incluye REQUIRES_REVIEW a proposito
+        # (modelo, docstring de CARGABLES): "cargarlo o retirarlo es decision del
+        # usuario; si el documento no es de la empresa queda sin naturaleza (Revisar)".
+        # La aserccion original ("no es cargable") no coincidia con esa regla ya
+        # documentada -- no es un bug de carga, es un aviso con decision del usuario.
+        "el tercero requiere revision y SI es cargable (decision del usuario)",
         filas["SMK3"]["status"] == "REQUIRES_REVIEW"
-        and filas["SMK3"]["cargable"] is False
-        and filas["SMK3"]["motivo_no_cargable"],
+        and filas["SMK3"]["cargable"] is True
+        and filas["SMK3"]["aviso"],
+        str(filas["SMK3"]),
     )
     ctx.check(
         "la fila trae el correo de origen y la posicion del adjunto",
@@ -170,7 +176,14 @@ def run(ctx):
     run1.status = "SUCCESS"
     run1.save()
     antes = MailIngestionCandidate.objects.filter(cufe__startswith=f"CUFE{TAG}").count()
-    run2, _ = buscar(cliente, "smkmail-2")
+    # E2E-07 (CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md 2026-11-06): sin rescan=True,
+    # la "memoria de escaneo" (MailMessageScan, correos ya completos con la version actual del
+    # motor) salta por completo _registrar_item() para los 4 UIDs -- las aserciones de abajo
+    # verifican la deduplicacion por sha256 de MailIngestionCandidate (still_pending/
+    # already_registered), NO la memoria de escaneo (ese es skipped_already_scanned, otro
+    # contador); con rescan=True se fuerza a revisar cada correo de nuevo y ejercitar
+    # _registrar_item() de verdad.
+    run2, _ = buscar(cliente, "smkmail-2", rescan=True)
     ctx.check(
         "repetir el rango no crea archivos nuevos",
         run2.counts["files_registered"] == 0
@@ -203,7 +216,7 @@ def run(ctx):
             c["numero"] for c in ctx.api("get", BASE + "pending/", ctx.admin).json()["results"]
         },
     )
-    run3, _ = buscar(cliente, "smkmail-3")
+    run3, _ = buscar(cliente, "smkmail-3", rescan=True)
     ctx.check(
         "una nueva busqueda NO lo vuelve a presentar como pendiente",
         MailIngestionCandidate.objects.get(pk=por["SMK3"].pk).status == "IGNORED"
@@ -277,7 +290,7 @@ def run(ctx):
         not {"SMK1", "SMK2", "SMK3"}
         & {c["numero"] for c in ctx.api("get", BASE + "pending/", ctx.admin).json()["results"]},
     )
-    run4, _ = buscar(cliente, "smkmail-4")
+    run4, _ = buscar(cliente, "smkmail-4", rescan=True)
     ctx.check(
         "buscar otra vez no resucita lo cargado ni lo retirado",
         run4.counts["already_registered"] >= 3
@@ -397,9 +410,12 @@ def run(ctx):
                 u for u, f in self.fechas.items() if date_from <= f.isoformat() <= date_to
             )
 
+    # E2E-07: UIDs 900/901 (no 1/2) -- los UIDs 1-4 de este mismo buzon ya quedaron
+    # marcados "escaneados completos" (MailMessageScan) mas arriba; reusarlos aqui
+    # activaria la memoria de escaneo y el escaneo por periodos no registraria nada.
     cliente_scan = BuzonConFechas(
-        {1: [xml(900, emisor=nit)], 2: [xml(901, emisor="901999888", receptor=nit)]},
-        {1: date(2026, 1, 10), 2: date(2026, 2, 12)},
+        {900: [xml(900, emisor=nit)], 901: [xml(901, emisor="901999888", receptor=nit)]},
+        {900: date(2026, 1, 10), 901: date(2026, 2, 12)},
     )
 
     def _lote(

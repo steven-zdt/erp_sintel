@@ -14,7 +14,6 @@ logica real. Se envuelve cada DTO en `{"dto": ...}` para ejercitar el
 contrato real.
 """
 
-
 from apps.empresa.models import Empresa
 from apps.facturas.models import Factura, FacturaAnexos
 from apps.facturas.services import materializar_factura_desde_result
@@ -100,8 +99,7 @@ class MaterializarFromDTOTests(SintelTestCase):
         self.assertEqual(f.emisor_nit, "901123299")
         self.assertEqual(f.receptor_nit, "900298074")
         # F26: la extraccion de prefijo/consecutivo desde "numero" ocurre en
-        # el parser (_parsear_prefijo_consecutivo(), ubl_parser.py:548,
-        # invocada durante el parseo real del XML), NO dentro de
+        # el parser primario (invocada durante el parseo real del XML), NO dentro de
         # guardar_desde_dto(), que solo lee dto.get("prefijo")/dto.get("consecutivo")
         # tal cual vienen en el DTO. Este test construye el DTO a mano sin
         # pasar por el parser, por lo que ambos quedan en su default

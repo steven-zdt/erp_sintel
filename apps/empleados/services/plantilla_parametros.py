@@ -9,10 +9,14 @@ JSON con estos mismos nombres: cuando cambia la ley se edita la plantilla, no el
 de el, asi agregar un parametro nuevo no exige tocar HTML ni JS.
 """
 
+import logging
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
 from rest_framework.exceptions import ValidationError
+
+logger = logging.getLogger("empleados")
 
 AMBITOS = ("GENERAL", "INDEF", "FIJO", "OBRA", "PRESTACION")
 
@@ -281,8 +285,45 @@ NATURALEZA_LABORAL = {
 NATURALEZA_POR_TIPO = {"PRESTACION": {clave: False for clave in NATURALEZA_LABORAL}}
 
 
+def _advertir_si_smlmv_desactualizado() -> None:
+    """
+    Etapa 7 (CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md 2026-11-06): SMLMV_VIGENTE
+    es un unico valor sin tabla versionada por año y sin alerta si queda desactualizado.
+    No se inventa aqui una tabla de valores historicos reales (eso es trabajo del contador,
+    sección 19.1 del plan maestro) -- solo se compara el año de SMLMV_VIGENTE_ACTUALIZADO
+    (cuando el admin confirmo el valor por ultima vez) contra el año actual, y se deja un
+    WARNING en el log si no coinciden o si nunca se confirmo. Nunca bloquea: una plantilla
+    nueva se sigue creando con el valor que haya en `settings`.
+    """
+    actualizado = getattr(settings, "SMLMV_VIGENTE_ACTUALIZADO", "") or ""
+    anio_actual = date.today().year
+    if not actualizado:
+        logger.warning(
+            "SMLMV_VIGENTE=%s nunca se confirmo (SMLMV_VIGENTE_ACTUALIZADO vacio) -- "
+            "verificar que sigue vigente antes de usarlo en una plantilla nueva.",
+            settings.SMLMV_VIGENTE,
+        )
+        return
+    try:
+        anio_confirmado = date.fromisoformat(actualizado[:10]).year
+    except ValueError:
+        logger.warning(
+            "SMLMV_VIGENTE_ACTUALIZADO=%r no es una fecha AAAA-MM-DD valida.", actualizado
+        )
+        return
+    if anio_confirmado != anio_actual:
+        logger.warning(
+            "SMLMV_VIGENTE=%s se confirmo en %s, no en %s -- verificar si sigue vigente "
+            "antes de usarlo en una plantilla nueva.",
+            settings.SMLMV_VIGENTE,
+            anio_confirmado,
+            anio_actual,
+        )
+
+
 def parametros_defecto() -> dict:
     """Los valores que antes estaban fijos en el codigo (el SMMLV sale de `settings`)."""
+    _advertir_si_smlmv_desactualizado()
     return {
         "general": {
             "smlmv": float(Decimal(str(settings.SMLMV_VIGENTE))),
