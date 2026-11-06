@@ -92,3 +92,74 @@ class SincronizacionCuentasPagarTests(SintelTestCase):
         )
         self.assertTrue(ok, orden)
         self.assertEqual(CuentasPagar.objects.all().count(), 0)
+
+    def test_anular_orden_cierra_cuenta_por_pagar_con_saldo(self):
+        """
+        CXP-008 (corregido): anular una orden APROBADA con su CxP activa
+        (saldo > 0) la marca `anulada=True` -- antes de esta correccion, la
+        obligacion quedaba activa pese a anularse el origen.
+        """
+        OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(str(self.orden.uuid))
+        cxp = CuentasPagar.objects.get(numero_factura="SYNCCXP-1")
+        self.assertFalse(cxp.anulada)
+
+        ok, orden, code = OrdenCompraBusinessService.cambiar_estado_orden_compra(
+            str(self.orden.uuid), "ANULADA"
+        )
+        self.assertTrue(ok, orden)
+        self.assertEqual(code, 200)
+
+        cxp.refresh_from_db()
+        self.assertTrue(cxp.anulada)
+        # estado_pago/saldo no se tocan a proposito -- la obligacion no se
+        # "pago", se cerro por anulacion del origen.
+        self.assertEqual(cxp.estado_pago, "SIN_PAGO")
+        self.assertEqual(cxp.saldo, Decimal("11900.00"))
+
+    def test_anular_orden_no_marca_cuenta_por_pagar_ya_pagada(self):
+        """Una CxP ya PAGADA (saldo 0) no se marca anulada -- no hay nada que reversar."""
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(str(self.orden.uuid))
+        cxp = CuentasPagar.objects.get(numero_factura="SYNCCXP-1")
+        CuentasPagarBusinessService.registrar_abono(str(cxp.uuid), Decimal("11900.00"), "")
+        cxp.refresh_from_db()
+        self.assertEqual(cxp.estado_pago, "PAGADA")
+
+        ok, orden, code = OrdenCompraBusinessService.cambiar_estado_orden_compra(
+            str(self.orden.uuid), "ANULADA"
+        )
+        self.assertTrue(ok, orden)
+
+        cxp.refresh_from_db()
+        self.assertFalse(cxp.anulada)
+        self.assertEqual(cxp.estado_pago, "PAGADA")
+
+    def test_cxp_anulada_no_admite_nuevos_abonos(self):
+        from rest_framework.exceptions import ValidationError
+
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(str(self.orden.uuid))
+        cxp = CuentasPagar.objects.get(numero_factura="SYNCCXP-1")
+        OrdenCompraBusinessService.cambiar_estado_orden_compra(str(self.orden.uuid), "ANULADA")
+        cxp.refresh_from_db()
+        self.assertTrue(cxp.anulada)
+
+        with self.assertRaises(ValidationError):
+            CuentasPagarBusinessService.registrar_abono(str(cxp.uuid), Decimal("100.00"), "")
+
+    def test_cuentas_pagar_anulada_excluida_del_resumen_kpi(self):
+        """CuentasPagarSelector.resumen_por_empresa() no cuenta una CxP anulada como deuda."""
+        from apps.proveedores.services.selectors import CuentasPagarSelector
+
+        OrdenCompraBusinessService.aplicar_aprobacion_desde_centro(str(self.orden.uuid))
+        resumen_antes = CuentasPagarSelector.resumen_por_empresa()
+        self.assertEqual(resumen_antes["facturas_pendientes_count"], 1)
+        self.assertEqual(resumen_antes["deuda_total_pendiente"], Decimal("11900.00"))
+
+        OrdenCompraBusinessService.cambiar_estado_orden_compra(str(self.orden.uuid), "ANULADA")
+
+        resumen_despues = CuentasPagarSelector.resumen_por_empresa()
+        self.assertEqual(resumen_despues["facturas_pendientes_count"], 0)
+        self.assertEqual(resumen_despues["deuda_total_pendiente"], Decimal("0"))

@@ -667,6 +667,13 @@ class CuentasPagarBusinessService:
                 f"Registro de Cuentas por Pagar con UUID {cuenta_pagar_uuid} no encontrado."
             )
 
+        if cuenta_pagar_obj.anulada:
+            # CXP-008: su documento de origen (OC/Factura) se anulo con esta
+            # obligacion pendiente -- no admite nuevos abonos.
+            raise ValidationError(
+                "Esta obligacion fue anulada junto con su documento de origen; no admite abonos."
+            )
+
         monto_dec = Decimal(str(monto))
         if monto_dec <= Decimal("0"):
             raise ValidationError("El monto del abono debe ser mayor a cero.")
@@ -887,6 +894,82 @@ class CuentasPagarBusinessService:
             except Exception as exc:  # una fila mala no frena el lote
                 resultado["errores"].append({"numero_factura": f.numero, "error": str(exc)})
         return resultado
+
+    @staticmethod
+    @transaction.atomic
+    def anular_cuenta_pagar(cuenta_pagar, motivo: str = ""):
+        """
+        CXP-008: cierra una CuentasPagar cuando su documento de origen (Orden
+        de Compra o Factura de compra) se anula -- antes de esta correccion,
+        anular el origen dejaba la obligacion activa con su saldo intacto
+        (gap documentado en CLAUDE.md y
+        CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md, CXP-008).
+
+        Marca `anulada=True` SOLO si todavia hay saldo pendiente (SIN_PAGO/
+        PARCIAL) -- una CxP ya PAGADA no se marca (describirla como
+        "anulada" seria falso: la obligacion se cumplio, no se cancelo).
+        `estado_pago`/`saldo` quedan intactos a proposito (no se reutiliza
+        "PAGADA" ni se agrega un 4o valor a ESTADO_PAGO -- ver docstring de
+        `eliminar_cuenta_pagar`); los agregados de deuda pendiente
+        (CuentasPagarSelector.resumen_por_empresa, qs_list) excluyen
+        `anulada=True`. Idempotente: una CxP ya anulada no se vuelve a tocar.
+
+        Recibe la instancia ya bloqueada (select_for_update) por el caller,
+        mismo patron que los demas metodos de esta clase que reciben
+        `cuenta_pagar_obj` resuelto.
+        """
+        if cuenta_pagar.anulada:
+            return cuenta_pagar
+
+        nota = motivo.strip() if motivo else ""
+        if cuenta_pagar.saldo <= Decimal("0"):
+            # Ya esta PAGADA: nada que reversar, solo se deja constancia.
+            if nota:
+                separador = " | " if cuenta_pagar.observaciones else ""
+                cuenta_pagar.observaciones += f"{separador}{nota}"
+                cuenta_pagar.save(update_fields=["observaciones", "updated_at"])
+            return cuenta_pagar
+
+        cuenta_pagar.anulada = True
+        if nota:
+            separador = " | " if cuenta_pagar.observaciones else ""
+            cuenta_pagar.observaciones += f"{separador}{nota}"
+        cuenta_pagar.save()
+        return cuenta_pagar
+
+    @staticmethod
+    @transaction.atomic
+    def anular_cuentas_pagar_relacionadas(
+        *, factura_uuid=None, orden_compra_uuid=None, motivo: str = ""
+    ) -> int:
+        """
+        CXP-008: punto de entrada para los dos origenes reales de anulacion --
+        FacturaBusinessService.reversar_cxp_por_anulacion() (factura_uuid) y
+        OrdenCompraBusinessService._anular_cuenta_por_pagar() (orden_compra_uuid).
+        No hace nada si no hay ninguna CuentasPagar materializada todavia
+        (caso comun: la obligacion solo existe como fila "virtual" derivada
+        de la Factura en CuentasPagarSelector.qs_list_facturas_compra(), que
+        ya excluye las facturas ANULADA -- ver ese selector). Devuelve
+        cuantas CxP reales se anularon.
+        """
+        from apps.proveedores.models import CuentasPagar
+
+        filtros = {}
+        if factura_uuid:
+            filtros["factura_uuid"] = factura_uuid
+        if orden_compra_uuid:
+            filtros["orden_compra_uuid"] = orden_compra_uuid
+        if not filtros:
+            return 0
+
+        cuentas = CuentasPagar.objects.select_for_update().filter(**filtros)
+        total = 0
+        for cuenta in cuentas:
+            antes = cuenta.anulada
+            CuentasPagarBusinessService.anular_cuenta_pagar(cuenta, motivo)
+            if not antes and cuenta.anulada:
+                total += 1
+        return total
 
     @staticmethod
     @transaction.atomic

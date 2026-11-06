@@ -281,6 +281,11 @@ class FacturaCxPListSerializer(serializers.Serializer):
     # CuentasPagarSelector._fila_unificada); una Factura(COMPRA) pura nunca
     # es eliminable individualmente desde esta grilla -- default=False.
     puede_eliminar = serializers.BooleanField(read_only=True, default=False)
+    # CXP-008: su documento de origen (OC/Factura) se anulo con saldo
+    # pendiente. Las filas de la grilla principal nunca llegan con esto en
+    # True (se excluyen antes, ver qs_list_facturas_compra/extra_qs) -- solo
+    # el detalle por uuid directo (resolver_fila_por_uuid) puede mostrarlo.
+    anulada = serializers.BooleanField(read_only=True, default=False)
 
     def get_factura_uuid(self, obj):
         """
@@ -349,6 +354,7 @@ class CuentasPagarListSerializer(serializers.ModelSerializer):
             "saldo",
             "estado_pago",
             "estado_pago_display",
+            "anulada",
             "created_at",
         )
         read_only_fields = fields
@@ -389,12 +395,14 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
             "saldo",
             "estado_pago",
             "estado_pago_display",
+            "anulada",
             "observaciones",
             "created_at",
             "updated_at",
         )
         # valor_pagado solo cambia por registrar-abono (antes un PATCH lo fijaba a mano y
-        # dejaba la deuda PAGADA sin pago registrado).
+        # dejaba la deuda PAGADA sin pago registrado). anulada solo cambia por
+        # CuentasPagarBusinessService.anular_cuenta_pagar() (CXP-008), nunca por PATCH directo.
         read_only_fields = (
             "uuid",
             "proveedor",
@@ -404,6 +412,7 @@ class CuentasPagarDetailSerializer(ProveedorNormalizationMixin, serializers.Mode
             "saldo",
             "estado_pago",
             "estado_pago_display",
+            "anulada",
             "created_at",
             "updated_at",
         )

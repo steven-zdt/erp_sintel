@@ -335,6 +335,22 @@ class CuentasPagar(BaseModel):
         db_index=True,
     )
 
+    # CXP-008: el documento de origen (Orden de Compra o Factura de compra) se
+    # anulo con esta obligacion todavia activa (saldo > 0). Flag aparte de
+    # `estado_pago` a proposito -- no se reutiliza "PAGADA" (serial description
+    # falsa: no se pago, se anulo) ni se agrega un 4o valor a ESTADO_PAGO (el
+    # vocabulario SIN_PAGO/PARCIAL/PAGADA es compartido 1:1 con
+    # Factura.EstadoPago en varios selectores de CuentasPagarSelector, que
+    # asumen exactamente esos 3 valores). Puesto por
+    # CuentasPagarBusinessService.anular_cuenta_pagar(); los agregados de
+    # "deuda pendiente" (CuentasPagarSelector.resumen_por_empresa, qs_list)
+    # excluyen anulada=True.
+    anulada = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text="El documento de origen (OC/Factura) se anulo con saldo pendiente.",
+    )
+
     # --- Trazabilidad del pago ---
     fecha_ultimo_pago = models.DateField(
         null=True,

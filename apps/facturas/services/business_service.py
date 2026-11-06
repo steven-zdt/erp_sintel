@@ -220,6 +220,31 @@ class FacturaBusinessService:
         FacturaCRUDService.eliminar(factura)
 
     @staticmethod
+    def reversar_cxp_por_anulacion(factura: Factura) -> None:
+        """
+        CXP-008 (corregido): al anular una Factura de COMPRA, si ya tiene una
+        CuentasPagar materializada (registrar_abono la crea en el primer
+        abono, ver CuentasPagarBusinessService._materializar_desde_factura)
+        con saldo > 0, se cierra -- antes de esta correccion, anular la
+        factura no tocaba la CxP, dejando la obligacion activa pese a que el
+        documento que la originaba ya no era valido. Llamado desde
+        FacturaViewSet.cambiar_estado() tras una transicion real a ANULADA.
+
+        Solo aplica a COMPRA (Ventas no genera CuentasPagar). No revierte
+        AsientoContable/MovimientoInventario ya extraidos -- mismo alcance
+        minimo que `eliminar_factura` (REM P0-01).
+        """
+        if factura.naturaleza != Factura.Naturaleza.COMPRA:
+            return
+
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        CuentasPagarBusinessService.anular_cuentas_pagar_relacionadas(
+            factura_uuid=factura.uuid,
+            motivo=f"Factura {factura.numero} anulada.",
+        )
+
+    @staticmethod
     @transaction.atomic
     def eliminar_item_factura(item: ItemFactura) -> None:
         """Quita un item solo de una factura en BORRADOR y recalcula sus totales.

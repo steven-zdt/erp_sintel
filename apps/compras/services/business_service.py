@@ -699,6 +699,11 @@ class OrdenCompraBusinessService:
                     [v.requisicion for v in orden.requisiciones_vinculadas.all()],
                     f"Orden {orden.numero_documento} anulada.",
                 )
+                # CXP-008: si la orden ya tenia una CuentasPagar materializada
+                # (generada al aprobar, ver _sincronizar_cuenta_por_pagar) con
+                # saldo pendiente, se cierra -- antes de esta correccion la
+                # obligacion quedaba activa pese a anularse el origen.
+                OrdenCompraBusinessService._anular_cuenta_por_pagar(orden)
 
             if estado_anterior == "PENDIENTE" and nuevo_estado in ("BORRADOR", "ANULADA"):
                 # Retirar o anular una orden en revision cierra su solicitud: sin esto quedaba PENDIENTE
@@ -910,9 +915,10 @@ class OrdenCompraBusinessService:
         hace get_or_create sobre (proveedor, numero_factura) -- una
         reaprobacion o reintento no duplica el registro.
 
-        Fuera de alcance deliberado (mismo criterio que
-        RecepcionCompraBusinessService.anular_recepcion): si la orden se
-        anula despues de aprobada, la CxP ya generada NO se reversa aqui.
+        CXP-008 (corregido): si la orden se anula despues de aprobada, la
+        CxP ya generada se cierra en `cambiar_estado_orden_compra()` via
+        `_anular_cuenta_por_pagar()` -- este metodo ya no se encarga de eso,
+        solo de generarla/recuperarla al aprobar.
         """
         from apps.proveedores.services.business_service import CuentasPagarBusinessService
 
@@ -935,6 +941,23 @@ class OrdenCompraBusinessService:
                 # CxP nace con la trazabilidad completa desde el primer momento.
                 "factura_uuid": orden.factura_asociada.uuid if orden.factura_asociada_id else None,
             },
+        )
+
+    @staticmethod
+    def _anular_cuenta_por_pagar(orden: OrdenCompra) -> None:
+        """
+        CXP-008: bridge Compras -> Proveedores para la anulacion (contraparte
+        de `_sincronizar_cuenta_por_pagar`). Si la orden nunca llego a
+        APROBADA (nunca se genero su CxP via `orden_compra_uuid`), no hace
+        nada -- es el caso comun hoy (0/178 CxP reales usan esta ruta, ver
+        CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md CXP-008).
+        """
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+        numero = orden.numero_documento or f"OC-{orden.consecutivo}"
+        CuentasPagarBusinessService.anular_cuentas_pagar_relacionadas(
+            orden_compra_uuid=orden.uuid,
+            motivo=f"Orden de Compra {numero} anulada.",
         )
 
     @staticmethod

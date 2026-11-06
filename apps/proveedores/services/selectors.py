@@ -256,10 +256,14 @@ class ProveedorSelector:
         PENDIENTE = ("NO_PAGADA", "PAGO_PARCIAL")
 
         rows = (
+            # CXP-008: una factura ANULADA no cuenta como deuda (ni pendiente
+            # ni historica) con el proveedor -- el documento que la originaba
+            # ya no es valido.
             Factura.objects.filter(
                 naturaleza="COMPRA",
                 proveedor_uuid__in=proveedor_uuids,
             )
+            .exclude(estado=Factura.Estado.ANULADA)
             .values("proveedor_uuid")
             .annotate(
                 pendiente_count=Count(
@@ -358,6 +362,7 @@ LIST_FIELDS_CUENTAS_PAGAR = (
     "valor_pagado",
     "saldo",
     "estado_pago",
+    "anulada",
     "fecha_ultimo_pago",
     "referencia_pago",
     "created_at",
@@ -402,8 +407,13 @@ class CuentasPagarSelector:
 
         from apps.facturas.models import Factura
 
-        qs = Factura.objects.filter(naturaleza="COMPRA").only(
-            *CuentasPagarSelector.FACTURA_LIST_FIELDS
+        # CXP-008: una factura ANULADA deja de ser una obligacion real -- sin
+        # esto, una factura anulada con estado_pago pendiente seguia
+        # apareciendo en el listado/KPIs como si se debiera.
+        qs = (
+            Factura.objects.filter(naturaleza="COMPRA")
+            .exclude(estado=Factura.Estado.ANULADA)
+            .only(*CuentasPagarSelector.FACTURA_LIST_FIELDS)
         )
 
         if proveedor_uuid:
@@ -454,6 +464,7 @@ class CuentasPagarSelector:
         factura_uuid,
         origen,
         puede_eliminar,
+        anulada=False,
     ):
         """
         Forma comun de una fila del listado unificado de CxP. Consumida por
@@ -464,6 +475,12 @@ class CuentasPagarSelector:
 
         estado_pago siempre en vocabulario de Factura (NO_PAGADA/PAGO_PARCIAL/
         PAGADA) -- SSoT ya establecida por FacturaCxPListSerializer.
+
+        `anulada` (CXP-008) default False -- las filas que SI llegan a
+        qs_list_unificado() nunca son anuladas (se excluyen antes, ver
+        qs_list_facturas_compra/extra_qs); solo resolver_fila_por_uuid() (uuid
+        directo, detalle de solo lectura) puede devolver una fila con
+        anulada=True, para no esconder del todo una obligacion cerrada.
         """
         from types import SimpleNamespace
 
@@ -475,6 +492,7 @@ class CuentasPagarSelector:
             total=total,
             valor_pagado=valor_pagado,
             saldo=saldo,
+            anulada=anulada,
             payment_due_date=fecha_vencimiento,
             fecha_emision=fecha_emision,
             estado_pago=estado_pago,
@@ -585,7 +603,10 @@ class CuentasPagarSelector:
         # CxP sin Factura asociada (creadas a mano o desde aprobacion de Orden
         # de Compra, v3.18.0) -- eliminables solo si nunca recibieron abono.
         extra_qs = (
+            # CXP-008: una CxP sin Factura (origen Orden de Compra o manual)
+            # ya anulada no es una obligacion abierta.
             CuentasPagar.objects.filter(factura_uuid__isnull=True)
+            .exclude(anulada=True)
             .select_related("proveedor")
             .only(
                 *LIST_FIELDS_CUENTAS_PAGAR, "proveedor__razon_social", "proveedor__numero_documento"
@@ -682,6 +703,7 @@ class CuentasPagarSelector:
                 factura_uuid=cxp.factura_uuid,
                 origen=("FACTURA" if cxp.factura_uuid else "MANUAL"),
                 puede_eliminar=(not cxp.factura_uuid and cxp.valor_pagado == Decimal("0.00")),
+                anulada=cxp.anulada,
             )
 
         from apps.facturas.models import Factura
@@ -776,8 +798,11 @@ class CuentasPagarSelector:
         hoy = timezone.now().date()
         PENDIENTE = ("SIN_PAGO", "PARCIAL")
 
-        # Query principal — todos los KPIs en una sola pasada
-        kpis = CuentasPagar.objects.all().aggregate(
+        # Query principal — todos los KPIs en una sola pasada.
+        # CXP-008: una CxP anulada (su OC/Factura de origen se anulo con
+        # saldo pendiente) no es una obligacion real -- fuera de todos los
+        # conteos/sumas de este resumen.
+        kpis = CuentasPagar.objects.exclude(anulada=True).aggregate(
             deuda_total_pendiente=Coalesce(
                 Sum(
                     Case(
@@ -803,12 +828,16 @@ class CuentasPagarSelector:
         )
 
         # Deuda vencida — segunda query (filtro de fecha diferente al principal)
-        vencidas = CuentasPagar.objects.filter(
-            estado_pago__in=PENDIENTE,
-            fecha_vencimiento__lt=hoy,
-        ).aggregate(
-            deuda_vencida=Coalesce(Sum("saldo"), Decimal("0")),
-            facturas_vencidas_count=Count("id"),
+        vencidas = (
+            CuentasPagar.objects.filter(
+                estado_pago__in=PENDIENTE,
+                fecha_vencimiento__lt=hoy,
+            )
+            .exclude(anulada=True)
+            .aggregate(
+                deuda_vencida=Coalesce(Sum("saldo"), Decimal("0")),
+                facturas_vencidas_count=Count("id"),
+            )
         )
 
         return {

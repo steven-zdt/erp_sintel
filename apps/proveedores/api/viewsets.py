@@ -727,6 +727,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
                     valor_total=fila.total,
                     saldo=fila.saldo,
                     estado_pago=mapa_a_cxp.get(fila.estado_pago, "SIN_PAGO"),
+                    anulada=getattr(fila, "anulada", False),
                 )
 
         context = {

@@ -669,6 +669,7 @@ class FacturaViewSet(
             except ValidationError as exc:
                 return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
 
+        estado_anterior = factura.estado
         try:
             factura = FacturaCRUDService.actualizar(factura, {"estado": nuevo_estado})
         except Exception as e:
@@ -679,6 +680,12 @@ class FacturaViewSet(
                 {"error": "update_failed", "detail": str(e)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+
+        if nuevo_estado == Factura.Estado.ANULADA and estado_anterior != Factura.Estado.ANULADA:
+            # CXP-008: cierra la CuentasPagar materializada (si existe) con
+            # saldo pendiente -- antes de esta correccion la obligacion
+            # quedaba activa pese a anularse la factura que la originaba.
+            FacturaBusinessService.reversar_cxp_por_anulacion(factura)
 
         serializer = FacturaDetailSerializer(factura, context={"request": request})
         return Response(serializer.data, status=status.HTTP_200_OK)
