@@ -236,6 +236,11 @@ class MovimientoServiceMixin:
             raise ValidationError(
                 "Los movimientos de traslado se generan solo desde un traslado entre sedes."
             )
+        # INV-013: autor del registro manual -- PerfilCRUDService.perfil_de() lo crea
+        # perezosamente si el usuario autenticado todavia no tiene Perfil.
+        from apps.perfil.services.crud_service import PerfilCRUDService
+
+        creado_por = PerfilCRUDService.perfil_de(getattr(self.request, "user", None))
         if producto:
             movimiento = KardexService.registrar_movimiento(
                 producto_id=producto.id,
@@ -246,6 +251,7 @@ class MovimientoServiceMixin:
                 cliente_referencia=data.get("cliente_referencia"),
                 observaciones=data.get("observaciones"),
                 gobernar=True,
+                creado_por=creado_por,
             )
         elif activo_fijo:
             movimiento = KardexService.registrar_movimiento_activo(
@@ -256,6 +262,7 @@ class MovimientoServiceMixin:
                 cliente_referencia=data.get("cliente_referencia"),
                 observaciones=data.get("observaciones"),
                 gobernar=True,
+                creado_por=creado_por,
             )
         else:
             raise ValidationError("Debe especificar un Producto o un Activo Fijo.")

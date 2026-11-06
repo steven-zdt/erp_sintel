@@ -653,7 +653,14 @@ def run(ctx):
         "POST",
         MOV,
         admin,
-        json={"activo_fijo": ac_uuid, "cantidad": "1", "tipo": "SALIDA_BAJA_ACTIVO"},
+        json={
+            "activo_fijo": ac_uuid,
+            "cantidad": "1",
+            "tipo": "SALIDA_BAJA_ACTIVO",
+            # INV-013: la plantilla de SALIDA_BAJA_ACTIVO exige observaciones
+            # desde la migracion 0004 -- sin esto, 400.
+            "observaciones": "Equipo dado de baja (smoke).",
+        },
     )
     chk("baja de activo -> 201", r.status_code == 201, f"{r.status_code}")
     chk(

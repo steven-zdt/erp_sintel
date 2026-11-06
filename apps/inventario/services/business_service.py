@@ -105,6 +105,7 @@ class KardexService:
         documento_origen_modelo: str = None,
         documento_origen_id: int = None,
         gobernar: bool = False,
+        creado_por=None,
     ) -> MovimientoInventario:
         """
         Registra un movimiento append-only y actualiza stock en la misma transaccion.
@@ -112,6 +113,11 @@ class KardexService:
         Gobernanza: todo movimiento guarda la plantilla de su tipo y una copia de las reglas;
         con `gobernar=True` (registro manual desde el Kardex) ademas se validan contra ellas. Los
         que generan otros documentos (compra, venta, traslado, ingesta) no se validan aqui.
+
+        INV-013: `creado_por` (Perfil) queda en el movimiento cuando el caller lo pasa -- el
+        unico caller real es `MovimientoServiceMixin.service_movimiento_perform_create()`
+        (registro manual), con `self._perfil_actual()`. Los bridges automaticos no pasan nada
+        y quedan en NULL, correcto: no hubo un usuario detras del clic.
 
         Idempotencia (F21, mismo patron que AsientoContable/Contabilizador): si se
         pasa documento_origen_app/modelo/id, un segundo llamado con la misma tripleta
@@ -190,6 +196,7 @@ class KardexService:
                     documento_origen_id=documento_origen_id,
                     plantilla=plantilla,
                     plantilla_snapshot=snapshot(plantilla, reglas),
+                    creado_por=creado_por,
                 )
         except IntegrityError as exc:
             if "uniq_movimiento_documento_origen_tipo" in str(exc):
@@ -257,6 +264,7 @@ class KardexService:
         cliente_referencia: str = None,
         observaciones: str = None,
         gobernar: bool = False,
+        creado_por=None,
     ) -> MovimientoInventario:
         """Registra un evento de Activo Fijo y actualiza su estado atomicamente. Guarda la
         plantilla del tipo y, con `gobernar=True` (registro manual), valida contra ella."""
@@ -295,6 +303,7 @@ class KardexService:
             observaciones=observaciones,
             plantilla=plantilla,
             plantilla_snapshot=snapshot(plantilla, reglas),
+            creado_por=creado_por,
         )
 
         nuevo_estado = KardexService._TRANSICION_ESTADO_ACTIVO.get(tipo)

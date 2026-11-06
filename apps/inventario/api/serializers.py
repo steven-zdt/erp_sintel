@@ -538,6 +538,9 @@ class MovimientoInventarioListSerializer(serializers.ModelSerializer):
     # DT-SEDE-05: sede para KPIs por sede
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
 
+    # INV-013: autor del registro manual (NULL en movimientos automaticos/historicos).
+    creado_por_nombre = serializers.SerializerMethodField()
+
     class Meta:
         model = MovimientoInventario
         fields = [
@@ -564,6 +567,7 @@ class MovimientoInventarioListSerializer(serializers.ModelSerializer):
             "factura_uuid",
             "factura_numero",
             "sede_nombre",  # DT-SEDE-05
+            "creado_por_nombre",
         ]
         read_only_fields = [
             "id",
@@ -577,7 +581,15 @@ class MovimientoInventarioListSerializer(serializers.ModelSerializer):
             "item_codigo",
             "item_uuid",
             "tipo_display",
+            "creado_por_nombre",
         ]
+
+    def get_creado_por_nombre(self, obj) -> str | None:
+        perfil = obj.creado_por
+        if not perfil:
+            return None
+        user = perfil.user
+        return f"{user.first_name} {user.last_name}".strip() or user.email
 
     def get_item_tipo(self, obj) -> str | None:
         if obj.producto_id:
@@ -641,6 +653,9 @@ class MovimientoInventarioDetailSerializer(NormalizationMixin, serializers.Model
     # DT-SEDE-05: sede para KPIs por sede
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
 
+    # INV-013: autor del registro manual (NULL en movimientos automaticos/historicos).
+    creado_por_nombre = serializers.SerializerMethodField()
+
     class Meta:
         model = MovimientoInventario
         fields = [
@@ -665,6 +680,7 @@ class MovimientoInventarioDetailSerializer(NormalizationMixin, serializers.Model
             "factura_numero",
             "sede_nombre",  # DT-SEDE-05
             "plantilla_snapshot",
+            "creado_por_nombre",
         ]
         read_only_fields = [
             "id",
@@ -673,7 +689,15 @@ class MovimientoInventarioDetailSerializer(NormalizationMixin, serializers.Model
             "updated_at",
             "sede_nombre",
             "plantilla_snapshot",
+            "creado_por_nombre",
         ]
+
+    def get_creado_por_nombre(self, obj) -> str | None:
+        perfil = obj.creado_por
+        if not perfil:
+            return None
+        user = perfil.user
+        return f"{user.first_name} {user.last_name}".strip() or user.email
 
     def validate(self, attrs):
         """WARNING: v3.8.0: Validar exactly-one de producto/activo_fijo.

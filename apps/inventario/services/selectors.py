@@ -108,6 +108,10 @@ MOVIMIENTO_LIST_FIELDS = (
     "observaciones",
     "sede_id",
     "sede__nombre",  # DT-SEDE-05: KPI por sede
+    "creado_por_id",  # INV-013: autor del registro manual
+    "creado_por__user__first_name",
+    "creado_por__user__last_name",
+    "creado_por__user__email",
 )
 
 CATEGORIA_DETAIL_FIELDS = (
@@ -206,6 +210,10 @@ MOVIMIENTO_DETAIL_FIELDS = (
     "sede_id",
     "sede__uuid",
     "sede__nombre",  # DT-SEDE-05
+    "creado_por_id",  # INV-013: autor del registro manual
+    "creado_por__user__first_name",
+    "creado_por__user__last_name",
+    "creado_por__user__email",
     "created_at",
     "updated_at",
 )
@@ -346,7 +354,7 @@ class MovimientoInventarioSelector:
         """
         qs = (
             MovimientoInventario.objects.all()
-            .select_related("producto", "activo_fijo")
+            .select_related("producto", "activo_fijo", "creado_por__user")
             .only(*MOVIMIENTO_LIST_FIELDS)
         )
         if sede_ids is not None:
@@ -375,7 +383,7 @@ class MovimientoInventarioSelector:
         """
         qs = (
             MovimientoInventario.objects.filter(uuid=movimiento_uuid)
-            .select_related("producto", "activo_fijo")
+            .select_related("producto", "activo_fijo", "creado_por__user")
             .only(*MOVIMIENTO_DETAIL_FIELDS)
         )
         if sede_ids is not None:

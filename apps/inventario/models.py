@@ -296,6 +296,21 @@ class MovimientoInventario(TimeStampedModel):
     cliente_referencia = models.CharField(max_length=200, blank=True, null=True)
     observaciones = models.TextField(blank=True, null=True)
 
+    # INV-013: autor del movimiento, puesto por KardexService.registrar_movimiento()/
+    # registrar_movimiento_activo() cuando `gobernar=True` (registro manual desde el
+    # Kardex). Null para los movimientos generados por un bridge automatico
+    # (compra, venta, ingesta, traslado) y para el historico anterior a este campo --
+    # mismo criterio que ProveedorImportBatch.created_by.
+    creado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="movimientos_inventario_creados",
+        verbose_name=_("Creado por"),
+        help_text=_("Usuario que registro manualmente el movimiento (vacio si fue automatico)."),
+    )
+
     # Sede — vinculacion para indicadores y KPIs por sede (DT-SEDE-05)
     sede = models.ForeignKey(
         "empresa.Sede",
