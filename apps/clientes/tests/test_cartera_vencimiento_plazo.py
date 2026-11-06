@@ -175,6 +175,26 @@ def test_registrar_factura_vencida_ignora_lo_que_no_aplica(empresa):
 
 
 @pytest.mark.django_db
+def test_registrar_factura_vencida_ignora_notas_credito_y_debito(empresa):
+    """
+    CAR-002 (CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md 2026-11-06): una NC/ND vencida
+    (estado_pago=NO_PAGADA por defecto) no debe generar una Cartera -- no es una venta nueva por
+    cobrar. Hallazgo real: NC139 en produccion tenia una fila de Cartera por este gap.
+    """
+    cliente = _cliente(30, doc="900555888")
+    nc = _factura(cliente, "NC-R-1", hace_dias=50)
+    nc.tipo = Factura.TipoFactura.NC
+    nc.save(update_fields=["tipo"])
+    nd = _factura(cliente, "ND-R-1", hace_dias=50)
+    nd.tipo = Factura.TipoFactura.ND
+    nd.save(update_fields=["tipo"])
+
+    for factura in (nc, nd):
+        assert CarteraBusinessService.registrar_factura_vencida(factura) is None
+    assert Cartera.objects.count() == 0
+
+
+@pytest.mark.django_db
 def test_sincronizacion_diaria_registra_solo_las_vencidas_sin_cartera(empresa):
     cliente = _cliente(15, doc="900555666")
     _factura(cliente, "FE-D-1", hace_dias=40)

@@ -860,6 +860,11 @@ class CarteraBusinessService:
         try:
             if (
                 factura.naturaleza != Factura.Naturaleza.VENTA
+                # CAR-002 (CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md 2026-11-06): una
+                # Nota Credito/Debito no es una venta nueva por cobrar -- sin este filtro,
+                # cualquier NC/ND que llegara con estado_pago=NO_PAGADA (su default) y pareciera
+                # vencida generaba una fila de Cartera basura (NC139, real en produccion).
+                or factura.tipo != Factura.TipoFactura.FE
                 or not factura.cliente_uuid
                 or factura.estado_pago != Factura.EstadoPago.NO_PAGADA
             ):
