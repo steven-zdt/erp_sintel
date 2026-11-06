@@ -41,6 +41,18 @@
     const FIELDS_UL_ID = 'fields-ul';
 
     /**
+     * Escapa texto no confiable (del servidor) antes de insertarlo en HTML --
+     * este modulo SI necesita innerHTML (construye <strong>/<br>/<div> propios),
+     * asi que cada valor dinamico debe pasar por aqui primero (CORE-006).
+     */
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        const div = d.createElement('div');
+        div.textContent = String(str);
+        return div.innerHTML;
+    }
+
+    /**
      * Mapear nombres de campos técnicos a etiquetas legibles
      * @param {string} field - Campo técnico (ej: "emisor.razon_social")
      * @returns {string} Etiqueta legible
@@ -115,7 +127,7 @@
             'responsable': 'Responsable del Activo',
         };
         
-        return map[field] || field.replace(/\./g, ' ').replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase());
+        return map[field] || escapeHtml(field.replace(/\./g, ' ').replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase()));
     }
 
     /**
@@ -381,7 +393,7 @@
 
                 // Mensaje principal
                 // ⚠️ v2.60: Priorizar mensajes específicos de validación
-                let errorMessage = response.message || response.error || response.detail || 'Error al procesar el documento.';
+                let errorMessage = escapeHtml(response.message || response.error || response.detail || 'Error al procesar el documento.');
                 
                 // ⚠️ v2.61: Manejo de errores de validación de campos específicos (formato DRF: {campo: [mensaje]})
                 // Si la respuesta tiene campos con errores (formato DRF), construir mensaje detallado
@@ -391,7 +403,7 @@
                     Object.keys(response).forEach(campo => {
                         if (Array.isArray(response[campo]) && response[campo].length > 0) {
                             // Es un error de campo específico
-                            const mensajesCampo = response[campo].join(', ');
+                            const mensajesCampo = response[campo].map(m => escapeHtml(m)).join(', ');
                             const campoLegible = mapearCampoALegible(campo);
                             camposConErrores.push({
                                 campo: campo,
@@ -420,7 +432,7 @@
                 if (response.error === "document_not_for_empresa") {
                     // El mensaje del servidor ya contiene toda la información necesaria
                     // ⚠️ MENSAJE ESPECÍFICO: "Este correo contiene una factura dirigida a un tercero, no se incluirá en contabilidad"
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     
                     // Si es contexto de ingesta por correo, agregar información adicional
                     if (response.context === "mail_ingestion") {
@@ -428,19 +440,21 @@
                     }
                 } else if (response.error === "resolucion_no_configurada" || response.error === "resolucion_no_valida") {
                     // ⚠️ v2.60: Manejo específico para errores de resolución DIAN (Gastos)
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     errorMessage = `<strong>⚠️ Error de Configuración</strong><br>${errorMessage}`;
                 } else if (response.error === "rango_agotado") {
                     // ⚠️ v2.60: Manejo específico para rango de consecutivos agotado (409 Conflict)
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     errorMessage = `<strong>⚠️ Rango de Consecutivos Agotado</strong><br>${errorMessage}`;
                 } else if (response.error === "empresa_not_found" || response.code === "empresa_not_found") {
                     // ⚠️ v2.60: Error de empresa no configurada (Proveedores, Clientes, etc.)
-                    errorMessage = response.detail || response.message || errorMessage;
+                    errorMessage = response.detail
+                        ? escapeHtml(response.detail)
+                        : (response.message ? escapeHtml(response.message) : errorMessage);
                     errorMessage = `<strong>⚠️ Configuración Requerida</strong><br>${errorMessage}<br><small class="text-muted">Por favor, configure la empresa del tenant antes de continuar.</small>`;
                 } else if (response.error === "asiento_no_cuadrado" || response.error === "asiento_sin_movimientos") {
                     // ⚠️ v2.60 Fase 3: Error Injector Contable - Análisis detallado de cuadratura
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     
                     // Construir mensaje detallado con análisis de movimientos
                     let detallesHtml = '';
@@ -464,14 +478,14 @@
                         if (detalles.cuentas_problematicas && detalles.cuentas_problematicas.length > 0) {
                             detallesHtml += '<li class="mt-2"><strong>🔴 Cuentas con Problemas:</strong><ul class="mb-0">';
                             detalles.cuentas_problematicas.forEach(cuenta => {
-                                detallesHtml += `<li><strong>${cuenta.cuenta_codigo} - ${cuenta.cuenta_nombre}:</strong> ${cuenta.problema} (Débito: $${parseFloat(cuenta.debe || 0).toFixed(2)}, Crédito: $${parseFloat(cuenta.haber || 0).toFixed(2)})</li>`;
+                                detallesHtml += `<li><strong>${escapeHtml(cuenta.cuenta_codigo)} - ${escapeHtml(cuenta.cuenta_nombre)}:</strong> ${escapeHtml(cuenta.problema)} (Débito: $${parseFloat(cuenta.debe || 0).toFixed(2)}, Crédito: $${parseFloat(cuenta.haber || 0).toFixed(2)})</li>`;
                             });
                             detallesHtml += '</ul></li>';
                         }
                         
                         // Sugerencia
                         if (detalles.sugerencia) {
-                            detallesHtml += `<li class="mt-2 text-info"><strong>💡 Sugerencia:</strong> ${detalles.sugerencia}</li>`;
+                            detallesHtml += `<li class="mt-2 text-info"><strong>💡 Sugerencia:</strong> ${escapeHtml(detalles.sugerencia)}</li>`;
                         }
                         
                         detallesHtml += '</ul></div>';
@@ -480,11 +494,11 @@
                     errorMessage = `<strong>⚠️ Error de Cuadratura</strong><br>${errorMessage}${detallesHtml}`;
                 } else if (response.error === "validacion_error") {
                     // ⚠️ v2.60: Manejo específico para errores de validación (400/422)
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     // Si hay detalles, agregarlos al mensaje
                     if (response.details && typeof response.details === 'object') {
                         const detalles = Object.entries(response.details)
-                            .map(([field, msg]) => `${mapearCampoALegible(field)}: ${msg}`)
+                            .map(([field, msg]) => `${mapearCampoALegible(field)}: ${escapeHtml(msg)}`)
                             .join('<br>');
                         errorMessage = `<strong>⚠️ Error de Validación</strong><br>${errorMessage}<br><small class="text-muted">${detalles}</small>`;
                     } else {
@@ -493,31 +507,31 @@
                 } else if (response.error === "authentication_error" || response.error === "auth_failed") {
                     // ⚠️ v2.60: Manejo específico para errores de autenticación de correo
                     // ⚠️ COMPATIBILIDAD: Maneja tanto "authentication_error" como "auth_failed"
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     if (response.troubleshooting) {
-                        errorMessage = `<strong>🔐 Error de Autenticación de Correo</strong><br>${errorMessage}<br><br><div class="alert alert-info mt-2 mb-0"><small>${response.troubleshooting}</small></div>`;
+                        errorMessage = `<strong>🔐 Error de Autenticación de Correo</strong><br>${errorMessage}<br><br><div class="alert alert-info mt-2 mb-0"><small>${escapeHtml(response.troubleshooting)}</small></div>`;
                     } else {
                         errorMessage = `<strong>🔐 Error de Autenticación de Correo</strong><br>${errorMessage}`;
                     }
                 } else if (response.error === "connection_error") {
                     // ⚠️ v2.60: Manejo específico para errores de conexión de correo
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     if (response.troubleshooting) {
-                        errorMessage = `<strong>🌐 Error de Conexión de Correo</strong><br>${errorMessage}<br><br><div class="alert alert-info mt-2 mb-0"><small>${response.troubleshooting}</small></div>`;
+                        errorMessage = `<strong>🌐 Error de Conexión de Correo</strong><br>${errorMessage}<br><br><div class="alert alert-info mt-2 mb-0"><small>${escapeHtml(response.troubleshooting)}</small></div>`;
                     } else {
                         errorMessage = `<strong>🌐 Error de Conexión de Correo</strong><br>${errorMessage}`;
                     }
                 } else if (response.error === "mailbox_error") {
                     // ⚠️ v2.60: Manejo específico para errores generales de buzón
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     if (response.troubleshooting) {
-                        errorMessage = `<strong>📧 Error de Buzón de Correo</strong><br>${errorMessage}<br><br><div class="alert alert-info mt-2 mb-0"><small>${response.troubleshooting}</small></div>`;
+                        errorMessage = `<strong>📧 Error de Buzón de Correo</strong><br>${errorMessage}<br><br><div class="alert alert-info mt-2 mb-0"><small>${escapeHtml(response.troubleshooting)}</small></div>`;
                     } else {
                         errorMessage = `<strong>📧 Error de Buzón de Correo</strong><br>${errorMessage}`;
                     }
                 } else if (response.error === "config_not_found" || response.error === "config_error") {
                     // ⚠️ v2.60: Manejo específico para errores de configuración de buzón
-                    errorMessage = response.message || errorMessage;
+                    errorMessage = response.message ? escapeHtml(response.message) : errorMessage;
                     errorMessage = `<strong>⚙️ Error de Configuración de Buzón</strong><br>${errorMessage}<br><br><div class="alert alert-warning mt-2 mb-0"><small>Verifique que la configuración de buzón exista y esté activa para este tenant.</small></div>`;
                 } else if (response.missing_fields && Array.isArray(response.missing_fields) && response.missing_fields.length > 0) {
                     // Si hay campos faltantes (caso normal), agregar información adicional

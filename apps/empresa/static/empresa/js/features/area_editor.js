@@ -9,6 +9,13 @@
 
     const MOD = '[area.editor]';
 
+    function escapeHtml(str) {
+        if (str === null || str === undefined) return '';
+        const div = d.createElement('div');
+        div.textContent = String(str);
+        return div.innerHTML;
+    }
+
     function initFormEvents() {
         const form = d.getElementById('form-area');
         if (!form) return;
@@ -119,8 +126,8 @@
 
             for (const [field, errors] of Object.entries(data)) {
                 hasErrors = true;
-                const fieldName = field.charAt(0).toUpperCase() + field.slice(1);
-                const errorsList = Array.isArray(errors) ? errors.join(', ') : errors;
+                const fieldName = escapeHtml(field.charAt(0).toUpperCase() + field.slice(1));
+                const errorsList = escapeHtml(Array.isArray(errors) ? errors.join(', ') : errors);
                 errorMsg += `<li><strong>${fieldName}:</strong> ${errorsList}</li>`;
 
                 // Resaltar campo específico en el formulario

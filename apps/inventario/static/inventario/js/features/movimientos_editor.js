@@ -345,7 +345,8 @@
         const el = d.querySelector(SELECTORS.FEEDBACK);
         if (el) {
             el.className = 'alert alert-danger';
-            el.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-2"></i>' + mensaje;
+            el.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-2"></i>';
+            el.appendChild(d.createTextNode(mensaje == null ? '' : String(mensaje)));
             el.classList.remove('d-none');
         }
     }

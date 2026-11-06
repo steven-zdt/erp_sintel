@@ -64,7 +64,8 @@
         const errorContainer = d.querySelector(FEEDBACK_ID);
         if (errorContainer) {
             errorContainer.className = 'alert alert-danger';
-            errorContainer.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-2"></i>${mensaje}`;
+            errorContainer.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-2"></i>';
+            errorContainer.appendChild(d.createTextNode(mensaje == null ? '' : String(mensaje)));
             errorContainer.classList.remove('d-none');
         }
     }

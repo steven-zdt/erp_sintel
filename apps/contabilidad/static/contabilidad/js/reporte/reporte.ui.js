@@ -29,7 +29,8 @@
             toast.id = toastId;
             toast.className = 'position-fixed bottom-0 end-0 m-3 alert alert-success alert-dismissible fade show';
             toast.style.zIndex = '9998';
-            toast.innerHTML = message + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
+            toast.appendChild(document.createTextNode(message == null ? '' : String(message)));
+            toast.insertAdjacentHTML('beforeend', '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>');
             document.body.appendChild(toast);
             setTimeout(() => { const el = document.getElementById(toastId); if (el) el.remove(); }, 4000);
         },
@@ -39,7 +40,8 @@
             toast.id = toastId;
             toast.className = 'position-fixed bottom-0 end-0 m-3 alert alert-danger alert-dismissible fade show';
             toast.style.zIndex = '9998';
-            toast.innerHTML = message + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>';
+            toast.appendChild(document.createTextNode(message == null ? '' : String(message)));
+            toast.insertAdjacentHTML('beforeend', '<button type="button" class="btn-close" data-bs-dismiss="alert"></button>');
             document.body.appendChild(toast);
             setTimeout(() => { const el = document.getElementById(toastId); if (el) el.remove(); }, 4000);
         }
