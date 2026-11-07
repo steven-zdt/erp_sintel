@@ -207,3 +207,58 @@ def test_asiento_con_fecha_de_otro_ejercicio_se_rechaza(api_admin):
         format="json",
     )
     assert r.status_code == 400 and "historico" in str(r.json()).lower(), r.content
+
+
+def test_fecha_referencia_se_acota_al_ejercicio(rf):
+    from datetime import date
+
+    from apps.core import ejercicios
+
+    token = ejercicios.publicar_peticion(rf.get("/", {"ejercicio": "2025"}))
+    try:
+        assert ejercicios.fecha_referencia() == date(2025, 12, 31)
+        assert ejercicios.clave_ejercicio() == "2025"
+    finally:
+        ejercicios.retirar_peticion(token)
+    token = ejercicios.publicar_peticion(rf.get("/", {"ejercicio": "todos"}))
+    try:
+        assert ejercicios.clave_ejercicio() == "todos"
+    finally:
+        ejercicios.retirar_peticion(token)
+    assert ejercicios.clave_ejercicio() == "-"
+
+
+def test_dashboard_cachea_por_ejercicio(api_admin):
+    from django.core.cache import cache
+
+    from apps.dashboard.services.business_service import CACHE_KEY_METRICAS
+
+    cache.clear()
+    assert api_admin.get("/api/v1/dashboard/metricas/?ejercicio=2025").status_code == 200
+    assert api_admin.get("/api/v1/dashboard/metricas/?ejercicio=2026").status_code == 200
+    assert cache.get(f"{CACHE_KEY_METRICAS}:2025") is not None
+    assert cache.get(f"{CACHE_KEY_METRICAS}:2026") is not None
+    assert api_admin.post("/api/v1/dashboard/invalidar-cache/?ejercicio=2025").status_code in (
+        200,
+        204,
+    )
+    assert cache.get(f"{CACHE_KEY_METRICAS}:2026") is None
+
+
+def test_reporting_hub_usa_el_rango_del_ejercicio_sin_fechas(rf):
+    from apps.core import ejercicios
+    from services.reporting.contracts import ReportRequest
+    from services.reporting.query_engine import ReportQueryEngine
+
+    token = ejercicios.publicar_peticion(rf.get("/", {"ejercicio": "2025"}))
+    try:
+        motor = ReportQueryEngine()
+        req = motor._con_rango_del_ejercicio(
+            ReportRequest(dataset_id="contabilidad.balance_prueba")
+        )
+        # si el dataset existe y declara fechas, recibe el rango del ejercicio
+        if "fecha_inicio" in req.filters:
+            assert req.filters["fecha_inicio"] == "2025-01-01"
+            assert req.filters["fecha_fin"] == "2025-12-31"
+    finally:
+        ejercicios.retirar_peticion(token)

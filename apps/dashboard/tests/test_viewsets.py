@@ -33,8 +33,15 @@ class TestDashboardAPI:
         data = resp.json()
         assert data["empresa_nombre"] == empresa.razon_social
         assert data["empresa_nit"] == empresa.nit
-        for widget in ("facturas", "inventario", "empleados", "gastos", "proveedores",
-                       "proyectos", "clientes"):
+        for widget in (
+            "facturas",
+            "inventario",
+            "empleados",
+            "gastos",
+            "proveedores",
+            "proyectos",
+            "clientes",
+        ):
             assert widget in data
         assert api_visor.get(f"{URL}metricas/").json()["empresa_nit"] == empresa.nit
 
@@ -42,8 +49,13 @@ class TestDashboardAPI:
         from apps.clientes.models import Cliente
 
         assert api_admin.get(URL).json()["clientes"]["total_clientes"] == 0
-        Cliente.objects.create(numero_documento="1", razon_social="A", tipo_persona="JURIDICA",
-                               tipo_documento="NIT", regimen_tributario="ORDINARIO")
+        Cliente.objects.create(
+            numero_documento="1",
+            razon_social="A",
+            tipo_persona="JURIDICA",
+            tipo_documento="NIT",
+            regimen_tributario="ORDINARIO",
+        )
         assert api_admin.get(URL).json()["clientes"]["total_clientes"] == 0  # cacheado
 
         assert api_admin.post(f"{URL}invalidar-cache/").status_code == 200
@@ -76,15 +88,30 @@ class TestSnapshotTasks:
         from apps.dashboard.tasks import crear_snapshot_metricas_diarias
         from apps.inventario.models import Producto
 
-        Producto.objects.create(codigo="P1", nombre="Cable", stock_actual=Decimal("2"),
-                                stock_minimo=Decimal("5"), costo_promedio=Decimal("1000"))
+        Producto.objects.create(
+            codigo="P1",
+            nombre="Cable",
+            stock_actual=Decimal("2"),
+            stock_minimo=Decimal("5"),
+            costo_promedio=Decimal("1000"),
+        )
         r1 = crear_snapshot_metricas_diarias.apply().get()
         assert r1["creado"] is True
 
-        Cliente.objects.create(numero_documento="1", razon_social="A", tipo_persona="JURIDICA",
-                               tipo_documento="NIT", regimen_tributario="ORDINARIO")
-        Producto.objects.create(codigo="P2", nombre="Router", stock_actual=Decimal("1"),
-                                stock_minimo=Decimal("3"), costo_promedio=Decimal("1000"))
+        Cliente.objects.create(
+            numero_documento="1",
+            razon_social="A",
+            tipo_persona="JURIDICA",
+            tipo_documento="NIT",
+            regimen_tributario="ORDINARIO",
+        )
+        Producto.objects.create(
+            codigo="P2",
+            nombre="Router",
+            stock_actual=Decimal("1"),
+            stock_minimo=Decimal("3"),
+            costo_promedio=Decimal("1000"),
+        )
         r2 = crear_snapshot_metricas_diarias.apply().get()
 
         assert r2["creado"] is False

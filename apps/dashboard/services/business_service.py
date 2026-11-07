@@ -39,6 +39,13 @@ logger = logging.getLogger(__name__)
 CACHE_KEY_METRICAS = "dashboard:metricas"
 
 
+def _clave_cache() -> str:
+    """Una entrada de cache por periodo de trabajo: 2025 no sirve las cifras de 2026."""
+    from apps.core.ejercicios import clave_ejercicio
+
+    return f"{CACHE_KEY_METRICAS}:{clave_ejercicio()}"
+
+
 class DashboardBusinessService:
     """Orquestación de lógica de negocio del dashboard."""
 
@@ -50,7 +57,7 @@ class DashboardBusinessService:
         Obtiene todas las metricas del dashboard (cache de 15 min para no
         recalcular los 7 extractores en cada carga del tab).
         """
-        cached = cache.get(CACHE_KEY_METRICAS)
+        cached = cache.get(_clave_cache())
         if cached:
             return cached
 
@@ -61,7 +68,7 @@ class DashboardBusinessService:
                 # en vez de repetir cifras falsas durante 15 minutos.
                 logger.warning("Dashboard sin cachear: fallaron los extractores %s", fallos)
             else:
-                cache.set(CACHE_KEY_METRICAS, metricas, timeout=DashboardBusinessService.CACHE_TTL)
+                cache.set(_clave_cache(), metricas, timeout=DashboardBusinessService.CACHE_TTL)
             return metricas
 
         except Exception:
@@ -106,8 +113,13 @@ class DashboardBusinessService:
 
     @staticmethod
     def invalidar_cache():
-        """Invalida el cache de metricas."""
-        cache.delete(CACHE_KEY_METRICAS)
+        """Invalida el cache de metricas de todos los periodos de trabajo."""
+        from apps.core.models import Ejercicio
+
+        cache.delete(f"{CACHE_KEY_METRICAS}:-")
+        cache.delete(f"{CACHE_KEY_METRICAS}:todos")
+        for anio in Ejercicio.objects.values_list("anio", flat=True):
+            cache.delete(f"{CACHE_KEY_METRICAS}:{anio}")
 
     @staticmethod
     def obtener_kpis_por_sede(fecha_inicio=None, fecha_fin=None):

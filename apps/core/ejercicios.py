@@ -250,6 +250,23 @@ def rango_ejercicio_activo() -> tuple[date, date] | None:
     return (actual.fecha_inicio, actual.fecha_fin) if actual else None
 
 
+def fecha_referencia() -> date:
+    """Hoy, acotado al ejercicio de trabajo: un KPI "del mes" en 2025 habla de dic-2025, no de hoy."""
+    hoy = timezone.localdate()
+    actual = _actual_o_none()
+    if actual is None:
+        return hoy
+    return min(max(hoy, actual.fecha_inicio), actual.fecha_fin)
+
+
+def clave_ejercicio() -> str:
+    """Sufijo de cache por ejercicio: el año, `todos` o `-` fuera de una peticion."""
+    actual = ejercicio_activo()
+    if actual is SIN_CONTEXTO:
+        return "-"
+    return str(actual.anio) if actual else TODOS
+
+
 def aplicar_ejercicio_mes(qs, campo: str):
     """Para campos de texto `YYYY-MM` (periodo_mes): del mes de inicio al mes de fin del ejercicio."""
     actual = _actual_o_none()

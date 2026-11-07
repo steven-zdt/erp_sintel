@@ -8,9 +8,8 @@ WARNING: SINTEL v2.61.4: Arquitectura Service Layer Modular.
 """
 
 from django.db.models import Count, Max, Q, Sum
-from django.utils import timezone
 
-from apps.core.ejercicios import aplicar_ejercicio
+from apps.core.ejercicios import aplicar_ejercicio, fecha_referencia
 from apps.gastos.models import DocumentoSoporte, ResolucionDIAN
 
 # Cache de la resolucion vigente; ResolucionCRUDService la invalida al escribir.
@@ -282,7 +281,7 @@ class DocumentoSelector:
     @staticmethod
     def get_summary():
         """Calcula resumen de gastos para el mes actual."""
-        hoy = timezone.localdate()
+        hoy = fecha_referencia()
         mes_actual = hoy.strftime("%Y-%m")
 
         # Solo documentos NO anulados para el summary financiero

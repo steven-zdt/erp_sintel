@@ -25,8 +25,17 @@ from apps.dashboard.services.extractores import (
 )
 
 
-def _factura(n, *, naturaleza="VENTA", estado="ACEPTADA", estado_pago="NO_PAGADA", total="119000",
-             emision=None, vence=None, sede=None):
+def _factura(
+    n,
+    *,
+    naturaleza="VENTA",
+    estado="ACEPTADA",
+    estado_pago="NO_PAGADA",
+    total="119000",
+    emision=None,
+    vence=None,
+    sede=None,
+):
     from apps.facturas.models import Factura
 
     hoy = timezone.now().date()
@@ -71,7 +80,11 @@ class TestFacturasExtractor:
 
     def test_sin_facturas(self, empresa):
         dto = FacturasExtractor.extraer_metricas()
-        assert (dto.total_facturas, dto.facturas_pendientes, dto.ingresos_mes) == (0, 0, Decimal("0.00"))
+        assert (dto.total_facturas, dto.facturas_pendientes, dto.ingresos_mes) == (
+            0,
+            0,
+            Decimal("0.00"),
+        )
 
 
 @pytest.mark.django_db
@@ -84,14 +97,20 @@ class TestProveedoresExtractor:
         p2 = Proveedor.objects.create(numero_documento="222", razon_social="Dos", activo=True)
         Proveedor.objects.create(numero_documento="333", razon_social="Inactivo", activo=False)
         CuentasPagar.objects.create(
-            proveedor=p1, numero_factura="FAC-001", fecha_emision=hoy,
+            proveedor=p1,
+            numero_factura="FAC-001",
+            fecha_emision=hoy,
             fecha_vencimiento=hoy + timedelta(days=30),
-            valor_total=Decimal("500000.00"), valor_pagado=Decimal("200000.00"),
+            valor_total=Decimal("500000.00"),
+            valor_pagado=Decimal("200000.00"),
         )
         CuentasPagar.objects.create(
-            proveedor=p2, numero_factura="FAC-002", fecha_emision=hoy,
+            proveedor=p2,
+            numero_factura="FAC-002",
+            fecha_emision=hoy,
             fecha_vencimiento=hoy + timedelta(days=15),
-            valor_total=Decimal("300000.00"), valor_pagado=Decimal("0.00"),
+            valor_total=Decimal("300000.00"),
+            valor_pagado=Decimal("0.00"),
         )
 
         dto = ProveedoresExtractor.extraer_metricas()
@@ -107,12 +126,20 @@ class TestClientesExtractor:
         from apps.clientes.models import Cliente
 
         base = {"tipo_documento": "NIT", "regimen_tributario": "ORDINARIO"}
-        Cliente.objects.create(numero_documento="1", razon_social="A", tipo_persona="JURIDICA",
-                               activo=True, es_retenedor=True, **base)
-        Cliente.objects.create(numero_documento="2", razon_social="B", tipo_persona="NATURAL",
-                               activo=True, **base)
-        Cliente.objects.create(numero_documento="3", razon_social="C", tipo_persona="JURIDICA",
-                               activo=False, **base)
+        Cliente.objects.create(
+            numero_documento="1",
+            razon_social="A",
+            tipo_persona="JURIDICA",
+            activo=True,
+            es_retenedor=True,
+            **base,
+        )
+        Cliente.objects.create(
+            numero_documento="2", razon_social="B", tipo_persona="NATURAL", activo=True, **base
+        )
+        Cliente.objects.create(
+            numero_documento="3", razon_social="C", tipo_persona="JURIDICA", activo=False, **base
+        )
 
         dto = ClientesExtractor.extraer_metricas()
 
@@ -130,10 +157,12 @@ class TestProyectosExtractor:
 
         # La fecha local, como el extractor: con la de UTC fallaba de 19:00 a 24:00 en Colombia.
         hoy = timezone.localdate()
-        Proyecto.objects.create(nombre="P1", estado_tarea="EN_PROCESO",
-                                fecha_fin_estimada=hoy - timedelta(days=1))
-        Proyecto.objects.create(nombre="P2", estado_tarea="PENDIENTE",
-                                fecha_fin_estimada=hoy + timedelta(days=10))
+        Proyecto.objects.create(
+            nombre="P1", estado_tarea="EN_PROCESO", fecha_fin_estimada=hoy - timedelta(days=1)
+        )
+        Proyecto.objects.create(
+            nombre="P2", estado_tarea="PENDIENTE", fecha_fin_estimada=hoy + timedelta(days=10)
+        )
         Proyecto.objects.create(nombre="P3", estado_tarea="COMPLETADO")
 
         dto = ProyectosExtractor.extraer_metricas()
@@ -149,10 +178,22 @@ class TestInventarioEmpleadosGastos:
     def test_inventario_bajo_stock_y_valor(self, empresa):
         from apps.inventario.models import Producto
 
-        Producto.objects.create(codigo="P1", nombre="Cable", stock_actual=Decimal("2"),
-                                stock_minimo=Decimal("5"), costo_promedio=Decimal("1000"), activo=True)
-        Producto.objects.create(codigo="P2", nombre="Router", stock_actual=Decimal("10"),
-                                stock_minimo=Decimal("1"), costo_promedio=Decimal("50000"), activo=True)
+        Producto.objects.create(
+            codigo="P1",
+            nombre="Cable",
+            stock_actual=Decimal("2"),
+            stock_minimo=Decimal("5"),
+            costo_promedio=Decimal("1000"),
+            activo=True,
+        )
+        Producto.objects.create(
+            codigo="P2",
+            nombre="Router",
+            stock_actual=Decimal("10"),
+            stock_minimo=Decimal("1"),
+            costo_promedio=Decimal("50000"),
+            activo=True,
+        )
 
         dto = InventarioExtractor.extraer_metricas()
 

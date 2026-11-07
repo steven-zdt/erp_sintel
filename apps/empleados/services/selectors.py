@@ -13,9 +13,12 @@ from decimal import Decimal
 
 from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce, Greatest
-from django.utils import timezone
 
-from apps.core.ejercicios import aplicar_ejercicio_mes, aplicar_ejercicio_solapado
+from apps.core.ejercicios import (
+    aplicar_ejercicio_mes,
+    aplicar_ejercicio_solapado,
+    fecha_referencia,
+)
 from apps.empleados.models import Contrato, Devengo, Empleado, PeriodoNomina
 from apps.empleados.services.plantilla_service import parametros_activos
 
@@ -725,7 +728,7 @@ class NominaSummarySelector:
     @staticmethod
     def get_summary():
         """Calcula analitica para el panel superior (resumen de nomina)."""
-        hoy = timezone.localdate()
+        hoy = fecha_referencia()
         mes_actual = hoy.strftime("%Y-%m")
 
         qs_mes = Devengo.objects.filter(periodo_mes=mes_actual, anulado=False).only(

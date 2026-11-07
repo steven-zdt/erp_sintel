@@ -79,10 +79,9 @@ class SedesExtractor:
         movimientos_qs = MovimientoInventarioSelector.get_list()
         movimientos_qs = _date_filter(
             movimientos_qs,
-            "created_at",
+            "fecha",
             fecha_inicio,
             fecha_fin,
-            use_date_lookup=True,
         )
         movimientos_map = _count_by_sede(movimientos_qs)
 

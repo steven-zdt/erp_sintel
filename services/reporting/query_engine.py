@@ -79,7 +79,36 @@ class ReportQueryEngine:
 
         return dataset, measures
 
+    def _con_rango_del_ejercicio(self, request: ReportRequest) -> ReportRequest:
+        """Sin fechas explicitas, un dataset con filtros fecha_inicio/fecha_fin usa el rango del
+        periodo de trabajo (ejercicio) de la peticion."""
+        dataset = self._registry.get_dataset(request.dataset_id)
+        if dataset is None or "fecha_inicio" in request.filters or "fecha_fin" in request.filters:
+            return request
+        nombres = {f.name for f in dataset.filters}
+        if not {"fecha_inicio", "fecha_fin"} <= nombres:
+            return request
+        from apps.core.ejercicios import rango_ejercicio_activo
+
+        rango = rango_ejercicio_activo()
+        if not rango:
+            return request
+        return ReportRequest(
+            dataset_id=request.dataset_id,
+            filters={
+                **request.filters,
+                "fecha_inicio": rango[0].isoformat(),
+                "fecha_fin": rango[1].isoformat(),
+            },
+            group_by=request.group_by,
+            measures=request.measures,
+            order_by=request.order_by,
+            page=request.page,
+            page_size=request.page_size,
+        )
+
     def execute(self, request: ReportRequest, django_request) -> ReportResult:
+        request = self._con_rango_del_ejercicio(request)
         dataset, measures = self._validate_request(request)
         if measures != request.measures:
             request = ReportRequest(

@@ -7,7 +7,6 @@ import logging
 from decimal import Decimal
 
 from django.db.models import Sum
-from django.utils import timezone
 
 from apps.dashboard.services.dtos import WidgetFacturasDTO
 from apps.dashboard.services.extractores._fallos import registrar_fallo
@@ -20,7 +19,7 @@ class FacturasExtractor:
     @staticmethod
     def extraer_metricas() -> WidgetFacturasDTO:
         try:
-            from apps.core.ejercicios import aplicar_ejercicio
+            from apps.core.ejercicios import aplicar_ejercicio, fecha_referencia
             from apps.facturas.services.selectors import FacturaSelectors
 
             # ERP SINTEL (paso 13): solo VENTA. En el CRM el widget no filtraba
@@ -37,7 +36,7 @@ class FacturasExtractor:
             facturas_pendientes = qs.filter(estado_pago__in=["NO_PAGADA", "PAGO_PARCIAL"]).count()
 
             # Vencidas = fecha de vencimiento pasada y sin pagar
-            hoy = timezone.localdate()
+            hoy = fecha_referencia()
             facturas_vencidas = qs.filter(
                 fecha_vencimiento__lt=hoy, estado_pago__in=["NO_PAGADA", "PAGO_PARCIAL"]
             ).count()
