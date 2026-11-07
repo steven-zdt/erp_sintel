@@ -280,8 +280,10 @@ REGLAS_DEFECTO = [
         # Concepto que emite ExtractorFacturas (el CRM sembraba
         # "DEVOLUCIONES_COMPRA" contra la misma CxP que PASIVO_COMPRA_GASTO).
         "concepto": "DEVOLUCION_COMPRA",
-        "cuenta_codigo": "617505",
-        "descripcion": "Devoluciones y descuentos en compras",
+        # G6-05: la compra de una factura va al gasto 519595 (GASTO_GENERAL); su devolucion
+        # reversa ese mismo gasto, no la clase 6 (daba un costo negativo y utilidad bruta > ingresos).
+        "cuenta_codigo": "519595",
+        "descripcion": "Devoluciones y descuentos en compras (reversa el gasto de la compra)",
     },
     {
         "tipo_transaccion": "COMPRA_NOTA_CREDITO",

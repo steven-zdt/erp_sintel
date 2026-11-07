@@ -354,7 +354,7 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
         self.assertEqual(
             lineas("NC-F3C-1"),
             {
-                "DEVOLUCION_COMPRA": ("617505", D("0"), D("100000.00")),
+                "DEVOLUCION_COMPRA": ("519595", D("0"), D("100000.00")),
                 "IVA_DESCONTABLE": ("240802", D("0"), D("19000.00")),
                 "RETEFUENTE": ("236540", D("2500.00"), D("0")),
                 "PASIVO_COMPRA_GASTO": ("233595", D("116500.00"), D("0")),
