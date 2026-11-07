@@ -48,7 +48,7 @@
         }
     </style>
 </head>
-<body class="{% block body_class %}bg-light{% endblock %}">
+<body class="{% block body_class %}bg-light{% endblock %}" data-rol="{{ request.user.rol|default:'' }}">
     {% block header %}
         {% if not hide_header %}
             {% include 'partials/_header.html' %}

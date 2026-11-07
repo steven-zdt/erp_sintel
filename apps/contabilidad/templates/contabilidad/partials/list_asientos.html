@@ -22,7 +22,7 @@
       <i class="bi bi-arrow-clockwise"></i> Actualizar
     </button>
 
-    <div id="actions-contabilidad-asiento" class="ms-auto d-flex gap-2">
+    <div id="actions-contabilidad-asiento" class="ms-auto d-flex gap-2 solo-admin">
       {% if request.user.rol == "ADMIN" %}
       <button class="btn btn-sm btn-outline-success" id="btn-aprobar-mes" type="button"
               data-bs-toggle="modal" data-bs-target="#ctb-am-modal">

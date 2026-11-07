@@ -69,11 +69,11 @@
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-plantilla" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Editar" aria-label="Editar plantilla"><i class="bi bi-pencil"></i></button>' +
-      '<button type="button" class="btn btn-outline-secondary btn-duplicar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-secondary btn-duplicar-plantilla solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Duplicar para personalizar" aria-label="Duplicar plantilla"><i class="bi bi-files"></i></button>' +
-      '<button type="button" class="btn btn-outline-danger btn-eliminar-plantilla" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-danger btn-eliminar-plantilla solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Eliminar" aria-label="Eliminar plantilla"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }

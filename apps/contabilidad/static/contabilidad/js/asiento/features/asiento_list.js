@@ -82,16 +82,16 @@
     var haber = parseFloat(row.total_haber) || 0;
     var cuadrado = Math.abs(debe - haber) < 0.01;
     var aprobarBtn = (row.estado === 'BORRADOR' && cuadrado)
-      ? '<button type="button" class="btn btn-outline-success btn-aprobar-asiento" data-uuid="' + escapeHtml(row.uuid) +
+      ? '<button type="button" class="btn btn-outline-success btn-aprobar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
         '" title="Aprobar: ya cuenta en los reportes" aria-label="Aprobar asiento"><i class="bi bi-check-circle"></i></button>'
       : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-asiento" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-secondary btn-editar-asiento" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Editar" aria-label="Editar asiento"><i class="bi bi-pencil"></i></button>' +
       aprobarBtn +
-      '<button type="button" class="btn btn-outline-danger btn-eliminar-asiento" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-danger btn-eliminar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Eliminar" aria-label="Eliminar asiento"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }

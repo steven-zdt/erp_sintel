@@ -67,7 +67,7 @@
   }
 
   function renderAcciones(data, type, row) {
-    return '<button class="btn btn-sm btn-primary btn-contabilizar text-nowrap" ' +
+    return '<button class="btn btn-sm btn-primary btn-contabilizar text-nowrap solo-admin" ' +
       'data-app="' + escapeHtml(row.app_label) + '" data-modelo="' + escapeHtml(row.modelo) + '" data-id="' + escapeHtml(row.documento_id) + '" ' +
       'title="Elegir las cuentas y llevarlo a la contabilidad"><i class="bi bi-journal-plus me-1"></i>Contabilizar</button>';
   }

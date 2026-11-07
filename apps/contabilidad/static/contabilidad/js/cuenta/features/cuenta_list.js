@@ -64,8 +64,8 @@
   function renderAcciones(data, type, row) {
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-secondary btn-editar-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar cuenta"><i class="bi bi-pencil"></i></button>' +
-      '<button type="button" class="btn btn-outline-danger btn-eliminar-cuenta" data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar cuenta"><i class="bi bi-trash"></i></button>' +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-cuenta solo-admin" data-uuid="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar cuenta"><i class="bi bi-pencil"></i></button>' +
+      '<button type="button" class="btn btn-outline-danger btn-eliminar-cuenta solo-admin" data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar cuenta"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 

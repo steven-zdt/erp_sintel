@@ -592,3 +592,6 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 .erp-dian__filtros .form-control { width: auto; min-width: 9rem; }
 .erp-dian__tabla th { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--erp-ink-soft, #6b7280); font-weight: 600; white-space: nowrap; }
 .erp-dian__tabla td { font-size: 0.85rem; }
+
+/* G1-02/G6-06: acciones de escritura (el backend las rechaza con 403 para OPERADOR/VISOR). */
+body[data-rol]:not([data-rol="ADMIN"]) .solo-admin { display: none !important; }

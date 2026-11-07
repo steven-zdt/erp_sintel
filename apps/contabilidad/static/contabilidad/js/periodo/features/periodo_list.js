@@ -54,16 +54,16 @@
 
   function renderAcciones(data, type, row) {
     var cerrarBtn = row.estado === 'ABIERTO'
-      ? '<button type="button" class="btn btn-outline-warning btn-cerrar-periodo" data-uuid="' + escapeHtml(row.uuid) +
+      ? '<button type="button" class="btn btn-outline-warning btn-cerrar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
         '" title="Cerrar período: ya no se podrá modificar" aria-label="Cerrar período"><i class="bi bi-lock"></i></button>'
       : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-periodo" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-secondary btn-editar-periodo" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-secondary btn-editar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Editar" aria-label="Editar período"><i class="bi bi-pencil"></i></button>' +
       cerrarBtn +
-      '<button type="button" class="btn btn-outline-danger btn-eliminar-periodo" data-uuid="' + escapeHtml(row.uuid) +
+      '<button type="button" class="btn btn-outline-danger btn-eliminar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Eliminar" aria-label="Eliminar período"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
