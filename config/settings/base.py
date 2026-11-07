@@ -442,6 +442,9 @@ SMLMV_VIGENTE_ACTUALIZADO = os.getenv("SMLMV_VIGENTE_ACTUALIZADO", "")
 
 # Contabilidad: los documentos emitidos hasta esta fecha (inclusive) ya estan en el asiento de saldos
 # iniciales; el Pull contable no los contabiliza de nuevo (formato AAAA-MM-DD).
+# Fase 2 de ejercicios: los listados se filtran por el periodo de trabajo de la peticion.
+EJERCICIO_FILTRAR_LISTADOS = True
+EJERCICIO_SELECCION_OBLIGATORIA = True
 CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES = os.getenv(
     "CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES", "2025-12-31"
 )

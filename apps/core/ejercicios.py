@@ -170,3 +170,56 @@ def _crear_periodos_contables(ejercicio: Ejercicio) -> None:
             periodo=f"{ejercicio.anio}-{mes:02d}",
             defaults={"fecha_inicio": inicio, "fecha_fin": fin, "estado": "ABIERTO"},
         )
+
+
+# --- Contexto del ejercicio durante una peticion ------------------------------------------------
+# `EjercicioMiddleware` publica la peticion actual; los selectores consultan `ejercicio_activo()`
+# sin que cada servicio tenga que recibir el parametro. Fuera de una peticion (Celery, comandos,
+# scripts) no hay contexto y cada selector usa su comportamiento por defecto.
+import contextvars  # noqa: E402
+
+SIN_CONTEXTO = object()
+_peticion_actual: contextvars.ContextVar = contextvars.ContextVar(
+    "peticion_ejercicio", default=None
+)
+_RESUELTO = "_ejercicio_resuelto"
+
+
+def publicar_peticion(request):
+    return _peticion_actual.set(request)
+
+
+def retirar_peticion(token) -> None:
+    _peticion_actual.reset(token)
+
+
+def ejercicio_activo():
+    """Ejercicio de la peticion en curso; None = `todos`; SIN_CONTEXTO = fuera de una peticion."""
+    from django.conf import settings
+
+    request = _peticion_actual.get()
+    if request is None or not getattr(settings, "EJERCICIO_FILTRAR_LISTADOS", True):
+        return SIN_CONTEXTO
+    if not hasattr(request, _RESUELTO):
+        setattr(request, _RESUELTO, ejercicio_de_request(request))
+    return getattr(request, _RESUELTO)
+
+
+def aplicar_ejercicio(qs, campo: str, *, sin_contexto: str = "nada"):
+    """Filtra `qs` por el ejercicio de la peticion.
+
+    sin_contexto="corte": fuera de una peticion se excluye lo anterior o igual al corte de saldos
+    iniciales (Cartera/CxP/dashboard); "nada": no se filtra (Facturas).
+    """
+    actual = ejercicio_activo()
+    if actual is SIN_CONTEXTO:
+        if sin_contexto == "corte":
+            sufijo = (
+                "__date"
+                if qs.model._meta.get_field(campo.split("__")[0]).get_internal_type()
+                == "DateTimeField"
+                else ""
+            )
+            return qs.filter(**{f"{campo}{sufijo}__gt": fecha_corte_saldos_iniciales()})
+        return qs
+    return filtrar_por_ejercicio(qs, actual, campo)

@@ -82,6 +82,8 @@ class EjercicioMiddleware:
     def __call__(self, request):
         from django.conf import settings
 
+        from apps.core import ejercicios
+
         if (
             getattr(settings, "EJERCICIO_SELECCION_OBLIGATORIA", True)
             and request.method == "GET"
@@ -93,4 +95,8 @@ class EjercicioMiddleware:
             from django.utils.http import urlencode
 
             return redirect(f"/ejercicio/seleccionar/?{urlencode({'next': request.path})}")
-        return self.get_response(request)
+        token = ejercicios.publicar_peticion(request)
+        try:
+            return self.get_response(request)
+        finally:
+            ejercicios.retirar_peticion(token)

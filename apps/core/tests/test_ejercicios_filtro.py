@@ -1,0 +1,100 @@
+"""Fase 2 de ejercicios anuales: Facturas, Cartera y CxP se filtran por el periodo de trabajo."""
+
+from datetime import UTC, datetime
+from decimal import Decimal
+
+import pytest
+from django.test import override_settings
+
+from apps.clientes.models import Cliente
+from apps.empresa.models import Empresa
+from apps.facturas.models import Factura
+
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("empresa")]
+
+
+@pytest.fixture(autouse=True)
+def _filtro_activo():
+    with override_settings(EJERCICIO_FILTRAR_LISTADOS=True):
+        yield
+
+
+@pytest.fixture
+def cliente():
+    return Cliente.objects.create(
+        tipo_persona="JURIDICA", tipo_documento="NIT", numero_documento="900111222",
+        razon_social="Cliente Ejercicios", regimen_tributario="ORDINARIO", activo=True,
+    )  # fmt: skip
+
+
+def _factura(numero, consecutivo, fecha, cliente, naturaleza="VENTA", total="1000"):
+    emp = Empresa.objects.first()
+    return Factura.objects.create(
+        numero=numero, consecutivo=consecutivo, naturaleza=naturaleza, tipo="FE",
+        estado="ACEPTADA", estado_pago="NO_PAGADA",
+        emisor_nit=emp.nit if naturaleza == "VENTA" else "800999111",
+        emisor_razon_social=emp.razon_social if naturaleza == "VENTA" else "Proveedor X",
+        receptor_nit=cliente.numero_documento if naturaleza == "VENTA" else emp.nit,
+        receptor_razon_social=cliente.razon_social,
+        cliente_uuid=cliente.uuid if naturaleza == "VENTA" else None,
+        fecha_emision=fecha, payment_due_date=fecha.date(),
+        subtotal=Decimal(total), total=Decimal(total),
+    )  # fmt: skip
+
+
+@pytest.fixture
+def facturas(cliente):
+    return (
+        _factura("EJ25-1", 1, datetime(2025, 6, 10, 15, tzinfo=UTC), cliente, total="1000"),
+        _factura("EJ26-1", 2, datetime(2026, 6, 10, 15, tzinfo=UTC), cliente, total="3000"),
+    )
+
+
+def _numeros(resp):
+    return {f["numero"] for f in resp.json()["results"]}
+
+
+def test_listado_de_facturas_por_ejercicio(api_admin, facturas):
+    base = "/api/v1/facturas/?naturaleza=VENTA&page_size=100"
+    assert _numeros(api_admin.get(f"{base}&ejercicio=2025")) == {"EJ25-1"}
+    assert _numeros(api_admin.get(f"{base}&ejercicio=2026")) == {"EJ26-1"}
+    assert _numeros(api_admin.get(f"{base}&ejercicio=todos")) == {"EJ25-1", "EJ26-1"}
+    assert _numeros(api_admin.get(base, HTTP_X_EJERCICIO="2025")) == {"EJ25-1"}
+
+
+def test_cartera_kpis_y_listado_por_ejercicio(api_admin, facturas):
+    k25 = api_admin.get("/api/v1/clientes/cartera/kpis/?ejercicio=2025").json()
+    k26 = api_admin.get("/api/v1/clientes/cartera/kpis/?ejercicio=2026").json()
+    ktodos = api_admin.get("/api/v1/clientes/cartera/kpis/?ejercicio=todos").json()
+    assert Decimal(str(k25["vencido_monto"])) == Decimal("1000")
+    assert Decimal(str(k26["vencido_monto"])) == Decimal("3000")
+    assert Decimal(str(ktodos["vencido_monto"])) == Decimal("4000")
+
+
+def test_resumen_de_facturas_por_ejercicio(api_admin, facturas):
+    r25 = api_admin.get("/api/v1/facturas/summary/?ejercicio=2025")
+    assert r25.status_code == 200, r25.content
+    assert Decimal(str(r25.json()["ventas"]["total_neto"])) == Decimal("1000")
+    r26 = api_admin.get("/api/v1/facturas/summary/?ejercicio=2026")
+    assert Decimal(str(r26.json()["ventas"]["total_neto"])) == Decimal("3000")
+
+
+def test_fuera_de_peticion_cartera_sigue_excluyendo_lo_anterior_al_corte(facturas):
+    from apps.clientes.services.selectors import CarteraSelector
+
+    assert {f.numero for f in CarteraSelector.ventas_cobrables()} == {"EJ26-1"}
+
+
+def test_cxp_lista_por_ejercicio(api_admin, cliente):
+    _factura("CP25-1", 11, datetime(2025, 5, 2, 15, tzinfo=UTC), cliente, "COMPRA", "700")
+    _factura("CP26-1", 12, datetime(2026, 5, 2, 15, tzinfo=UTC), cliente, "COMPRA", "900")
+    url = "/api/v1/proveedores/cuentas-pagar/?page_size=100"
+    for ej, esperado in (
+        ("2025", {"CP25-1"}),
+        ("2026", {"CP26-1"}),
+        ("todos", {"CP25-1", "CP26-1"}),
+    ):
+        r = api_admin.get(f"{url}&ejercicio={ej}")
+        assert r.status_code == 200, r.content
+        filas = r.json()["results"] if "results" in r.json() else r.json()
+        assert {f["numero_factura"] for f in filas} == esperado, ej

@@ -17,6 +17,7 @@ from django.db.models import Count, DecimalField, Q, Sum
 from django.db.models.functions import Coalesce
 from django.http import HttpResponse
 
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.facturas.models import Factura, FacturaAnexos
 
 # --- Campos optimizados para alineación Serializers ↔ UI ---
@@ -171,7 +172,7 @@ class FacturaSelectors:
                 | Q(receptor_razon_social__icontains=search)
                 | Q(emisor_razon_social__icontains=search)
             )
-        return qs.order_by("-fecha_emision", "-id")
+        return aplicar_ejercicio(qs, "fecha_emision").order_by("-fecha_emision", "-id")
 
     @staticmethod
     def qs_detail(sede_ids=None):
@@ -250,14 +251,17 @@ class FacturaSelectors:
         base_filter = ~Q(estado=Factura.Estado.ANULADA)
         nc_filter = ~Q(factura__estado=Factura.Estado.ANULADA)
         anuladas = dict(
-            Factura.objects.filter(estado=Factura.Estado.ANULADA)
+            aplicar_ejercicio(
+                Factura.objects.filter(estado=Factura.Estado.ANULADA), "fecha_emision"
+            )
             .order_by()
             .values_list("naturaleza")
             .annotate(n=Count("id"))
         )
         # 1. Agregación de Facturas (Bruto)
-        ventas_f = Factura.objects.filter(
-            base_filter, naturaleza=Factura.Naturaleza.VENTA
+        ventas_f = aplicar_ejercicio(
+            Factura.objects.filter(base_filter, naturaleza=Factura.Naturaleza.VENTA),
+            "fecha_emision",
         ).aggregate(
             sub=Coalesce(Sum("subtotal", output_field=DecimalField()), Decimal("0.00")),
             imp=Coalesce(Sum("impuestos", output_field=DecimalField()), Decimal("0.00")),
@@ -265,8 +269,9 @@ class FacturaSelectors:
             qty=Count("id"),
         )
 
-        compras_f = Factura.objects.filter(
-            base_filter, naturaleza=Factura.Naturaleza.COMPRA
+        compras_f = aplicar_ejercicio(
+            Factura.objects.filter(base_filter, naturaleza=Factura.Naturaleza.COMPRA),
+            "fecha_emision",
         ).aggregate(
             sub=Coalesce(Sum("subtotal", output_field=DecimalField()), Decimal("0.00")),
             imp=Coalesce(Sum("impuestos", output_field=DecimalField()), Decimal("0.00")),
@@ -275,16 +280,18 @@ class FacturaSelectors:
         )
 
         # 2. Agregación de Notas Crédito (Reversiones)
-        ventas_nc = NotaCredito.objects.filter(
-            nc_filter, factura__naturaleza=Factura.Naturaleza.VENTA
+        ventas_nc = aplicar_ejercicio(
+            NotaCredito.objects.filter(nc_filter, factura__naturaleza=Factura.Naturaleza.VENTA),
+            "fecha_emision",
         ).aggregate(
             sub=Coalesce(Sum("subtotal", output_field=DecimalField()), Decimal("0.00")),
             imp=Coalesce(Sum("impuestos", output_field=DecimalField()), Decimal("0.00")),
             tot=Coalesce(Sum("total", output_field=DecimalField()), Decimal("0.00")),
         )
 
-        compras_nc = NotaCredito.objects.filter(
-            nc_filter, factura__naturaleza=Factura.Naturaleza.COMPRA
+        compras_nc = aplicar_ejercicio(
+            NotaCredito.objects.filter(nc_filter, factura__naturaleza=Factura.Naturaleza.COMPRA),
+            "fecha_emision",
         ).aggregate(
             sub=Coalesce(Sum("subtotal", output_field=DecimalField()), Decimal("0.00")),
             imp=Coalesce(Sum("impuestos", output_field=DecimalField()), Decimal("0.00")),
@@ -297,7 +304,9 @@ class FacturaSelectors:
         # Factura, no por naturaleza agregada; misma base_filter (sin ANULADA).
         por_estado = {
             (nat, edo): {"cantidad": n, "valor": v}
-            for nat, edo, n, v in Factura.objects.filter(base_filter)
+            for nat, edo, n, v in aplicar_ejercicio(
+                Factura.objects.filter(base_filter), "fecha_emision"
+            )
             .order_by()
             .values_list("naturaleza", "estado_pago")
             .annotate(

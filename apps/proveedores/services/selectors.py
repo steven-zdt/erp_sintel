@@ -8,7 +8,7 @@ from decimal import Decimal
 from django.db.models import Case, Count, DecimalField, F, IntegerField, Prefetch, Q, Sum, When
 from django.db.models.functions import Coalesce
 
-from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+from apps.core.ejercicios import aplicar_ejercicio
 
 from ..models import CuentasPagar, Proveedor, Representante
 
@@ -261,10 +261,10 @@ class ProveedorSelector:
             # CXP-008: una factura ANULADA no cuenta como deuda (ni pendiente
             # ni historica) con el proveedor -- el documento que la originaba
             # ya no es valido.
-            Factura.objects.filter(
-                naturaleza="COMPRA",
-                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
-                proveedor_uuid__in=proveedor_uuids,
+            aplicar_ejercicio(
+                Factura.objects.filter(naturaleza="COMPRA", proveedor_uuid__in=proveedor_uuids),
+                "fecha_emision",
+                sin_contexto="corte",
             )
             .exclude(estado=Factura.Estado.ANULADA)
             .values("proveedor_uuid")
@@ -414,9 +414,8 @@ class CuentasPagarSelector:
         # esto, una factura anulada con estado_pago pendiente seguia
         # apareciendo en el listado/KPIs como si se debiera.
         qs = (
-            Factura.objects.filter(
-                naturaleza="COMPRA",
-                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
+            aplicar_ejercicio(
+                Factura.objects.filter(naturaleza="COMPRA"), "fecha_emision", sin_contexto="corte"
             )
             .exclude(estado=Factura.Estado.ANULADA)
             .only(*CuentasPagarSelector.FACTURA_LIST_FIELDS)
@@ -611,7 +610,9 @@ class CuentasPagarSelector:
         extra_qs = (
             # CXP-008: una CxP sin Factura (origen Orden de Compra o manual)
             # ya anulada no es una obligacion abierta.
-            CuentasPagar.objects.filter(factura_uuid__isnull=True)
+            aplicar_ejercicio(
+                CuentasPagar.objects.filter(factura_uuid__isnull=True), "fecha_emision"
+            )
             .exclude(anulada=True)
             .select_related("proveedor")
             .only(
@@ -808,7 +809,9 @@ class CuentasPagarSelector:
         # CXP-008: una CxP anulada (su OC/Factura de origen se anulo con
         # saldo pendiente) no es una obligacion real -- fuera de todos los
         # conteos/sumas de este resumen.
-        kpis = CuentasPagar.objects.exclude(anulada=True).aggregate(
+        kpis = (
+            aplicar_ejercicio(CuentasPagar.objects.exclude(anulada=True), "fecha_emision")
+        ).aggregate(
             deuda_total_pendiente=Coalesce(
                 Sum(
                     Case(
@@ -835,9 +838,12 @@ class CuentasPagarSelector:
 
         # Deuda vencida — segunda query (filtro de fecha diferente al principal)
         vencidas = (
-            CuentasPagar.objects.filter(
-                estado_pago__in=PENDIENTE,
-                fecha_vencimiento__lt=hoy,
+            aplicar_ejercicio(
+                CuentasPagar.objects.filter(
+                    estado_pago__in=PENDIENTE,
+                    fecha_vencimiento__lt=hoy,
+                ),
+                "fecha_emision",
             )
             .exclude(anulada=True)
             .aggregate(

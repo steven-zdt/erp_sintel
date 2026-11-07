@@ -3,7 +3,7 @@ from decimal import Decimal
 
 from django.db.models import Case, Count, DecimalField, IntegerField, Q, Sum, When
 
-from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+from apps.core.ejercicios import aplicar_ejercicio
 
 from ..models import Cartera, Cliente, ContactoCliente
 from .vencimiento import anotar_vencimiento
@@ -260,7 +260,7 @@ class CarteraSelector:
         from ..models import Cartera
 
         qs = (
-            Cartera.objects.all()
+            aplicar_ejercicio(Cartera.objects.all(), "fecha_emision")
             .select_related("cliente")
             .only(*CARTERA_FIELDS, *_CARTERA_CLIENTE_TRAVERSALS)
             .order_by("fecha_vencimiento", "numero_factura")
@@ -296,13 +296,13 @@ class CarteraSelector:
         """
         from apps.facturas.models import Factura
 
-        return (
-            Factura.objects.filter(
-                naturaleza=Factura.Naturaleza.VENTA,
-                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
-            )
+        # Periodo de trabajo de la peticion; fuera de una peticion, solo lo posterior al corte.
+        return aplicar_ejercicio(
+            Factura.objects.filter(naturaleza=Factura.Naturaleza.VENTA)
             .exclude(tipo=Factura.TipoFactura.NC)
-            .exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA))
+            .exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA)),
+            "fecha_emision",
+            sin_contexto="corte",
         )
 
     @staticmethod
