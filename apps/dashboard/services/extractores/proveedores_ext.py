@@ -33,6 +33,23 @@ class ProveedoresExtractor:
             # total_gastos es el total facturado por proveedores (saldo pendiente + valor pagado)
             total_gastos = cartera_pendiente + total_pagado
 
+            from apps.core.ejercicios import aplicar_ejercicio, pagos_no_gestionados_activo
+
+            if pagos_no_gestionados_activo():
+                # Periodo historico: no hay CxP reales (el pago no se gestiona), asi que el
+                # total con proveedores sale de lo facturado por ellos en el periodo.
+                from django.db.models import Sum
+
+                from apps.facturas.services.selectors import FacturaSelectors
+
+                facturado = aplicar_ejercicio(
+                    FacturaSelectors.qs_list().filter(estado="ACEPTADA", naturaleza="COMPRA"),
+                    "fecha_emision",
+                    sin_contexto="corte",
+                ).aggregate(t=Sum("total"))["t"]
+                total_gastos = Decimal(str(facturado or 0))
+                cartera_pendiente = Decimal("0.00")
+
             return WidgetProveedoresDTO(
                 total_provedores=total_provedores,
                 total_gastos=total_gastos.quantize(Decimal("0.01")),

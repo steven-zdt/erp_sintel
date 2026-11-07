@@ -44,8 +44,9 @@ def test_libro_diario_marca_los_documentos_de_2025_como_anteriores_al_corte(api_
     assert estados.get("LD-2026") != "ANTERIOR_AL_CORTE"
     resumen = r.json()["resumen"]
     assert resumen["anteriores_al_corte"] >= 1
-    assert resumen["pendientes"] + resumen["anteriores_al_corte"] + resumen["contabilizados"] == (
-        resumen["total_documentos"]
+    assert (
+        resumen["pendientes"] + resumen["anteriores_al_corte"] + resumen["contabilizados"]
+        == (resumen["total_documentos"])
     )
 
 
@@ -55,3 +56,13 @@ def test_dashboard_avisa_periodo_historico(api_admin):
         r = api_admin.get(f"/api/v1/dashboard/metricas/?ejercicio={ejercicio}")
         assert r.status_code == 200, r.content
         assert r.json()["periodo_historico"] is esperado, ejercicio
+
+
+@override_settings(EJERCICIO_FILTRAR_LISTADOS=True)
+def test_dashboard_proveedores_historico_usa_lo_facturado_y_sin_cartera(api_admin, empresa):
+    _factura("DP-2025", "2025-06-10T12:00:00Z")
+    _factura("DP-2026", "2026-02-10T12:00:00Z")
+
+    p25 = api_admin.get("/api/v1/dashboard/metricas/?ejercicio=2025").json()["proveedores"]
+    assert Decimal(p25["total_gastos"]) == Decimal("1190.00")
+    assert Decimal(p25["cartera_pendiente"]) == Decimal("0.00")

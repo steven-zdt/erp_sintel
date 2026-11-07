@@ -133,10 +133,10 @@
         if (p && p.tareas_vencidas > 0) items.push({ nivel: 3, clase: 'erp-kpi--danger', icono: 'bi-alarm', valor: num(p.tareas_vencidas), texto: plural(p.tareas_vencidas, 'tarea vencida', 'tareas vencidas'), sub: 'En tus proyectos', ir: 'proyectos' });
         if (aprobaciones && aprobaciones.pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-check2-square', valor: num(aprobaciones.pendientes), texto: plural(aprobaciones.pendientes, 'solicitud por aprobar', 'solicitudes por aprobar'), sub: 'Esperan tu visto bueno', ancla: 'centro-aprobaciones-section' });
         if (inv && inv.productos_bajo_stock > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-box-seam', valor: num(inv.productos_bajo_stock), texto: plural(inv.productos_bajo_stock, 'producto con stock bajo', 'productos con stock bajo'), sub: 'Conviene reponerlos', ir: 'inventario' });
-        if (emp && emp.nominas_pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-people', valor: num(emp.nominas_pendientes), texto: plural(emp.nominas_pendientes, 'nómina pendiente', 'nóminas pendientes'), sub: 'Falta procesarlas', ir: 'empleados' });
+        if (!historico && emp && emp.nominas_pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-people', valor: num(emp.nominas_pendientes), texto: plural(emp.nominas_pendientes, 'nómina pendiente', 'nóminas pendientes'), sub: 'Falta procesarlas', ir: 'empleados' });
         if (g && g.gastos_pendientes > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-receipt', valor: num(g.gastos_pendientes), texto: plural(g.gastos_pendientes, 'gasto pendiente', 'gastos pendientes'), sub: 'Sin cerrar', ir: 'gastos' });
         if (!historico && f && f.facturas_pendientes > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-file-earmark-text', valor: num(f.facturas_pendientes), texto: plural(f.facturas_pendientes, 'factura pendiente', 'facturas pendientes'), sub: 'Aún sin cobrar', ir: 'facturas' });
-        if (prov && parseFloat(prov.cartera_pendiente) > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-truck', valor: COP(prov.cartera_pendiente), texto: 'por pagar a proveedores', sub: 'Cartera pendiente', ir: 'proveedores' });
+        if (!historico && prov && parseFloat(prov.cartera_pendiente) > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-truck', valor: COP(prov.cartera_pendiente), texto: 'por pagar a proveedores', sub: 'Cartera pendiente', ir: 'proveedores' });
 
         if (!items.length) {
             el.innerHTML = '<div class="erp-callout"><i class="bi bi-check-circle-fill"></i><div>Todo en orden<small>No hay nada vencido ni pendiente que requiera tu atención.</small></div></div>';
@@ -234,9 +234,10 @@
         if (!el) return;
         const prov = _metricas?.proveedores;
         if (!prov) { el.outerHTML = sinDatos('proveedores', 'bi-truck', 'erp-area--pending', 'Proveedores'); return; }
-        el.outerHTML = areaCard('proveedores', 'bi-truck', 'erp-area--pending', 'Proveedores', 'Por pagar', COP(prov.cartera_pendiente), [
-            ['Proveedores', num(prov.total_provedores), ''],
-            ['Gastos con ellos', COP(prov.total_gastos), ''],
+        const historico = !!_metricas.periodo_historico;
+        el.outerHTML = areaCard('proveedores', 'bi-truck', 'erp-area--pending', 'Proveedores', 'Por pagar', historico ? 'No gestionado' : COP(prov.cartera_pendiente), [
+            [historico ? 'Proveedores activos hoy' : 'Proveedores', num(prov.total_provedores), ''],
+            [historico ? 'Facturado por ellos' : 'Gastos con ellos', COP(prov.total_gastos), ''],
         ]);
     }
 
@@ -270,10 +271,11 @@
         const emp = _metricas?.empleados;
         if (!emp) { el.outerHTML = sinDatos('empleados', 'bi-people-fill', '', 'Equipo'); return; }
         const nominaRaw = emp.total_nomina_mes ?? emp["total_nómina_mes"];
-        el.outerHTML = areaCard('empleados', 'bi-people-fill', '', 'Equipo', 'Colaboradores activos', num(emp.empleados_activos), [
+        const historico = !!_metricas.periodo_historico;
+        el.outerHTML = areaCard('empleados', 'bi-people-fill', '', 'Equipo', historico ? 'Colaboradores activos hoy' : 'Colaboradores activos', num(emp.empleados_activos), [
             ['En total', num(emp.total_empleados), ''],
-            ["Nómina del mes", nominaRaw == null ? "—" : COP(nominaRaw), ""],
-            ['Nóminas pendientes', num(emp.nominas_pendientes), nivelSi(emp.nominas_pendientes, 'warn')],
+            ["Nómina del mes", historico ? 'No gestionado' : (nominaRaw == null ? "—" : COP(nominaRaw)), ""],
+            ['Nóminas pendientes', historico ? 'No gestionado' : num(emp.nominas_pendientes), historico ? '' : nivelSi(emp.nominas_pendientes, 'warn')],
         ]);
     }
 
