@@ -7,6 +7,7 @@ from apps.clientes.models import Cartera, Cliente, ContactoCliente
 from apps.clientes.services.vencimiento import dias_de_atraso, vencimiento_efectivo
 from apps.core.api.utils import NormalizationMixin
 from apps.core.api.validadores_rut import CamposRutValidacionMixin, DvDelNitMixin
+from apps.core.ejercicios import pago_no_gestionado
 
 
 class DesdeRutSerializer(serializers.Serializer):
@@ -483,6 +484,7 @@ class FacturaCxCListSerializer(serializers.Serializer):
     saldo = serializers.SerializerMethodField()
     estado_pago = serializers.SerializerMethodField()
     estado_pago_display = serializers.SerializerMethodField()
+    pago_no_gestionado = serializers.SerializerMethodField()
 
     _ESTADO_MAP = {"NO_PAGADA": "SIN_PAGO", "PAGO_PARCIAL": "PARCIAL", "PAGADA": "PAGADA"}
     _DISPLAY_MAP = {"NO_PAGADA": "Sin Pago", "PAGO_PARCIAL": "Pago Parcial", "PAGADA": "Pagada"}
@@ -506,9 +508,14 @@ class FacturaCxCListSerializer(serializers.Serializer):
         """FACTURA = fecha declarada en el documento; CLIENTE = calculada con el plazo del cliente."""
         return self._vencimiento(obj)[1]
 
+    @extend_schema_field(serializers.BooleanField())
+    def get_pago_no_gestionado(self, obj):
+        """Periodo historico: el XML no dice si se pago; el ERP no gestiona ese pago."""
+        return pago_no_gestionado(obj.fecha_emision)
+
     @extend_schema_field(serializers.IntegerField())
     def get_dias_atraso(self, obj):
-        if self.get_estado_pago(obj) == "PAGADA":
+        if self.get_estado_pago(obj) == "PAGADA" or self.get_pago_no_gestionado(obj):
             return 0
         return dias_de_atraso(self._vencimiento(obj)[0])
 
@@ -523,6 +530,8 @@ class FacturaCxCListSerializer(serializers.Serializer):
         return self._ESTADO_MAP.get(obj.estado_pago, "SIN_PAGO")
 
     def get_estado_pago_display(self, obj):
+        if self.get_pago_no_gestionado(obj) and not self._cartera(obj):
+            return "No gestionado"
         cartera = self._cartera(obj)
         if cartera:
             return self._CARTERA_DISPLAY_MAP.get(cartera["estado_pago"], cartera["estado_pago"])

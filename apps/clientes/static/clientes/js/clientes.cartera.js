@@ -59,6 +59,12 @@
     function pintarTarjetas(k) {
         const panel = d.querySelector('#cartera-kpis-panel');
         if (!panel) return;
+        if (k.pagos_no_gestionados) {
+            panel.innerHTML = '<div class="alert alert-secondary py-2 small mb-0" role="status"><i class="bi bi-archive me-1"></i>' +
+                '<strong>Periodo histórico:</strong> el estado de pago de estas facturas no se gestiona en el ERP (el XML no dice si se cobraron). Se muestran solo para consulta.</div>';
+            pintarFiltro();
+            return;
+        }
         const n = (v) => parseInt(v) || 0;
         const tarjeta = (filtro, clase, icono, titulo, valor, sub, ayuda) =>
             `<button type="button" class="erp-kpi ${clase}" data-filtro-cartera="${filtro}" aria-pressed="false" title="${esc(ayuda)}">
@@ -143,6 +149,9 @@
 
     function fmtEstado(cell) {
         const v = cell.getValue();
+        if (cell.getRow().getData().pago_no_gestionado) {
+            return '<span class="erp-badge" title="Periodo histórico: el ERP no gestiona el cobro de este documento"><i class="bi bi-archive"></i>No gestionado</span>';
+        }
         // Acepta tanto nombres Cartera (SIN_PAGO/PARCIAL) como Factura (NO_PAGADA/PAGO_PARCIAL)
         const cfg = {
             SIN_PAGO: ['erp-badge--pending', 'bi-hourglass-split', 'Sin pago'],
@@ -158,7 +167,7 @@
     // Dias vencida: solo tiene sentido con saldo pendiente (una factura PAGADA no "esta
     // vencida" aunque su fecha de vencimiento ya haya pasado).
     function _diasVencida(row) {
-        if (row.estado_pago === 'PAGADA' || !row.fecha_vencimiento) return 0;
+        if (row.estado_pago === 'PAGADA' || row.pago_no_gestionado || !row.fecha_vencimiento) return 0;
         const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
         const vence = new Date(row.fecha_vencimiento + 'T00:00:00');
         const dias = Math.floor((hoy - vence) / 86400000);
@@ -177,7 +186,7 @@
         let nota = '';
         if (vencida > 0) {
             nota = `<div class="erp-date__rel" style="color:var(--erp-danger);font-weight:600">vencida hace ${vencida} ${vencida === 1 ? 'día' : 'días'}</div>`;
-        } else if (row.estado_pago !== 'PAGADA') {
+        } else if (row.estado_pago !== 'PAGADA' && !row.pago_no_gestionado) {
             const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
             const faltan = Math.round((fecha - hoy) / 86400000);
             nota = faltan === 0 ? '<div class="erp-date__rel" style="color:var(--erp-pending);font-weight:600">vence hoy</div>'
@@ -199,12 +208,14 @@
         },
         {
             title: 'Abonado', field: 'valor_pagado', width: 100, hozAlign: 'right',
-            formatter: (cell) => `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
+            formatter: (cell) => cell.getRow().getData().pago_no_gestionado ? '<span class="erp-num text-muted">—</span>'
+                : `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
         },
         {
             title: 'Te deben', field: 'saldo', width: 115, hozAlign: 'right',
             formatter: (cell) => {
                 const row = cell.getRow().getData();
+                if (row.pago_no_gestionado) return '<span class="erp-num text-muted">—</span>';
                 const saldada = row.estado_pago === 'PAGADA' || !(parseFloat(cell.getValue()) > 0);
                 return saldada ? `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
                     : `<span class="erp-num fw-bold" style="color:var(--erp-danger)">${COP(cell.getValue())}</span>`;

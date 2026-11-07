@@ -19,6 +19,7 @@ from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer,
 
 # PROVEEDORES_NIIF_CHOICES eliminado — AGENTS.md: ninguna app de negocio
 # debe tener referencias contables. Contabilidad es la unica propietaria.
+from apps.core.ejercicios import pagos_no_gestionados_activo
 from apps.core.rut_archivos import vincular as vincular_rut
 from apps.proveedores.api.import_mixin import ProveedorImportMixin
 from apps.proveedores.api.serializers import (
@@ -762,7 +763,9 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         """
         kpis = self.cuentas_pagar_selector.resumen_por_empresa()
         # Serializar Decimal → str para JSON (DRF no serializa Decimal automáticamente)
-        return Response({k: str(v) if hasattr(v, "as_tuple") else v for k, v in kpis.items()})
+        data = {k: str(v) if hasattr(v, "as_tuple") else v for k, v in kpis.items()}
+        data["pagos_no_gestionados"] = pagos_no_gestionados_activo()
+        return Response(data)
 
 
 # ==============================================================================

@@ -341,3 +341,39 @@ def validar_fecha_en_ejercicio(fecha, *, campo: str = "fecha") -> None:
                 f"({actual.fecha_inicio} a {actual.fecha_fin})."
             }
         )
+
+
+# --- Periodos historicos: pagos "no gestionados" ------------------------------------------------
+def _rangos_no_operables() -> list[tuple[date, date]]:
+    """(inicio, fin) de los ejercicios que no permiten operar, cacheado por peticion."""
+    request = _peticion_actual.get()
+    cache = getattr(request, "_rangos_no_operables", None) if request is not None else None
+    if cache is None:
+        cache = [
+            (e.fecha_inicio, e.fecha_fin)
+            for e in Ejercicio.objects.exclude(estado=Ejercicio.Estado.ABIERTO)
+        ]
+        if request is not None:
+            request._rangos_no_operables = cache
+    return cache
+
+
+def pago_no_gestionado(fecha) -> bool:
+    """True si `fecha` cae en un ejercicio HISTORICO/CERRADO: el estado de pago de sus documentos
+    no se gestiona en el ERP (el XML no dice si se pago), solo se consulta."""
+    if fecha is None:
+        return False
+    if isinstance(fecha, str):
+        try:
+            fecha = date.fromisoformat(fecha[:10])
+        except ValueError:
+            return False
+    if hasattr(fecha, "date"):
+        fecha = timezone.localtime(fecha).date() if timezone.is_aware(fecha) else fecha.date()
+    return any(ini <= fecha <= fin for ini, fin in _rangos_no_operables())
+
+
+def pagos_no_gestionados_activo() -> bool:
+    """True si el periodo de trabajo de la peticion es historico (un ejercicio concreto, no `todos`)."""
+    actual = _actual_o_none()
+    return actual is not None and not actual.permite_operar

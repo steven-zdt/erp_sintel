@@ -130,7 +130,10 @@
         return '<span class="erp-badge ' + cfg[0] + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
     }
 
-    function renderEstadoPago(value) {
+    function renderEstadoPago(value, type, row) {
+        if (row && row.pago_no_gestionado) {
+            return '<span class="erp-badge" title="Periodo histórico: el ERP no gestiona el pago de este documento (el XML no dice si se pagó)"><i class="bi bi-archive"></i>No gestionado</span>';
+        }
         if (value === 'PAGADA') return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check2-all"></i>Pagada</span>';
         if (value === 'PAGO_PARCIAL') return '<span class="erp-badge erp-badge--pending"><i class="bi bi-clock-history"></i>Pago parcial</span>';
         return '<span class="erp-badge erp-badge--danger"><i class="bi bi-exclamation-circle"></i>Pendiente</span>';
@@ -608,9 +611,10 @@
             // facturas NO_PAGADA + PAGO_PARCIAL -- aproximado por el total de la factura, no el
             // saldo exacto tras abonos (ese detalle vive hoy en CxP/Cartera).
             const ventasSaldoEl = d.getElementById('ventas-saldo-pendiente');
-            if (ventasSaldoEl) ventasSaldoEl.textContent = formatMoney(ventas.saldo_pendiente || '0.00');
+            const noGest = !!summary.pagos_no_gestionados;
+            if (ventasSaldoEl) ventasSaldoEl.textContent = noGest ? 'No gestionado (periodo histórico)' : formatMoney(ventas.saldo_pendiente || '0.00');
             const comprasSaldoEl = d.getElementById('compras-saldo-pendiente');
-            if (comprasSaldoEl) comprasSaldoEl.textContent = formatMoney(compras.saldo_pendiente || '0.00');
+            if (comprasSaldoEl) comprasSaldoEl.textContent = noGest ? 'No gestionado (periodo histórico)' : formatMoney(compras.saldo_pendiente || '0.00');
 
             // Desglose por estado de pago: una tarjeta por naturaleza x estado (data-kpi-pago="venta:NO_PAGADA" ...).
             [['venta', ventas], ['compra', compras]].forEach(function (par) {

@@ -11,6 +11,7 @@ from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
 from apps.core.api.utils import UUIDOrPKRelatedField
+from apps.core.ejercicios import pago_no_gestionado
 from apps.core.templatetags.currency_filters import currency_cop
 from apps.empresa.models import Sede
 from apps.facturas.models import (
@@ -141,6 +142,9 @@ class FacturaListSerializer(serializers.ModelSerializer):
     # DT-SEDE-02: sede para KPIs por sede
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
 
+    # Periodos historicos: el pago no se gestiona en el ERP (solo consulta).
+    pago_no_gestionado = serializers.SerializerMethodField()
+
     # Retenciones read-only para backward compat (v3.7.1 Pull Model)
     retefuente = serializers.SerializerMethodField()
     reteica = serializers.SerializerMethodField()
@@ -184,6 +188,7 @@ class FacturaListSerializer(serializers.ModelSerializer):
             "nota_credito_id",
             "nota_credito_numero",
             "sede_nombre",  # DT-SEDE-02
+            "pago_no_gestionado",
             "retefuente",
             "reteica",
             "reteiva",
@@ -214,6 +219,9 @@ class FacturaListSerializer(serializers.ModelSerializer):
             "reteica",
             "reteiva",
         )
+
+    def get_pago_no_gestionado(self, obj) -> bool:
+        return pago_no_gestionado(obj.fecha_emision)
 
     def get_has_nc(self, obj) -> bool:
         """Retorna True si la factura tiene una Nota de Crédito asociada."""

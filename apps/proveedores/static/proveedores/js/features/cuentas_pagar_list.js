@@ -87,7 +87,7 @@
     var texto = isNaN(fecha.getTime()) ? escapeHtml(row.fecha_vencimiento)
       : fecha.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
     var nota = '';
-    if (row.estado_pago !== 'PAGADA' && !isNaN(fecha.getTime())) {
+    if (row.estado_pago !== 'PAGADA' && !row.pago_no_gestionado && !isNaN(fecha.getTime())) {
       var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
       var dias = Math.round((hoy - fecha) / 86400000);
       if (dias > 0) nota = '<div class="erp-date__rel" style="color:var(--erp-danger);font-weight:600">vencida hace ' + dias + (dias === 1 ? ' día' : ' días') + '</div>';
@@ -102,6 +102,7 @@
   }
 
   function renderSaldo(data, type, row) {
+    if (row.pago_no_gestionado) return '<span class="erp-num text-muted">—</span>';
     var monto = _fmtCop(data);
     if (row.estado_pago === 'PAGADA' || parseFloat(data) <= 0) {
       return '<span class="erp-num text-muted">' + monto + '</span>';
@@ -110,6 +111,7 @@
   }
 
   function renderEstadoPago(data, type, row) {
+    if (row.pago_no_gestionado) return '<span class="erp-badge" title="Periodo histórico: el ERP no gestiona el pago de este documento"><i class="bi bi-archive"></i>No gestionado</span>';
     if (row.estado_pago === 'PAGADA') return '<span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Pagada</span>';
     if (row.estado_pago === 'PARCIAL') return '<span class="erp-badge erp-badge--info"><i class="bi bi-pie-chart"></i>Pago parcial</span>';
     return '<span class="erp-badge erp-badge--pending"><i class="bi bi-hourglass-split"></i>Sin pago</span>';
@@ -155,6 +157,12 @@
     var panel = d.getElementById('cxp-kpis-panel');
     if (!panel) return;
     var n = function (v) { return parseInt(v) || 0; };
+    if (k.pagos_no_gestionados) {
+      panel.innerHTML = '<div class="alert alert-secondary py-2 small mb-0" role="status"><i class="bi bi-archive me-1"></i>' +
+        '<strong>Periodo histórico:</strong> el estado de pago de estas facturas no se gestiona en el ERP (el XML no dice si se pagaron). Se muestran solo para consulta.</div>';
+      pintarFiltro();
+      return;
+    }
     var vencida = parseFloat(k.deuda_vencida) || 0;
     function tarjeta(filtro, clase, icono, titulo, valor, sub, ayuda) {
       return '<button type="button" class="erp-kpi ' + clase + '" data-filtro-cxp="' + filtro + '" aria-pressed="false" title="' + escapeHtml(ayuda) + '">' +

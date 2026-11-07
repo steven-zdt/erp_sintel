@@ -34,6 +34,7 @@ from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.core.ejercicios import pagos_no_gestionados_activo
 from apps.facturas.api.mixins import (
     FacturaImportListMixin,
     FacturaUBLMixin,
@@ -905,6 +906,7 @@ class FacturaViewSet(
         try:
             summary = self.get_summary()
             summary_serialized = self._decimales_a_str(summary)
+            summary_serialized["pagos_no_gestionados"] = pagos_no_gestionados_activo()
             return Response(summary_serialized, status=status.HTTP_200_OK)
         except Exception as e:
             log_up.error(f"Error obteniendo resumen de facturación: {e}", exc_info=True)

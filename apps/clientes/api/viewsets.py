@@ -39,6 +39,7 @@ from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.api.utils import render_template_safe
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.core.ejercicios import pagos_no_gestionados_activo
 from apps.core.rut_archivos import vincular as vincular_rut
 from apps.perfil.services.crud_service import PerfilCRUDService
 
@@ -725,6 +726,7 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
     def kpis(self, request):
         """GET /api/v1/clientes/cartera/kpis/ — KPIs sobre Facturas VENTA."""
         data = CarteraSelector.get_cartera_kpis_facturas_venta()
+        data["pagos_no_gestionados"] = pagos_no_gestionados_activo()
         return Response(data)
 
     @extend_schema(responses={200: dict})

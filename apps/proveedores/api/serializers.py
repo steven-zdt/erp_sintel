@@ -12,10 +12,12 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from apps.core.api.utils import NormalizationMixin
 from apps.core.api.validadores_rut import CamposRutValidacionMixin, DvDelNitMixin
+from apps.core.ejercicios import pago_no_gestionado
 
 from ..models import (
     CuentasPagar,
@@ -286,6 +288,12 @@ class FacturaCxPListSerializer(serializers.Serializer):
     # True (se excluyen antes, ver qs_list_facturas_compra/extra_qs) -- solo
     # el detalle por uuid directo (resolver_fila_por_uuid) puede mostrarlo.
     anulada = serializers.BooleanField(read_only=True, default=False)
+    pago_no_gestionado = serializers.SerializerMethodField()
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_pago_no_gestionado(self, obj):
+        """Periodo historico: el XML no dice si se pago; el ERP no gestiona ese pago."""
+        return pago_no_gestionado(obj.fecha_emision)
 
     def get_factura_uuid(self, obj):
         """
@@ -309,6 +317,8 @@ class FacturaCxPListSerializer(serializers.Serializer):
         return mapa.get(obj.estado_pago, "SIN_PAGO")
 
     def get_estado_pago_display(self, obj):
+        if self.get_pago_no_gestionado(obj):
+            return "No gestionado"
         mapa = {
             "NO_PAGADA": "Sin pago",
             "PAGO_PARCIAL": "Pago parcial",
