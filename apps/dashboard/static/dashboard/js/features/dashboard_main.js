@@ -306,6 +306,8 @@
 
     // Las solicitudes por aprobar viven en otro endpoint (solo ADMIN): si responde, se suman a la lista de atencion.
     async function cargarAprobaciones() {
+        // G1-02: solo ADMIN; al resto no se le pide (evita un 403 inutil).
+        if ((d.body.dataset.rol || 'ADMIN') !== 'ADMIN') return;
         try {
             const api = w.Sintel?.Approvals?.API;
             if (!api || typeof api.resumen !== 'function') return;
@@ -370,7 +372,8 @@
             // fuerza el recalculo real. Solo ADMIN puede invalidar (403 para los demas roles,
             // IsAdminRole): se ignora ese error puntual y se sigue igual a antes para ellos.
             try {
-                await w.Sintel.Dashboard.invalidarCache();
+                // G1-02: invalidar la cache es solo ADMIN; al resto no se le pide (evita un 403 inutil).
+                if ((d.body.dataset.rol || 'ADMIN') === 'ADMIN') await w.Sintel.Dashboard.invalidarCache();
             } catch (error) {
                 if (error.status !== 403) console.error(`${MOD} invalidarCache:`, error);
             }

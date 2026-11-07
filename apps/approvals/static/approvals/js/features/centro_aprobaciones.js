@@ -410,7 +410,13 @@
 
     // ── Setup ────────────────────────────────────────────────────────────
 
+    // G1-02: el backend del Centro es solo ADMIN (403 para el resto); no se consulta ni se arma.
+    function esAdmin() {
+        return (d.body.dataset.rol || 'ADMIN') === 'ADMIN';
+    }
+
     function setup() {
+        if (!esAdmin()) return;
         cargarResumen();
         initTabla();
         initEvents();
@@ -423,7 +429,7 @@
     }
 
     d.body.addEventListener('tab-activated', function(evt) {
-        if (evt?.detail?.tabName !== 'dashboard') return;
+        if (evt?.detail?.tabName !== 'dashboard' || !esAdmin()) return;
         if (!_resumenCargado) cargarResumen();
         initTabla();
         if (_tablaInicializada) w.Sintel.Core.DataTablesFactory.reload(TABLA_SELECTOR);
