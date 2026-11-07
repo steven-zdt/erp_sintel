@@ -418,6 +418,9 @@ class CuentasPagarSelector:
                 Factura.objects.filter(naturaleza="COMPRA"), "fecha_emision", sin_contexto="corte"
             )
             .exclude(estado=Factura.Estado.ANULADA)
+            # G4-01: una nota credito de compra no es una obligacion (no se paga): reduce lo que
+            # se debe, no genera CxP ni pagos.
+            .exclude(tipo=Factura.TipoFactura.NC)
             .only(*CuentasPagarSelector.FACTURA_LIST_FIELDS)
         )
 

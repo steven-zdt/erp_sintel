@@ -305,7 +305,9 @@ class FacturaSelectors:
         por_estado = {
             (nat, edo): {"cantidad": n, "valor": v}
             for nat, edo, n, v in aplicar_ejercicio(
-                Factura.objects.filter(base_filter), "fecha_emision"
+                # G4-01: una nota credito no es una factura por pagar ni pagada.
+                Factura.objects.filter(base_filter).exclude(tipo=Factura.TipoFactura.NC),
+                "fecha_emision",
             )
             .order_by()
             .values_list("naturaleza", "estado_pago")

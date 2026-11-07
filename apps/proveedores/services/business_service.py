@@ -565,6 +565,7 @@ class CuentasPagarBusinessService:
 
         factura = (
             Factura.objects.filter(uuid=factura_uuid, naturaleza="COMPRA")
+            .exclude(tipo=Factura.TipoFactura.NC)  # G4-01: una NC no es una deuda
             .only(
                 "id",
                 "uuid",
@@ -687,6 +688,11 @@ class CuentasPagarBusinessService:
                 .filter(uuid=cuenta_pagar_obj.factura_uuid)
                 .first()
             )
+            if factura is not None and factura.tipo == Factura.TipoFactura.NC:
+                # G4-01: una nota credito reduce lo que se debe; no se "paga".
+                raise ValidationError(
+                    "Una nota credito no es una obligacion: no admite abonos ni pagos."
+                )
 
         limite = factura.saldo if factura else cuenta_pagar_obj.saldo
         if monto_dec > limite:

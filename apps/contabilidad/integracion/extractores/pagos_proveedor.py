@@ -40,10 +40,15 @@ class ExtractorPagosProveedor(AbstractExtractor):
                 documento_origen_reversado=False,
             ).values_list("documento_origen_id", flat=True)
         )
+        from apps.facturas.models import Factura
+
+        # G4-01/G6-01: un pago a una nota credito no es un pago real: no se contabiliza.
+        notas_credito = Factura.objects.filter(tipo=Factura.TipoFactura.NC).values("uuid")
         pagos = (
             PagoProveedor.objects.filter(contabilizar=True)
             .exclude(id__in=hechos)
             .exclude(monto=0)
+            .exclude(cuenta_pagar__factura_uuid__in=notas_credito)
             .select_related("cuenta_pagar", "cuenta_pagar__proveedor")
             .order_by("fecha", "id")
         )
