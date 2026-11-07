@@ -1375,6 +1375,7 @@ class FacturaImportBatch(BaseModel):
 
     class Source(models.TextChoices):
         DIAN_LIST = "DIAN_LIST", _("Listado DIAN (Histórico)")
+        CARGA_HISTORICA = "CARGA_HISTORICA", _("Carga histórica de XML por ejercicio")
 
     uuid = models.UUIDField(
         default=uuid.uuid4,
