@@ -46,9 +46,9 @@
   function renderAcciones(row) {
     var uuid = row.uuid;
     return '<div class="btn-group btn-group-sm" role="group">' +
-      '<button type="button" class="btn btn-outline-primary btn-edit-area" data-uuid="' + uuid + '" title="Editar Área">' +
+      '<button type="button" class="btn btn-outline-primary btn-edit-area solo-admin" data-uuid="' + uuid + '" title="Editar Área">' +
       '<i class="bi bi-pencil"></i></button>' +
-      '<button type="button" class="btn btn-outline-danger btn-delete-area" data-uuid="' + uuid + '" title="Eliminar Área">' +
+      '<button type="button" class="btn btn-outline-danger btn-delete-area solo-admin" data-uuid="' + uuid + '" title="Eliminar Área">' +
       '<i class="bi bi-trash"></i></button>' +
       '</div>';
   }

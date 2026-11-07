@@ -117,7 +117,7 @@ class PerfilTable(tables.Table):
         )
         if can_edit:
             btns += format_html(
-                '<button type="button" class="btn btn-outline-success" data-action="editar" data-id="{}" title="Editar Perfil">'
+                '<button type="button" class="btn btn-outline-success solo-admin" data-action="editar" data-id="{}" title="Editar Perfil">'
                 '<i class="fas fa-edit"></i></button>',
                 record.uuid,
             )
@@ -129,7 +129,7 @@ class PerfilTable(tables.Table):
             )
         if can_delete:
             btns += format_html(
-                '<button type="button" class="btn btn-outline-danger" data-action="eliminar" data-id="{}" title="Eliminar Perfil">'
+                '<button type="button" class="btn btn-outline-danger solo-admin" data-action="eliminar" data-id="{}" title="Eliminar Perfil">'
                 '<i class="fas fa-trash"></i></button>',
                 record.uuid,
             )

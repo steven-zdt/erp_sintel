@@ -107,7 +107,7 @@
       btns += '<a class="btn btn-outline-secondary" href="/api/v1/bancos/extractos/' + escapeHtml(row.uuid) +
         '/exportar/" title="Descargar reporte de conciliación (CSV)" aria-label="Descargar reporte"><i class="bi bi-file-earmark-spreadsheet"></i></a>';
     }
-    btns += '<button type="button" class="btn btn-outline-danger btn-delete-extracto" data-id="' + escapeHtml(row.uuid) +
+    btns += '<button type="button" class="btn btn-outline-danger btn-delete-extracto solo-admin" data-id="' + escapeHtml(row.uuid) +
       '" title="Eliminar" aria-label="Eliminar extracto"><i class="bi bi-trash"></i></button>';
     return '<div class="btn-group btn-group-sm">' + btns + '</div>';
   }

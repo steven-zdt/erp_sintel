@@ -94,7 +94,7 @@
   function actionsCell(factura) {
     const viewBtn = `<button class="btn btn-sm btn-outline-primary" data-action="view" data-id="${factura.id}" title="Ver detalle">👁️</button>`;
     const xmlBtn = `<button class="btn btn-sm btn-outline-info" data-action="xml" data-id="${factura.id}" title="Ver XML">📄</button>`;
-    const deleteBtn = `<button class="btn btn-sm btn-outline-danger" data-action="delete" data-id="${factura.id}" title="Eliminar (error de carga)">🗑️</button>`;
+    const deleteBtn = `<button class="btn btn-sm btn-outline-danger solo-admin" data-action="delete" data-id="${factura.id}" title="Eliminar (error de carga)">🗑️</button>`;
     
     return `<div class="btn-group btn-group-sm" role="group">${viewBtn} ${xmlBtn} ${deleteBtn}</div>`;
   }

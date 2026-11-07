@@ -24,3 +24,11 @@ def test_el_css_oculta_solo_admin_a_quien_no_es_admin():
         encoding="utf-8"
     )
     assert 'body[data-rol]:not([data-rol="ADMIN"]) .solo-admin' in css
+
+
+def test_el_css_oculta_solo_escritura_unicamente_al_visor():
+    """El OPERADOR escribe en compras, bancos y facturas: `.solo-escritura` solo se oculta al VISOR."""
+    css = (Path(settings.BASE_DIR) / "apps/core/static/core/css/erp-ui.css").read_text(
+        encoding="utf-8"
+    )
+    assert 'body[data-rol="VISOR"] .solo-escritura' in css

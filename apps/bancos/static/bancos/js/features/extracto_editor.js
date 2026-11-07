@@ -787,7 +787,7 @@
         </div>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <span class="fw-bold">$${_fmt(a.monto_aplicado)}</span>
-          <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-eliminar-aplicacion" data-uuid="${a.uuid}" title="Quitar">
+          <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-eliminar-aplicacion solo-escritura" data-uuid="${a.uuid}" title="Quitar">
             <i class="bi bi-x-circle"></i>
           </button>
         </div>

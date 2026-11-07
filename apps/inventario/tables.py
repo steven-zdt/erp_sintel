@@ -75,9 +75,9 @@ class CategoriaItemTable(tables.Table):
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm" role="group">'
-            '<button type="button" class="btn btn-outline-secondary btn-edit-categoria" data-uuid="{0}" title="Editar" aria-label="Editar categoría">'
+            '<button type="button" class="btn btn-outline-secondary btn-edit-categoria solo-admin" data-uuid="{0}" title="Editar" aria-label="Editar categoría">'
             '<i class="bi bi-pencil"></i></button>'
-            '<button type="button" class="btn btn-outline-danger btn-delete-categoria" data-uuid="{0}" title="Eliminar" aria-label="Eliminar categoría">'
+            '<button type="button" class="btn btn-outline-danger btn-delete-categoria solo-admin" data-uuid="{0}" title="Eliminar" aria-label="Eliminar categoría">'
             '<i class="bi bi-trash"></i></button>'
             "</div>",
             record.uuid,

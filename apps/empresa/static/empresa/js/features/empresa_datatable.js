@@ -45,7 +45,7 @@
 
   function renderAcciones(row) {
     return '<div class="btn-group btn-group-sm" role="group">' +
-      '<button type="button" class="btn btn-outline-primary btn-edit-empresa" data-id="' + row.id + '" title="Editar Empresa">' +
+      '<button type="button" class="btn btn-outline-primary btn-edit-empresa solo-admin" data-id="' + row.id + '" title="Editar Empresa">' +
       '<i class="bi bi-pencil"></i></button>' +
       '</div>';
   }

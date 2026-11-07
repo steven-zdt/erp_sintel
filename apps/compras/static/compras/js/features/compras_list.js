@@ -315,8 +315,8 @@
         // lectura con un enlace a gestionarlo desde Facturas.
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-view-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn ' + editCls + ' btn-edit-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn ' + editCls + ' btn-edit-compra solo-escritura" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra solo-escritura" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -439,7 +439,7 @@
         var toggleIcon = row.vigente ? 'bi-toggle2-off' : 'bi-toggle2-on';
         var toggleCls = row.vigente ? 'btn-outline-secondary' : 'btn-outline-success';
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Editar" aria-label="Editar plantilla">' +
+            '<button type="button" class="btn btn-outline-secondary btn-editar-plantilla solo-admin" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Editar" aria-label="Editar plantilla">' +
             '<i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn ' + toggleCls + ' btn-toggle-plantilla" data-uuid="' + escapeHtmlOrden(row.uuid) +
             '" data-vigente="' + (row.vigente ? 'true' : 'false') + '" title="' + toggleLabel + '" aria-label="' + toggleLabel + ' plantilla"><i class="bi ' + toggleIcon + '"></i></button>' +

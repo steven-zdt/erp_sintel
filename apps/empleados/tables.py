@@ -157,7 +157,7 @@ class DevengoDetailTable(tables.Table):
             '<i class="bi bi-eye"></i></button>'
             '<a href="/api/v1/empleados/devengos/{0}/pdf/" target="_blank" class="btn btn-sm btn-outline-secondary" title="Desprendible de pago (PDF)" aria-label="Desprendible PDF">'
             '<i class="bi bi-file-earmark-pdf"></i></a>'
-            '<button type="button" class="btn btn-outline-danger btn-eliminar-nomina" data-uuid="{0}" title="Eliminar definitivamente" aria-label="Eliminar nómina">'
+            '<button type="button" class="btn btn-outline-danger btn-eliminar-nomina solo-admin" data-uuid="{0}" title="Eliminar definitivamente" aria-label="Eliminar nómina">'
             '<i class="bi bi-trash"></i></button>',
             record.uuid,
         )
@@ -166,10 +166,10 @@ class DevengoDetailTable(tables.Table):
             return format_html('<div class="btn-group btn-group-sm">{}</div>', botones)
         return format_html(
             '<div class="btn-group btn-group-sm">{0}'
-            '<button type="button" class="btn btn-outline-primary btn-editar-nomina" data-uuid="{1}" '
+            '<button type="button" class="btn btn-outline-primary btn-editar-nomina solo-admin" data-uuid="{1}" '
             'data-empleado-uuid="{2}" data-empleado-nombre="{3}" title="Editar" aria-label="Editar nómina">'
             '<i class="bi bi-pencil"></i></button>'
-            '<button type="button" class="btn btn-outline-warning btn-anular-nomina" data-uuid="{1}" title="Anular: queda sin efecto pero se conserva" aria-label="Anular nómina">'
+            '<button type="button" class="btn btn-outline-warning btn-anular-nomina solo-admin" data-uuid="{1}" title="Anular: queda sin efecto pero se conserva" aria-label="Anular nómina">'
             '<i class="bi bi-slash-circle"></i></button></div>',
             botones,
             record.uuid,
@@ -339,7 +339,7 @@ class LiquidacionDetailTable(tables.Table):
             '<i class="bi bi-eye"></i></button>'
             '<a class="btn btn-outline-secondary py-0 px-2" href="/api/v1/empleados/liquidaciones-prestaciones/{0}/pdf/" target="_blank" title="Descargar PDF" aria-label="Descargar PDF">'
             '<i class="bi bi-file-earmark-pdf"></i></a>'
-            '<button class="btn btn-outline-danger py-0 px-2 btn-eliminar-liquidacion" data-uuid="{0}" title="Eliminar" aria-label="Eliminar liquidación">'
+            '<button class="btn btn-outline-danger py-0 px-2 btn-eliminar-liquidacion solo-admin" data-uuid="{0}" title="Eliminar" aria-label="Eliminar liquidación">'
             '<i class="bi bi-trash"></i></button>'
             "</div>",
             record.uuid,

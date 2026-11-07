@@ -595,3 +595,4 @@ tr.erp-row-invalid td { background: var(--erp-danger-soft); }
 
 /* G1-02/G6-06: acciones de escritura (el backend las rechaza con 403 para OPERADOR/VISOR). */
 body[data-rol]:not([data-rol="ADMIN"]) .solo-admin { display: none !important; }
+body[data-rol="VISOR"] .solo-escritura { display: none !important; }

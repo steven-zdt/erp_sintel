@@ -167,7 +167,7 @@
                 <input type="text" class="form-control form-control-sm text-end bg-light item-total" value="0.00" readonly disabled>
             </td>
             <td class="text-center">
-                <button type="button" class="btn btn-link link-danger p-0 btn-eliminar-item" title="Eliminar item">
+                <button type="button" class="btn btn-link link-danger p-0 btn-eliminar-item solo-escritura" title="Eliminar item">
                     <i class="bi bi-trash"></i>
                 </button>
             </td>

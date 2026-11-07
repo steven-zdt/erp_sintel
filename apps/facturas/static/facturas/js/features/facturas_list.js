@@ -147,9 +147,9 @@
 
     function renderAccionesCompleto(data, type, row) {
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-secondary btn-edit-factura" data-id="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar factura"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-factura solo-admin" data-id="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar factura"><i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn btn-outline-secondary btn-view-factura" data-id="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-factura" data-id="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar factura"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-factura solo-admin" data-id="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar factura"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 

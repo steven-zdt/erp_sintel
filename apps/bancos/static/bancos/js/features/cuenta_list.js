@@ -74,7 +74,7 @@
   }
 
   function renderAcciones(data, type, row) {
-    var editBtn = '<button type="button" class="btn btn-outline-secondary btn-edit-cuenta" ' +
+    var editBtn = '<button type="button" class="btn btn-outline-secondary btn-edit-cuenta solo-admin" ' +
         'data-id="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar cuenta"><i class="bi bi-pencil"></i></button>';
     var toggleBtn = row.activo
         ? '<button type="button" class="btn btn-outline-secondary btn-desactivar-cuenta" ' +
@@ -83,7 +83,7 @@
           'data-id="' + escapeHtml(row.uuid) + '" title="Activar" aria-label="Activar cuenta"><i class="bi bi-eye"></i></button>';
     // B-4: eliminar fisico solo tiene sentido si ya esta inactiva
     // (crud_service.eliminar_cuenta lo rechaza si activo=True).
-    var deleteBtn = row.activo ? '' : '<button type="button" class="btn btn-outline-danger btn-delete-cuenta" ' +
+    var deleteBtn = row.activo ? '' : '<button type="button" class="btn btn-outline-danger btn-delete-cuenta solo-admin" ' +
         'data-id="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar cuenta"><i class="bi bi-trash"></i></button>';
     return '<div class="btn-group btn-group-sm" role="group">' + editBtn + toggleBtn + deleteBtn + '</div>';
   }

@@ -13,7 +13,7 @@
         {# Lo abre el listener htmx:afterSettle de mailinboxconfig_editor.js (sin hx-on inline: #}
         {# dos show() sobre la misma instancia rompian Bootstrap en el CRM). #}
         <button id="btn-mailinbox-crear"
-                class="btn btn-sm btn-success"
+                class="btn btn-sm btn-success solo-admin"
                 hx-get="/api/v1/empresas/mail-inbox-config/render-offcanvas/"
                 hx-target="#offcanvas-container-mailinbox"
                 hx-swap="innerHTML"

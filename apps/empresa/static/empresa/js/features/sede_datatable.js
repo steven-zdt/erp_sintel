@@ -37,9 +37,9 @@
   function renderAcciones(row) {
     var uuid = row.uuid;
     return '<div class="btn-group btn-group-sm" role="group">' +
-      '<button type="button" class="btn btn-outline-primary btn-edit-sede" data-uuid="' + uuid + '" title="Editar Sede">' +
+      '<button type="button" class="btn btn-outline-primary btn-edit-sede solo-admin" data-uuid="' + uuid + '" title="Editar Sede">' +
       '<i class="bi bi-pencil"></i></button>' +
-      '<button type="button" class="btn btn-outline-danger btn-delete-sede" data-uuid="' + uuid + '" title="Eliminar Sede">' +
+      '<button type="button" class="btn btn-outline-danger btn-delete-sede solo-admin" data-uuid="' + uuid + '" title="Eliminar Sede">' +
       '<i class="bi bi-trash"></i></button>' +
       '</div>';
   }

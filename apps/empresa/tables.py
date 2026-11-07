@@ -67,9 +67,9 @@ class SedeTable(tables.Table):
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm" role="group">'
-            '<button type="button" class="btn btn-outline-primary btn-edit-sede" data-uuid="{0}" title="Editar Sede">'
+            '<button type="button" class="btn btn-outline-primary btn-edit-sede solo-admin" data-uuid="{0}" title="Editar Sede">'
             '<i class="bi bi-pencil"></i></button>'
-            '<button type="button" class="btn btn-outline-danger btn-delete-sede" data-uuid="{0}" title="Eliminar Sede">'
+            '<button type="button" class="btn btn-outline-danger btn-delete-sede solo-admin" data-uuid="{0}" title="Eliminar Sede">'
             '<i class="bi bi-trash"></i></button>'
             "</div>",
             record.uuid,
@@ -121,9 +121,9 @@ class AreaTable(tables.Table):
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm" role="group">'
-            '<button type="button" class="btn btn-outline-primary btn-edit-area" data-uuid="{0}" title="Editar Área">'
+            '<button type="button" class="btn btn-outline-primary btn-edit-area solo-admin" data-uuid="{0}" title="Editar Área">'
             '<i class="bi bi-pencil"></i></button>'
-            '<button type="button" class="btn btn-outline-danger btn-delete-area" data-uuid="{0}" title="Eliminar Área">'
+            '<button type="button" class="btn btn-outline-danger btn-delete-area solo-admin" data-uuid="{0}" title="Eliminar Área">'
             '<i class="bi bi-trash"></i></button>'
             "</div>",
             record.uuid,
@@ -185,7 +185,7 @@ class EmpresaTable(tables.Table):
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm" role="group">'
-            '<button type="button" class="btn btn-outline-primary btn-edit-empresa" data-id="{0}" title="Editar Empresa">'
+            '<button type="button" class="btn btn-outline-primary btn-edit-empresa solo-admin" data-id="{0}" title="Editar Empresa">'
             '<i class="bi bi-pencil"></i></button>'
             "</div>",
             record.id,
@@ -241,9 +241,9 @@ class MailInboxConfigTable(tables.Table):
     def render_acciones(self, record):
         return format_html(
             '<div class="btn-group btn-group-sm" role="group">'
-            '<button type="button" class="btn btn-outline-primary btn-edit-mailinbox" data-uuid="{0}" title="Editar">'
+            '<button type="button" class="btn btn-outline-primary btn-edit-mailinbox solo-admin" data-uuid="{0}" title="Editar">'
             '<i class="bi bi-pencil"></i></button>'
-            '<button type="button" class="btn btn-outline-danger btn-delete-mailinbox" data-uuid="{0}" title="Eliminar">'
+            '<button type="button" class="btn btn-outline-danger btn-delete-mailinbox solo-admin" data-uuid="{0}" title="Eliminar">'
             '<i class="bi bi-trash"></i></button>'
             "</div>",
             record.uuid,
