@@ -29,6 +29,8 @@
         dtUrl: `${API_ROOT}dt/`,
         detail: (uuid) => `${API_ROOT}${uuid}/`,
         resumen: () => _fetch('GET', `${API_ROOT}resumen/`),
+        // G7-04: lo que el propio usuario envio a aprobacion (solo lectura, cualquier rol).
+        misSolicitudes: () => _fetch('GET', '/api/v1/dashboard/mis-solicitudes/'),
         trazabilidad: (uuid) => _fetch('GET', `${API_ROOT}${uuid}/trazabilidad/`),
         aprobar: (uuid, observacion) => _fetch('POST', `${API_ROOT}${uuid}/aprobar/`, { observacion: observacion || '' }),
         devolverCorreccion: (uuid, comentario) => _fetch('POST', `${API_ROOT}${uuid}/devolver-correccion/`, { comentario: comentario }),

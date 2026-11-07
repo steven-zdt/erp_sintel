@@ -12,6 +12,8 @@ from rest_framework_simplejwt.views import (
     TokenVerifyView,
 )
 
+from apps.approvals.api.mis_solicitudes import MisSolicitudesView
+
 urlpatterns = [
     path("auth/token/", TokenObtainPairView.as_view(), name="token_obtain_pair"),
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
@@ -35,6 +37,7 @@ urlpatterns = [
     path("bancos/", include("apps.bancos.api.urls")),
     # Centro de Aprobaciones: el codigo vive en apps.approvals (dueno del
     # dominio), montado bajo dashboard/ por ser su unica UI.
+    path("dashboard/mis-solicitudes/", MisSolicitudesView.as_view(), name="mis-solicitudes"),
     path("dashboard/aprobaciones/", include("apps.approvals.api.urls")),
     path("dashboard/", include("apps.dashboard.api.urls")),
     path("reporting/", include("services.reporting.api.urls")),

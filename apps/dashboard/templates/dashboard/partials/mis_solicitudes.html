@@ -1,0 +1,31 @@
+{# mis_solicitudes.html -- G7-04 / D4: seguimiento de lo que el OPERADOR envio a aprobacion. #}
+{# Solo lectura. Se muestra unicamente al OPERADOR; el ADMIN usa el Centro de Aprobaciones. #}
+{% if request.user.rol == "OPERADOR" %}
+<section id="mis-solicitudes-section" class="mt-4" hidden>
+  <div class="d-flex align-items-center justify-content-between mb-2">
+    <h5 class="mb-0 fw-bold"><i class="bi bi-clipboard-check text-primary me-2"></i>Mis solicitudes</h5>
+    <button class="btn btn-outline-secondary btn-sm" id="btn-refrescar-mis-solicitudes" title="Actualizar" aria-label="Actualizar mis solicitudes">
+      <i class="bi bi-arrow-clockwise"></i>
+    </button>
+  </div>
+  <div class="erp-table-card p-2">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0" id="tabla-mis-solicitudes">
+        <thead>
+          <tr>
+            <th>Documento</th>
+            <th>Numero</th>
+            <th class="text-end">Valor</th>
+            <th>Enviada</th>
+            <th>Estado</th>
+            <th>Decidio</th>
+            <th>Motivo de devolucion</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <div class="text-muted small p-2" id="mis-solicitudes-vacio" hidden>No has enviado solicitudes a aprobacion.</div>
+  </div>
+</section>
+{% endif %}
