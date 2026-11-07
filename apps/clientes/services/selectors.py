@@ -1,11 +1,10 @@
-import datetime as dt
 from decimal import Decimal
 
 from django.db.models import Case, Count, DecimalField, IntegerField, Q, Sum, When
 
 from apps.core.ejercicios import aplicar_ejercicio
 
-from ..models import Cartera, Cliente, ContactoCliente
+from ..models import Cliente, ContactoCliente
 from .vencimiento import anotar_vencimiento
 
 LIST_FIELDS = (
@@ -117,18 +116,18 @@ class ClienteSelector:
 
     @staticmethod
     def get_por_cobrar() -> dict:
-        """Cartera pendiente: monto, clientes con deuda y cuanto de eso ya vencio."""
-        pendientes = Cartera.objects.exclude(estado_pago="PAGADA")
-        vencida = Q(fecha_vencimiento__lt=dt.date.today())
-        resumen = pendientes.aggregate(
-            monto=Sum("saldo"),
-            clientes=Count("cliente", distinct=True),
-            vencido=Sum("saldo", filter=vencida),
-        )
+        """Cartera pendiente: monto, clientes con deuda y cuanto de eso ya vencio.
+
+        G2-01 (2026-11-07): misma fuente que los KPIs de la pestana Cartera
+        (`CarteraSelector.get_cartera_kpis_facturas_venta`, base
+        `ventas_cobrables()`): respeta el periodo de trabajo y nunca cuenta
+        una nota credito como deuda aunque exista una fila fisica de Cartera.
+        """
+        kpis = CarteraSelector.get_cartera_kpis_facturas_venta()
         return {
-            "monto": resumen["monto"] or Decimal("0"),
-            "clientes": resumen["clientes"] or 0,
-            "vencido": resumen["vencido"] or Decimal("0"),
+            "monto": Decimal(kpis["pendiente_monto"]),
+            "clientes": kpis["clientes_con_deuda"],
+            "vencido": Decimal(kpis["vencido_monto"]),
         }
 
     @staticmethod
@@ -560,6 +559,17 @@ class CarteraSelector:
                 ),
                 Decimal("0"),
             ),
+            clientes_con_deuda=Count(
+                Case(
+                    When(cartera_estado__in=("SIN_PAGO", "PARCIAL"), then="receptor_nit"),
+                    When(
+                        cartera_estado__isnull=True,
+                        estado_pago__in=PENDIENTE,
+                        then="receptor_nit",
+                    ),
+                ),
+                distinct=True,
+            ),
             vencidas_count=Count(
                 Case(
                     When(
@@ -586,6 +596,7 @@ class CarteraSelector:
             "parcial_count": agg["parcial_count"],
             "vencidas_count": agg["vencidas_count"],
             "vencido_monto": str(agg["vencido_monto"]),
+            "clientes_con_deuda": agg["clientes_con_deuda"],
             "posibles_duplicados": len(CarteraSelector.posibles_duplicados()),
         }
 

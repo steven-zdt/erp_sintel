@@ -58,20 +58,45 @@ def test_crear_ofrece_los_campos_de_retencion(api_admin):
         assert f'id="cliente-{campo}"' in html
 
 
+def _factura_venta(retenedor, numero, total, *, tipo="FE", vence_en=10):
+    from django.utils import timezone
+
+    from apps.facturas.models import Factura
+
+    return Factura.objects.create(
+        numero=numero,
+        consecutivo=int("".join(c for c in numero if c.isdigit()) or 1),
+        naturaleza=Factura.Naturaleza.VENTA,
+        tipo=tipo,
+        estado_pago=Factura.EstadoPago.NO_PAGADA,
+        emisor_nit="900000001",
+        emisor_razon_social="Emisor",
+        receptor_nit=retenedor.numero_documento,
+        receptor_razon_social=retenedor.razon_social,
+        cliente_uuid=retenedor.uuid,
+        fecha_emision=timezone.now(),
+        payment_due_date=HOY + dt.timedelta(days=vence_en),
+        subtotal=Decimal(total),
+        total=Decimal(total),
+    )
+
+
+def _cartera_de(factura, retenedor, pagado="0"):
+    return Cartera.objects.create(
+        cliente=retenedor,
+        numero_factura=factura.numero,
+        factura_uuid=factura.uuid,
+        fecha_emision=HOY - dt.timedelta(days=60),
+        fecha_vencimiento=factura.payment_due_date,
+        valor_total=factura.total,
+        valor_pagado=Decimal(pagado),
+    )
+
+
 def test_kpis_suman_la_cartera_pendiente_y_lo_vencido(client, usuario_admin, retenedor):
-    for numero, total, pagado, dias in (
-        ("FV-1", "1000000", "0", -10),  # vencida
-        ("FV-2", "500000", "200000", 15),  # parcial, vigente
-        ("FV-3", "900000", "900000", -40),  # pagada: no cuenta
-    ):
-        Cartera.objects.create(
-            cliente=retenedor,
-            numero_factura=numero,
-            fecha_emision=HOY - dt.timedelta(days=60),
-            fecha_vencimiento=HOY + dt.timedelta(days=dias),
-            valor_total=Decimal(total),
-            valor_pagado=Decimal(pagado),
-        )
+    _factura_venta(retenedor, "FV1", "1000000", vence_en=-10)  # vencida, sin pago
+    f2 = _factura_venta(retenedor, "FV2", "500000", vence_en=15)  # parcial, vigente
+    _cartera_de(f2, retenedor, pagado="200000")
     client.force_login(usuario_admin)
 
     ctx = client.get(reverse("clientes:cliente-tabla")).context
@@ -81,6 +106,22 @@ def test_kpis_suman_la_cartera_pendiente_y_lo_vencido(client, usuario_admin, ret
         "clientes": 1,
         "vencido": Decimal("1000000.00"),
     }
+
+
+def test_por_cobrar_coincide_con_cartera_y_la_nota_credito_no_es_deuda(retenedor):
+    """G2-01: una NC con fila fisica de Cartera no suma deuda; Clientes == KPIs de Cartera."""
+    from apps.clientes.services.selectors import CarteraSelector, ClienteSelector
+
+    _factura_venta(retenedor, "FV10", "800000")
+    nc = _factura_venta(retenedor, "NC11", "2616418.49", tipo="NC")
+    _cartera_de(nc, retenedor)  # la fila que no debe contar
+
+    por_cobrar = ClienteSelector.get_por_cobrar()
+    kpis = CarteraSelector.get_cartera_kpis_facturas_venta()
+
+    assert por_cobrar["monto"] == Decimal(kpis["pendiente_monto"]) == Decimal("800000.00")
+    assert por_cobrar["clientes"] == 1
+    assert por_cobrar["vencido"] == Decimal(kpis["vencido_monto"])
 
 
 def test_kpis_sin_cartera_no_inventan_deuda(client, usuario_admin):

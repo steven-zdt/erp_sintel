@@ -569,6 +569,7 @@ class CarteraBusinessService:
 
         factura = (
             Factura.objects.filter(uuid=factura_uuid, naturaleza="VENTA")
+            .exclude(tipo=Factura.TipoFactura.NC)  # G2-01: una NC nunca es deuda
             .only(
                 "id",
                 "uuid",
@@ -801,6 +802,7 @@ class CarteraBusinessService:
                 uuid=factura_uuid,
                 naturaleza="VENTA",
             )
+            .exclude(tipo=Factura.TipoFactura.NC)  # G2-01: una NC nunca es deuda
             .only(
                 "id",
                 "uuid",
