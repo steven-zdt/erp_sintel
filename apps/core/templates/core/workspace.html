@@ -38,6 +38,11 @@
         <span class="dot bg-success me-2"></span>
         <h2 class="h5 mb-0 fw-bold">SINTEL v2.95</h2>
       </div>
+      {% if ejercicio_actual %}
+      <a href="{% url 'seleccionar-ejercicio' %}" id="ejercicio-franja" class="d-block mt-2 small text-decoration-none rounded px-2 py-1 {% if ejercicio_actual.estado == 'ABIERTO' %}bg-success-subtle text-success-emphasis{% else %}bg-warning-subtle text-warning-emphasis{% endif %}" title="Cambiar periodo de trabajo">
+        <i class="bi bi-calendar3 me-1"></i>Periodo: <strong>{{ ejercicio_actual.anio }}</strong> · {{ ejercicio_actual.get_estado_display }}{% if ejercicio_actual.tratamiento_contable == 'SOLO_CONSULTA' %} · solo consulta contable{% endif %} · Cambiar
+      </a>
+      {% endif %}
     </div>
     {# Fase 5 (2026-10-30): secuencia unica sin secciones. Centro de Aprobaciones sigue embebido en Dashboard (Fase 3, sin entrada propia). Usuarios y roles/Gastos/DIAN/Reportes no estaban en la secuencia pedida: se ubicaron junto al grupo mas afin. Facturas de Compra/Venta abren el mismo modulo y activan su sub-pestana interna (data-naturaleza + facturas_list.js::initNavSidebarNaturaleza). #}
     <ul class="nav flex-column" id="nav">

@@ -40,4 +40,5 @@ urlpatterns = [
     path("reporting/", include("services.reporting.api.urls")),
     # Servicio RUT Digest (lectura del RUT en PDF con OCR); PLAN_RUT_DIGEST.md
     path("documentos/rut/", include("apps.core.api.rut_urls")),
+    path("core/", include("apps.core.api.ejercicio_urls")),
 ]

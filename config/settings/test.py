@@ -13,4 +13,5 @@ SESSION_ENGINE = "django.contrib.sessions.backends.db"
 MAILCFG_FERNET_KEY = "GXXQueyNDH8phdxUaL0cjBTX95dOrKlDMY324u9gfCg="
 REST_FRAMEWORK["DEFAULT_THROTTLE_CLASSES"] = []  # noqa: F405
 LOGGING["root"]["level"] = "WARNING"  # noqa: F405
+EJERCICIO_SELECCION_OBLIGATORIA = False  # los tests de UI no pasan por la pantalla de seleccion
 EMPRESA_SYNC_PARALELO = False  # los tests corren dentro de una transaccion: un hilo aparte no veria sus datos

@@ -83,7 +83,7 @@ class SedeAwareModel(BaseModel):
         abstract = True
 
 
-__all__ = ["BaseModel", "SedeAwareModel"]
+__all__ = ["BaseModel", "SedeAwareModel", "Ejercicio"]
 
 
 # --- Soporte documental del RUT ------------------------------------------------------------------
@@ -133,3 +133,63 @@ class ArchivoRut(BaseModel):
 
     def __str__(self):
         return f"RUT {self.nombre_original or self.uuid} ({self.sha256[:8]})"
+
+
+# --- Ejercicios anuales ---------------------------------------------------------------------------
+class Ejercicio(BaseModel):
+    """Periodo de trabajo anual (2024, 2025, 2026...).
+
+    El ejercicio de cada registro se DERIVA de su fecha de negocio: no hay columna `ejercicio` en las
+    tablas transaccionales (ver PROPUESTA_ARQUITECTURA_EJERCICIOS.md). Un ejercicio SOLO_CONSULTA
+    no tiene periodos contables, asi que el Pull no puede contabilizarlo.
+    """
+
+    class Estado(models.TextChoices):
+        ABIERTO = "ABIERTO", _("Abierto")
+        HISTORICO = "HISTORICO", _("Historico")
+        CERRADO = "CERRADO", _("Cerrado")
+
+    class Tratamiento(models.TextChoices):
+        CONTABILIZA = "CONTABILIZA", _("Contabiliza")
+        SOLO_CONSULTA = "SOLO_CONSULTA", _("Solo consulta contable")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    anio = models.PositiveSmallIntegerField(unique=True, verbose_name=_("Año"))
+    fecha_inicio = models.DateField()
+    fecha_fin = models.DateField()
+    estado = models.CharField(max_length=10, choices=Estado.choices, default=Estado.ABIERTO)
+    tratamiento_contable = models.CharField(
+        max_length=14, choices=Tratamiento.choices, default=Tratamiento.CONTABILIZA
+    )
+    observaciones = models.TextField(blank=True, default="")
+    creado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(BaseModel.Meta):
+        db_table = "core_ejercicio"
+        ordering = ["-anio"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(fecha_fin__gte=models.F("fecha_inicio")),
+                name="core_ejercicio_rango_valido",
+            ),
+        ]
+
+    def __str__(self):
+        return str(self.anio)
+
+    @property
+    def permite_cargar(self) -> bool:
+        return self.estado in (self.Estado.ABIERTO, self.Estado.HISTORICO)
+
+    @property
+    def permite_operar(self) -> bool:
+        return self.estado == self.Estado.ABIERTO
+
+    @property
+    def permite_contabilizar(self) -> bool:
+        return (
+            self.estado == self.Estado.ABIERTO
+            and self.tratamiento_contable == self.Tratamiento.CONTABILIZA
+        )

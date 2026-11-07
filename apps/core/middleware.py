@@ -64,3 +64,33 @@ class SintelExceptionMiddleware:
             {"status": status_code, "message": message, "code": error_code},
             status=status_code,
         )
+
+
+class EjercicioMiddleware:
+    """Obliga a escoger el periodo de trabajo (ejercicio) antes de entrar al workspace.
+
+    Solo redirige las cargas completas del workspace (GET / o /workspace/) de usuarios autenticados
+    sin ejercicio en sesion. El resto de rutas (/api/, /ui/ HTMX, estaticos) no se interrumpen: usan
+    el de la sesion o, si no hay, el ejercicio que contiene la fecha de hoy.
+    """
+
+    RUTAS = ("/", "/workspace/")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from django.conf import settings
+
+        if (
+            getattr(settings, "EJERCICIO_SELECCION_OBLIGATORIA", True)
+            and request.method == "GET"
+            and request.path in self.RUTAS
+            and request.user.is_authenticated
+            and "ejercicio_uuid" not in request.session
+        ):
+            from django.shortcuts import redirect
+            from django.utils.http import urlencode
+
+            return redirect(f"/ejercicio/seleccionar/?{urlencode({'next': request.path})}")
+        return self.get_response(request)

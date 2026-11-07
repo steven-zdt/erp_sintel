@@ -24,8 +24,10 @@ def erp(request):
     contexto = {"modulos": _modulos_instalados()}
     user = getattr(request, "user", None)
     if user is not None and user.is_authenticated:
+        from apps.core import ejercicios
         from apps.empresa.models import Empresa
 
+        contexto["ejercicio_actual"] = ejercicios.ejercicio_de_request(request)
         contexto["empresa_actual"] = (
             Empresa.objects.filter(singleton_key=1).only("id", "razon_social").first()
         )

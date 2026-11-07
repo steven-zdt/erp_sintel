@@ -163,6 +163,18 @@ class SmokeContext:
                 headers={"Referer": f"{self.origen}/login/"},
                 timeout=30,
             )
+            # Periodo de trabajo: como en el navegador, se escoge el ejercicio 2026 tras el login.
+            s.post(
+                self.url("/ejercicio/seleccionar/"),
+                data={
+                    "ejercicio": "2026",
+                    "next": "/",
+                    "csrfmiddlewaretoken": s.cookies["csrftoken"],
+                },
+                headers={"Referer": f"{self.origen}/login/"},
+                timeout=30,
+                allow_redirects=False,
+            )
             s.csrf_headers = {"X-CSRFToken": s.cookies["csrftoken"], "Referer": self.origen}
             self._sesiones[user.pk] = s
         return self._sesiones[user.pk]

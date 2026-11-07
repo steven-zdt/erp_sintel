@@ -12,7 +12,12 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from apps.core.views import WorkspaceView, health
+from apps.core.views import (
+    WorkspaceView,
+    crear_ejercicio_web,
+    health,
+    seleccionar_ejercicio,
+)
 
 urlpatterns = [
     path("", WorkspaceView.as_view(), name="workspace"),
@@ -20,6 +25,8 @@ urlpatterns = [
     path("", include("apps.usuarios.urls")),
     path("admin/", admin.site.urls),
     path("health/", health, name="health"),
+    path("ejercicio/seleccionar/", seleccionar_ejercicio, name="seleccionar-ejercicio"),
+    path("ejercicio/crear/", crear_ejercicio_web, name="crear-ejercicio"),
     path("ui/empresa/", include("apps.empresa.urls_ui")),
     path("ui/perfil/", include("apps.perfil.urls_ui")),
     path("ui/clientes/", include("apps.clientes.urls", namespace="clientes")),
