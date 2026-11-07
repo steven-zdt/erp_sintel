@@ -3,6 +3,8 @@ from decimal import Decimal
 
 from django.db.models import Case, Count, DecimalField, IntegerField, Q, Sum, When
 
+from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+
 from ..models import Cartera, Cliente, ContactoCliente
 from .vencimiento import anotar_vencimiento
 
@@ -295,7 +297,10 @@ class CarteraSelector:
         from apps.facturas.models import Factura
 
         return (
-            Factura.objects.filter(naturaleza=Factura.Naturaleza.VENTA)
+            Factura.objects.filter(
+                naturaleza=Factura.Naturaleza.VENTA,
+                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
+            )
             .exclude(tipo=Factura.TipoFactura.NC)
             .exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA))
         )

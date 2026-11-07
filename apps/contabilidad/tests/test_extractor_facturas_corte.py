@@ -42,3 +42,57 @@ class CorteSaldosInicialesTests(SintelTestCase):
         self._factura(6, fecha, subtotal=D("0"), impuestos=D("0"), total=D("0"))
         self._factura(7, fecha, tipo="NC")
         assert {f.id for f in qs_facturas_pendientes()} == {ok.id}
+
+
+@override_settings(CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES="2025-12-31")
+class CorteFase0Tests(SintelTestCase):
+    """Fase 0 de ejercicios anuales: el corte se aplica en todas las vias."""
+
+    def _venta(self, n, fecha):
+        return Factura.objects.create(
+            numero=f"F0{n}", prefijo="F0", consecutivo=n, tipo="FE", estado="ACEPTADA",
+            naturaleza="VENTA", fecha_emision=fecha, emisor_nit="900555001",
+            emisor_razon_social="Emisor", receptor_nit="800555001", receptor_razon_social="Receptor",
+            subtotal=D("100000"), impuestos=D("19000"), total=D("119000"),
+        )  # fmt: skip
+
+    def test_fecha_del_asiento_es_la_local_no_la_utc(self):
+        # 2026-01-01 02:00 UTC = 2025-12-31 21:00 en Bogota: pertenece a 2025 (antes del corte).
+        from apps.contabilidad.integracion.extractores.facturas import fecha_local
+
+        assert fecha_local(datetime(2026, 1, 1, 2, 0, tzinfo=UTC)).isoformat() == "2025-12-31"
+
+    def test_contabilizar_pendientes_omite_dtos_anteriores_al_corte(self):
+        from datetime import date
+        from unittest import mock
+
+        from apps.contabilidad.integracion.extractores.gastos import ExtractorGastos
+
+        class _Dto:
+            def __init__(self, fecha):
+                self.fecha = fecha
+
+        ext = ExtractorGastos()
+        with mock.patch.object(
+            ExtractorGastos,
+            "extraer_pendientes",
+            return_value=[_Dto(date(2025, 12, 31)), _Dto(date(2026, 1, 1))],
+        ):
+            fechas = [d.fecha for d in ext.extraer_pendientes_contabilizables()]
+        assert fechas == [date(2026, 1, 1)]
+
+    def test_es_anterior_o_igual_al_corte(self):
+        from datetime import date
+
+        from apps.core.corte_saldos import es_anterior_o_igual_al_corte
+
+        assert es_anterior_o_igual_al_corte(date(2025, 12, 31))
+        assert not es_anterior_o_igual_al_corte(date(2026, 1, 1))
+
+    def test_cartera_automatica_ignora_ventas_del_ejercicio_anterior(self):
+        from apps.clientes.services.business_service import CarteraBusinessService
+
+        vieja = self._venta(1, datetime(2025, 3, 1, 15, 0, tzinfo=UTC))
+        assert CarteraBusinessService.registrar_factura_vencida(vieja) is None
+        res = CarteraBusinessService.sincronizar_facturas_vencidas()
+        assert res["registradas"] == 0

@@ -4,6 +4,7 @@ from datetime import date
 from decimal import Decimal
 
 from apps.contabilidad.models import AsientoContable
+from apps.core.corte_saldos import fecha_corte_saldos_iniciales, fecha_local
 from apps.facturas.models import Factura, NotaCredito
 
 from ..dtos import (
@@ -22,13 +23,6 @@ logger = logging.getLogger(__name__)
 # electronicas traen subtotal + impuestos que no suman exactamente el total
 # (redondeos del emisor). Un descuadre mayor sigue fallando en el Contabilizador.
 TOLERANCIA_REDONDEO = Decimal("50")
-
-
-def fecha_corte_saldos_iniciales() -> date:
-    """Ultimo dia cubierto por el asiento de saldos iniciales (settings)."""
-    from django.conf import settings
-
-    return date.fromisoformat(str(settings.CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES))
 
 
 def facturas_contabilizables():
@@ -261,9 +255,7 @@ class ExtractorFacturas(AbstractExtractor):
 
         return TransaccionEconomica(
             tipo=tipo_tx,
-            fecha=fact.fecha_emision.date()
-            if hasattr(fact.fecha_emision, "date")
-            else fact.fecha_emision,
+            fecha=fecha_local(fact.fecha_emision),
             descripcion=f"{'Factura Venta' if es_venta else 'Compra Electronica'} {fact.numero}",
             tercero=tercero,
             lineas=lineas,
@@ -335,9 +327,7 @@ class ExtractorFacturas(AbstractExtractor):
 
         return TransaccionEconomica(
             tipo=tipo_tx,
-            fecha=nota.fecha_emision.date()
-            if hasattr(nota.fecha_emision, "date")
-            else nota.fecha_emision,
+            fecha=fecha_local(nota.fecha_emision),
             descripcion=f"Nota Credito {nota.numero} (Ref: {nota.factura.numero})",
             tercero=tercero,
             lineas=lineas,
@@ -387,9 +377,7 @@ class ExtractorFacturas(AbstractExtractor):
                 modelo="Factura",
                 documento_id=f.id,
                 numero=f.numero,
-                fecha=f.fecha_emision.date()
-                if hasattr(f.fecha_emision, "date")
-                else f.fecha_emision,
+                fecha=fecha_local(f.fecha_emision),
                 tipo_comprobante="CI" if es_venta else "CE",
                 tipo_comprobante_display="Factura de Venta" if es_venta else "Factura de Compra",
                 tercero_nit=tercero_nit,
@@ -413,9 +401,7 @@ class ExtractorFacturas(AbstractExtractor):
                 modelo="NotaCredito",
                 documento_id=n.id,
                 numero=n.numero,
-                fecha=n.fecha_emision.date()
-                if hasattr(n.fecha_emision, "date")
-                else n.fecha_emision,
+                fecha=fecha_local(n.fecha_emision),
                 tipo_comprobante="NC",
                 tipo_comprobante_display="Nota Crédito",
                 tercero_nit=n.factura.receptor_nit if es_venta else n.factura.emisor_nit,

@@ -7,6 +7,12 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.core.corte_saldos import (
+    es_anterior_o_igual_al_corte,
+    fecha_corte_saldos_iniciales,
+    fecha_local,
+)
+
 from ..models import Cliente, ClienteCuentaBancaria, ContactoCliente
 from .crud_service import (
     CarteraCRUDService,
@@ -815,9 +821,7 @@ class CarteraBusinessService:
             if not cliente:
                 return None
             hoy = fecha or tz.now().date()
-            fecha_emision = factura.fecha_emision
-            if hasattr(fecha_emision, "date"):
-                fecha_emision = fecha_emision.date()
+            fecha_emision = fecha_local(factura.fecha_emision)
             cartera = Cartera.objects.create(
                 cliente=cliente,
                 numero_factura=factura.numero[:50],
@@ -867,6 +871,9 @@ class CarteraBusinessService:
                 or factura.tipo != Factura.TipoFactura.FE
                 or not factura.cliente_uuid
                 or factura.estado_pago != Factura.EstadoPago.NO_PAGADA
+                # Ejercicios anuales (Fase 0): una venta anterior o igual al corte de saldos
+                # iniciales ya esta resumida en la apertura; no es deuda "vencida" de este año.
+                or es_anterior_o_igual_al_corte(factura.fecha_emision)
             ):
                 return None
             cliente = (
@@ -940,6 +947,7 @@ class CarteraBusinessService:
                     naturaleza=Factura.Naturaleza.VENTA,
                     estado_pago=Factura.EstadoPago.NO_PAGADA,
                     cliente_uuid__isnull=False,
+                    fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
                 )
             )
             .filter(vence__lt=hoy)

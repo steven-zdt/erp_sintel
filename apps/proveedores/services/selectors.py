@@ -8,6 +8,8 @@ from decimal import Decimal
 from django.db.models import Case, Count, DecimalField, F, IntegerField, Prefetch, Q, Sum, When
 from django.db.models.functions import Coalesce
 
+from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+
 from ..models import CuentasPagar, Proveedor, Representante
 
 LIST_FIELDS = (
@@ -261,6 +263,7 @@ class ProveedorSelector:
             # ya no es valido.
             Factura.objects.filter(
                 naturaleza="COMPRA",
+                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
                 proveedor_uuid__in=proveedor_uuids,
             )
             .exclude(estado=Factura.Estado.ANULADA)
@@ -411,7 +414,10 @@ class CuentasPagarSelector:
         # esto, una factura anulada con estado_pago pendiente seguia
         # apareciendo en el listado/KPIs como si se debiera.
         qs = (
-            Factura.objects.filter(naturaleza="COMPRA")
+            Factura.objects.filter(
+                naturaleza="COMPRA",
+                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
+            )
             .exclude(estado=Factura.Estado.ANULADA)
             .only(*CuentasPagarSelector.FACTURA_LIST_FIELDS)
         )

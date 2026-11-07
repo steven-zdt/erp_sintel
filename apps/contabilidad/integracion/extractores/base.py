@@ -3,6 +3,10 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
 
+from django.db import transaction
+
+from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+
 from ..contabilizador import Contabilizador
 from ..dtos import TransaccionEconomica
 from ..excepciones import AsientoYaExisteError
@@ -139,6 +143,42 @@ class AbstractExtractor(ABC):
         """
         raise NotImplementedError
 
+    def extraer_pendientes_contabilizables(self) -> list[TransaccionEconomica]:
+        """Pendientes con fecha posterior al corte de saldos iniciales.
+
+        Lo anterior o igual al corte ya esta resumido en el asiento de apertura: contabilizarlo
+        lo contaria dos veces. Aplica a TODOS los extractores (Fase 0 de ejercicios anuales).
+        """
+        corte = fecha_corte_saldos_iniciales()
+        return [dto for dto in self.extraer_pendientes() if dto.fecha > corte]
+
+    def simular_pendientes(self) -> dict:
+        """Dry-run real: contabiliza los pendientes dentro de una transaccion que se revierte.
+
+        Resuelve periodo, reglas y cuadre como el flujo real, sin persistir nada.
+        """
+        resultados = {"contabilizables": 0, "errores": [], "total": 0}
+        pendientes = self.extraer_pendientes_contabilizables()
+        resultados["total"] = len(pendientes)
+        with transaction.atomic():
+            for dto in pendientes:
+                try:
+                    with transaction.atomic():
+                        self.contabilizador.contabilizar(dto)
+                    resultados["contabilizables"] += 1
+                except AsientoYaExisteError:
+                    continue
+                except Exception as e:
+                    resultados["errores"].append(
+                        {
+                            "documento": dto.documento_origen.numero,
+                            "error": str(e),
+                            "ref": f"{dto.documento_origen.app_label}.{dto.documento_origen.modelo}[{dto.documento_origen.id}]",
+                        }
+                    )
+            transaction.set_rollback(True)
+        return resultados
+
     def contabilizar_pendientes(self) -> dict:
         """
         Process all pending transactions and materialize them as journal entries.
@@ -148,7 +188,7 @@ class AbstractExtractor(ABC):
         """
         resultados = {"contabilizados": 0, "errores": [], "omitidos": 0, "total": 0}
 
-        pendientes = self.extraer_pendientes()
+        pendientes = self.extraer_pendientes_contabilizables()
         resultados["total"] = len(pendientes)
 
         for dto in pendientes:

@@ -19,6 +19,7 @@ from datetime import date
 from decimal import Decimal
 
 from apps.contabilidad.models import AsientoContable
+from apps.core.corte_saldos import fecha_local
 from apps.inventario.models import MovimientoInventario
 
 from ..dtos import (
@@ -139,7 +140,7 @@ class ExtractorInventario(AbstractExtractor):
 
         return TransaccionEconomica(
             tipo=tipo_transaccion,
-            fecha=mov.created_at.date(),
+            fecha=fecha_local(mov.created_at),
             descripcion=(
                 f"Movimiento de inventario {mov.get_tipo_display()} - "
                 f"{mov.producto.codigo if mov.producto else 'N/A'}"
@@ -236,7 +237,7 @@ class ExtractorInventario(AbstractExtractor):
                 modelo="MovimientoInventario",
                 documento_id=mov.id,
                 numero=f"MOV-{mov.id}",
-                fecha=mov.created_at.date(),
+                fecha=fecha_local(mov.created_at),
                 tipo_comprobante="CC",
                 tipo_comprobante_display="Comprobante de Contabilidad",
                 tercero_nit="",

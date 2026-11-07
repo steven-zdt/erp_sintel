@@ -26,9 +26,7 @@ def crear_cliente(data):
     tipo_doc = data.get("tipo_documento")
     num_doc = data.get("numero_documento")
 
-    existing = Cliente.objects.filter(
-        tipo_documento=tipo_doc, numero_documento=num_doc
-    ).exists()
+    existing = Cliente.objects.filter(tipo_documento=tipo_doc, numero_documento=num_doc).exists()
 
     creado = not existing
     service = ClienteBusinessService()

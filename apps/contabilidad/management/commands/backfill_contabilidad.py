@@ -57,11 +57,20 @@ class Command(BaseCommand):
             self.stdout.write(f"  [{nombre}] extrayendo pendientes...")
             try:
                 extractor = ClaseExtractor()
-                pendientes = extractor.extraer_pendientes()
+                pendientes = extractor.extraer_pendientes_contabilizables()
                 self.stdout.write(f"  [{nombre}] {len(pendientes)} pendientes encontrados")
 
                 if dry_run:
-                    totales["contabilizados"] += len(pendientes)
+                    # Simulacion real: periodo, reglas y cuadre, dentro de una transaccion revertida.
+                    sim = extractor.simular_pendientes()
+                    totales["contabilizados"] += sim["contabilizables"]
+                    totales["errores"] += len(sim["errores"])
+                    self.stdout.write(
+                        f"  [{nombre}] simulados={sim['contabilizables']} "
+                        f"errores={len(sim['errores'])}"
+                    )
+                    for err in sim["errores"]:
+                        self.stderr.write(f"    ERROR {err['ref']}: {err['error']}")
                     continue
 
                 resultado = extractor.contabilizar_pendientes()

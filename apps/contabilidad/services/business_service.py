@@ -868,6 +868,21 @@ class ContabilidadBusinessService:
 
         self._validar_periodo(dto.fecha)
 
+        # 2b. Corte de saldos iniciales: lo anterior ya esta resumido en el asiento de apertura
+        from apps.core.corte_saldos import (
+            es_anterior_o_igual_al_corte,
+            fecha_corte_saldos_iniciales,
+        )
+
+        if es_anterior_o_igual_al_corte(dto.fecha):
+            raise ValidationError(
+                {
+                    "fecha": f"La fecha del documento ({dto.fecha}) es anterior o igual al corte de "
+                    f"saldos iniciales ({fecha_corte_saldos_iniciales()}): ya esta cubierta por el "
+                    "asiento de apertura y no se contabiliza de nuevo."
+                }
+            )
+
         # 3. Resolver cuenta_codigo -> cuenta_id (auto-crea desde catalogo si no existe)
         movimientos = []
         for linea in dto.lineas:

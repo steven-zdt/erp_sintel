@@ -93,7 +93,7 @@ def test_listado_calcula_vencimiento_con_el_plazo_del_cliente(client, admin_user
 def test_sin_plazo_declarado_no_se_infiere_vencimiento(client, admin_user, empresa):
     client.force_login(admin_user)
     cliente = _cliente(None)
-    _factura(cliente, "FE-S-1", hace_dias=400)
+    _factura(cliente, "FE-S-1", hace_dias=300)
 
     fila = client.get("/api/v1/clientes/cartera/").json()["results"][0]
     assert fila["fecha_vencimiento"] is None

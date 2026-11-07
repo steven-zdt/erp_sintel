@@ -39,7 +39,7 @@ def _factura(cliente, numero, consecutivo, estado, dias, total):
         receptor_nit=cliente.numero_documento,
         receptor_razon_social=cliente.razon_social,
         cliente_uuid=cliente.uuid,
-        fecha_emision="2026-01-01T00:00:00Z",
+        fecha_emision="2026-01-15T12:00:00Z",
         payment_due_date=date.today() + timedelta(days=dias),
         subtotal=Decimal(total),
         total=Decimal(total),

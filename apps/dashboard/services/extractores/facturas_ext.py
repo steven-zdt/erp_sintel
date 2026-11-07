@@ -20,12 +20,17 @@ class FacturasExtractor:
     @staticmethod
     def extraer_metricas() -> WidgetFacturasDTO:
         try:
+            from apps.core.corte_saldos import fecha_corte_saldos_iniciales
             from apps.facturas.services.selectors import FacturaSelectors
 
             # ERP SINTEL (paso 13): solo VENTA. En el CRM el widget no filtraba
             # naturaleza -- las facturas de COMPRA sumaban en "ingresos del mes"
             # y en pendientes/vencidas de cobro (SedesExtractor ya filtraba VENTA).
-            qs = FacturaSelectors.qs_list().filter(estado="ACEPTADA", naturaleza="VENTA")
+            qs = FacturaSelectors.qs_list().filter(
+                estado="ACEPTADA",
+                naturaleza="VENTA",
+                fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
+            )
             total_facturas = qs.count()
 
             # Pendientes = no pagadas completamente
