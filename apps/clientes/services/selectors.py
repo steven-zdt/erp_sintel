@@ -523,6 +523,26 @@ class CarteraSelector:
                 ),
                 Decimal("0"),
             ),
+            sin_pago_monto=Coalesce(
+                Sum(
+                    Case(
+                        When(cartera_estado="SIN_PAGO", then="cartera_saldo"),
+                        When(cartera_estado__isnull=True, estado_pago="NO_PAGADA", then="total"),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+                Decimal("0"),
+            ),
+            parcial_monto=Coalesce(
+                Sum(
+                    Case(
+                        When(cartera_estado="PARCIAL", then="cartera_saldo"),
+                        When(cartera_estado__isnull=True, estado_pago="PAGO_PARCIAL", then="total"),
+                        output_field=DecimalField(max_digits=18, decimal_places=2),
+                    )
+                ),
+                Decimal("0"),
+            ),
             total_count=Count("id"),
             sin_pago_count=Count(
                 Case(
@@ -593,6 +613,8 @@ class CarteraSelector:
             "pagado_monto": str(agg["pagado_monto"]),
             "total_count": agg["total_count"],
             "sin_pago_count": agg["sin_pago_count"],
+            "sin_pago_monto": str(agg["sin_pago_monto"]),
+            "parcial_monto": str(agg["parcial_monto"]),
             "parcial_count": agg["parcial_count"],
             "vencidas_count": agg["vencidas_count"],
             "vencido_monto": str(agg["vencido_monto"]),

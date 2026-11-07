@@ -41,9 +41,9 @@ class CotizacionKpisView(LoginRequiredMixin, TemplateView):
         hoy = timezone.localdate()
         por_estado = {
             fila["estado"]: fila
-            for fila in qs.values("estado").annotate(
-                n=Count("id"), monto=Sum("total_con_impuestos")
-            )
+            for fila in qs.order_by()
+            .values("estado")
+            .annotate(n=Count("id"), monto=Sum("total_con_impuestos"))
         }
 
         def _tarjeta(estado):

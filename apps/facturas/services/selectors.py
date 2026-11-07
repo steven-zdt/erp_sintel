@@ -315,7 +315,35 @@ class FacturaSelectors:
             )
         }
 
+        def _desglose_ventas_como_cartera() -> dict[str, Any]:
+            """G3-02: las ventas se desglosan con la MISMA base que Cartera (sin notas credito
+            ni anuladas; saldo real de lo pendiente, no el total de la factura)."""
+            from apps.clientes.services.selectors import CarteraSelector  # import diferido
+
+            k = CarteraSelector.get_cartera_kpis_facturas_venta()
+            pagadas = k["total_count"] - k["pendiente_count"]
+            estados = {
+                Factura.EstadoPago.NO_PAGADA: {
+                    "cantidad": k["sin_pago_count"],
+                    "valor": Decimal(k["sin_pago_monto"]).quantize(Decimal("0.01")),
+                },
+                Factura.EstadoPago.PAGO_PARCIAL: {
+                    "cantidad": k["parcial_count"],
+                    "valor": Decimal(k["parcial_monto"]).quantize(Decimal("0.01")),
+                },
+                Factura.EstadoPago.PAGADA: {
+                    "cantidad": pagadas,
+                    "valor": Decimal(k["pagado_monto"]).quantize(Decimal("0.01")),
+                },
+            }
+            return {
+                "por_estado_pago": estados,
+                "saldo_pendiente": Decimal(k["pendiente_monto"]).quantize(Decimal("0.01")),
+            }
+
         def _desglose_pago(naturaleza: str) -> dict[str, Any]:
+            if naturaleza == Factura.Naturaleza.VENTA:
+                return _desglose_ventas_como_cartera()
             estados = {}
             saldo_pendiente = Decimal("0.00")
             for edo in Factura.EstadoPago.values:
