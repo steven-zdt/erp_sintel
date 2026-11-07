@@ -14,7 +14,7 @@
                     onclick="if(window.MovimientosList?.recargar){ window.MovimientosList.recargar(); }">
                 <i class="bi bi-arrow-clockwise"></i>
             </button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-movimiento"
+            <button type="button" class="btn btn-primary btn-sm solo-admin" id="btn-nuevo-movimiento"
                     hx-get="/api/v1/inventario/movimientos/gestor-offcanvas/"
                     hx-target="#offcanvas-container-movimientos"
                     hx-swap="innerHTML"

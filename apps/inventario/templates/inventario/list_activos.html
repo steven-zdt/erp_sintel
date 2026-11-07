@@ -13,7 +13,7 @@
               onclick="window.ActivosList?.recargar()" title="Actualizar" aria-label="Actualizar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
-      <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-activo"
+      <button type="button" class="btn btn-primary btn-sm solo-admin" id="btn-nuevo-activo"
               hx-get="/api/v1/inventario/activos/gestor-offcanvas/"
               hx-target="#offcanvas-container-activos"
               hx-swap="innerHTML"

@@ -177,7 +177,7 @@
                         if (row.proyecto_uuid) {
                             proyPart = '<button class="btn btn-outline-success btn-km-proyecto-link" data-uuid="' + esc(row.proyecto_uuid) + '" title="Proyecto: ' + esc(row.proyecto_nombre || 'Ver proyecto') + '" aria-label="Ver proyecto"><i class="bi bi-folder-check"></i></button>';
                         } else {
-                            proyPart = '<button class="btn btn-outline-success btn-km-crear-proyecto" data-uuid="' + uuid + '" title="Crear proyecto" aria-label="Crear proyecto"><i class="bi bi-plus-circle"></i></button>';
+                            proyPart = '<button class="btn btn-outline-success btn-km-crear-proyecto solo-admin" data-uuid="' + uuid + '" title="Crear proyecto" aria-label="Crear proyecto"><i class="bi bi-plus-circle"></i></button>';
                         }
                         return '<div class="btn-group btn-group-sm">' + verBtn + proyPart + delBtn + '</div>';
                     }

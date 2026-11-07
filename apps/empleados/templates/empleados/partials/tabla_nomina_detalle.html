@@ -10,7 +10,7 @@
       <strong>{{ empleado.primer_nombre }} {{ empleado.primer_apellido }}</strong>
       <span class="text-muted ms-2 fw-normal">({{ table.paginator.count }} nómina{{ table.paginator.count|pluralize }})</span>
     </span>
-    <button type="button" class="btn btn-sm btn-success btn-nueva-nomina-header"
+    <button type="button" class="btn btn-sm btn-success btn-nueva-nomina-header solo-admin"
             data-empleado-uuid="{{ empleado.uuid }}"
             data-empleado-nombre="{{ empleado.primer_nombre }} {{ empleado.primer_apellido }}">
       <i class="bi bi-plus-circle-fill me-1"></i>Nueva Nómina

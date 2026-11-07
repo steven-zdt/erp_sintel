@@ -103,7 +103,7 @@
                 headerSort: false,
                 formatter: function (cell) {
                     var row = cell.getRow().getData();
-                    return '<button class="btn btn-sm btn-outline-secondary"'
+                    return '<button class="btn btn-sm btn-outline-secondary solo-admin"'
                         + ' data-action="editar-resolucion" data-uuid="' + row.uuid + '"'
                         + ' title="Editar">'
                         + '<i class="bi bi-pencil"></i></button>';

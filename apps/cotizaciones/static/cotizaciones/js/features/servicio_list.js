@@ -21,7 +21,7 @@
         { title: 'Precio', field: 'precio_venta', formatter: 'money' },
         {
           title: 'Acciones',
-          formatter: function() { return '<button class="btn btn-sm btn-primary btn-edit-serv">Editar</button>'; },
+          formatter: function() { return '<button class="btn btn-sm btn-primary btn-edit-serv solo-admin">Editar</button>'; },
           cellClick: function(e, cell) {
             var data = cell.getRow().getData();
             ServicioList.onEdit(data.uuid);

@@ -79,7 +79,7 @@
                                 </div>
                             </div>
                             <div class="col-12 text-end">
-                                <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-contacto">
+                                <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-contacto solo-admin">
                                     <i class="bi bi-trash"></i> Eliminar
                                 </button>
                             </div>

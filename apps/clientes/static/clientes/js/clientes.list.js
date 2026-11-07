@@ -131,8 +131,8 @@
     function renderClienteAcciones(data, type, row) {
         return '<div class="btn-group btn-group-sm" role="group">' +
             '<button class="btn btn-outline-secondary" data-action="view" data-uuid="' + escapeHtmlCliente(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-            '<button class="btn btn-outline-secondary" data-action="edit" data-uuid="' + escapeHtmlCliente(row.uuid) + '" title="Editar" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button class="btn btn-outline-danger" data-action="delete" data-uuid="' + escapeHtmlCliente(row.uuid) + '" data-activo="' + (row.activo ? 'true' : 'false') + '" data-nombre="' + escapeHtmlCliente(row.razon_social || '') + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button class="btn btn-outline-secondary solo-admin" data-action="edit" data-uuid="' + escapeHtmlCliente(row.uuid) + '" title="Editar" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
+            '<button class="btn btn-outline-danger solo-admin" data-action="delete" data-uuid="' + escapeHtmlCliente(row.uuid) + '" data-activo="' + (row.activo ? 'true' : 'false') + '" data-nombre="' + escapeHtmlCliente(row.razon_social || '') + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -277,8 +277,8 @@
                 title: '', width: 120, hozAlign: 'center', headerSort: false,
                 formatter: () => `<div class="btn-group btn-group-sm" role="group">
                     <button class="btn btn-outline-secondary" data-action="view" title="Ver" aria-label="Ver contacto"><i class="bi bi-eye"></i></button>
-                    <button class="btn btn-outline-secondary" data-action="edit" title="Editar" aria-label="Editar contacto"><i class="bi bi-pencil"></i></button>
-                    <button class="btn btn-outline-danger" data-action="delete" title="Eliminar" aria-label="Eliminar contacto"><i class="bi bi-trash"></i></button>
+                    <button class="btn btn-outline-secondary solo-admin" data-action="edit" title="Editar" aria-label="Editar contacto"><i class="bi bi-pencil"></i></button>
+                    <button class="btn btn-outline-danger solo-admin" data-action="delete" title="Eliminar" aria-label="Eliminar contacto"><i class="bi bi-trash"></i></button>
                 </div>`,
                 cellClick: (e, cell) => handleCellAction(e, cell, 'contactos'),
             },

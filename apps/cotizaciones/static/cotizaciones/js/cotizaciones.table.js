@@ -139,7 +139,7 @@
     // Editar: solo BORRADOR admite edicion de cabecera/items
     // (CotizacionService.actualizar_cotizacion() rechaza cualquier otro estado).
     if (estado === 'BORRADOR') {
-      html += '<button class="btn btn-outline-secondary btn-edit-cotizacion" data-uuid="' + u + '" title="Editar" aria-label="Editar cotización"><i class="bi bi-pencil"></i></button>';
+      html += '<button class="btn btn-outline-secondary btn-edit-cotizacion solo-admin" data-uuid="' + u + '" title="Editar" aria-label="Editar cotización"><i class="bi bi-pencil"></i></button>';
     }
     html += '<button class="btn btn-outline-secondary btn-detail-cotizacion" data-uuid="' + u + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
     html += '<button class="btn btn-outline-secondary btn-pdf-cotizacion" data-uuid="' + u + '" title="Descargar PDF" aria-label="Descargar PDF"><i class="bi bi-file-pdf"></i></button>';
@@ -153,7 +153,7 @@
 
     // Eliminar: solo BORRADOR/ENVIADA (APROBADA/RECHAZADA/ARCHIVADA nunca admiten hard delete).
     if (estado === 'BORRADOR' || estado === 'ENVIADA') {
-      html += '<button class="btn btn-outline-danger btn-delete-cotizacion" data-uuid="' + u + '" title="Eliminar" aria-label="Eliminar cotización"><i class="bi bi-trash"></i></button>';
+      html += '<button class="btn btn-outline-danger btn-delete-cotizacion solo-admin" data-uuid="' + u + '" title="Eliminar" aria-label="Eliminar cotización"><i class="bi bi-trash"></i></button>';
     }
 
     html += '</div>';

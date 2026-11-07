@@ -84,9 +84,9 @@
     }
 
     function renderAcciones(data, type, row) {
-        return '<button type="button" class="btn btn-outline-primary btn-sm btn-editar-resolucion me-1" ' +
+        return '<button type="button" class="btn btn-outline-primary btn-sm btn-editar-resolucion me-1 solo-admin" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar resolución"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-resolucion" ' +
+            '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-resolucion solo-admin" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar" aria-label="Eliminar resolución"><i class="bi bi-trash"></i></button>';
     }
 

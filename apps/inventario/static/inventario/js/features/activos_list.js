@@ -65,9 +65,9 @@
 
     function renderAcciones(data, type, row) {
         return '<div class="btn-group btn-group-sm" role="group">' +
-            '<button type="button" class="btn btn-outline-secondary btn-edit-activo" data-uuid="' + escapeHtml(row.id) + '" title="Editar" aria-label="Editar activo">' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-activo solo-admin" data-uuid="' + escapeHtml(row.id) + '" title="Editar" aria-label="Editar activo">' +
             '<i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-activo" data-uuid="' + escapeHtml(row.id) + '" title="Eliminar" aria-label="Eliminar activo">' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-activo solo-admin" data-uuid="' + escapeHtml(row.id) + '" title="Eliminar" aria-label="Eliminar activo">' +
             '<i class="bi bi-trash"></i></button>' +
             '</div>';
     }

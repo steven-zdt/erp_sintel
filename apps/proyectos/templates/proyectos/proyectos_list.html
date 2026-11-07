@@ -16,7 +16,7 @@
         <i class="bi bi-folder2-open me-1"></i>Proyectos
       </button>
     </li>
-    <li class="nav-item" role="presentation">
+    <li class="nav-item solo-admin" role="presentation">
       <button class="nav-link"
               id="tab-proyectos-nueva-tarea"
               data-bs-toggle="tab"
@@ -55,7 +55,7 @@
           <button type="button" class="btn btn-outline-secondary btn-sm" onclick="window.ProyectosModule?.refresh()" title="Actualizar" aria-label="Actualizar">
             <i class="bi bi-arrow-clockwise"></i>
           </button>
-          <button type="button" class="btn btn-primary btn-sm"
+          <button type="button" class="btn btn-primary btn-sm solo-admin"
                   hx-get="/api/v1/proyectos/gestor-offcanvas/"
                   hx-target="#offcanvas-container-proyectos"
                   hx-swap="innerHTML"

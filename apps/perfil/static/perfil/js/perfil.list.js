@@ -107,7 +107,7 @@
     var btns = '<button type="button" class="btn btn-outline-primary" data-action="ver" data-id="' + id +
       '" title="Ver Perfil"><i class="fas fa-eye"></i></button>';
     if (canEdit) {
-      btns += '<button type="button" class="btn btn-outline-success" data-action="editar" data-id="' + id +
+      btns += '<button type="button" class="btn btn-outline-success solo-admin" data-action="editar" data-id="' + id +
         '" title="Editar Perfil"><i class="fas fa-edit"></i></button>';
     }
     if (canAssignRol) {
@@ -115,7 +115,7 @@
         '" title="Asignar Rol"><i class="fas fa-user-shield"></i></button>';
     }
     if (canDelete) {
-      btns += '<button type="button" class="btn btn-outline-danger" data-action="eliminar" data-id="' + id +
+      btns += '<button type="button" class="btn btn-outline-danger solo-admin" data-action="eliminar" data-id="' + id +
         '" title="Eliminar Perfil"><i class="fas fa-trash"></i></button>';
     }
     return '<div class="btn-group btn-group-sm" role="group">' + btns + '</div>';

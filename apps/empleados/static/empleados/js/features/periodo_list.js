@@ -89,7 +89,7 @@
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Abrir el período para liquidar, aprobar y pagar"><i class="bi bi-arrow-right-circle me-1"></i>Gestionar</button>';
         // Un período inactivo (anulado) lo borra el Admin; los demás se anulan primero.
         if (row.estado !== 'ANULADO' || !esAdmin()) return gestionar;
-        return '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-periodo me-1" ' +
+        return '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-periodo me-1 solo-admin" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" data-mes="' + escapeHtml(row.periodo_mes || '') + '" ' +
             'title="Borrar este período inactivo y sus nóminas anuladas" aria-label="Borrar período inactivo"><i class="bi bi-trash"></i></button>' + gestionar;
     }

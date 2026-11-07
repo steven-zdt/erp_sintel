@@ -14,7 +14,7 @@
       <i class="bi bi-card-checklist text-success me-2"></i>Resoluciones de Facturacion DIAN
     </h5>
     <div class="d-flex align-items-center gap-2">
-      <button class="btn btn-success btn-sm"
+      <button class="btn btn-success btn-sm solo-admin"
               hx-get="/api/v1/ventas/resoluciones/render-offcanvas/crear/"
               hx-target="#offcanvas-container-ventas"
               hx-swap="innerHTML">
@@ -71,14 +71,14 @@
             </td>
             <td class="text-center">
               <div class="btn-group btn-group-sm">
-                <button class="btn btn-outline-secondary"
+                <button class="btn btn-outline-secondary solo-admin"
                         hx-get="/api/v1/ventas/resoluciones/render-offcanvas/editar/?uuid={{ r.uuid }}"
                         hx-target="#offcanvas-container-ventas"
                         hx-swap="innerHTML"
                         title="Editar resolucion">
                   <i class="bi bi-pencil"></i>
                 </button>
-                <button class="btn btn-outline-danger"
+                <button class="btn btn-outline-danger solo-admin"
                         data-action="eliminar-resolucion"
                         data-uuid="{{ r.uuid }}"
                         data-numero="{{ r.numero_resolucion }}"
@@ -97,7 +97,7 @@
     <div class="text-center py-5 text-muted">
       <i class="bi bi-card-checklist fs-1 d-block mb-3 text-muted"></i>
       <p class="mb-3">No hay resoluciones de facturacion registradas.</p>
-      <button class="btn btn-success btn-sm"
+      <button class="btn btn-success btn-sm solo-admin"
               hx-get="/api/v1/ventas/resoluciones/render-offcanvas/crear/"
               hx-target="#offcanvas-container-ventas"
               hx-swap="innerHTML">

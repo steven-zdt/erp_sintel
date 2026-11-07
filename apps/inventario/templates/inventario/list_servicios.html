@@ -21,7 +21,7 @@
                     hx-on::after-request="if(event.detail.successful){ sintelAbrirOffcanvas('offcanvas-historial-servicio'); }">
                 <i class="bi bi-clock-history me-1"></i>Registrar servicio prestado
             </button>
-            <button type="button" class="btn btn-primary btn-sm" id="btn-nuevo-servicio"
+            <button type="button" class="btn btn-primary btn-sm solo-admin" id="btn-nuevo-servicio"
                     hx-get="/api/v1/inventario/servicios/gestor-offcanvas/"
                     hx-target="#offcanvas-container-servicios"
                     hx-swap="innerHTML"

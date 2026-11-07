@@ -91,7 +91,7 @@
         var botones = '<button type="button" class="btn btn-outline-secondary btn-ver-contrato" data-uuid="' +
             escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
         if (row.estado === 'ACTIVO') {
-            botones += '<button type="button" class="btn btn-outline-secondary btn-editar-contrato" data-uuid="' +
+            botones += '<button type="button" class="btn btn-outline-secondary btn-editar-contrato solo-admin" data-uuid="' +
                 escapeHtml(row.uuid) + '" title="Editar" aria-label="Editar contrato"><i class="bi bi-pencil"></i></button>' +
                 '<button type="button" class="btn btn-outline-danger btn-cancelar-contrato" data-uuid="' +
                 escapeHtml(row.uuid) + '" title="Cancelar contrato" aria-label="Cancelar contrato"><i class="bi bi-x-circle"></i></button>';

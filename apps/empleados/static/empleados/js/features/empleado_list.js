@@ -101,11 +101,11 @@
             : '';
         // Purga protegida: solo el Admin y solo sobre inactivos (el backend lo exige igual).
         var btnBorrar = (row.estado === 'RETIRADO' && esAdmin())
-            ? '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Borrar definitivamente (en espera de borrado)" aria-label="Borrar colaborador"><i class="bi bi-trash"></i></button>'
+            ? '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Borrar definitivamente (en espera de borrado)" aria-label="Borrar colaborador"><i class="bi bi-trash"></i></button>'
             : '';
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-ver-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Ver ficha" aria-label="Ver ficha"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn btn-outline-secondary btn-editar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar" aria-label="Editar colaborador"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-editar-empleado solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar" aria-label="Editar colaborador"><i class="bi bi-pencil"></i></button>' +
             btnRetiro + btnBorrar +
             '</div>';
     }

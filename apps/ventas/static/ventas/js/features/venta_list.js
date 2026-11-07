@@ -133,7 +133,7 @@
         var verBtn = '<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-venta" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
         if (!row.factura_asociada_id) return verBtn;
-        var eliminarBtn = '<button type="button" class="btn btn-sm btn-outline-danger ms-1 btn-eliminar-venta-sync" ' +
+        var eliminarBtn = '<button type="button" class="btn btn-sm btn-outline-danger ms-1 btn-eliminar-venta-sync solo-admin" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" data-numero="' + escapeHtml(row.numero_factura || '') + '" ' +
             'title="Eliminar Venta sincronizada (no afecta la Factura)"><i class="bi bi-trash3"></i></button>';
         return verBtn + eliminarBtn;

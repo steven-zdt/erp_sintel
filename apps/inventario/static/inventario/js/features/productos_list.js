@@ -93,9 +93,9 @@
 
     function renderAccionesProducto(data, type, row) {
         return '<div class="btn-group btn-group-sm" role="group">' +
-            '<button type="button" class="btn btn-outline-secondary btn-edit-producto" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Editar" aria-label="Editar producto"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-producto solo-admin" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Editar" aria-label="Editar producto"><i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn btn-outline-secondary btn-ver-kardex" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Ver su historial de entradas y salidas (kardex)" aria-label="Ver kardex del producto"><i class="bi bi-list-ul"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-producto" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Eliminar (solo si está inactivo)" aria-label="Eliminar producto"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-producto solo-admin" data-uuid="' + escapeHtmlProducto(row.id) + '" title="Eliminar (solo si está inactivo)" aria-label="Eliminar producto"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 

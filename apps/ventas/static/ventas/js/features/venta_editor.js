@@ -107,7 +107,7 @@
             '</td>',
             '<td class="text-end item-subtotal fw-semibold">$0</td>',
             '<td class="text-center">',
-            '  <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-item"',
+            '  <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-item solo-admin"',
             '          title="Quitar este ítem" aria-label="Quitar este ítem">',
             '    <i class="bi bi-trash3"></i>',
             '  </button>',

@@ -128,8 +128,8 @@
         var empNombre = row.responsable_actual_nombre || '';
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-tareas-cortas" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" data-emp-uuid="' + escapeHtmlProyecto(empUuid) + '" data-emp-nombre="' + escapeHtmlProyecto(empNombre) + '" title="Tareas cortas" aria-label="Tareas cortas"><i class="bi bi-list-task"></i></button>' +
-            '<button type="button" class="btn btn-outline-secondary btn-edit-proyecto" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Abrir proyecto" aria-label="Abrir proyecto"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-proyecto" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Eliminar proyecto" aria-label="Eliminar proyecto"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-proyecto solo-admin" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Abrir proyecto" aria-label="Abrir proyecto"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-proyecto solo-admin" data-uuid="' + escapeHtmlProyecto(row.uuid) + '" title="Eliminar proyecto" aria-label="Eliminar proyecto"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 

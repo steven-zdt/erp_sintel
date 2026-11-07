@@ -213,7 +213,7 @@
                 <ul class="dropdown-menu dropdown-menu-end">
                   <li><a class="dropdown-item" href="/api/v1/empleados/exportar/"><i class="bi bi-download me-2"></i>Exportar a Excel</a></li>
                   <li>
-                    <button type="button" class="dropdown-item" id="btn-importar-empleados"
+                    <button type="button" class="dropdown-item solo-admin" id="btn-importar-empleados"
                       hx-get="/api/v1/empleados/gestor-offcanvas/?tipo=importar_empleados"
                       hx-target="#offcanvas-container-empleados" hx-swap="innerHTML">
                       <i class="bi bi-upload me-2"></i>Importar desde archivo
@@ -221,7 +221,7 @@
                   </li>
                 </ul>
               </div>
-              <button class="btn btn-primary btn-sm" hx-get="/api/v1/empleados/gestor-offcanvas/?tipo=empleado"
+              <button class="btn btn-primary btn-sm solo-admin" hx-get="/api/v1/empleados/gestor-offcanvas/?tipo=empleado"
                 hx-target="#offcanvas-container-empleados" hx-swap="innerHTML">
                 <i class="bi bi-plus-lg me-1"></i>Nuevo colaborador
               </button>
@@ -245,7 +245,7 @@
               </p>
             </div>
             <div class="erp-page-header__actions">
-              <button class="btn btn-primary btn-sm" id="btn-nuevo-contrato">
+              <button class="btn btn-primary btn-sm solo-admin" id="btn-nuevo-contrato">
                 <i class="bi bi-plus-lg me-1"></i>Nuevo contrato
               </button>
             </div>
@@ -317,7 +317,7 @@
               </p>
             </div>
             <div class="erp-page-header__actions">
-              <button class="btn btn-primary btn-sm" id="btn-nueva-resolucion">
+              <button class="btn btn-primary btn-sm solo-admin" id="btn-nueva-resolucion">
                 <i class="bi bi-plus-lg me-1"></i>Nueva resolución
               </button>
             </div>
@@ -486,7 +486,7 @@
               <option value="ANULADO">Anulado</option>
               <option value="BLOQUEADO">Bloqueado</option>
             </select>
-            <button class="btn btn-primary btn-sm" id="btn-nuevo-periodo">
+            <button class="btn btn-primary btn-sm solo-admin" id="btn-nuevo-periodo">
               <i class="bi bi-plus-lg me-1"></i>Nuevo período
             </button>
             </div>

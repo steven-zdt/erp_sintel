@@ -267,9 +267,9 @@
         var cancelTitle = anulado ? 'Ya está anulado' : 'Anular (no se puede deshacer)';
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-view-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-            '<button type="button" class="btn ' + editCls + ' btn-edit-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + cancelCls + ' btn-cancel-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + cancelTitle + '" aria-label="Anular"><i class="bi bi-x-circle"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" data-anulado="' + (anulado ? 'true' : 'false') + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn ' + editCls + ' btn-edit-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
+            '<button type="button" class="btn ' + cancelCls + ' btn-cancel-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + cancelTitle + '" aria-label="Anular"><i class="bi bi-x-circle"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" data-anulado="' + (anulado ? 'true' : 'false') + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -413,7 +413,7 @@
                 escapeHtmlGasto(row.uuid) + '" title="Desactivar: deja de usarse para numerar" aria-label="Desactivar resolución"><i class="bi bi-slash-circle"></i></button>';
         }
         return '<div class="btn-group btn-group-sm">' +
-            '<button type="button" class="btn btn-outline-secondary btn-edit-resolucion" data-uuid="' + escapeHtmlGasto(row.uuid) +
+            '<button type="button" class="btn btn-outline-secondary btn-edit-resolucion solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) +
             '" title="Editar" aria-label="Editar resolución"><i class="bi bi-pencil"></i></button>' + desactivarBtn + '</div>';
     }
 
