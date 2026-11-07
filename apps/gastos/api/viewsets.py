@@ -20,7 +20,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -49,13 +49,17 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class GastoViewSet(GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class GastoViewSet(
+    FechaEnEjercicioMixin, GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para gastos (v2.62.0).
 
     get_queryset() delega en get_qs_list()/get_qs_detail(): el selector
     aplica sus propios .only().
     """
+
+    campo_fecha_ejercicio = "fecha"
 
     queryset = DocumentoSoporte.objects.none()
     serializer_class = GastoDetailSerializer

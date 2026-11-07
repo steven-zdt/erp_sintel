@@ -1,6 +1,7 @@
 from django.db.models import Max, Prefetch, Q
 
 from apps.compras.requisiciones.models import RequisicionCompra, RequisicionCotizacion
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.core.services.organizational_filters import filter_by_scope
 
 # Cotizacion de origen (OBLIGATORIA desde 2026-09-26) para el listado --
@@ -119,7 +120,12 @@ class RequisicionCompraSelector:
     @staticmethod
     def get_list(search: str = None, estado: str = None, sede_ids=None, area_ids=None):
         qs = (
-            filter_by_scope(RequisicionCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids)
+            aplicar_ejercicio(
+                filter_by_scope(
+                    RequisicionCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids
+                ),
+                "fecha_solicitud",
+            )
             .select_related(
                 "solicitante",
                 "responsable_aprobacion",

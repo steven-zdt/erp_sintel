@@ -133,3 +133,39 @@ class BaseServiceMixin:
         from apps.perfil.services.crud_service import PerfilCRUDService
 
         return PerfilCRUDService.perfil_de(getattr(getattr(self, "request", None), "user", None))
+
+
+class FechaEnEjercicioMixin:
+    """Valida, al crear, que la fecha del documento pertenezca al periodo de trabajo.
+
+    Se engancha en `initial()` (antes del handler) para no depender de que el ViewSet redefina
+    `create`. `campo_fecha_ejercicio` nombra el campo de fecha del payload; sin valor, hoy.
+    """
+
+    campo_fecha_ejercicio = "fecha"
+
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if getattr(self, "action", None) != "create":
+            return
+        from django.core.exceptions import ValidationError as DjangoValidationError
+        from django.utils.dateparse import parse_date, parse_datetime
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+
+        from apps.core.ejercicios import validar_fecha_en_ejercicio
+
+        bruto = (
+            request.data.get(self.campo_fecha_ejercicio) if hasattr(request.data, "get") else None
+        )
+        fecha = None
+        if bruto:
+            texto = str(bruto)
+            try:
+                momento = parse_datetime(texto)
+                fecha = momento.date() if momento else parse_date(texto[:10])
+            except ValueError:
+                fecha = None  # fecha mal formada: la rechaza el serializer con su propio mensaje
+        try:
+            validar_fecha_en_ejercicio(fecha, campo=self.campo_fecha_ejercicio)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(exc.message_dict) from exc

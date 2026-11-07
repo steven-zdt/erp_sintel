@@ -119,6 +119,9 @@ class SmokeContext:
         headers = dict(kwargs.pop("headers", {}) or {})
         if self.proxy_https:
             headers["X-Forwarded-Proto"] = "https"
+        # Los smokes prueban reglas de negocio con fechas sinteticas (2096...): sin filtro ni
+        # validacion de periodo. Un smoke de ejercicios manda su propia cabecera/parametro.
+        headers.setdefault("X-Ejercicio", "todos")
         kwargs["headers"] = headers
         kwargs["hooks"] = {"response": self._registrar_5xx}
         return kwargs
@@ -150,6 +153,7 @@ class SmokeContext:
         if user.pk not in self._sesiones:
             s = _SesionTrasProxy() if self.proxy_https else requests.Session()
             s.hooks["response"].append(self._registrar_5xx)
+            s.headers["X-Ejercicio"] = "todos"
             if self.proxy_https:
                 s.headers["X-Forwarded-Proto"] = "https"
             s.get(self.url("/login/"), timeout=30)

@@ -13,7 +13,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -148,7 +148,10 @@ class ServicioViewSet(ServicioServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         )
 
 
-class CotizacionViewSet(CotizacionServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class CotizacionViewSet(
+    FechaEnEjercicioMixin, CotizacionServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
+    campo_fecha_ejercicio = "fecha_emision"
     lookup_field = "uuid"
     queryset = Cotizacion.objects.none()
     serializer_class = CotizacionSerializer

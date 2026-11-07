@@ -173,6 +173,7 @@ PAYLOADS: dict[str, dict] = {
     "/api/v1/cotizaciones/": {"plantilla_uuid": None},
     "/api/v1/inventario/movimientos/": {
         "tipo": "ENTRADA_AJUSTE",
+        "observaciones": "CRUDAPI ajuste de prueba",
         "cantidad": "1",
         "costo_unitario": "1000",
         "producto": _uuid("inventario.Producto"),

@@ -9,7 +9,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -31,8 +31,10 @@ from apps.ventas.services.selectors import VentaSelector
 logger = logging.getLogger(__name__)
 
 
-class VentaViewSet(VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class VentaViewSet(FechaEnEjercicioMixin, VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
     """Ventas comerciales: Service Layer (VentaServiceMixin -> VentaBusinessService)."""
+
+    campo_fecha_ejercicio = "fecha_emision"
 
     queryset = Venta.objects.none()
     serializer_class = VentaDetailSerializer

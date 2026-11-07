@@ -20,7 +20,7 @@ from apps.compras.services import (
 )
 from apps.compras.services.plantilla_parametros import ESQUEMA, ReglasCompra, parametros_defecto
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -39,7 +39,9 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class OrdenCompraViewSet(OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class OrdenCompraViewSet(
+    FechaEnEjercicioMixin, OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para la gestion de Ordenes de Compra.
 
@@ -47,6 +49,8 @@ class OrdenCompraViewSet(OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelVi
     (sesion o primera Sede); el alcance por sede/area del perfil
     (OrganizationalScope/HasOrganizationalScope) no existe en single-tenant.
     """
+
+    campo_fecha_ejercicio = "fecha"
 
     queryset = OrdenCompra.objects.none()
     serializer_class = OrdenCompraDetailSerializer
@@ -561,13 +565,17 @@ class PlantillaOrdenCompraViewSet(
         )
 
 
-class RecepcionCompraViewSet(RecepcionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class RecepcionCompraViewSet(
+    FechaEnEjercicioMixin, RecepcionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para Recepcion de Compras (F21): OrdenCompra -> RecepcionCompra ->
     MovimientoInventario. Solo API (sin renderizado de offcanvas HTMX -
     reduccion de alcance documentada en documentacion/F21_RECEPCION_INVENTARIO.md,
     consistente con la decision de no construir frontend nuevo en esta fase).
     """
+
+    campo_fecha_ejercicio = "fecha"
 
     queryset = RecepcionCompra.objects.none()
     serializer_class = RecepcionCompraDetailSerializer

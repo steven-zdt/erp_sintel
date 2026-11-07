@@ -10,6 +10,7 @@ WARNING: SINTEL v2.61.4: Arquitectura Service Layer Modular.
 from django.db.models import Count, Max, Q, Sum
 from django.utils import timezone
 
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.gastos.models import DocumentoSoporte, ResolucionDIAN
 
 # Cache de la resolucion vigente; ResolucionCRUDService la invalida al escribir.
@@ -168,7 +169,7 @@ class DocumentoSelector:
         NULL-safe), para no ocultar datos existentes al activar el filtrado.
         """
         qs = (
-            DocumentoSoporte.objects.all()
+            aplicar_ejercicio(DocumentoSoporte.objects.all(), "fecha")
             .select_related("resolucion_dian", "proveedor")
             .only(
                 *DOCUMENTO_LIST_FIELDS,

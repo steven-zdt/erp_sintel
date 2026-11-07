@@ -98,3 +98,40 @@ def test_cxp_lista_por_ejercicio(api_admin, cliente):
         assert r.status_code == 200, r.content
         filas = r.json()["results"] if "results" in r.json() else r.json()
         assert {f["numero_factura"] for f in filas} == esperado, ej
+
+
+def test_gastos_ventas_y_cotizaciones_lista_por_ejercicio(api_admin):
+    from apps.core import ejercicios
+    from apps.core.models import Ejercicio
+    from apps.cotizaciones.models import Cotizacion
+    from apps.gastos.models import DocumentoSoporte
+    from apps.ventas.models import Venta
+
+    e25 = Ejercicio.objects.get(anio=2025)
+    e26 = Ejercicio.objects.get(anio=2026)
+    for modelo in (Venta, Cotizacion, DocumentoSoporte):
+        campo = "fecha" if modelo is DocumentoSoporte else "fecha_emision"
+        qs = modelo.objects.all()
+        # el SQL del filtro por ejercicio usa el rango del año
+        assert "2025-12-31" in str(ejercicios.filtrar_por_ejercicio(qs, e25, campo).query)
+        assert "2026-01-01" in str(ejercicios.filtrar_por_ejercicio(qs, e26, campo).query)
+
+
+def test_crear_fuera_del_periodo_de_trabajo_se_rechaza(api_admin):
+    # ejercicio 2025 es HISTORICO: no permite crear documentos operativos
+    r = api_admin.post(
+        "/api/v1/ventas/?ejercicio=2025", {"fecha_emision": "2025-03-01"}, format="json"
+    )
+    assert r.status_code == 400, r.content
+    assert "historico" in str(r.json()).lower()
+    # ejercicio 2026 abierto pero con fecha de 2025
+    r = api_admin.post(
+        "/api/v1/ventas/?ejercicio=2026", {"fecha_emision": "2025-03-01"}, format="json"
+    )
+    assert r.status_code == 400 and "no pertenece" in str(r.json())
+    # `todos`: no se valida
+    r = api_admin.post(
+        "/api/v1/ventas/?ejercicio=todos", {"fecha_emision": "2025-03-01"}, format="json"
+    )
+    assert r.status_code != 500
+    assert "no pertenece" not in str(r.json()) and "historico" not in str(r.json()).lower()

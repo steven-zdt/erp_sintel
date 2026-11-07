@@ -15,7 +15,7 @@ from apps.compras.requisiciones.services import (
     RequisicionCompraServiceMixin,
 )
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -30,12 +30,16 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class RequisicionCompraViewSet(RequisicionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class RequisicionCompraViewSet(
+    FechaEnEjercicioMixin, RequisicionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para Requisiciones de Compra. Mismo patron que
     OrdenCompraViewSet (apps.compras.api.viewsets) -- SedeAwareModel,
     Service Layer via Tuple[bool, Any, int].
     """
+
+    campo_fecha_ejercicio = "fecha_solicitud"
 
     queryset = RequisicionCompra.objects.none()
     serializer_class = RequisicionCompraDetailSerializer

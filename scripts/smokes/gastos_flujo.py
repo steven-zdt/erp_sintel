@@ -574,6 +574,7 @@ def run(ctx):
         ctx.admin,
         json={
             "tipo": "ENTRADA_AJUSTE",
+            "observaciones": f"{TAG} stock de apoyo",
             "cantidad": "2",
             "costo_unitario": "1000",
             "producto": str(prod.uuid),

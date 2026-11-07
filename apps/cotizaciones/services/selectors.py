@@ -5,6 +5,7 @@ Selectores para Cotizaciones v2.62.0 - Zero Waste Queries.
 from django.db.models import Q
 
 from apps.clientes.models import Cliente
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.cotizaciones.configuracion.models import ConfiguracionCotizacion
 from apps.cotizaciones.models import Cotizacion
 
@@ -82,7 +83,7 @@ class CotizacionSelector:
         no ocultar datos existentes al activar el filtrado.
         """
         qs = (
-            Cotizacion.objects.all()
+            aplicar_ejercicio(Cotizacion.objects.all(), "fecha_emision")
             .select_related("cliente", "sede")
             .only(*LIST_FIELDS, *LIST_FK_FIELDS, *_SEDE_LIST_TRAVERSALS)
         )

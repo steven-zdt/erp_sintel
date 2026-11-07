@@ -8,6 +8,7 @@ Regla ZERO-COLLISION:
 
 from django.db.models import Q
 
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.ventas.models import ResolucionFacturacion, Venta
 
 # ==============================================================================
@@ -117,7 +118,7 @@ class VentaSelector:
     def get_list(search: str = None, estado: str = None):
         """QuerySet optimizado para listado Tabulator."""
         qs = (
-            Venta.objects.all()
+            aplicar_ejercicio(Venta.objects.all(), "fecha_emision")
             .select_related("cliente", "proyecto", "factura_asociada", "resolucion")
             .only(
                 *VENTA_LIST_FIELDS,

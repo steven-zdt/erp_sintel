@@ -223,3 +223,29 @@ def aplicar_ejercicio(qs, campo: str, *, sin_contexto: str = "nada"):
             return qs.filter(**{f"{campo}{sufijo}__gt": fecha_corte_saldos_iniciales()})
         return qs
     return filtrar_por_ejercicio(qs, actual, campo)
+
+
+def validar_fecha_en_ejercicio(fecha, *, campo: str = "fecha") -> None:
+    """Al CREAR un documento: su fecha debe caer en el periodo de trabajo y este debe permitir operar.
+
+    No aplica a cargas/importaciones (cada documento se clasifica por su propia fecha) ni fuera de
+    una peticion. Lanza `django.core.exceptions.ValidationError`.
+    """
+    actual = ejercicio_activo()
+    if actual is SIN_CONTEXTO or actual is None:
+        return
+    if not actual.permite_operar:
+        raise ValidationError(
+            {
+                campo: f"El periodo de trabajo {actual.anio} esta {actual.get_estado_display().lower()}: "
+                "no permite crear documentos. Cambie de periodo o use la carga historica."
+            }
+        )
+    fecha = fecha or timezone.localdate()
+    if not (actual.fecha_inicio <= fecha <= actual.fecha_fin):
+        raise ValidationError(
+            {
+                campo: f"La fecha {fecha} no pertenece al periodo de trabajo {actual.anio} "
+                f"({actual.fecha_inicio} a {actual.fecha_fin})."
+            }
+        )

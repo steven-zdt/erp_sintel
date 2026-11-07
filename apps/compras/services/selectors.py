@@ -3,6 +3,7 @@ from decimal import Decimal
 from django.db.models import DecimalField, ExpressionWrapper, F, Max, Q, Sum
 
 from apps.compras.models import ItemOrdenCompra, OrdenCompra, PlantillaOrdenCompra, RecepcionCompra
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.core.services.organizational_filters import filter_by_scope
 
 PLANTILLA_LIST_FIELDS = (
@@ -183,7 +184,10 @@ class OrdenCompraSelector:
         solo aplica el filtro via el helper reusable filter_by_scope().
         """
         qs = (
-            filter_by_scope(OrdenCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids)
+            aplicar_ejercicio(
+                filter_by_scope(OrdenCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids),
+                "fecha",
+            )
             .select_related(
                 "proveedor", "proyecto", "documento_soporte", "plantilla", "sede", "area"
             )
@@ -339,7 +343,12 @@ class RecepcionCompraSelector:
         area_ids=None,
     ):
         qs = (
-            filter_by_scope(RecepcionCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids)
+            aplicar_ejercicio(
+                filter_by_scope(
+                    RecepcionCompra.objects.all(), sede_ids=sede_ids, area_ids=area_ids
+                ),
+                "fecha",
+            )
             .select_related("orden_compra", "sede", "area", "usuario")
             .only(
                 *RECEPCION_LIST_FIELDS,
