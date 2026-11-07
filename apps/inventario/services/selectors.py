@@ -15,6 +15,7 @@ from decimal import Decimal
 
 from django.db.models import Q, Sum
 
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.inventario.models import (
     ActivoFijo,
     CategoriaItem,
@@ -90,6 +91,7 @@ MOVIMIENTO_LIST_FIELDS = (
     "id",
     "uuid",
     "created_at",
+    "fecha",
     "producto",
     "producto__id",
     "producto__uuid",
@@ -353,7 +355,7 @@ class MovimientoInventarioSelector:
         NULL-safe), para no ocultar datos existentes al activar el filtrado.
         """
         qs = (
-            MovimientoInventario.objects.all()
+            aplicar_ejercicio(MovimientoInventario.objects.all(), "fecha")
             .select_related("producto", "activo_fijo", "creado_por__user")
             .only(*MOVIMIENTO_LIST_FIELDS)
         )
@@ -509,7 +511,9 @@ class TrasladoInventarioSelector:
     @staticmethod
     def get_list(estado: str = None, sede_ids=None):
         qs = (
-            TrasladoInventario.objects.all()
+            aplicar_ejercicio(
+                TrasladoInventario.objects.all(), "fecha_solicitud", respaldo="created_at"
+            )
             .select_related(
                 "producto", "sede_origen", "sede_destino", "area_origen", "area_destino"
             )
@@ -621,7 +625,7 @@ def get_movimientos_timeline(search: str = None, desde=None, modulo: str = None)
             (p.ej. la UI de "ver historial completo" de inventario).
     """
     qs_mov = (
-        MovimientoInventario.objects.all()
+        aplicar_ejercicio(MovimientoInventario.objects.all(), "fecha")
         .select_related("producto", "activo_fijo")
         .only(*MOVIMIENTO_LIST_FIELDS)
     )
@@ -636,7 +640,7 @@ def get_movimientos_timeline(search: str = None, desde=None, modulo: str = None)
         )
 
     qs_hist = (
-        HistorialServicio.objects.all()
+        aplicar_ejercicio(HistorialServicio.objects.all(), "fecha_registro")
         .select_related("servicio")
         .only(
             "id",

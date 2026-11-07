@@ -205,7 +205,7 @@ def ejercicio_activo():
     return getattr(request, _RESUELTO)
 
 
-def aplicar_ejercicio(qs, campo: str, *, sin_contexto: str = "nada"):
+def aplicar_ejercicio(qs, campo: str, *, sin_contexto: str = "nada", respaldo: str | None = None):
     """Filtra `qs` por el ejercicio de la peticion.
 
     sin_contexto="corte": fuera de una peticion se excluye lo anterior o igual al corte de saldos
@@ -222,7 +222,82 @@ def aplicar_ejercicio(qs, campo: str, *, sin_contexto: str = "nada"):
             )
             return qs.filter(**{f"{campo}{sufijo}__gt": fecha_corte_saldos_iniciales()})
         return qs
+    if respaldo and actual is not None:
+        # Si el campo principal es NULL se usa el de respaldo (p. ej. created_at).
+        from django.db.models import Q
+
+        def _rango(nombre):
+            tipo = qs.model._meta.get_field(nombre.split("__")[0]).get_internal_type()
+            suf = "__date" if tipo == "DateTimeField" else ""
+            return {
+                f"{nombre}{suf}__gte": actual.fecha_inicio,
+                f"{nombre}{suf}__lte": actual.fecha_fin,
+            }
+
+        return qs.filter(Q(**_rango(campo)) | Q(**{f"{campo}__isnull": True}, **_rango(respaldo)))
     return filtrar_por_ejercicio(qs, actual, campo)
+
+
+def _actual_o_none():
+    """Ejercicio activo como objeto, o None si no hay contexto o se pidio `todos`."""
+    actual = ejercicio_activo()
+    return None if actual is SIN_CONTEXTO else actual
+
+
+def rango_ejercicio_activo() -> tuple[date, date] | None:
+    """(inicio, fin) del periodo de trabajo de la peticion; None sin contexto o con `todos`."""
+    actual = _actual_o_none()
+    return (actual.fecha_inicio, actual.fecha_fin) if actual else None
+
+
+def aplicar_ejercicio_mes(qs, campo: str):
+    """Para campos de texto `YYYY-MM` (periodo_mes): del mes de inicio al mes de fin del ejercicio."""
+    actual = _actual_o_none()
+    if actual is None:
+        return qs
+    return qs.filter(
+        **{
+            f"{campo}__gte": f"{actual.fecha_inicio:%Y-%m}",
+            f"{campo}__lte": f"{actual.fecha_fin:%Y-%m}",
+        }
+    )
+
+
+def aplicar_ejercicio_anio(qs, campo: str):
+    """Para campos enteros de año (ExtractoBancario.anio)."""
+    actual = _actual_o_none()
+    if actual is None:
+        return qs
+    return qs.filter(
+        **{f"{campo}__gte": actual.fecha_inicio.year, f"{campo}__lte": actual.fecha_fin.year}
+    )
+
+
+def aplicar_ejercicio_solapado(
+    qs, campo_inicio: str, campo_fin: str | None = None, *, fin_alterno: str | None = None,
+    respaldo_inicio: str | None = None,
+):  # fmt: skip
+    """Maestros con vigencia (contratos, proyectos): pertenecen a todo ejercicio que intersecta
+    su rango. `campo_fin` NULL = vigencia abierta; `fin_alterno` se usa si `campo_fin` es NULL;
+    `respaldo_inicio` si `campo_inicio` es NULL (se compara su fecha)."""
+    actual = _actual_o_none()
+    if actual is None:
+        return qs
+    from django.db.models import Q
+
+    ini, fin = actual.fecha_inicio, actual.fecha_fin
+    cond_ini = Q(**{f"{campo_inicio}__lte": fin})
+    if respaldo_inicio:
+        tipo = qs.model._meta.get_field(respaldo_inicio).get_internal_type()
+        suf = "__date" if tipo == "DateTimeField" else ""
+        cond_ini |= Q(**{f"{campo_inicio}__isnull": True, f"{respaldo_inicio}{suf}__lte": fin})
+    if not campo_fin:
+        return qs.filter(cond_ini)
+    cond_fin = Q(**{f"{campo_fin}__gte": ini})
+    abierto = Q(**{f"{campo_fin}__isnull": True})
+    if fin_alterno:
+        abierto &= Q(**{f"{fin_alterno}__gte": ini}) | Q(**{f"{fin_alterno}__isnull": True})
+    return qs.filter(cond_ini & (cond_fin | abierto))
 
 
 def validar_fecha_en_ejercicio(fecha, *, campo: str = "fecha") -> None:

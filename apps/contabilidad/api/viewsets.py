@@ -101,7 +101,7 @@ from apps.contabilidad.services.selectors import (
     retenciones_declaracion_selector,
 )
 from apps.core.api.base import BaseModelViewSet
-from apps.core.api.mixins import ServiceErrorMixin, SintelServiceMixin
+from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin, SintelServiceMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -373,7 +373,9 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
             return Response({"detail": str(e)}, status=_status_de_error(e))
 
 
-class AsientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
+class AsientoContableViewSet(
+    FechaEnEjercicioMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+):
     """
     ViewSet para AsientoContable.
 
@@ -2030,9 +2032,15 @@ class LibroDiarioViewSet(ServiceErrorMixin, ContabilidadServiceMixin, viewsets.V
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         else:
-            hoy = date.today()
-            fecha_inicio = date(hoy.year, hoy.month, 1)
-            fecha_fin = hoy
+            from apps.core.ejercicios import rango_ejercicio_activo
+
+            rango = rango_ejercicio_activo()
+            if rango:
+                fecha_inicio, fecha_fin = rango
+            else:
+                hoy = date.today()
+                fecha_inicio = date(hoy.year, hoy.month, 1)
+                fecha_fin = hoy
 
         resultado = get_libro_diario_periodo(fecha_inicio, fecha_fin)
         serializer = LibroDiarioSerializer(resultado)

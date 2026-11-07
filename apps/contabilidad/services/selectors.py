@@ -23,6 +23,7 @@ from apps.contabilidad.models import (
     Retencion,
     TipoComprobante,
 )
+from apps.core.ejercicios import aplicar_ejercicio
 
 # ============================================================================
 # FIELD SETS (SSoT para Serializers)
@@ -431,7 +432,11 @@ class CuentaContableSelector:
 class AsientoContableSelector:
     @staticmethod
     def get_qs_list():
-        qs = AsientoContable.objects.only(*ASIENTO_LIST_FIELDS).prefetch_related("movimientos")
+        qs = (
+            aplicar_ejercicio(AsientoContable.objects.all(), "fecha")
+            .only(*ASIENTO_LIST_FIELDS)
+            .prefetch_related("movimientos")
+        )
         return qs
 
     @staticmethod

@@ -71,8 +71,8 @@ class CierrePeriodoChecklistP1_05Tests(APITestCase):
             cantidad=Decimal("10"),
             costo_unitario=Decimal("100.00"),
         )
-        mov.created_at = timezone.make_aware(timezone.datetime(2026, 6, 15))
-        mov.save(update_fields=["created_at"])
+        mov.fecha = timezone.datetime(2026, 6, 15).date()
+        mov.save(update_fields=["fecha"])
 
         resultado = self.service.pre_close_validation(self.periodo)
         self.assertFalse(resultado["puede_cerrar"])
@@ -94,8 +94,8 @@ class CierrePeriodoChecklistP1_05Tests(APITestCase):
             cantidad=Decimal("5"),
             costo_unitario=Decimal("50.00"),
         )
-        mov.created_at = timezone.make_aware(timezone.datetime(2026, 8, 1))  # fuera de junio
-        mov.save(update_fields=["created_at"])
+        mov.fecha = timezone.datetime(2026, 8, 1).date()  # fuera de junio
+        mov.save(update_fields=["fecha"])
 
         resultado = self.service.pre_close_validation(self.periodo)
         self.assertTrue(resultado["puede_cerrar"], resultado["bloqueos"])

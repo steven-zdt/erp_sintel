@@ -36,6 +36,7 @@ def _movimiento(
         cantidad=Decimal(cantidad),
         costo_unitario=Decimal(costo_unitario),
         created_at=datetime(2026, 6, 15, 10, 0, 0),
+        fecha=date(2026, 6, 15),
         documento_origen_id=documento_origen_id,
         documento_origen_modelo=documento_origen_modelo,
         documento_origen_app="compras" if documento_origen_modelo else None,

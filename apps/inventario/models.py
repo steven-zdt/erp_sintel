@@ -276,6 +276,11 @@ class MovimientoInventario(TimeStampedModel):
     tipo = models.CharField(max_length=30, choices=TipoMovimiento.choices)
     cantidad = models.DecimalField(max_digits=14, decimal_places=3)
     costo_unitario = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    fecha = models.DateField(
+        default=_hoy,
+        db_index=True,
+        help_text="Fecha de negocio del movimiento (define su ejercicio anual).",
+    )
 
     # VINCULACIÓN FACTURA (v3.9.2+) — Soft Reference (no FK)
     factura_uuid = models.UUIDField(

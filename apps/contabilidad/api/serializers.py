@@ -647,6 +647,13 @@ class ReporteFinancieroInputSerializer(serializers.Serializer):
             anio, mes = (int(x) for x in periodo.split("-"))
             data["fecha_inicio"] = date(anio, mes, 1)
             data["fecha_fin"] = date(anio, mes, calendar.monthrange(anio, mes)[1])
+        if "fecha_inicio" not in data and "fecha_fin" not in data:
+            # Sin rango explicito: el ejercicio (periodo de trabajo) de la peticion.
+            from apps.core.ejercicios import rango_ejercicio_activo
+
+            rango = rango_ejercicio_activo()
+            if rango:
+                data["fecha_inicio"], data["fecha_fin"] = rango
         if "fecha_inicio" not in data or "fecha_fin" not in data:
             raise serializers.ValidationError(
                 "Indique `periodo` (YYYY-MM) o `fecha_inicio` y `fecha_fin`."

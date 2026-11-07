@@ -9,6 +9,8 @@ WARNING: SINTEL v3.5: Capa de Lectura Optimizada
 from django.db import models
 from django.db.models import Avg, Count, OuterRef, Q, Subquery, Sum
 
+from apps.core.ejercicios import aplicar_ejercicio_solapado
+
 from ..models import CotizacionCostoProyecto, InversionProyectoInicio, Proyecto, TareaCorta
 
 try:
@@ -132,7 +134,13 @@ def qs_list(search=None, fase=None, sede_ids=None):
     datos existentes al activar el filtrado.
     """
     qs = (
-        Proyecto.objects.all()
+        aplicar_ejercicio_solapado(
+            Proyecto.objects.all(),
+            "fecha_inicio",
+            "fecha_cierre_real",
+            fin_alterno="fecha_fin_estimada",
+            respaldo_inicio="created_at",
+        )
         .select_related("factura_costo", "servicio_asociado", "sede")
         .only(
             *LIST_FIELDS,

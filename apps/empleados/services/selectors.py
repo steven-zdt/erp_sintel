@@ -15,6 +15,7 @@ from django.db.models import Count, Exists, F, IntegerField, OuterRef, Q, Subque
 from django.db.models.functions import Coalesce, Greatest
 from django.utils import timezone
 
+from apps.core.ejercicios import aplicar_ejercicio_mes, aplicar_ejercicio_solapado
 from apps.empleados.models import Contrato, Devengo, Empleado, PeriodoNomina
 from apps.empleados.services.plantilla_service import parametros_activos
 
@@ -496,7 +497,7 @@ class ContratoSelector:
     def get_list(search: str = None, empleado_id: int = None):
         """QuerySet optimizado para LISTAR Contratos."""
         qs = (
-            Contrato.objects.all()
+            aplicar_ejercicio_solapado(Contrato.objects.all(), "fecha_inicio", "fecha_fin")
             .select_related("empleado")
             .only(*CONTRATO_LIST_FIELDS, *_CONTRATO_LIST_EMPLEADO_TRAVERSALS)
         )
@@ -555,7 +556,7 @@ class DevengoSelector:
     def get_list(search: str = None, empleado_id: int = None, periodo_mes: str = None):
         """QuerySet optimizado para LISTAR Devengos/Nominas."""
         qs = (
-            Devengo.objects.all()
+            aplicar_ejercicio_mes(Devengo.objects.all(), "periodo_mes")
             .select_related("empleado", "contrato")
             .only(*DEVENGO_LIST_FIELDS, *_DEVENGO_LIST_TRAVERSALS)
         )
@@ -782,7 +783,9 @@ class PeriodoNominaSelector:
         universo para todos los periodos de la empresa, asi que se resuelven
         con una unica subquery escalar (sin N+1 por fila).
         """
-        qs = PeriodoNomina.objects.all().only(*PERIODO_NOMINA_LIST_FIELDS)
+        qs = aplicar_ejercicio_mes(PeriodoNomina.objects.all(), "periodo_mes").only(
+            *PERIODO_NOMINA_LIST_FIELDS
+        )
         if estado:
             qs = qs.filter(estado=estado)
 

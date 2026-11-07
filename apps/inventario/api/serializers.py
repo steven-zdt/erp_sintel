@@ -547,6 +547,7 @@ class MovimientoInventarioListSerializer(serializers.ModelSerializer):
             "id",
             "pk",
             "created_at",
+            "fecha",
             "producto",
             "producto_codigo",
             "producto_nombre",
@@ -572,6 +573,7 @@ class MovimientoInventarioListSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "id",
             "pk",
+            "fecha",
             "producto_codigo",
             "producto_nombre",
             "activo_fijo_codigo",

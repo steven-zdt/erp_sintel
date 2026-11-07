@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.mixins import FechaEnEjercicioMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import (
     IsAdminOrReadOnly,
@@ -640,7 +641,9 @@ class ActivoFijoViewSet(BaseViewSet, inv_services.ActivoFijoServiceMixin):
         return Response(context, template_name="inventario/offcanvas_activo.html")
 
 
-class MovimientoInventarioViewSet(BaseViewSet, inv_services.MovimientoServiceMixin):
+class MovimientoInventarioViewSet(
+    FechaEnEjercicioMixin, BaseViewSet, inv_services.MovimientoServiceMixin
+):
     """
     v2.61: ViewSet para KARDEX con Inyeccion de Servicio.
     """

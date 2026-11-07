@@ -7,6 +7,7 @@ from apps.bancos.models import (
     MovimientoBancarioAplicacion,
     TransaccionBancaria,
 )
+from apps.core.ejercicios import aplicar_ejercicio, aplicar_ejercicio_anio
 
 CUENTA_LIST_FIELDS = ("id", "uuid", "nombre", "banco", "tipo", "numero", "activo")
 CUENTA_DETAIL_FIELDS = (
@@ -125,7 +126,7 @@ class ExtractoBancarioSelector:
     def get_list(cuenta_uuid=None, search: str = None):
         """Get optimized ExtractoBancario list con anotaciones de conciliacion."""
         qs = (
-            ExtractoBancario.objects.all()
+            aplicar_ejercicio_anio(ExtractoBancario.objects.all(), "anio")
             .select_related("cuenta", "sede")
             .only(*EXTRACTO_LIST_FIELDS)
             .annotate(
@@ -166,7 +167,7 @@ class TransaccionBancariaSelector:
     ):
         """Get optimized TransaccionBancaria list."""
         qs = (
-            TransaccionBancaria.objects.all()
+            aplicar_ejercicio(TransaccionBancaria.objects.all(), "fecha")
             .select_related("extracto")
             .only(*TRANSACCION_LIST_FIELDS)
             .annotate(
@@ -313,7 +314,9 @@ class MovimientoBancarioAplicacionSelector:
 
     @staticmethod
     def get_list(transaccion_uuid=None):
-        qs = MovimientoBancarioAplicacion.objects.all().only(*APLICACION_FIELDS)
+        qs = aplicar_ejercicio(MovimientoBancarioAplicacion.objects.all(), "fecha_aplicacion").only(
+            *APLICACION_FIELDS
+        )
         if transaccion_uuid:
             qs = qs.filter(transaccion__uuid=transaccion_uuid)
         return qs.order_by("-fecha_aplicacion", "-created_at")

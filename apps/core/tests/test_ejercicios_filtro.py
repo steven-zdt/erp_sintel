@@ -135,3 +135,75 @@ def test_crear_fuera_del_periodo_de_trabajo_se_rechaza(api_admin):
     )
     assert r.status_code != 500
     assert "no pertenece" not in str(r.json()) and "historico" not in str(r.json()).lower()
+
+
+def test_fase3_filtros_generan_el_rango_correcto(rf):
+    from apps.bancos.models import ExtractoBancario, TransaccionBancaria
+    from apps.core import ejercicios
+    from apps.empleados.models import Contrato, Devengo
+    from apps.proyectos.models import Proyecto
+
+    request = rf.get("/", {"ejercicio": "2025"})
+    token = ejercicios.publicar_peticion(request)
+    try:
+        sql = lambda qs: str(qs.query)  # noqa: E731
+        assert "2025-01" in sql(
+            ejercicios.aplicar_ejercicio_mes(Devengo.objects.all(), "periodo_mes")
+        )
+        assert "2025" in sql(
+            ejercicios.aplicar_ejercicio_anio(ExtractoBancario.objects.all(), "anio")
+        )
+        sql_contrato = sql(
+            ejercicios.aplicar_ejercicio_solapado(
+                Contrato.objects.all(), "fecha_inicio", "fecha_fin"
+            )
+        )
+        assert "2025-12-31" in sql_contrato and "2025-01-01" in sql_contrato
+        sql_proy = sql(
+            ejercicios.aplicar_ejercicio_solapado(
+                Proyecto.objects.all(), "fecha_inicio", "fecha_cierre_real",
+                fin_alterno="fecha_fin_estimada", respaldo_inicio="created_at",
+            )
+        )  # fmt: skip
+        assert "fecha_fin_estimada" in sql_proy and "2025-12-31" in sql_proy
+        assert "2025-01-01" in sql(
+            ejercicios.aplicar_ejercicio(TransaccionBancaria.objects.all(), "fecha")
+        )
+    finally:
+        ejercicios.retirar_peticion(token)
+
+
+def test_movimiento_inventario_nuevo_toma_la_fecha_de_hoy():
+    from django.utils import timezone
+
+    from apps.inventario.models import MovimientoInventario, Producto
+    from apps.inventario.services import KardexService
+
+    prod = Producto.objects.create(
+        codigo="EJ-P1", nombre="Prod ejercicio", stock_actual=Decimal("0")
+    )
+    mov = KardexService.registrar_movimiento(
+        producto_id=prod.id, tipo="ENTRADA_AJUSTE", cantidad=Decimal("2"),
+        costo_unitario=Decimal("100"), observaciones="prueba ejercicio",
+    )  # fmt: skip
+    assert MovimientoInventario.objects.get(pk=mov.pk).fecha == timezone.localdate()
+
+
+def test_reportes_contables_sin_rango_usan_el_ejercicio(api_admin):
+    r = api_admin.get(
+        "/api/v1/contabilidad/asientos-contables/reporte-balance-prueba/?ejercicio=2026"
+    )
+    assert r.status_code == 200, r.content
+    r = api_admin.get(
+        "/api/v1/contabilidad/asientos-contables/reporte-balance-prueba/?ejercicio=todos"
+    )
+    assert r.status_code == 400  # `todos` no define un rango: hay que indicar fechas
+
+
+def test_asiento_con_fecha_de_otro_ejercicio_se_rechaza(api_admin):
+    r = api_admin.post(
+        "/api/v1/contabilidad/asientos-contables/?ejercicio=2025",
+        {"fecha": "2025-03-01", "descripcion": "x", "movimientos": []},
+        format="json",
+    )
+    assert r.status_code == 400 and "historico" in str(r.json()).lower(), r.content

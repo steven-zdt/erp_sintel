@@ -19,7 +19,6 @@ from datetime import date
 from decimal import Decimal
 
 from apps.contabilidad.models import AsientoContable
-from apps.core.corte_saldos import fecha_local
 from apps.inventario.models import MovimientoInventario
 
 from ..dtos import (
@@ -115,6 +114,7 @@ class ExtractorInventario(AbstractExtractor):
                 "tipo",
                 "cantidad",
                 "costo_unitario",
+                "fecha",
                 "created_at",
                 "documento_origen_id",
                 "documento_origen_app",
@@ -125,7 +125,7 @@ class ExtractorInventario(AbstractExtractor):
                 "producto__nombre",
                 "producto__codigo",
             )
-            .order_by("created_at", "id")
+            .order_by("fecha", "id")
         )
 
         return [self._mapear_a_dto(mov) for mov in movimientos]
@@ -140,7 +140,7 @@ class ExtractorInventario(AbstractExtractor):
 
         return TransaccionEconomica(
             tipo=tipo_transaccion,
-            fecha=fecha_local(mov.created_at),
+            fecha=mov.fecha,
             descripcion=(
                 f"Movimiento de inventario {mov.get_tipo_display()} - "
                 f"{mov.producto.codigo if mov.producto else 'N/A'}"
@@ -210,10 +210,10 @@ class ExtractorInventario(AbstractExtractor):
             MovimientoInventario.objects.filter(
                 producto__isnull=False,
                 tipo__in=_TIPOS_CONTABILIZABLES.keys(),
-                created_at__date__range=(fecha_inicio, fecha_fin),
+                fecha__range=(fecha_inicio, fecha_fin),
             )
             .select_related("producto")
-            .order_by("created_at", "id")
+            .order_by("fecha", "id")
         )
         ids = [m.id for m in movimientos]
 
@@ -237,7 +237,7 @@ class ExtractorInventario(AbstractExtractor):
                 modelo="MovimientoInventario",
                 documento_id=mov.id,
                 numero=f"MOV-{mov.id}",
-                fecha=fecha_local(mov.created_at),
+                fecha=mov.fecha,
                 tipo_comprobante="CC",
                 tipo_comprobante_display="Comprobante de Contabilidad",
                 tercero_nit="",

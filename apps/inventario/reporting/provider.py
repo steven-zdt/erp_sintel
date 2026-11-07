@@ -124,9 +124,9 @@ class InventarioReportProvider:
 
         filters = request.filters
         if filters.get("fecha_inicio"):
-            qs = qs.filter(created_at__date__gte=filters["fecha_inicio"])
+            qs = qs.filter(fecha__gte=filters["fecha_inicio"])
         if filters.get("fecha_fin"):
-            qs = qs.filter(created_at__date__lte=filters["fecha_fin"])
+            qs = qs.filter(fecha__lte=filters["fecha_fin"])
         if filters.get("tipo"):
             qs = qs.filter(tipo=filters["tipo"])
         if filters.get("producto_id"):
