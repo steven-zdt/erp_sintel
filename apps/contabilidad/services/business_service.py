@@ -746,7 +746,7 @@ class ContabilidadBusinessService:
         # de su propia app -- no se reimplementa esa logica aqui, solo se
         # filtra por fecha del periodo).
         extractores = extractores_disponibles(
-            "facturas", "gastos", "inventario", "nomina", "pagos_proveedor"
+            "facturas", "gastos", "inventario", "nomina", "pagos_proveedor", "cobros_cliente"
         )
         for nombre_app, ExtractorClass in extractores.items():
             try:

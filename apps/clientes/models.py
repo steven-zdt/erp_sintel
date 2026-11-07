@@ -436,3 +436,51 @@ class CarteraNota(BaseModel):
 
     def __str__(self):
         return f"Nota {self.get_tipo_display()} - {self.cartera.numero_factura}"
+
+
+class PagoCliente(BaseModel):
+    """
+    Cada cobro (o reverso) aplicado a una factura de venta: el hecho que Contabilidad lee
+    (Modelo Pull, ExtractorCobrosCliente) para cancelar la cuenta por cobrar contra el banco.
+
+    `Cartera.valor_pagado` sigue siendo el acumulado; este registro es el detalle con fecha.
+    Un reverso (p. ej. se desconcilia un ingreso del banco) es un registro con monto NEGATIVO.
+    `contabilizar=False` deja el cobro sin asiento (p. ej. facturas que ya estaban cobradas antes
+    de usar el ERP y cuya fecha real no se conoce): el contador decide si se contabiliza luego.
+    Espejo de `proveedores.PagoProveedor` (G6-02).
+    """
+
+    ORIGENES = [
+        ("MANUAL", "Cobro o abono registrado a mano"),
+        ("BANCOS", "Conciliacion bancaria"),
+        ("HISTORICO", "Cobro anterior al ERP (carga historica)"),
+    ]
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    cartera = models.ForeignKey(
+        Cartera,
+        on_delete=models.PROTECT,
+        related_name="cobros",
+        verbose_name="Cartera",
+    )
+    fecha = models.DateField(help_text="Fecha en que se cobro (la del asiento contable).")
+    monto = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        help_text="Valor cobrado; negativo si es un reverso.",
+    )
+    origen = models.CharField(max_length=10, choices=ORIGENES, default="MANUAL")
+    observaciones = models.CharField(max_length=300, blank=True, default="")
+    contabilizar = models.BooleanField(
+        default=True,
+        help_text="Si es False, este cobro no genera asiento contable.",
+    )
+
+    class Meta:
+        verbose_name = "Cobro de cliente"
+        verbose_name_plural = "Cobros de clientes"
+        ordering = ["-fecha", "-id"]
+        indexes = [models.Index(fields=["contabilizar", "fecha"])]
+
+    def __str__(self):
+        return f"Cobro {self.monto} de {self.cartera.numero_factura} ({self.fecha})"

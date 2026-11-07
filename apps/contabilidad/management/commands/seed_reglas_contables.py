@@ -517,6 +517,19 @@ REGLAS_DEFECTO = [
         "cuenta_codigo": "111005",
         "descripcion": "Bancos moneda nacional (salida por pago a proveedor)",
     },
+    # COBRO A CLIENTES (RECAUDO_CLIENTE): cancela la CxC contra el banco (Recibo de Caja)
+    {
+        "tipo_transaccion": "RECAUDO_CLIENTE",
+        "concepto": "CXC_CLIENTES",
+        "cuenta_codigo": "130505",
+        "descripcion": "Cancelacion de la cuenta por cobrar al cliente",
+    },
+    {
+        "tipo_transaccion": "RECAUDO_CLIENTE",
+        "concepto": "BANCOS_RECAUDO_CLIENTE",
+        "cuenta_codigo": "111005",
+        "descripcion": "Bancos moneda nacional (entrada por cobro a cliente)",
+    },
 ]
 
 # Cuenta de gasto por cada Gasto.categoria_contable (ExtractorGastos la emite

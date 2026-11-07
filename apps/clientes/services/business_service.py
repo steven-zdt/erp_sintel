@@ -631,7 +631,9 @@ class CarteraBusinessService:
 
     @staticmethod
     @transaction.atomic
-    def registrar_abono(cartera_uuid, monto) -> tuple:
+    def registrar_abono(
+        cartera_uuid, monto, fecha=None, origen: str = "MANUAL", contabilizar: bool = True
+    ) -> tuple:
         """
         Atomic payment/abono registration on a Cartera record with locking.
 
@@ -682,6 +684,18 @@ class CarteraBusinessService:
         else:
             cartera.valor_pagado += monto
         cartera.save()
+        # G6-02: el detalle fechado del cobro es lo que Contabilidad lee para el asiento.
+        from django.utils import timezone
+
+        from ..models import PagoCliente
+
+        PagoCliente.objects.create(
+            cartera=cartera,
+            fecha=fecha or timezone.localdate(),
+            monto=monto,
+            origen=origen,
+            contabilizar=contabilizar,
+        )
 
         return cartera, monto
 
@@ -751,6 +765,18 @@ class CarteraBusinessService:
             tipo="OTRO",
             texto=f"Reverso de abono bancario por {reverso}. {motivo}".strip(),
         )
+        if reverso > Decimal("0"):
+            from django.utils import timezone
+
+            from ..models import PagoCliente
+
+            PagoCliente.objects.create(
+                cartera=cartera,
+                fecha=timezone.localdate(),
+                monto=-reverso,
+                origen="BANCOS",
+                observaciones=(motivo or "Reverso de abono bancario")[:300],
+            )
         return cartera
 
     @staticmethod
@@ -843,6 +869,8 @@ class CarteraBusinessService:
         cartera, _ = CarteraBusinessService.registrar_abono(
             cartera_uuid=cartera.uuid,
             monto=monto_aplicable,
+            fecha=fecha or tz.now().date(),
+            origen="BANCOS",
         )
         return cartera
 
