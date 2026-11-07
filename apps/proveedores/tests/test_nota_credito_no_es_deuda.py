@@ -131,3 +131,34 @@ def test_el_extractor_no_contabiliza_pagos_a_notas_credito(proveedor):
     assert [t.documento_origen.id for t in pendientes] == [
         PagoProveedor.objects.get(cuenta_pagar=cuenta_fc).id
     ]
+
+
+def test_el_extractor_no_contabiliza_pagos_de_facturas_anuladas_por_nc_total(proveedor):
+    """G6-04: la factura anulada por una NC que cubre todo su valor no se contabiliza; su pago
+    tampoco (quedaria un debito al pasivo sin su factura). Una NC parcial no anula nada."""
+    from apps.facturas.models import NotaCredito
+
+    for cmd in ("seed_cuentas_puc_pymes", "seed_tipos_comprobante", "seed_reglas_contables"):
+        call_command(cmd, verbosity=0)
+    call_command("seed_periodos_contables", year=str(dt.date.today().year), verbosity=0)
+    pagos = {}
+    for numero, total_nota in (("FC50", "500.00"), ("FC51", "100.00")):
+        fc = _compra(proveedor, numero, "500.00")
+        NotaCredito.objects.create(
+            factura=fc, numero=f"NC-{numero}", subtotal=D(total_nota), total=D(total_nota)
+        )
+        cuenta = CuentasPagar.objects.create(
+            proveedor=proveedor,
+            numero_factura=fc.numero,
+            factura_uuid=fc.uuid,
+            valor_total=D("500.00"),
+            fecha_emision=dt.date.today(),
+            fecha_vencimiento=dt.date.today(),
+        )
+        pagos[numero] = PagoProveedor.objects.create(
+            cuenta_pagar=cuenta, monto=D("200.00"), fecha=dt.date.today(), origen="MANUAL"
+        )
+
+    pendientes = ExtractorPagosProveedor().extraer_pendientes()
+
+    assert [t.documento_origen.id for t in pendientes] == [pagos["FC51"].id]

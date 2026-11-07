@@ -15,6 +15,7 @@ from ..dtos import (
     TransaccionEconomica,
 )
 from .base import AbstractExtractor, DocumentoEnriquecido, MovimientoResumen
+from .facturas import ExtractorFacturas
 
 logger = logging.getLogger(__name__)
 
@@ -44,11 +45,18 @@ class ExtractorPagosProveedor(AbstractExtractor):
 
         # G4-01/G6-01: un pago a una nota credito no es un pago real: no se contabiliza.
         notas_credito = Factura.objects.filter(tipo=Factura.TipoFactura.NC).values("uuid")
+        # G6-04: una factura anulada por una nota credito TOTAL no se contabiliza (regla del
+        # usuario, ver ExtractorFacturas): su pago tampoco, o quedaria un debito al pasivo sin su
+        # factura y una salida de banco sin respaldo.
+        anuladas = Factura.objects.filter(
+            id__in=ExtractorFacturas._facturas_anuladas_por_notas()
+        ).values("uuid")
         pagos = (
             PagoProveedor.objects.filter(contabilizar=True)
             .exclude(id__in=hechos)
             .exclude(monto=0)
             .exclude(cuenta_pagar__factura_uuid__in=notas_credito)
+            .exclude(cuenta_pagar__factura_uuid__in=anuladas)
             .select_related("cuenta_pagar", "cuenta_pagar__proveedor")
             .order_by("fecha", "id")
         )
