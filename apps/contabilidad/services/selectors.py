@@ -996,6 +996,14 @@ def get_libro_diario_periodo(fecha_inicio: date, fecha_fin: date) -> dict:
     # Orden cronológico (Art. 48 Código de Comercio)
     documentos_ordenados = sorted(libro_diario, key=lambda x: (x.fecha, x.numero))
 
+    # Documentos de un ejercicio historico (anterior al corte de saldos iniciales): no se
+    # contabilizan, asi que no estan "pendientes" de nada.
+    from apps.core.ejercicios import pago_no_gestionado
+
+    for d in documentos_ordenados:
+        if d.estado_contable == "PENDIENTE" and pago_no_gestionado(d.fecha):
+            d.estado_contable = "ANTERIOR_AL_CORTE"
+
     # Clasificar por estado contable
     contabilizados = [d for d in documentos_ordenados if d.estado_contable == "CONTABILIZADO"]
     pendientes = [d for d in documentos_ordenados if d.estado_contable == "PENDIENTE"]
@@ -1027,6 +1035,9 @@ def get_libro_diario_periodo(fecha_inicio: date, fecha_fin: date) -> dict:
         "total_documentos": len(documentos_ordenados),
         "contabilizados": len(contabilizados),
         "pendientes": len(pendientes),
+        "anteriores_al_corte": sum(
+            1 for d in documentos_ordenados if d.estado_contable == "ANTERIOR_AL_CORTE"
+        ),
         "total_debe": str(total_debe),
         "total_haber": str(total_haber),
         "diferencia": str(abs(total_debe - total_haber)),

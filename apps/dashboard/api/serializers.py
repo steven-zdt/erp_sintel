@@ -112,6 +112,8 @@ class DashboardMetricasSerializer(serializers.Serializer):
     empresa_nombre = serializers.CharField()
     empresa_nit = serializers.CharField()
     fecha_actualizacion = serializers.DateTimeField()
+    # True en un periodo historico (2025): el pago de sus facturas no se gestiona.
+    periodo_historico = serializers.BooleanField(read_only=True, required=False)
     facturas = WidgetFacturasSerializer()
     inventario = WidgetInventarioSerializer()
     empleados = WidgetEmpleadosSerializer()

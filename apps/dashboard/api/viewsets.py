@@ -38,6 +38,11 @@ class DashboardViewSet(DashboardServiceMixin, ServiceErrorMixin, viewsets.ViewSe
         try:
             metricas = self.service_obtener_metricas()
             data = DashboardMetricasSerializer(metricas).data
+            # Periodo historico: el pago de sus facturas no se gestiona (no va en la cache,
+            # que se comparte por periodo, pero se calcula barato por peticion).
+            from apps.core.ejercicios import pagos_no_gestionados_activo
+
+            data["periodo_historico"] = pagos_no_gestionados_activo()
             # El total de nomina agrega salarios: VISOR no lo recibe (la cache es global).
             if get_rol(request.user) not in ("ADMIN", "OPERADOR") and data.get("empleados"):
                 data["empleados"]["total_nómina_mes"] = None

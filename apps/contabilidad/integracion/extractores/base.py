@@ -62,7 +62,7 @@ class DocumentoEnriquecido:
     cuentas_asignadas: list[CuentaAsignada] = field(default_factory=list)
 
     # Estado contable
-    estado_contable: str = "PENDIENTE"  # 'PENDIENTE' | 'CONTABILIZADO' | 'REVERTIDO'
+    estado_contable: str = "PENDIENTE"  # 'PENDIENTE' | 'CONTABILIZADO' | 'REVERTIDO' | 'ANTERIOR_AL_CORTE'
     asiento_uuid: str | None = None
     asiento_numero: str | None = None
 

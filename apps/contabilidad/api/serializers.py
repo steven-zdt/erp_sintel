@@ -994,6 +994,7 @@ class ResumenLibroDiarioSerializer(serializers.Serializer):
     total_documentos = serializers.IntegerField(read_only=True)
     contabilizados = serializers.IntegerField(read_only=True)
     pendientes = serializers.IntegerField(read_only=True)
+    anteriores_al_corte = serializers.IntegerField(read_only=True)
     total_debe = serializers.CharField(read_only=True)
     total_haber = serializers.CharField(read_only=True)
     diferencia = serializers.CharField(read_only=True)
