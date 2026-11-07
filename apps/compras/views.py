@@ -15,10 +15,10 @@ from decimal import Decimal
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q, Sum
-from django.utils import timezone
 from django.views.generic import TemplateView
 
 from apps.compras.services.selectors import OrdenCompraSelector
+from apps.core.ejercicios import fecha_referencia
 
 MESES = (
     "enero",
@@ -70,7 +70,7 @@ class OrdenCompraKpisView(LoginRequiredMixin, TemplateView):
                 "monto": agregados[f"{clave}_monto"] or cero,
             }
 
-        hoy = timezone.localdate()
+        hoy = fecha_referencia()
         mes_anterior = (hoy.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
 
         def comprado(fecha):

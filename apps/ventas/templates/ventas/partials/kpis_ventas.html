@@ -109,6 +109,11 @@
         res = { ok: r.ok, data: await r.json() };
       }
       if (!res.ok) return;
+      if (res.data && res.data.pagos_no_gestionados) {
+        var panel = document.getElementById('ventas-resumen-pago');
+        if (panel) { panel.innerHTML = '<div class="alert alert-secondary py-2 small mb-0" role="status"><i class="bi bi-archive me-1"></i><strong>Periodo histórico:</strong> el estado de pago de estas facturas no se gestiona en el ERP (el XML no dice si se cobraron). Se muestran solo para consulta.</div>'; }
+        return;
+      }
       var porEstado = (res.data && res.data.ventas && res.data.ventas.por_estado_pago) || {};
       ['NO_PAGADA', 'PAGO_PARCIAL', 'PAGADA'].forEach(function (e) { pintar(e, porEstado[e]); });
     } catch (e) {

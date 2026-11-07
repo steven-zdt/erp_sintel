@@ -14,9 +14,9 @@ from decimal import Decimal
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Sum
-from django.utils import timezone
 from django.views.generic import TemplateView
 
+from apps.core.ejercicios import fecha_referencia
 from apps.gastos.choices.categoria_contable import CATEGORIA_CONTABLE_CHOICES
 from apps.gastos.models import DocumentoSoporte
 from apps.gastos.services.selectors import DocumentoSelector
@@ -59,7 +59,7 @@ class GastoKpisView(LoginRequiredMixin, TemplateView):
         context["anulados"] = qs.filter(anulado=True).count()
         context["total_documentos"] = vigentes["n"] + context["anulados"]
 
-        hoy = timezone.localdate()
+        hoy = fecha_referencia()
         mes_anterior = (hoy.replace(day=1) - dt.timedelta(days=1)).replace(day=1)
         actual = _gastado_mes(hoy.year, hoy.month)
         anterior = _gastado_mes(mes_anterior.year, mes_anterior.month)
