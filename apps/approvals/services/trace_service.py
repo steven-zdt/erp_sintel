@@ -423,7 +423,19 @@ class ApprovalTraceService:
             "neto_total": str(agregados["neto_total"] or 0),
             "empleados_count": agregados["empleados_count"] or 0,
         }
-        dto["alerts"] = []
+        # G7-02 / G5-01: avisa ANTES de aprobar si se le pagaria a quien ya estaba retirado.
+        from apps.approvals.services.business_service import devengos_posteriores_al_retiro
+
+        dto["alerts"] = [
+            {
+                "nivel": "ROJO",
+                "mensaje": (
+                    f"{nombre} se retiro el {retiro:%d/%m/%Y} y este periodo le paga "
+                    f"{formatear_cop(neto)} con fecha {pago:%d/%m/%Y}."
+                ),
+            }
+            for nombre, retiro, pago, neto in devengos_posteriores_al_retiro(periodo.devengos.all())
+        ]
         return dto
 
     @staticmethod
@@ -457,4 +469,19 @@ class ApprovalTraceService:
         }
         if devengo.anulado:
             dto["alerts"] = ["El devengo esta anulado."]
+        else:
+            from apps.approvals.services.business_service import devengos_posteriores_al_retiro
+
+            dto["alerts"] = [
+                {
+                    "nivel": "ROJO",
+                    "mensaje": (
+                        f"{nombre} se retiro el {retiro:%d/%m/%Y} y este pago es del "
+                        f"{pago:%d/%m/%Y}."
+                    ),
+                }
+                for nombre, retiro, pago, _neto in devengos_posteriores_al_retiro(
+                    type(devengo).objects.filter(pk=devengo.pk)
+                )
+            ]
         return dto

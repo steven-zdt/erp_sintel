@@ -310,16 +310,51 @@ def _snapshot_pago_nomina(periodo) -> dict:
         "fecha_pago": periodo.fecha_pago.isoformat() if periodo.fecha_pago else None,
         "empleados_count": agregados["empleados_count"] or 0,
         "neto_total": str(agregados["neto_total"] or 0),
+        "retirados_con_pago": len(devengos_posteriores_al_retiro(periodo.devengos.all())),
     }
 
 
+def devengos_posteriores_al_retiro(devengos) -> list:
+    """G7-02 / G5-01: devengos (no anulados) cuya fecha de pago es posterior al retiro del
+    colaborador. Devuelve [(nombre, fecha_retiro, fecha_pago, neto), ...] ordenado por nombre."""
+    filas = []
+    for dev in devengos.filter(anulado=False, empleado__fecha_retiro__isnull=False).select_related(
+        "empleado"
+    ):
+        if dev.fecha_pago and dev.fecha_pago > dev.empleado.fecha_retiro:
+            filas.append(
+                (
+                    dev.empleado.nombre_completo,
+                    dev.empleado.fecha_retiro,
+                    dev.fecha_pago,
+                    dev.neto_pagar or Decimal("0"),
+                )
+            )
+    return sorted(filas, key=lambda f: (f[0], f[2]))
+
+
+def _prioridad_nomina(total, fecha_pago, con_retirados: bool) -> str:
+    """G7-02: la prioridad de un pago de nomina depende del monto y de la urgencia (antes era ALTA
+    siempre y no distinguia nada). ALTA: un retirado cobraria despues de su retiro, monto >= $20 M,
+    o pago vencido / en 3 dias o menos. MEDIA: monto >= $5 M o pago en 7 dias o menos. Si no, BAJA."""
+    from django.utils import timezone
+
+    dias = (fecha_pago - timezone.localdate()).days if fecha_pago else None
+    if con_retirados or total >= Decimal("20000000") or (dias is not None and dias <= 3):
+        return SolicitudAprobacion.Prioridad.ALTA
+    if total >= Decimal("5000000") or (dias is not None and dias <= 7):
+        return SolicitudAprobacion.Prioridad.MEDIA
+    return SolicitudAprobacion.Prioridad.BAJA
+
+
 def _calcular_prioridad_pago_nomina(periodo) -> str:
-    """Nomina es dinero a empleados -- se trata siempre como ALTA
-    prioridad independientemente del valor (a diferencia de Cotizacion/
-    OrdenCompra, aqui no hay un umbral razonable por monto: un periodo de
-    $500.000 para 2 empleados es igual de sensible en tiempo que uno de
-    $50.000.000 para 200)."""
-    return SolicitudAprobacion.Prioridad.ALTA
+    from django.db.models import Sum
+
+    devengos = periodo.devengos.filter(anulado=False)
+    total = devengos.aggregate(t=Sum("neto_pagar"))["t"] or Decimal("0")
+    return _prioridad_nomina(
+        total, periodo.fecha_pago, bool(devengos_posteriores_al_retiro(periodo.devengos.all()))
+    )
 
 
 def _resolver_pago_nomina_individual(objeto_uuid):
@@ -360,9 +395,12 @@ def _snapshot_pago_nomina_individual(devengo) -> dict:
 
 
 def _calcular_prioridad_pago_nomina_individual(devengo) -> str:
-    """Mismo criterio que _calcular_prioridad_pago_nomina(): dinero a un
-    empleado siempre es prioridad ALTA, sin umbral por monto."""
-    return SolicitudAprobacion.Prioridad.ALTA
+    """Mismo criterio que _calcular_prioridad_pago_nomina() (monto + urgencia + retiro)."""
+    return _prioridad_nomina(
+        devengo.neto_pagar or Decimal("0"),
+        devengo.fecha_pago,
+        bool(devengos_posteriores_al_retiro(type(devengo).objects.filter(pk=devengo.pk))),
+    )
 
 
 def _resolver_proyecto_inicio(objeto_uuid):
