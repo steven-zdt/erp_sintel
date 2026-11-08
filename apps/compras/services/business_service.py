@@ -1170,6 +1170,12 @@ class OrdenCompraBusinessService:
             requisicion=requisicion,
             monto_asignado=orden.total,
         )
+        # G4-02: todos los items nacen ordenados, asi que la requisicion queda ATENDIDA.
+        from apps.compras.requisiciones.services.business_service import (
+            RequisicionCompraBusinessService,
+        )
+
+        RequisicionCompraBusinessService.recalcular_estado(requisicion)
 
         logger.info(
             "[ComprasBS] Orden id=%s y Requisicion id=%s creadas por migracion desde Factura id=%s.",

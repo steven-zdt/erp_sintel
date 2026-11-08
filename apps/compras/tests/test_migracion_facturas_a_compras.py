@@ -72,7 +72,8 @@ class CrearRequisicionYOrdenDesdeFacturaCompraTests(SintelTestCase):
         self.assertEqual(orden.items.count(), 1)
 
         requisicion = orden.requisiciones_vinculadas.get().requisicion
-        self.assertEqual(requisicion.estado, RequisicionCompra.Estado.APROBADA)
+        # G4-02: todos los items nacen ordenados -> ATENDIDA, no "lista para ordenar".
+        self.assertEqual(requisicion.estado, RequisicionCompra.Estado.ATENDIDA)
         self.assertIsNone(requisicion.cliente)
         self.assertIsNone(requisicion.plantilla)
         self.assertEqual(requisicion.items.count(), 1)

@@ -341,6 +341,9 @@ class RequisicionCompraViewSet(
                 origen_list = getattr(req, "_cotizacion_origen_list", [])
                 origen = origen_list[0] if origen_list else None
                 saldo = ProcurementBudgetControlService.obtener_saldo_requisicion(req)
+                # G10-01: sin saldo no hay nada que vincular a una orden.
+                if saldo <= 0:
+                    continue
                 data.append(
                     {
                         "uuid": str(req.uuid),
