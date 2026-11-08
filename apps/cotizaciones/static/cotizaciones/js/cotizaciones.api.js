@@ -77,6 +77,7 @@
     generarPdfUrl:  function (uuid) { return BASE + '/' + uuid + '/generar-pdf/'; },
     aprobarUrl:     function (uuid) { return BASE + '/' + uuid + '/aprobar/'; },
     rechazarUrl:    function (uuid) { return BASE + '/' + uuid + '/rechazar/'; },
+    convertirProyectoUrl: function (uuid) { return BASE + '/' + uuid + '/convertir-a-proyecto/'; },
 
     // URLs Configuracion
     configuracionUrl: BASE + '/configuracion/',

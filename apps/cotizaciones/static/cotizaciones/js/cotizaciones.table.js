@@ -151,6 +151,11 @@
       html += '<button class="btn btn-outline-danger btn-reject-cotizacion" data-uuid="' + u + '" title="El cliente la rechazó" aria-label="Marcar como rechazada"><i class="bi bi-x-circle"></i></button>';
     }
 
+    // G8-01: una cotizacion APROBADA con servicios se convierte en proyecto desde la pantalla.
+    if (estado === 'APROBADA') {
+      html += '<button class="btn btn-outline-primary btn-proyecto-cotizacion solo-admin" data-uuid="' + u + '" title="Crear proyecto con los servicios" aria-label="Crear proyecto"><i class="bi bi-kanban"></i></button>';
+    }
+
     // Eliminar: solo BORRADOR/ENVIADA (APROBADA/RECHAZADA/ARCHIVADA nunca admiten hard delete).
     if (estado === 'BORRADOR' || estado === 'ENVIADA') {
       html += '<button class="btn btn-outline-danger btn-delete-cotizacion solo-admin" data-uuid="' + u + '" title="Eliminar" aria-label="Eliminar cotización"><i class="bi bi-trash"></i></button>';
@@ -303,6 +308,9 @@
         return;
       } else if (btn.classList.contains('btn-reject-cotizacion')) {
         w.Sintel.Cotizaciones.ui.confirmarRechazar(uuid);
+        return;
+      } else if (btn.classList.contains('btn-proyecto-cotizacion')) {
+        w.Sintel.Cotizaciones.ui.confirmarCrearProyecto(uuid);
         return;
       }
 

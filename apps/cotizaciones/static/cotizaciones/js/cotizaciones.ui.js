@@ -282,6 +282,40 @@
   }
 
   /**
+   * G8-01: APROBADA -> Proyecto (items SERVICIO). Idempotente en el servidor: repetirlo devuelve
+   * el mismo proyecto.
+   */
+  function confirmarCrearProyecto(uuid) {
+    var api = w.Sintel.Cotizaciones.api;
+    if (!api) return;
+    var crear = function () {
+      var headers = typeof api.getHeaders === 'function' ? api.getHeaders() : { 'Content-Type': 'application/json' };
+      fetch(api.convertirProyectoUrl(uuid), { method: 'POST', headers: headers, credentials: 'same-origin', body: '{}' })
+        .then(function (r) {
+          return r.json().catch(function () { return {}; }).then(function (data) {
+            if (!r.ok) throw data;
+            return data;
+          });
+        })
+        .then(function (data) {
+          if (w.UIManager && typeof w.UIManager.notifySuccess === 'function') {
+            w.UIManager.notifySuccess('Proyecto ' + (data.codigo || '') + ' listo. Lo encuentras en el módulo Proyectos.');
+          }
+        })
+        .catch(function (err) {
+          console.error(MOD + ' Error creando proyecto:', err);
+          if (w.UIManager && typeof w.UIManager.handleError === 'function') w.UIManager.handleError(err);
+        });
+    };
+    if (w.UIManager && typeof w.UIManager.confirm === 'function') {
+      w.UIManager.confirm('Se creará un proyecto con los servicios de esta cotización (si ya existe, se reutiliza).', 'Crear proyecto?')
+        .then(function (ok) { if (ok) crear(); });
+    } else if (w.confirm('Crear proyecto con los servicios de esta cotizacion?')) {
+      crear();
+    }
+  }
+
+  /**
    * Rechazar (ENVIADA -> RECHAZADA) -- exige un motivo (concepto de por
    * que no se aplico), guardado en CotizacionHistorialEstado.motivo via
    * cambiar_estado(). Usa SweetAlert2 (input: 'textarea') cuando esta
@@ -370,7 +404,8 @@
     ejecutarEliminar: ejecutarEliminar,
     confirmarEnviar: confirmarEnviar,
     confirmarAprobar: confirmarAprobar,
-    confirmarRechazar: confirmarRechazar
+    confirmarRechazar: confirmarRechazar,
+    confirmarCrearProyecto: confirmarCrearProyecto
   };
 
 })(window, document);
