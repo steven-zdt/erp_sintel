@@ -731,13 +731,27 @@ class NominaSummarySelector:
         hoy = fecha_referencia()
         mes_actual = hoy.strftime("%Y-%m")
 
+        # G5-02: "con nomina pagada" = colaboradores DISTINTOS con devengo PAGADO (con quincenas
+        # un colaborador tiene varios devengos; uno en borrador o aprobado no cuenta como pagado).
+        # Si el mes en curso no tiene nada pagado se muestra el ultimo mes con pagos y se marca.
+        pagados = Devengo.objects.filter(anulado=False, estado_pago="PAGADO")
+        mes_ref = mes_actual
+        if not pagados.filter(periodo_mes=mes_actual).exists():
+            ultimo = pagados.order_by("-periodo_mes").values_list("periodo_mes", flat=True).first()
+            mes_ref = ultimo or mes_actual
         qs_mes = Devengo.objects.filter(periodo_mes=mes_actual, anulado=False).only(
             "id", "neto_pagar"
         )
+        qs_pagado = pagados.filter(periodo_mes=mes_ref)
 
-        totales = qs_mes.aggregate(
-            total_neto=Coalesce(Sum("neto_pagar"), Decimal("0.00")), count_pagos=Count("id")
+        totales = qs_pagado.aggregate(
+            total_neto=Coalesce(Sum("neto_pagar"), Decimal("0.00")),
+            count_pagos=Count("empleado_id", distinct=True),
         )
+
+        # Nomina atrasada: ya no hay un periodo que cubra hasta hoy.
+        ultimo_periodo = PeriodoNomina.objects.order_by("-fecha_fin").only("fecha_fin").first()
+        atrasada = bool(ultimo_periodo and ultimo_periodo.fecha_fin < hoy)
 
         qs_emp = Empleado.objects.all().only("id", "estado")
         activos = qs_emp.filter(estado="ACTIVO").count()
@@ -750,6 +764,15 @@ class NominaSummarySelector:
             "empleados_retirados": retirados,
             "total_nomina_mes": str(totales["total_neto"]),
             "empleados_pagados": totales["count_pagos"],
+            "mes_referencia": mes_ref,
+            "mes_referencia_es_ultimo_pagado": mes_ref != mes_actual,
+            "nomina_atrasada": atrasada,
+            "nomina_atrasada_detalle": (
+                f"El ultimo periodo de nomina termino el {ultimo_periodo.fecha_fin:%d/%m/%Y}: "
+                f"falta abrir el periodo en curso."
+                if atrasada
+                else ""
+            ),
             # Distintos: con quincenas un empleado tiene varios devengos en el mes.
             "empleados_con_devengo": qs_mes.values("empleado_id").distinct().count(),
         }

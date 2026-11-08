@@ -178,6 +178,17 @@
                 if (totalEmpEl) totalEmpEl.textContent = data.total_empleados || 0;
                 if (activosEl) activosEl.textContent = data.empleados_activos || 0;
                 if (nominasEl) nominasEl.textContent = data.empleados_pagados || 0;
+                // G5-02: mes de referencia (ultimo pagado si el actual no tiene) y aviso de atraso.
+                const subNom = document.getElementById('total-nominas-sub');
+                const subCosto = document.getElementById('costo-nomina-sub');
+                const mesTxt = data.mes_referencia ? ' · ' + data.mes_referencia : '';
+                if (subNom) subNom.textContent = 'Ya recibieron su pago' + (data.mes_referencia_es_ultimo_pagado ? mesTxt + ' (último mes pagado)' : '');
+                if (subCosto) {
+                    subCosto.textContent = data.nomina_atrasada
+                        ? data.nomina_atrasada_detalle
+                        : 'Lo que cuesta este mes' + (data.mes_referencia_es_ultimo_pagado ? mesTxt + ' (último mes pagado)' : '');
+                    subCosto.classList.toggle('text-danger', !!data.nomina_atrasada);
+                }
                 if (costoEl) {
                     const val = parseFloat(data.total_nomina_mes) || 0;
                     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
