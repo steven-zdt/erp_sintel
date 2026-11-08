@@ -1159,6 +1159,7 @@ class PeriodoNominaSerializer(NormalizationMixin, serializers.ModelSerializer):
     """
 
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
+    nombre = serializers.CharField(read_only=True)
     creado_por_nombre = serializers.SerializerMethodField()
     aprobado_por_nombre = serializers.SerializerMethodField()
     pagado_por_nombre = serializers.SerializerMethodField()
@@ -1184,6 +1185,7 @@ class PeriodoNominaSerializer(NormalizationMixin, serializers.ModelSerializer):
             "id",
             "uuid",
             "periodo_mes",
+            "nombre",
             "fecha_inicio",
             "fecha_fin",
             "fecha_pago",
@@ -1238,6 +1240,23 @@ class PeriodoNominaSerializer(NormalizationMixin, serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"fecha_fin": "La fecha de fin no puede ser anterior a la fecha de inicio."}
             )
+        # G5-03: una 2a quincena (inicia el dia 16) termina SIEMPRE el ultimo dia del mes; enero y
+        # marzo se habian creado hasta el 30 y dejaban el 31 sin cubrir.
+        ini_ef = fecha_inicio or getattr(self.instance, "fecha_inicio", None)
+        fin_ef = fecha_fin or getattr(self.instance, "fecha_fin", None)
+        if ini_ef and fin_ef and ini_ef.day == 16:
+            import calendar
+
+            ultimo = calendar.monthrange(ini_ef.year, ini_ef.month)[1]
+            if (fin_ef.year, fin_ef.month, fin_ef.day) != (ini_ef.year, ini_ef.month, ultimo):
+                raise serializers.ValidationError(
+                    {
+                        "fecha_fin": (
+                            f"La segunda quincena debe terminar el ultimo dia del mes "
+                            f"({ultimo:02d}/{ini_ef.month:02d}/{ini_ef.year})."
+                        )
+                    }
+                )
         # Auditoria 2026-10-09: nada ataba "periodo_mes" (texto libre YYYY-MM,
         # formulario independiente en offcanvas_crear_periodo.html) a
         # fecha_inicio -- se pudo crear en produccion un periodo real con

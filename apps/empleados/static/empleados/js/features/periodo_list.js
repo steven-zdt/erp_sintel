@@ -113,7 +113,7 @@
     }
 
     var COLUMNS = [
-        { data: 'periodo_mes', title: 'Período', render: function (v) { return renderPeriodo(v); } },
+        { data: 'periodo_mes', title: 'Período', render: function (v, type, row) { return renderPeriodo((row && row.nombre) || v); } },
         { data: null, title: 'Del…al', orderable: false, render: renderVigencia },
         { data: 'fecha_pago', title: 'Se paga', render: function (v) { return renderFechaPago(v); } },
         { data: 'empleados_count', title: 'Colaboradores', orderable: false, render: function (v) { return renderEmpleadosCount(v); } },

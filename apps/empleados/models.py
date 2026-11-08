@@ -837,6 +837,23 @@ class PeriodoNomina(BaseModel):
             )
         ]
 
+    @property
+    def nombre(self) -> str:
+        """G5-03: nombre que distingue la quincena ("2026-09 · 1ª quincena")."""
+        import calendar
+
+        ini, fin = self.fecha_inicio, self.fecha_fin
+        if not ini or not fin:
+            return self.periodo_mes
+        ultimo = calendar.monthrange(ini.year, ini.month)[1]
+        if ini.day == 1 and fin.day == ultimo and fin.month == ini.month:
+            return f"{self.periodo_mes} · mes completo"
+        if ini.day == 1 and fin.day == 15 and fin.month == ini.month:
+            return f"{self.periodo_mes} · 1ª quincena"
+        if ini.day == 16 and fin.month == ini.month:
+            return f"{self.periodo_mes} · 2ª quincena"
+        return f"{self.periodo_mes} · {ini:%d/%m} al {fin:%d/%m}"
+
     def __str__(self):
         return f"Período {self.periodo_mes} ({self.get_estado_display()})"
 
