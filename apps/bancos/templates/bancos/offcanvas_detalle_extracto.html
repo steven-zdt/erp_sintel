@@ -91,7 +91,7 @@
         <span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Procesado</span>
       {% else %}
         <span class="erp-badge erp-badge--pending"><i class="bi bi-hourglass-split"></i>Por procesar</span>
-        <button class="btn btn-sm btn-primary" id="btn-procesar-extracto-detalle" data-uuid="{{ extracto.uuid }}">
+        <button class="solo-escritura btn btn-sm btn-primary" id="btn-procesar-extracto-detalle" data-uuid="{{ extracto.uuid }}">
           <i class="bi bi-cpu me-1"></i>Procesar extracto
         </button>
       {% endif %}
@@ -340,10 +340,10 @@
 
           {# Acciones #}
           <div class="d-flex gap-2 pt-2 border-top">
-            <button class="btn btn-outline-danger btn-sm" id="btn-quitar-vinculo">
+            <button class="solo-escritura btn btn-outline-danger btn-sm" id="btn-quitar-vinculo">
               <i class="bi bi-x-circle me-1"></i>Quitar
             </button>
-            <button class="btn btn-primary btn-sm flex-fill fw-semibold" id="btn-guardar-vinculo">
+            <button class="solo-escritura btn btn-primary btn-sm flex-fill fw-semibold" id="btn-guardar-vinculo">
               <i class="bi bi-link-45deg me-1"></i>Guardar vínculo rápido
             </button>
           </div>
@@ -353,7 +353,7 @@
             <div class="conc-step-header">
               <span class="conc-step-num">5</span>
               <span class="conc-step-label">Repartir el movimiento (varios conceptos)</span>
-              <button type="button" class="btn btn-xs btn-outline-secondary ms-auto" id="btn-sugerencias"
+              <button type="button" class="solo-escritura btn btn-xs btn-outline-secondary ms-auto" id="btn-sugerencias"
                       style="font-size:.65rem;padding:2px 8px;">
                 <i class="bi bi-magic me-1"></i>Sugerir
               </button>
@@ -407,7 +407,7 @@
               <input type="text" id="apl-notas" class="form-control form-control-sm mb-1"
                      placeholder="Notas (opcional)" style="font-size:.75rem;">
               <input type="hidden" id="apl-referencia-uuid">
-              <button class="btn btn-outline-primary btn-sm w-100" id="btn-agregar-aplicacion" style="font-size:.75rem;">
+              <button class="solo-escritura btn btn-outline-primary btn-sm w-100" id="btn-agregar-aplicacion" style="font-size:.75rem;">
                 <i class="bi bi-plus-lg me-1"></i>Agregar aplicación
               </button>
               <div id="apl-feedback" class="d-none mt-1" style="font-size:.72rem;"></div>

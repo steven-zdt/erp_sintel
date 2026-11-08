@@ -87,7 +87,7 @@
             {% endif %}
           </div>
           {% if venta.estado != 'ANULADA' %}
-          <button type="button" class="btn btn-outline-secondary btn-sm"
+          <button type="button" class="solo-escritura btn btn-outline-secondary btn-sm"
                   data-venta-factura-action="cambiar">
             <i class="bi bi-arrow-repeat me-1"></i>Cambiar factura
           </button>
@@ -97,7 +97,7 @@
 
         {% if venta.estado != 'ANULADA' %}
         <div id="venta-factura-buscador" class="{% if venta.factura_asociada %}d-none{% endif %}">
-          <button type="button" class="btn btn-outline-primary btn-sm mb-2"
+          <button type="button" class="solo-escritura btn btn-outline-primary btn-sm mb-2"
                   id="venta-factura-buscar-toggle"
                   data-venta-factura-action="mostrar-buscador">
             <i class="bi bi-search me-1"></i>Vincular factura existente
@@ -143,12 +143,12 @@
                        id="venta-pago-monto" placeholder="0.00">
               </div>
               <div class="col-md-4">
-                <button type="button" class="btn btn-outline-success btn-sm w-100" id="btn-venta-abonar">
+                <button type="button" class="solo-escritura btn btn-outline-success btn-sm w-100" id="btn-venta-abonar">
                   <i class="bi bi-cash me-1"></i>Abonar
                 </button>
               </div>
               <div class="col-md-4">
-                <button type="button" class="btn btn-success btn-sm w-100" id="btn-venta-pagar-completo"
+                <button type="button" class="solo-escritura btn btn-success btn-sm w-100" id="btn-venta-pagar-completo"
                         {% if venta.factura_asociada.saldo <= 0 %}disabled{% endif %}>
                   <i class="bi bi-check2-all me-1"></i>Pagar completamente
                 </button>
@@ -213,12 +213,12 @@
               data-bs-dismiss="offcanvas">Cerrar</button>
       {% if venta.estado == 'BORRADOR' %}
         {% comment %}V-2 (2026-09-12): "Editar" no existia -- abre el mismo offcanvas de Crear, en modo edicion (ver render-offcanvas/editar).{% endcomment %}
-        <button type="button" class="btn btn-outline-primary btn-sm"
+        <button type="button" class="solo-escritura btn btn-outline-primary btn-sm"
                 data-venta-action="editar"
                 data-venta-uuid="{{ venta.uuid }}">
           <i class="bi bi-pencil-square me-1"></i>Editar
         </button>
-        <button type="button" class="btn btn-danger btn-sm"
+        <button type="button" class="solo-escritura btn btn-danger btn-sm"
                 data-venta-action="anular"
                 data-venta-uuid="{{ venta.uuid }}">
           <i class="bi bi-x-circle me-1"></i>Anular

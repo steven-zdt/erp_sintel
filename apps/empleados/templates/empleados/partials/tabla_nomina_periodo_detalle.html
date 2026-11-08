@@ -19,7 +19,7 @@
       {# periodo se hace SIEMPRE via PeriodoDetail (busqueda + Calcular     #}
       {# nomina, ya construido y protegido contra duplicados) -- este boton #}
       {# abre esa misma pantalla, nunca una segunda implementacion.         #}
-      <button type="button" class="btn btn-sm btn-outline-primary btn-agregar-empleado-periodo"
+      <button type="button" class="solo-escritura btn btn-sm btn-outline-primary btn-agregar-empleado-periodo"
               data-periodo-uuid="{{ periodo.uuid }}" title="Agregar empleado pendiente a este período">
         <i class="bi bi-person-plus me-1"></i>Agregar colaborador
         {% if pendientes_count %}<span class="erp-badge erp-badge--pending ms-1" title="Sin liquidar">{{ pendientes_count }}</span>{% endif %}

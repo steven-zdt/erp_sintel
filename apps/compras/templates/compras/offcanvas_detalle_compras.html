@@ -191,7 +191,7 @@
                         <div class="text-muted small">Monto asignado: {{  vinculo.monto_asignado|currency_cop }}</div>
                     </div>
                     {% if instance.estado == 'BORRADOR' or instance.estado == 'PENDIENTE' %}
-                    <button type="button" class="btn btn-outline-danger btn-sm" data-compra-requisicion-action="quitar" data-requisicion-uuid="{{ vinculo.requisicion.uuid }}" data-requisicion-numero="{{ vinculo.requisicion.numero_documento }}">
+                    <button type="button" class="solo-escritura btn btn-outline-danger btn-sm" data-compra-requisicion-action="quitar" data-requisicion-uuid="{{ vinculo.requisicion.uuid }}" data-requisicion-numero="{{ vinculo.requisicion.numero_documento }}">
                         <i class="bi bi-x-lg"></i>
                     </button>
                     {% endif %}
@@ -203,7 +203,7 @@
 
             {% if instance.estado == 'BORRADOR' or instance.estado == 'PENDIENTE' %}
             <div id="compra-requisicion-buscador">
-                <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-requisicion-action="mostrar-buscador">
+                <button type="button" class="solo-escritura btn btn-outline-primary btn-sm mb-2" data-compra-requisicion-action="mostrar-buscador">
                     <i class="bi bi-search me-1"></i>Vincular requisición existente
                 </button>
                 <div id="compra-requisicion-buscador-panel" class="d-none border rounded p-2 bg-light">
@@ -248,7 +248,7 @@
                     {% endwith %}
                 </div>
                 {% if instance.estado != 'ANULADA' %}
-                <button type="button" class="btn btn-outline-secondary btn-sm" data-compra-factura-action="cambiar">
+                <button type="button" class="solo-escritura btn btn-outline-secondary btn-sm" data-compra-factura-action="cambiar">
                     <i class="bi bi-arrow-repeat me-1"></i>Cambiar factura
                 </button>
                 {% endif %}
@@ -280,12 +280,12 @@
                                        id="compra-pago-monto" placeholder="0.00">
                             </div>
                             <div class="col-md-4">
-                                <button type="button" class="btn btn-outline-success btn-sm w-100" id="btn-compra-abonar">
+                                <button type="button" class="solo-escritura btn btn-outline-success btn-sm w-100" id="btn-compra-abonar">
                                     <i class="bi bi-cash me-1"></i>Abonar
                                 </button>
                             </div>
                             <div class="col-md-4">
-                                <button type="button" class="btn btn-success btn-sm w-100" id="btn-compra-pagar-completo"
+                                <button type="button" class="solo-escritura btn btn-success btn-sm w-100" id="btn-compra-pagar-completo"
                                         {% if instance.factura_asociada.saldo <= 0 %}disabled{% endif %}>
                                     <i class="bi bi-check2-all me-1"></i>Pagar completamente
                                 </button>
@@ -298,7 +298,7 @@
 
             {% if instance.estado != 'ANULADA' %}
             <div id="compra-factura-buscador" class="{% if instance.factura_asociada %}d-none{% endif %}">
-                <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-factura-action="mostrar-buscador">
+                <button type="button" class="solo-escritura btn btn-outline-primary btn-sm mb-2" data-compra-factura-action="mostrar-buscador">
                     <i class="bi bi-search me-1"></i>Vincular factura existente
                 </button>
                 <div id="compra-factura-buscador-panel" class="d-none border rounded p-2 bg-light">
@@ -385,7 +385,7 @@
             <div>
                 {# Botones de acciones según estado #}
                 {% if instance.estado == 'BORRADOR' %}
-                    <button type="button" class="btn btn-warning btn-sm btn-cambiar-estado" data-estado="PENDIENTE" data-uuid="{{ instance.uuid }}">
+                    <button type="button" class="solo-escritura btn btn-warning btn-sm btn-cambiar-estado" data-estado="PENDIENTE" data-uuid="{{ instance.uuid }}">
                         <i class="bi bi-clock me-1"></i>Enviar a Aprobación
                     </button>
                 {% elif instance.estado == 'PENDIENTE' %}
@@ -401,7 +401,7 @@
                         <i class="bi bi-hourglass-split me-1"></i>Esperando autorización del administrador
                         (<a href="/workspace/#dashboard" target="_blank">Centro de Aprobaciones</a>)
                     </span>
-                    <button type="button" class="btn btn-danger btn-sm btn-cambiar-estado" data-estado="ANULADA" data-uuid="{{ instance.uuid }}">
+                    <button type="button" class="solo-escritura btn btn-danger btn-sm btn-cambiar-estado" data-estado="ANULADA" data-uuid="{{ instance.uuid }}">
                         <i class="bi bi-x-circle me-1"></i>Anular
                     </button>
                 {% elif instance.estado == 'APROBADA' %}
@@ -413,7 +413,7 @@
                     boton siempre devolvia 400 transicion_invalida. Reintroducir solo cuando exista
                     una UI real de Recepciones que llame a ese flujo.
                     {% endcomment %}
-                    <button type="button" class="btn btn-danger btn-sm btn-cambiar-estado" data-estado="ANULADA" data-uuid="{{ instance.uuid }}">
+                    <button type="button" class="solo-escritura btn btn-danger btn-sm btn-cambiar-estado" data-estado="ANULADA" data-uuid="{{ instance.uuid }}">
                         <i class="bi bi-x-circle me-1"></i>Anular
                     </button>
                 {% elif instance.estado == 'PARCIAL' %}
