@@ -16,7 +16,7 @@ def _hoy():
     lo que rompe DRF DateField.to_representation() en la respuesta de un
     POST justo despues de crear (AssertionError: Expected a date, but got a
     datetime). Mismo bug y mismo fix que Cotizacion.fecha_emision."""
-    return timezone.now().date()
+    return timezone.localdate()
 
 
 class TimeStampedModel(BaseModel):

@@ -445,7 +445,7 @@ class CuentasPagarSelector:
             qs = qs.filter(estado_pago=estado_factura)
 
         if vencidas:
-            hoy = timezone.now().date()
+            hoy = timezone.localdate()
             qs = qs.filter(payment_due_date__lt=hoy).exclude(estado_pago="PAGADA")
 
         return qs.order_by("payment_due_date", "-fecha_emision")
@@ -663,7 +663,7 @@ class CuentasPagarSelector:
             estado_factura = mapa_inverso.get(estado_pago, estado_pago)
             filas = [r for r in filas if r.estado_pago == estado_factura]
         if vencidas:
-            hoy = timezone.now().date()
+            hoy = timezone.localdate()
             filas = [r for r in filas if r.payment_due_date and r.payment_due_date < hoy]
 
         def _a_fecha(valor):
@@ -768,7 +768,7 @@ class CuentasPagarSelector:
         if vencidas:
             from django.utils import timezone
 
-            qs = qs.filter(fecha_vencimiento__lt=timezone.now().date()).exclude(
+            qs = qs.filter(fecha_vencimiento__lt=timezone.localdate()).exclude(
                 estado_pago="PAGADA"
             )
         return qs.order_by("fecha_vencimiento")
@@ -805,7 +805,7 @@ class CuentasPagarSelector:
         """
         from django.utils import timezone
 
-        hoy = timezone.now().date()
+        hoy = timezone.localdate()
         PENDIENTE = ("SIN_PAGO", "PARCIAL")
 
         # Query principal — todos los KPIs en una sola pasada.

@@ -121,7 +121,7 @@ class CotizacionService:
     @classmethod
     def _build_header_fields(cls, configuracion, datos, reglas=None):
         dias_validez = int(getattr(configuracion, "dias_validez", 15) or 15)
-        fecha_emision = cls._get_payload_value(datos, "fecha_emision", timezone.now().date())
+        fecha_emision = cls._get_payload_value(datos, "fecha_emision", timezone.localdate())
         fecha_vencimiento = fecha_emision + timedelta(days=dias_validez)
 
         tipo_default = getattr(configuracion, "tipo_cotizacion_default", "MIXTO")
@@ -832,7 +832,7 @@ class CotizacionService:
         venta = VentaCRUDService.crear_venta(
             cliente=cotizacion.cliente,
             data={
-                "fecha_emision": timezone.now().date(),
+                "fecha_emision": timezone.localdate(),
                 "observaciones": (
                     f"Generada desde Cotizacion "
                     f"{cotizacion.codigo_unico or cotizacion.numero_cotizacion}."

@@ -395,7 +395,7 @@ class EmpleadoBusinessService:
         count = contratos_activos.count()
 
         if count > 0:
-            hoy = timezone.now().date()
+            hoy = timezone.localdate()
             contratos_activos.update(estado="INACTIVO", activo=False, fecha_fin=hoy)
             logger.info(
                 f"[EmpleadoBusiness] Cancelados {count} contratos del empleado {empleado.id}"
@@ -758,10 +758,10 @@ class DevengoBusinessService:
 
             fecha_pago = data.get("fecha_pago")
             if not fecha_pago:
-                fecha_pago = timezone.now().date()
+                fecha_pago = timezone.localdate()
             elif isinstance(fecha_pago, str):
                 parsed = _parse_date(fecha_pago)
-                fecha_pago = parsed if parsed else timezone.now().date()
+                fecha_pago = parsed if parsed else timezone.localdate()
             elif isinstance(fecha_pago, datetime):
                 fecha_pago = fecha_pago.date()
 
@@ -1181,7 +1181,7 @@ class DevengoBusinessService:
             devengo,
             "PAGADO",
             pagado_por=pagado_por,
-            fecha_pago_real=fecha_pago_real or timezone.now().date(),
+            fecha_pago_real=fecha_pago_real or timezone.localdate(),
         )
 
 
@@ -1564,7 +1564,7 @@ class PeriodoNominaBusinessService:
             periodo,
             "PAGADO",
             pagado_por=pagado_por,
-            fecha_pago_real=fecha_pago_real or timezone.now().date(),
+            fecha_pago_real=fecha_pago_real or timezone.localdate(),
         )
 
     @staticmethod

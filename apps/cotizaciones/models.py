@@ -21,7 +21,7 @@ def _hoy():
     que CotizacionService._build_header_fields() ya usa cuando el payload
     no trae una fecha (ver models.py, hallazgo real auditoria REL
     Cotizaciones, 2026-08-26)."""
-    return timezone.now().date()
+    return timezone.localdate()
 
 
 class Producto(BaseModel):
@@ -178,7 +178,7 @@ class Cotizacion(BaseModel):
     plantilla_snapshot = models.JSONField(null=True, blank=True, editable=False)
     # NO auto_now_add: CotizacionService._build_header_fields() siempre
     # calcula y pasa fecha_emision explicitamente (payload o
-    # timezone.now().date() por defecto) -- con auto_now_add=True, Django
+    # timezone.localdate() por defecto) -- con auto_now_add=True, Django
     # ignoraba ese valor en el INSERT y usaba timezone.now() sin importar
     # lo que el service calculara (bug real encontrado en auditoria REL
     # Cotizaciones, FASE 0/6, 2026-08-26). default= (no auto_now_add) deja
