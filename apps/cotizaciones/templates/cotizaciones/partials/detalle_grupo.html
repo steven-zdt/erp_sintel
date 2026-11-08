@@ -22,7 +22,7 @@
                     <tr data-tipo="{{ tipo }}" data-subtotal="{{ item.subtotal_linea|stringformat:'.2f' }}">
                         <td class="text-wrap">{{ item.descripcion }}</td>
                         <td class="text-end erp-num">{{ item.cantidad|floatformat:"-2" }}</td>
-                        <td class="text-end erp-num fw-medium">${{ item.subtotal_linea|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num fw-medium">{% if item.subtotal_linea %}${{ item.subtotal_linea|floatformat:"0g" }}{% else %}<span class="text-muted fw-normal" title="Sin valor propio: va incluido en otra linea de la cotizacion">Incluido</span>{% endif %}</td>
                     </tr>
                     {% endif %}
                 {% endfor %}
