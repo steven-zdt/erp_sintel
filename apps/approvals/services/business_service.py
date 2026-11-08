@@ -315,22 +315,10 @@ def _snapshot_pago_nomina(periodo) -> dict:
 
 
 def devengos_posteriores_al_retiro(devengos) -> list:
-    """G7-02 / G5-01: devengos (no anulados) cuya fecha de pago es posterior al retiro del
-    colaborador. Devuelve [(nombre, fecha_retiro, fecha_pago, neto), ...] ordenado por nombre."""
-    filas = []
-    for dev in devengos.filter(anulado=False, empleado__fecha_retiro__isnull=False).select_related(
-        "empleado"
-    ):
-        if dev.fecha_pago and dev.fecha_pago > dev.empleado.fecha_retiro:
-            filas.append(
-                (
-                    dev.empleado.nombre_completo,
-                    dev.empleado.fecha_retiro,
-                    dev.fecha_pago,
-                    dev.neto_pagar or Decimal("0"),
-                )
-            )
-    return sorted(filas, key=lambda f: (f[0], f[2]))
+    """G7-02 / G5-01: ver `apps.empleados.services.selectors.devengos_posteriores_al_retiro`."""
+    from apps.empleados.services.selectors import devengos_posteriores_al_retiro as _fn
+
+    return _fn(devengos)
 
 
 def _prioridad_nomina(total, fecha_pago, con_retirados: bool) -> str:

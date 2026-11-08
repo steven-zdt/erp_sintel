@@ -934,7 +934,33 @@ class PeriodoNominaSelector:
             if periodo
             else 0
         )
+        # G5-01: el periodo avisa de nominas con fecha de pago posterior al retiro del colaborador.
+        retirados = devengos_posteriores_al_retiro(Devengo.objects.filter(periodo_id=periodo_id))
+        resultado["retirados_con_pago"] = len(retirados)
+        resultado["retirados_con_pago_detalle"] = [
+            f"{nombre}: retiro {retiro:%d/%m/%Y}, pago {pago:%d/%m/%Y}"
+            for nombre, retiro, pago, _neto in retirados
+        ]
         return resultado
+
+
+def devengos_posteriores_al_retiro(devengos) -> list:
+    """G5-01 / G7-02: devengos (no anulados) cuya fecha de pago es posterior al retiro del
+    colaborador. Devuelve [(nombre, fecha_retiro, fecha_pago, neto), ...] ordenado por nombre."""
+    filas = []
+    for dev in devengos.filter(anulado=False, empleado__fecha_retiro__isnull=False).select_related(
+        "empleado"
+    ):
+        if dev.fecha_pago and dev.fecha_pago > dev.empleado.fecha_retiro:
+            filas.append(
+                (
+                    dev.empleado.nombre_completo,
+                    dev.empleado.fecha_retiro,
+                    dev.fecha_pago,
+                    dev.neto_pagar or Decimal("0"),
+                )
+            )
+    return sorted(filas, key=lambda f: (f[0], f[2]))
 
 
 # Compatibilidad legacy - tuplas de campos por modelo

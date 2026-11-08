@@ -227,6 +227,26 @@ class EmpleadoBusinessService:
                 {"fecha_retiro": "La fecha de retiro no puede ser anterior a la fecha de ingreso."}
             )
 
+        # G5-01: no se retira con una fecha anterior a nominas que ya tienen fecha de pago
+        # posterior (quedarian pagos a un retirado). Hay que anularlas o elegir otra fecha.
+        posteriores = list(
+            Devengo.objects.filter(
+                empleado=empleado, anulado=False, fecha_pago__gt=fecha_retiro
+            ).order_by("fecha_pago")[:5]
+        )
+        if posteriores:
+            fechas = ", ".join(
+                f"{d.periodo_mes} (pago {d.fecha_pago:%d/%m/%Y})" for d in posteriores
+            )
+            raise ValidationError(
+                {
+                    "fecha_retiro": (
+                        f"El colaborador tiene nominas con fecha de pago posterior al retiro: "
+                        f"{fechas}. Anulelas o elija una fecha de retiro igual o posterior."
+                    )
+                }
+            )
+
         contrato = ContratoSelector.get_activo_for_empleado(empleado.id)
 
         indemnizacion_info = None

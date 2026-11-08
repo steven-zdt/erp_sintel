@@ -181,6 +181,8 @@ class TestRetiroEmpleado(APITestCase):
             Decimal("0.01")
         )
 
+        # G5-01: no se retira con fecha anterior a una nomina con pago posterior; la de setup se retrasa para que sea anterior al retiro.
+        Devengo.objects.filter(empleado__uuid=emp_uuid).update(fecha_pago="2021-12-15")
         res = self.tpatch(
             url_detail,
             data={

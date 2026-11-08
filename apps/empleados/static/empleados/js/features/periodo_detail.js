@@ -291,6 +291,11 @@
             <span class="text-muted small"><i class="bi bi-calendar-range me-1"></i>${periodo.fecha_inicio} → ${periodo.fecha_fin}</span>
           </div>
 
+          ${data.retirados_con_pago ? `<div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+            <strong>${data.retirados_con_pago} nómina(s) con fecha de pago posterior al retiro del colaborador.</strong>
+            <ul class="mb-0 mt-1">${(data.retirados_con_pago_detalle || []).map(t => `<li>${_esc(t)}</li>`).join('')}</ul>
+          </div>` : ''}
+
           <div class="row g-2 mb-3">
             <div class="col-6 col-md-3">
               <div class="border rounded p-2 text-center h-100">
