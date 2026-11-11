@@ -310,35 +310,88 @@
         });
     }
 
-    // ── Estado de cuenta (PDF del cliente de la fila) ─────────────────────────
-    function abrirEstadoCuenta(fila) {
+    // ── Estado de cuenta en PDF: se elige el cliente (o viene de la fila) ─────
+    // Desde el boton del encabezado se busca al cliente por nombre o NIT; desde una fila ya viene elegido.
+    function abrirEstadoCuenta(cliente) {
         const oc = d.getElementById('cartera-offcanvas-estado-cuenta');
         const cuerpo = oc && oc.querySelector('.offcanvas-body');
         if (!cuerpo) return;
-        if (!fila.cliente_uuid) return;
-        const corte = el('input', { clase: 'form-control', attrs: { id: 'cartera-ec-corte', type: 'date', max: new Date().toISOString().slice(0, 10) } });
+        let elegido = cliente && cliente.uuid ? cliente : null;
+        const hoy = new Date();
+        const hoyIso = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
+
+        const buscador = el('input', { clase: 'form-control', attrs: { id: 'cartera-ec-buscar', type: 'search', autocomplete: 'off',
+            placeholder: 'Escriba el nombre o el NIT del cliente' } });
+        const resultados = el('div', { clase: 'list-group mt-1', attrs: { role: 'listbox', 'aria-label': 'Clientes encontrados' } });
+        const elegidoCaja = el('div', { clase: 'alert alert-light border d-flex justify-content-between align-items-center py-2 small d-none' });
+        const corte = el('input', { clase: 'form-control', attrs: { id: 'cartera-ec-corte', type: 'date', max: hoyIso } });
         const pagadas = el('input', { clase: 'form-check-input', attrs: { id: 'cartera-ec-pagadas', type: 'checkbox' } });
-        const ver = el('a', { clase: 'btn btn-primary', texto: 'Abrir estado de cuenta (PDF)', attrs: { target: '_blank', rel: 'noopener' } });
+        const descargar = el('a', { clase: 'btn btn-primary disabled', texto: 'Generar estado de cuenta (PDF)',
+            attrs: { target: '_blank', rel: 'noopener', 'aria-disabled': 'true' } });
+        const aviso = el('div', { clase: 'form-text', texto: 'Elija un cliente para generar el informe.' });
+
         const actualizar = () => {
-            const q = new URLSearchParams({ cliente_uuid: fila.cliente_uuid });
+            if (!elegido) {
+                descargar.classList.add('disabled'); descargar.setAttribute('aria-disabled', 'true'); descargar.removeAttribute('href');
+                return;
+            }
+            const q = new URLSearchParams({ cliente_uuid: elegido.uuid });
             if (corte.value) q.set('corte', corte.value);
             if (pagadas.checked) q.set('incluir_pagadas', '1');
-            ver.setAttribute('href', `/api/v1/clientes/cartera/estado-cuenta/?${q}`);
+            descargar.setAttribute('href', `/api/v1/clientes/cartera/estado-cuenta/?${q}`);
+            descargar.classList.remove('disabled'); descargar.removeAttribute('aria-disabled');
         };
+        const pintarElegido = () => {
+            elegidoCaja.replaceChildren();
+            elegidoCaja.classList.toggle('d-none', !elegido);
+            buscador.closest('.mb-3').classList.toggle('d-none', !!elegido);
+            aviso.classList.toggle('d-none', !!elegido);
+            if (elegido) {
+                const cambiar = el('button', { clase: 'btn btn-link btn-sm p-0', texto: 'Cambiar', attrs: { type: 'button' } });
+                cambiar.addEventListener('click', () => { elegido = null; pintarElegido(); buscador.focus(); });
+                elegidoCaja.append(el('span', {}, [el('strong', { texto: elegido.nombre || '' }),
+                    d.createTextNode(elegido.documento ? ` · ${elegido.documento}` : '')]), cambiar);
+            }
+            actualizar();
+        };
+        let temporizador = null;
+        buscador.addEventListener('input', () => {
+            clearTimeout(temporizador);
+            const texto = buscador.value.trim();
+            if (texto.length < 2) { resultados.replaceChildren(); return; }
+            temporizador = setTimeout(async () => {
+                const res = await w.AppCliente.api.list({ search: texto, page_size: 8 });
+                const lista = res.ok ? (Array.isArray(res.data) ? res.data : (res.data.results || [])) : [];
+                resultados.replaceChildren();
+                if (!lista.length) { resultados.appendChild(el('div', { clase: 'list-group-item small text-muted', texto: 'No se encontró ningún cliente.' })); return; }
+                lista.forEach((c) => {
+                    const item = el('button', { clase: 'list-group-item list-group-item-action small', attrs: { type: 'button', role: 'option' } }, [
+                        el('strong', { texto: c.razon_social || '' }), d.createTextNode(` · ${c.numero_documento || ''}`)]);
+                    item.addEventListener('click', () => {
+                        elegido = { uuid: c.uuid, nombre: c.razon_social, documento: c.numero_documento };
+                        resultados.replaceChildren(); buscador.value = ''; pintarElegido();
+                    });
+                    resultados.appendChild(item);
+                });
+            }, 300);
+        });
         corte.addEventListener('input', actualizar);
         pagadas.addEventListener('change', actualizar);
-        actualizar();
+
         cuerpo.replaceChildren(
-            el('div', { clase: 'small text-muted mb-3', texto: fila.cliente_nombre || '' }),
+            el('p', { clase: 'small text-muted', texto: 'Informe de lo que el cliente le debe: facturas, pagos recibidos, saldo y mora. Se abre en una pestaña nueva para imprimirlo o guardarlo.' }),
+            elegidoCaja,
+            el('div', { clase: 'mb-3' }, [el('label', { clase: 'form-label', texto: 'Cliente', attrs: { for: 'cartera-ec-buscar' } }), buscador, resultados]),
             el('div', { clase: 'mb-3' }, [
                 el('label', { clase: 'form-label', texto: 'Facturas emitidas hasta', attrs: { for: 'cartera-ec-corte' } }), corte,
-                el('div', { clase: 'form-text', texto: 'Déjelo vacío para incluir todas. Los saldos y la mora son los de hoy.' }),
+                el('div', { clase: 'form-text', texto: 'Déjelo vacío para incluir todas. Los saldos y los días de mora son los de hoy.' }),
             ]),
             el('div', { clase: 'form-check mb-3' }, [
-                pagadas, el('label', { clase: 'form-check-label', texto: 'Incluir facturas ya pagadas', attrs: { for: 'cartera-ec-pagadas' } }),
+                pagadas, el('label', { clase: 'form-check-label', texto: 'Incluir también las facturas ya pagadas', attrs: { for: 'cartera-ec-pagadas' } }),
             ]),
-            ver,
+            descargar, aviso,
         );
+        pintarElegido();
         mostrar(oc);
     }
 
@@ -351,8 +404,13 @@
         if (!fila) return;
         if (boton.dataset.carteraAccion === 'pagar' && puedeRegistrar()) abrirPago(fila);
         else if (boton.dataset.carteraAccion === 'historial') abrirHistorial(fila);
-        else if (boton.dataset.carteraAccion === 'estado-cuenta') abrirEstadoCuenta(fila);
+        else if (boton.dataset.carteraAccion === 'estado-cuenta') abrirEstadoCuenta({ uuid: fila.cliente_uuid, nombre: fila.cliente_nombre, documento: fila.cliente_documento });
     });
 
-    w.AppCliente.carteraPagos = { abrirPago, abrirHistorial, puedeRegistrar };
+    // Boton del encabezado: informe de un cliente elegido por nombre o NIT
+    d.addEventListener('click', (e) => {
+        if (e.target.closest('#cartera-btn-estado-cuenta')) abrirEstadoCuenta(null);
+    });
+
+    w.AppCliente.carteraPagos = { abrirPago, abrirHistorial, abrirEstadoCuenta, puedeRegistrar };
 })(window, document);

@@ -223,7 +223,7 @@
         },
         { title: 'Estado', field: 'estado_pago', width: 125, hozAlign: 'center', formatter: fmtEstado },
         { title: 'Último pago', field: 'fecha_ultimo_pago', width: 120, formatter: fmtUltimoPago },
-        { title: 'Acciones', field: 'uuid', width: 230, hozAlign: 'right', headerSort: false, formatter: fmtAcciones },
+        { title: 'Acciones', field: 'uuid', width: 190, hozAlign: 'right', headerSort: false, formatter: fmtAcciones },
     ];
 
     // Fecha del ultimo pago vigente; un cobro historico no trae la fecha real del comprobante.
@@ -236,26 +236,29 @@
         return `<span class="erp-num">${esc(dd + '/' + m + '/' + a)}</span>${aprox}`;
     }
 
-    // Registrar pago (ADMIN/OPERADOR, con saldo) e historial. El VISOR solo ve el historial.
+    // Acciones en lenguaje de usuario: «Registrar pago» a la vista y el resto en «Más».
+    // El VISOR solo consulta (pagos y estado de cuenta); registrar pagos y buscar comprobantes es de ADMIN/OPERADOR.
     function fmtAcciones(cell) {
         const row = cell.getRow().getData();
         const uuid = esc(row.uuid);
         const rol = (d.querySelector('.ui-cartera') || {}).dataset?.rol || '';
+        const escribe = ['ADMIN', 'OPERADOR'].includes(rol);
         const conSaldo = !row.pago_no_gestionado && row.estado_pago !== 'PAGADA' && parseFloat(row.saldo) > 0;
-        const pagar = conSaldo && ['ADMIN', 'OPERADOR'].includes(rol)
-            ? `<button type="button" class="btn btn-primary btn-sm py-0" data-cartera-accion="pagar" data-uuid="${uuid}"><i class="bi bi-cash-coin me-1"></i>Pagar</button> `
+        const item = (accion, icono, texto) =>
+            `<li><button type="button" class="dropdown-item small" data-cartera-accion="${accion}" data-uuid="${uuid}"><i class="bi ${icono} me-2" aria-hidden="true"></i>${texto}</button></li>`;
+        const opciones = [
+            conSaldo && escribe ? item('soportes', 'bi-envelope-search', 'Buscar el comprobante en el correo') : '',
+            row.pago_no_gestionado ? '' : item('historial', 'bi-clock-history', 'Ver los pagos de esta factura'),
+            row.cliente_uuid ? item('estado-cuenta', 'bi-file-earmark-pdf', 'Estado de cuenta del cliente (PDF)') : '',
+        ].join('');
+        const pagar = conSaldo && escribe
+            ? `<button type="button" class="btn btn-primary btn-sm py-0" data-cartera-accion="pagar" data-uuid="${uuid}"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Registrar pago</button> `
             : '';
-        const comprobante = conSaldo && ['ADMIN', 'OPERADOR'].includes(rol)
-            ? `<button type="button" class="btn btn-outline-primary btn-sm py-0" data-cartera-accion="soportes" data-uuid="${uuid}" title="Buscar el comprobante de pago en el correo" aria-label="Buscar comprobante en el correo"><i class="bi bi-envelope-search"></i></button> `
+        const mas = opciones
+            ? `<span class="dropdown d-inline-block"><button type="button" class="btn btn-outline-secondary btn-sm py-0" data-bs-toggle="dropdown" data-bs-strategy="fixed" aria-expanded="false" aria-label="Más acciones de esta factura">Más</button><ul class="dropdown-menu dropdown-menu-end">${opciones}</ul></span>`
             : '';
-        const historial = row.pago_no_gestionado ? ''
-            : `<button type="button" class="btn btn-outline-secondary btn-sm py-0" data-cartera-accion="historial" data-uuid="${uuid}" title="Ver pagos de esta factura" aria-label="Ver pagos de esta factura"><i class="bi bi-clock-history"></i></button>`;
-        const estadoCuenta = row.cliente_uuid
-            ? `<button type="button" class="btn btn-outline-secondary btn-sm py-0" data-cartera-accion="estado-cuenta" data-uuid="${uuid}" title="Estado de cuenta del cliente (PDF)" aria-label="Estado de cuenta del cliente"><i class="bi bi-file-earmark-pdf"></i></button> `
-            : '';
-        return pagar + comprobante + estadoCuenta + historial;
+        return pagar + mas;
     }
-
     // ── Table Load ───────────────────────────────────────────────────────────
     async function loadCarteraTable() {
         const gridEl = d.querySelector(DOM.grid);
