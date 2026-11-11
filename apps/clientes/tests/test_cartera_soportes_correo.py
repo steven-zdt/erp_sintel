@@ -201,6 +201,9 @@ def test_pdf_del_soporte_distingue_extraido_de_confirmado(api_operador, api_admi
     # El historial indica donde esta el PDF del pago.
     historial = api_operador.get(f"{API}{f.uuid}/historial-pagos/").json()
     assert historial[0]["soporte_pdf"].endswith(f"{grupo}/pdf/")
+    # La lista de Cartera ofrece «Ver soporte de pago» en esa fila (y solo en las que tienen soporte).
+    fila = api_operador.get(f"/api/v1/clientes/cartera/?search={f.numero}").json()["results"][0]
+    assert fila["soporte_pdf"].endswith(f"{grupo}/pdf/")
     assert (
         api_operador.get(f"{API}soportes-pago/{'0' * 8}-0000-0000-0000-{'0' * 12}/pdf/").status_code
         == 400

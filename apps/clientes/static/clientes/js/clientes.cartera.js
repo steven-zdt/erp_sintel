@@ -223,7 +223,7 @@
         },
         { title: 'Estado', field: 'estado_pago', width: 125, hozAlign: 'center', formatter: fmtEstado },
         { title: 'Último pago', field: 'fecha_ultimo_pago', width: 120, formatter: fmtUltimoPago },
-        { title: 'Acciones', field: 'uuid', width: 190, hozAlign: 'right', headerSort: false, formatter: fmtAcciones },
+        { title: 'Acciones', field: 'uuid', width: 250, hozAlign: 'right', headerSort: false, formatter: fmtAcciones },
     ];
 
     // Fecha del ultimo pago vigente; un cobro historico no trae la fecha real del comprobante.
@@ -236,28 +236,31 @@
         return `<span class="erp-num">${esc(dd + '/' + m + '/' + a)}</span>${aprox}`;
     }
 
-    // Acciones en lenguaje de usuario: «Registrar pago» a la vista y el resto en «Más».
-    // El VISOR solo consulta (pagos y estado de cuenta); registrar pagos y buscar comprobantes es de ADMIN/OPERADOR.
+    // Acciones en lenguaje de usuario, todas a la vista. El VISOR solo consulta (soporte, pagos y
+    // estado de cuenta); registrar pagos y buscar en los buzones es de ADMIN/OPERADOR.
     function fmtAcciones(cell) {
         const row = cell.getRow().getData();
         const uuid = esc(row.uuid);
         const rol = (d.querySelector('.ui-cartera') || {}).dataset?.rol || '';
         const escribe = ['ADMIN', 'OPERADOR'].includes(rol);
         const conSaldo = !row.pago_no_gestionado && row.estado_pago !== 'PAGADA' && parseFloat(row.saldo) > 0;
-        const item = (accion, icono, texto) =>
-            `<li><button type="button" class="dropdown-item small" data-cartera-accion="${accion}" data-uuid="${uuid}"><i class="bi ${icono} me-2" aria-hidden="true"></i>${texto}</button></li>`;
-        const opciones = [
-            conSaldo && escribe ? item('soportes', 'bi-envelope-search', 'Buscar el comprobante en el correo') : '',
-            row.pago_no_gestionado ? '' : item('historial', 'bi-clock-history', 'Ver los pagos de esta factura'),
-            row.cliente_uuid ? item('estado-cuenta', 'bi-file-earmark-pdf', 'Estado de cuenta del cliente (PDF)') : '',
-        ].join('');
-        const pagar = conSaldo && escribe
-            ? `<button type="button" class="btn btn-primary btn-sm py-0" data-cartera-accion="pagar" data-uuid="${uuid}"><i class="bi bi-cash-coin me-1" aria-hidden="true"></i>Registrar pago</button> `
-            : '';
-        const mas = opciones
-            ? `<span class="dropdown d-inline-block"><button type="button" class="btn btn-outline-secondary btn-sm py-0" data-bs-toggle="dropdown" data-bs-strategy="fixed" aria-expanded="false" aria-label="Más acciones de esta factura">Más</button><ul class="dropdown-menu dropdown-menu-end">${opciones}</ul></span>`
-            : '';
-        return pagar + mas;
+        const boton = (clase, accion, icono, texto, ayuda) =>
+            `<button type="button" class="btn ${clase} btn-sm py-0 text-nowrap" data-cartera-accion="${accion}" data-uuid="${uuid}" title="${ayuda}"><i class="bi ${icono} me-1" aria-hidden="true"></i>${texto}</button>`;
+        const botones = [];
+        if (conSaldo && escribe) {
+            botones.push(boton('btn-primary', 'pagar', 'bi-cash-coin', 'Registrar pago', 'Registrar un pago recibido de esta factura'));
+            botones.push(boton('btn-outline-primary', 'soportes', 'bi-envelope-search', 'Buscar pago en correos', 'Buscar el comprobante de pago en los buzones de correo y sincronizarlo con esta factura'));
+        }
+        if (row.soporte_pdf) {
+            botones.push(`<a class="btn btn-outline-success btn-sm py-0 text-nowrap" href="${esc(row.soporte_pdf)}" target="_blank" rel="noopener" title="Abrir el soporte del pago confirmado desde el correo"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Ver soporte de pago</a>`);
+        }
+        if (!row.pago_no_gestionado) {
+            botones.push(boton('btn-outline-secondary', 'historial', 'bi-clock-history', 'Pagos', 'Ver los pagos de esta factura'));
+        }
+        if (row.cliente_uuid) {
+            botones.push(boton('btn-outline-secondary', 'estado-cuenta', 'bi-file-earmark-pdf', 'Estado de cuenta', 'Estado de cuenta del cliente en PDF'));
+        }
+        return `<div class="d-flex flex-wrap gap-1 justify-content-end">${botones.join('')}</div>`;
     }
     // ── Table Load ───────────────────────────────────────────────────────────
     async function loadCarteraTable() {

@@ -480,16 +480,24 @@ class CarteraSelector:
         Returns dict keyed by str(factura_uuid):
           {'valor_pagado': Decimal, 'saldo': Decimal, 'estado_pago': str}
         """
-        from django.db.models import Max, Q
+        from django.db.models import Exists, Max, OuterRef, Q, Subquery
 
-        from ..models import Cartera
+        from ..models import Cartera, PagoCliente, SoportePagoCartera
 
         if not factura_uuids:
             return {}
+        # Grupo del ultimo pago vigente que tiene soporte (comprobante del correo confirmado)
+        soporte_sq = (
+            PagoCliente.objects.filter(cartera=OuterRef("pk"), monto__gt=0, estado="CONFIRMADO")
+            .filter(Exists(SoportePagoCartera.objects.filter(grupo=OuterRef("grupo"))))
+            .order_by("-fecha", "-id")
+            .values("grupo")[:1]
+        )
         # Fecha del ultimo pago confirmado y aun vigente (un reverso la quita). Los cobros
         # HISTORICOS no traen fecha real del comprobante: se marcan como aproximados.
         vigente = Q(cobros__monto__gt=0, cobros__estado="CONFIRMADO")
         rows = Cartera.objects.filter(factura_uuid__in=factura_uuids).annotate(
+            soporte_grupo=Subquery(soporte_sq),
             ultimo_pago=Max("cobros__fecha", filter=vigente),
             ultimo_pago_historico=Max(
                 "cobros__fecha", filter=vigente & Q(cobros__origen="HISTORICO")
@@ -501,6 +509,7 @@ class CarteraSelector:
                 "saldo": r.saldo,
                 "estado_pago": r.estado_pago,
                 "fecha_ultimo_pago": r.ultimo_pago,
+                "soporte_grupo": r.soporte_grupo,
                 "ultimo_pago_aproximado": bool(r.ultimo_pago)
                 and r.ultimo_pago == r.ultimo_pago_historico,
             }

@@ -487,6 +487,7 @@ class FacturaCxCListSerializer(serializers.Serializer):
     pago_no_gestionado = serializers.SerializerMethodField()
     fecha_ultimo_pago = serializers.SerializerMethodField()
     ultimo_pago_aproximado = serializers.SerializerMethodField()
+    soporte_pdf = serializers.SerializerMethodField()
 
     _ESTADO_MAP = {"NO_PAGADA": "SIN_PAGO", "PAGO_PARCIAL": "PARCIAL", "PAGADA": "PAGADA"}
     _DISPLAY_MAP = {"NO_PAGADA": "Sin Pago", "PAGO_PARCIAL": "Pago Parcial", "PAGADA": "Pagada"}
@@ -544,6 +545,13 @@ class FacturaCxCListSerializer(serializers.Serializer):
         """Fecha del ultimo pago confirmado y vigente; None si no hay pagos."""
         cartera = self._cartera(obj)
         return cartera.get("fecha_ultimo_pago") if cartera else None
+
+    @extend_schema_field(serializers.CharField(allow_null=True))
+    def get_soporte_pdf(self, obj):
+        """Enlace al PDF del soporte del ultimo pago confirmado desde un comprobante; None si no hay."""
+        cartera = self._cartera(obj)
+        grupo = cartera.get("soporte_grupo") if cartera else None
+        return f"/api/v1/clientes/cartera/soportes-pago/{grupo}/pdf/" if grupo else None
 
     @extend_schema_field(serializers.BooleanField())
     def get_ultimo_pago_aproximado(self, obj):
