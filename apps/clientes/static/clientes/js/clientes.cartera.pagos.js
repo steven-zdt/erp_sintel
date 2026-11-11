@@ -263,10 +263,10 @@
                     el('span', { clase: 'erp-badge ' + (reversado ? 'erp-badge--pending' : 'erp-badge--ok'),
                         texto: esReverso ? 'Reverso' : (ESTADO_PAGO[p.estado] || p.estado) }),
                 ]),
-                (p.medio || p.referencia) ? el('div', { clase: 'small mt-1', texto: [p.medio, p.referencia].filter(Boolean).join(' · ') }) : null,
+                (p.medio || p.referencia) ? el('div', { clase: 'small mt-1', texto: [(MEDIOS.find(([k]) => k === p.medio) || [])[1] || p.medio, p.referencia].filter(Boolean).join(' · ') }) : null,
                 p.confirmado_por_nombre ? el('div', { clase: 'small text-muted', texto: `Confirmó ${p.confirmado_por_nombre}` }) : null,
                 p.motivo_reverso ? el('div', { clase: 'small text-danger', texto: `Motivo: ${p.motivo_reverso}` }) : null,
-                p.soporte_pdf ? el('a', { clase: 'small d-inline-block mt-1', texto: 'Ver soporte en PDF', attrs: { href: p.soporte_pdf, target: '_blank', rel: 'noopener' } }) : null,
+                p.soporte_pdf ? el('a', { clase: 'small d-block mt-1', texto: 'Ver soporte en PDF', attrs: { href: p.soporte_pdf, target: '_blank', rel: 'noopener' } }) : null,
                 p.observaciones && !esReverso ?el('div', { clase: 'small text-muted', texto: p.observaciones }) : null,
             ]);
             if (esAdmin() && monto > 0 && p.estado === 'CONFIRMADO') {

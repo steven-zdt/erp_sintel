@@ -200,19 +200,19 @@
     }
 
     const COLUMNS = [
-        { title: 'Cliente y factura', field: 'cliente_nombre', widthGrow: 3, minWidth: 220, formatter: fmtCliente },
-        { title: 'Vence', field: 'fecha_vencimiento', width: 135, formatter: fmtVence },
+        { title: 'Cliente y factura', field: 'cliente_nombre', widthGrow: 3, minWidth: 170, formatter: fmtCliente },
+        { title: 'Vence', field: 'fecha_vencimiento', width: 125, formatter: fmtVence },
         {
-            title: 'Total', field: 'valor_total', width: 105, hozAlign: 'right',
+            title: 'Total', field: 'valor_total', width: 100, hozAlign: 'right',
             formatter: (cell) => `<span class="erp-num">${COP(cell.getValue())}</span>`
         },
         {
-            title: 'Abonado', field: 'valor_pagado', width: 100, hozAlign: 'right',
+            title: 'Abonado', field: 'valor_pagado', width: 95, hozAlign: 'right',
             formatter: (cell) => cell.getRow().getData().pago_no_gestionado ? '<span class="erp-num text-muted">—</span>'
                 : `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
         },
         {
-            title: 'Te deben', field: 'saldo', width: 115, hozAlign: 'right',
+            title: 'Te deben', field: 'saldo', width: 105, hozAlign: 'right',
             formatter: (cell) => {
                 const row = cell.getRow().getData();
                 if (row.pago_no_gestionado) return '<span class="erp-num text-muted">—</span>';
@@ -221,9 +221,9 @@
                     : `<span class="erp-num fw-bold" style="color:var(--erp-danger)">${COP(cell.getValue())}</span>`;
             }
         },
-        { title: 'Estado', field: 'estado_pago', width: 125, hozAlign: 'center', formatter: fmtEstado },
-        { title: 'Último pago', field: 'fecha_ultimo_pago', width: 120, formatter: fmtUltimoPago },
-        { title: 'Acciones', field: 'uuid', width: 250, hozAlign: 'right', headerSort: false, formatter: fmtAcciones },
+        { title: 'Estado', field: 'estado_pago', width: 118, hozAlign: 'center', formatter: fmtEstado },
+        { title: 'Último pago', field: 'fecha_ultimo_pago', width: 105, formatter: fmtUltimoPago },
+        { title: 'Acciones', field: 'uuid', width: 200, hozAlign: 'right', headerSort: false, frozen: true, formatter: fmtAcciones },
     ];
 
     // Fecha del ultimo pago vigente; un cobro historico no trae la fecha real del comprobante.
@@ -236,31 +236,32 @@
         return `<span class="erp-num">${esc(dd + '/' + m + '/' + a)}</span>${aprox}`;
     }
 
-    // Acciones en lenguaje de usuario, todas a la vista. El VISOR solo consulta (soporte, pagos y
-    // estado de cuenta); registrar pagos y buscar en los buzones es de ADMIN/OPERADOR.
+    // Acciones con el estilo del resto de apps (btn-group btn-group-sm, iconos con title y aria-label).
+    // Todas a la vista: el VISOR solo consulta (soporte, pagos, estado de cuenta); registrar pagos y
+    // buscar en los buzones de correo es de ADMIN/OPERADOR.
     function fmtAcciones(cell) {
         const row = cell.getRow().getData();
         const uuid = esc(row.uuid);
         const rol = (d.querySelector('.ui-cartera') || {}).dataset?.rol || '';
         const escribe = ['ADMIN', 'OPERADOR'].includes(rol);
         const conSaldo = !row.pago_no_gestionado && row.estado_pago !== 'PAGADA' && parseFloat(row.saldo) > 0;
-        const boton = (clase, accion, icono, texto, ayuda) =>
-            `<button type="button" class="btn ${clase} btn-sm py-0 text-nowrap" data-cartera-accion="${accion}" data-uuid="${uuid}" title="${ayuda}"><i class="bi ${icono} me-1" aria-hidden="true"></i>${texto}</button>`;
+        const boton = (clase, accion, icono, titulo) =>
+            `<button type="button" class="btn ${clase}" data-cartera-accion="${accion}" data-uuid="${uuid}" title="${titulo}" aria-label="${titulo}"><i class="bi ${icono}"></i></button>`;
         const botones = [];
         if (conSaldo && escribe) {
-            botones.push(boton('btn-primary', 'pagar', 'bi-cash-coin', 'Registrar pago', 'Registrar un pago recibido de esta factura'));
-            botones.push(boton('btn-outline-primary', 'soportes', 'bi-envelope-search', 'Buscar pago en correos', 'Buscar el comprobante de pago en los buzones de correo y sincronizarlo con esta factura'));
+            botones.push(boton('btn-outline-primary', 'pagar', 'bi-cash-coin', 'Registrar pago'));
+            botones.push(boton('btn-outline-secondary', 'soportes', 'bi-envelope', 'Buscar pago en correos'));
         }
         if (row.soporte_pdf) {
-            botones.push(`<a class="btn btn-outline-success btn-sm py-0 text-nowrap" href="${esc(row.soporte_pdf)}" target="_blank" rel="noopener" title="Abrir el soporte del pago confirmado desde el correo"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Ver soporte de pago</a>`);
+            botones.push(`<a class="btn btn-outline-success" href="${esc(row.soporte_pdf)}" target="_blank" rel="noopener" title="Ver soporte de pago" aria-label="Ver soporte de pago"><i class="bi bi-file-earmark-text"></i></a>`);
         }
         if (!row.pago_no_gestionado) {
-            botones.push(boton('btn-outline-secondary', 'historial', 'bi-clock-history', 'Pagos', 'Ver los pagos de esta factura'));
+            botones.push(boton('btn-outline-secondary', 'historial', 'bi-clock-history', 'Pagos de esta factura'));
         }
         if (row.cliente_uuid) {
-            botones.push(boton('btn-outline-secondary', 'estado-cuenta', 'bi-file-earmark-pdf', 'Estado de cuenta', 'Estado de cuenta del cliente en PDF'));
+            botones.push(boton('btn-outline-secondary', 'estado-cuenta', 'bi-file-earmark-pdf', 'Estado de cuenta del cliente'));
         }
-        return `<div class="d-flex flex-wrap gap-1 justify-content-end">${botones.join('')}</div>`;
+        return `<div class="btn-group btn-group-sm">${botones.join('')}</div>`;
     }
     // ── Table Load ───────────────────────────────────────────────────────────
     async function loadCarteraTable() {

@@ -96,7 +96,7 @@
         cuerpo.appendChild(el('div', { clase: 'alert alert-secondary py-2 small', attrs: { role: 'note' },
             texto: 'Un correo encontrado no es un pago. Revise el comprobante y confirme: solo entonces se aplica a la factura.' }));
         const boton = el('button', { clase: 'btn btn-outline-primary btn-sm mb-3', attrs: { type: 'button', id: 'cartera-soportes-buscar' } }, [
-            el('i', { clase: 'bi bi-envelope-search me-1', attrs: { 'aria-hidden': 'true' } }),
+            el('i', { clase: 'bi bi-envelope me-1', attrs: { 'aria-hidden': 'true' } }),
             d.createTextNode('Buscar en el correo'),
         ]);
         const estado = el('span', { clase: 'small text-muted ms-2', attrs: { 'aria-live': 'polite' } });
