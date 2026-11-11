@@ -13,6 +13,21 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+INTERCAMBIO = len(sys.argv) > 2 and sys.argv[1] == "--intercambio"
+if INTERCAMBIO:
+    # Modo Docker: el smoke del contenedor deja entrada.json y espera salida.json en esta carpeta.
+    import time as _t
+
+    _carpeta = Path(sys.argv[2])
+    _entrada = _carpeta / "entrada.json"
+    for _ in range(600):
+        if _entrada.exists():
+            break
+        _t.sleep(1)
+    os.environ.update(json.loads(_entrada.read_text(encoding="utf-8")))
+    os.environ["UI_OUT"] = str(_carpeta)
+    os.environ["UI_BASE"] = os.environ.get("UI_BASE_ANFITRION", os.environ["UI_BASE"])
+
 BASE = os.environ["UI_BASE"].rstrip("/")
 OUT = Path(os.environ["UI_OUT"])
 TAG = os.environ["UI_TAG"]
@@ -21,10 +36,12 @@ PROXY = bool(os.environ.get("UI_PROXY_HTTPS"))
 CLIENTE_ALFA = os.environ["UI_CLIENTE_ALFA"]
 
 RESULTADOS = []
+DETALLE = []
 
 
 def check(nombre, ok, detalle=""):
     RESULTADOS.append(bool(ok))
+    DETALLE.append({"nombre": nombre, "ok": bool(ok), "detalle": str(detalle)[:300]})
     print(
         "CHECK " + json.dumps({"nombre": nombre, "ok": bool(ok), "detalle": str(detalle)[:300]}),
         flush=True,
@@ -72,6 +89,14 @@ def abrir_cartera(pagina):
     pagina.wait_for_load_state("networkidle")
     pagina.locator("a:has-text('Cartera'), button:has-text('Cartera')").first.click()
     pagina.wait_for_selector("#grid-cartera .tabulator-row", timeout=20000)
+    # En una BD con datos reales las filas de prueba pueden quedar en otra pagina: se buscan por su marca
+    pagina.fill("#search-cartera", TAG)
+    pagina.wait_for_function(
+        "tag => { const f = [...document.querySelectorAll('#grid-cartera .tabulator-row')];"
+        " return f.length > 0 && f.every(r => r.innerText.includes(tag)); }",
+        arg=TAG,
+        timeout=20000,
+    )
 
 
 def fila(pagina, numero):
@@ -521,6 +546,8 @@ def main():
                 paso(nombre, lambda fn=fn: fn(browser))
         finally:
             browser.close()
+    if INTERCAMBIO:
+        (OUT / "salida.json").write_text(json.dumps(DETALLE), encoding="utf-8")
     return 0 if all(RESULTADOS) else 1
 
 

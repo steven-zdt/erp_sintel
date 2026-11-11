@@ -35,3 +35,5 @@ RUT*.docx
 ~$*.docx
 RUT*.pdf
 respaldos_bd/
+
+.ui_intercambio/

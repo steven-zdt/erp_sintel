@@ -44,8 +44,9 @@ def run(ctx):
     from apps.facturas.models import Factura
     from apps.perfil.services.crud_service import PerfilCRUDService
 
+    intercambio = os.environ.get("UI_INTERCAMBIO")  # carpeta compartida: el navegador corre fuera
     py = _python_navegador()
-    if py is None:
+    if py is None and not intercambio:
         print("SIN NAVEGADOR: defina UI_PLAYWRIGHT_PYTHON (python con playwright). Se omite.")
         ctx.check("navegador disponible (omitido si falta)", True)
         return
@@ -128,7 +129,8 @@ def run(ctx):
 
     ctx.cleanup(limpiar)
 
-    salida = Path(tempfile.mkdtemp(prefix="ui-cartera-"))
+    salida = Path(intercambio) if intercambio else Path(tempfile.mkdtemp(prefix="ui-cartera-"))
+    salida.mkdir(parents=True, exist_ok=True)
     entorno = {
         **os.environ,
         "UI_BASE": ctx.base,
@@ -141,14 +143,43 @@ def run(ctx):
         "UI_NIT_ALFA": alfa.numero_documento,
         "UI_CLIENTE_ALFA": alfa.razon_social,
     }
-    proceso = subprocess.run(
-        [str(py), "-I", str(DRIVER)],
-        env=entorno,
-        capture_output=True,
-        text=True,
-        timeout=600,
-        cwd=str(salida),
-    )
+    if intercambio:
+        # Contenedor sin navegador: deja la entrada y espera la salida que escribe el conductor
+        # del anfitrion (scripts/ui/cartera_navegador.py --intercambio); borra la entrada al final.
+        import time
+
+        for nombre in ("entrada.json", "salida.json"):
+            (salida / nombre).unlink(missing_ok=True)
+        claves = (
+            "UI_BASE",
+            "UI_ADMIN",
+            "UI_VISOR",
+            "UI_PASS",
+            "UI_TAG",
+            "UI_PROXY_HTTPS",
+            "UI_NIT_ALFA",
+            "UI_CLIENTE_ALFA",
+        )
+        (salida / "entrada.json").write_text(json.dumps({k: entorno[k] for k in claves}))
+        ctx.cleanup(lambda: (salida / "entrada.json").unlink(missing_ok=True))
+        print(f"Esperando al navegador del anfitrion en {salida} ...", flush=True)
+        for _ in range(600):
+            if (salida / "salida.json").exists():
+                break
+            time.sleep(1)
+        archivo = salida / "salida.json"
+        crudo = json.loads(archivo.read_text(encoding="utf-8")) if archivo.exists() else []
+        texto = "".join("CHECK " + json.dumps(r) + "\n" for r in crudo)
+        proceso = subprocess.CompletedProcess([], 0, texto, "")
+    else:
+        proceso = subprocess.run(
+            [str(py), "-I", str(DRIVER)],
+            env=entorno,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            cwd=str(salida),
+        )
     resultados = []
     for linea in proceso.stdout.splitlines():
         if linea.startswith("CHECK "):
