@@ -342,16 +342,33 @@ class CarteraSelector:
         search: str = None,
         solo_vencidas: bool = False,
         solo_pendientes: bool = False,
+        vence_desde=None,
+        vence_hasta=None,
+        ordering: str = None,
+        emitidas_hasta=None,
     ):
         """
         Listado de facturas de VENTA (fuente de verdad para la pestaÃ±a Cartera).
+
+        Plan de Cartera (Fase 3): `vence_desde`/`vence_hasta` acotan el vencimiento efectivo;
+        `ordering` admite vencimiento, saldo (total), cliente y emision, con `-` para invertir.
+        Sin `ordering`: lo pendiente primero (las vencidas con mas mora arriba), luego lo pagado.
         Mapeo de estados: Factura.NO_PAGADA -> SIN_PAGO, PAGO_PARCIAL -> PARCIAL.
 
         `solo_vencidas` (mision "Clientes + Cartera" seccion 40, 2026-09-11):
         filtra a facturas pendientes (no PAGADA) con `payment_due_date` en
         el pasado -- mismo criterio que `get_cartera_kpis_facturas_venta()`.
         """
-        from django.db.models import CharField, OuterRef, Q, Subquery
+        from django.db.models import (
+            Case,
+            CharField,
+            IntegerField,
+            OuterRef,
+            Q,
+            Subquery,
+            Value,
+            When,
+        )
         from django.utils import timezone as tz
 
         from ..models import Cartera
@@ -382,13 +399,12 @@ class CarteraSelector:
         # sin_pago_count/parcial_count (mas abajo), se anota el estado REAL
         # de Cartera cuando existe fila, con fallback a Factura.estado_pago
         # solo si esa factura nunca ha tenido un abono.
-        if estado_pago or solo_vencidas or solo_pendientes:
-            cartera_estado_sq = Cartera.objects.filter(
-                factura_uuid=OuterRef("uuid"),
-            ).values("estado_pago")[:1]
-            qs = qs.annotate(
-                cartera_estado=Subquery(cartera_estado_sq, output_field=CharField(max_length=15)),
-            )
+        cartera_estado_sq = Cartera.objects.filter(
+            factura_uuid=OuterRef("uuid"),
+        ).values("estado_pago")[:1]
+        qs = qs.annotate(
+            cartera_estado=Subquery(cartera_estado_sq, output_field=CharField(max_length=15)),
+        )
 
         if estado_pago:
             mapa_inverso = {"SIN_PAGO": "NO_PAGADA", "PARCIAL": "PAGO_PARCIAL", "PAGADA": "PAGADA"}
@@ -418,7 +434,37 @@ class CarteraSelector:
                 | Q(receptor_nit__icontains=search)
             )
 
-        return qs.order_by("-fecha_emision")
+        if emitidas_hasta:
+            qs = qs.filter(fecha_emision__date__lte=emitidas_hasta)
+        if vence_desde:
+            qs = qs.filter(vence__gte=vence_desde)
+        if vence_hasta:
+            qs = qs.filter(vence__lte=vence_hasta)
+
+        orden_campos = {
+            "vencimiento": "vence",
+            "saldo": "total",
+            "cliente": "receptor_razon_social",
+            "emision": "fecha_emision",
+        }
+        if ordering:
+            campo = orden_campos.get(ordering.lstrip("-"))
+            if campo:
+                prefijo = "-" if ordering.startswith("-") else ""
+                return qs.order_by(f"{prefijo}{campo}", "-fecha_emision", "-id")
+
+        pendiente = Case(
+            When(
+                Q(cartera_estado__in=("SIN_PAGO", "PARCIAL"))
+                | Q(cartera_estado__isnull=True, estado_pago__in=("NO_PAGADA", "PAGO_PARCIAL")),
+                then=Value(0),
+            ),
+            default=Value(1),
+            output_field=IntegerField(),
+        )
+        return qs.annotate(_pendiente=pendiente).order_by(
+            "_pendiente", "vence", "-fecha_emision", "-id"
+        )
 
     @staticmethod
     def get_cartera_map_by_factura_uuids(factura_uuids: list) -> dict:
@@ -434,18 +480,29 @@ class CarteraSelector:
         Returns dict keyed by str(factura_uuid):
           {'valor_pagado': Decimal, 'saldo': Decimal, 'estado_pago': str}
         """
+        from django.db.models import Max, Q
+
         from ..models import Cartera
 
         if not factura_uuids:
             return {}
-        rows = Cartera.objects.filter(
-            factura_uuid__in=factura_uuids,
-        ).only("factura_uuid", "valor_pagado", "saldo", "estado_pago")
+        # Fecha del ultimo pago confirmado y aun vigente (un reverso la quita). Los cobros
+        # HISTORICOS no traen fecha real del comprobante: se marcan como aproximados.
+        vigente = Q(cobros__monto__gt=0, cobros__estado="CONFIRMADO")
+        rows = Cartera.objects.filter(factura_uuid__in=factura_uuids).annotate(
+            ultimo_pago=Max("cobros__fecha", filter=vigente),
+            ultimo_pago_historico=Max(
+                "cobros__fecha", filter=vigente & Q(cobros__origen="HISTORICO")
+            ),
+        )
         return {
             str(r.factura_uuid): {
                 "valor_pagado": r.valor_pagado,
                 "saldo": r.saldo,
                 "estado_pago": r.estado_pago,
+                "fecha_ultimo_pago": r.ultimo_pago,
+                "ultimo_pago_aproximado": bool(r.ultimo_pago)
+                and r.ultimo_pago == r.ultimo_pago_historico,
             }
             for r in rows
         }

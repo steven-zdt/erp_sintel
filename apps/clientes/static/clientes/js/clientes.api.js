@@ -79,6 +79,14 @@
       get: (id) => w.Sintel.Core.Http.request('GET', `${CARTERA_BASE}/${id}/`),
       kpis: () => w.Sintel.Core.Http.request('GET', `${CARTERA_BASE}/kpis/`),
       registrarAbono: (id, payload) => w.Sintel.Core.Http.request('POST', `${CARTERA_BASE}/${id}/registrar-abono/`, payload),
+      // Pagos de Cartera: registrar (ADMIN/OPERADOR), historial de una factura y reverso (solo ADMIN)
+      registrarPago: (payload) => w.Sintel.Core.Http.request('POST', `${CARTERA_BASE}/registrar-pago/`, payload),
+      historialPagos: (id) => w.Sintel.Core.Http.request('GET', `${CARTERA_BASE}/${id}/historial-pagos/`),
+      reversarPago: (payload) => w.Sintel.Core.Http.request('POST', `${CARTERA_BASE}/reversar-pago/`, payload),
+      // Comprobantes de pago del correo (ADMIN/OPERADOR): candidatos, busqueda en el buzon y confirmacion
+      soportesCandidatos: (id) => w.Sintel.Core.Http.request('GET', `${CARTERA_BASE}/${id}/soportes-candidatos/`),
+      buscarSoportes: (id, payload) => w.Sintel.Core.Http.request('POST', `${CARTERA_BASE}/${id}/buscar-soportes/`, payload || {}),
+      confirmarSoporte: (payload) => w.Sintel.Core.Http.request('POST', `${CARTERA_BASE}/confirmar-soporte/`, payload),
       getNotas: (id) => w.Sintel.Core.Http.request('GET', `${CARTERA_BASE}/${id}/notas/`),
       agregarNota: (id, payload) => w.Sintel.Core.Http.request('POST', `${CARTERA_BASE}/${id}/notas/`, payload)
     });

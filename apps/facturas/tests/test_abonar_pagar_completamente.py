@@ -54,16 +54,16 @@ class AbonarPagarCompletamenteTests(APITestCase):
         self.assertEqual(cartera.valor_pagado, Decimal("400.00"))
         self.assertEqual(cartera.cliente.numero_documento, "900000000")
 
-    def test_abonar_sin_ningun_dato_de_tercero_escribe_directo_en_factura(self):
-        """Caso limite real: ni cliente/proveedor vinculado ni NIT/razon social (una Factura asi
-        no deberia existir -- emisor/receptor son obligatorios en el modelo -- pero si ocurriera,
-        no hay como materializar CxP/Cartera: PagoFacturaService escribe directo, sin romper."""
+    def test_abonar_venta_sin_cliente_resoluble_se_rechaza_y_no_toca_la_factura(self):
+        """Plan de Cartera (2026-11-11): Cartera es la unica escritora del pago de ventas. Sin
+        cliente (ni NIT/razon social del receptor) no hay Cartera: antes se escribia directo en
+        la factura; ahora se rechaza con un mensaje que manda a vincular el cliente."""
         f = _factura("ABN-1B", total="1000.00", receptor_nit="", receptor_razon_social="")
         r = self.api_client.post(_url(f, "abonar"), {"monto": "400.00"}, format="json")
-        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.status_code, 400, r.content)
         f.refresh_from_db()
-        self.assertEqual(f.valor_pagado, Decimal("400.00"))
-        self.assertEqual(f.estado_pago, Factura.EstadoPago.PAGO_PARCIAL)
+        self.assertEqual(f.valor_pagado, Decimal("0.00"))
+        self.assertEqual(f.estado_pago, Factura.EstadoPago.NO_PAGADA)
         self.assertFalse(Cartera.objects.filter(factura_uuid=f.uuid).exists())
 
     def test_abonar_falta_monto_es_400(self):
@@ -151,9 +151,42 @@ class AbonarPagarCompletamenteTests(APITestCase):
 
 
 class PatchEstadoPagoViaAbonoTests(APITestCase):
-    def test_patch_pagada_con_saldo_actualiza_valor_pagado(self):
-        """El bug que esta fase cierra: antes solo cambiaba la etiqueta, valor_pagado quedaba 0."""
+    """Plan de Cartera (2026-11-11): el pago de una VENTA solo lo escribe Cartera; el PATCH de
+    estado_pago/fecha_pago se rechaza. En una COMPRA sigue el camino de siempre."""
+
+    def test_patch_pagada_en_venta_se_rechaza_y_no_toca_la_factura(self):
         f = _factura("PCH-1", total="1000.00")
+        r = self.api_client.patch(
+            f"{FACTURAS}{f.uuid}/",
+            {"estado_pago": "PAGADA", "fecha_pago": "2026-06-10"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 400, r.content)
+        self.assertIn("Cartera", str(r.json()))
+        f.refresh_from_db()
+        self.assertEqual(f.estado_pago, Factura.EstadoPago.NO_PAGADA)
+        self.assertEqual(f.valor_pagado, Decimal("0.00"))
+
+    def test_patch_pago_parcial_en_venta_tambien_se_rechaza(self):
+        f = _factura("PCH-2", total="1000.00")
+        r = self.api_client.patch(
+            f"{FACTURAS}{f.uuid}/", {"estado_pago": "PAGO_PARCIAL"}, format="json"
+        )
+        self.assertEqual(r.status_code, 400, r.content)
+        f.refresh_from_db()
+        self.assertEqual(f.estado_pago, Factura.EstadoPago.NO_PAGADA)
+
+    def test_reenviar_el_valor_actual_no_es_un_cambio(self):
+        f = _factura("PCH-3", total="1000.00")
+        r = self.api_client.patch(
+            f"{FACTURAS}{f.uuid}/",
+            {"estado_pago": "NO_PAGADA", "forma_pago": "Contado"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+
+    def test_patch_pagada_en_compra_sigue_actualizando_valor_pagado(self):
+        f = _factura("PCH-4", "COMPRA", total="1000.00")
         r = self.api_client.patch(
             f"{FACTURAS}{f.uuid}/",
             {"estado_pago": "PAGADA", "fecha_pago": "2026-06-10"},
@@ -162,34 +195,4 @@ class PatchEstadoPagoViaAbonoTests(APITestCase):
         self.assertEqual(r.status_code, 200, r.content)
         f.refresh_from_db()
         self.assertEqual(f.estado_pago, Factura.EstadoPago.PAGADA)
-        self.assertEqual(f.valor_pagado, Decimal("1000.00"))
-        self.assertEqual(f.saldo, Decimal("0.00"))
-
-    def test_patch_pago_parcial_sigue_siendo_solo_etiqueta(self):
-        """Decision conservada (no reabierta en esta fase): otros callers reales (gestion de
-        pago manual de Ventas) dependen de poder marcar PAGO_PARCIAL sin un monto."""
-        f = _factura("PCH-2", total="1000.00")
-        r = self.api_client.patch(
-            f"{FACTURAS}{f.uuid}/", {"estado_pago": "PAGO_PARCIAL"}, format="json"
-        )
-        self.assertEqual(r.status_code, 200, r.content)
-        f.refresh_from_db()
-        self.assertEqual(f.estado_pago, Factura.EstadoPago.PAGO_PARCIAL)
-        self.assertEqual(f.valor_pagado, Decimal("0.00"))
-
-    def test_patch_pagada_ya_pagada_no_vuelve_a_abonar(self):
-        """Idempotente: una segunda vez no debe fallar por 'monto <= saldo (0)'."""
-        f = _factura("PCH-3", total="1000.00")
-        self.api_client.patch(
-            f"{FACTURAS}{f.uuid}/",
-            {"estado_pago": "PAGADA", "fecha_pago": "2026-06-10"},
-            format="json",
-        )
-        r2 = self.api_client.patch(
-            f"{FACTURAS}{f.uuid}/",
-            {"estado_pago": "PAGADA", "fecha_pago": "2026-06-11"},
-            format="json",
-        )
-        self.assertEqual(r2.status_code, 200, r2.content)
-        f.refresh_from_db()
         self.assertEqual(f.valor_pagado, Decimal("1000.00"))

@@ -112,12 +112,7 @@
         {% endif %}
       </div>
 
-      {# ── Pagos (Ventas es la UNICA duena del pago de sus facturas) ──────── #}
-      {# Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C):    #}
-      {# este es ahora el punto de entrada real para Abonar/Pagar completamente #}
-      {# (antes vivia en Facturas, que paso a ser solo lectura). La escritura   #}
-      {# real de Factura.valor_pagado/estado_pago sigue en PagoFacturaService  #}
-      {# (vía VentaBusinessService.registrar_abono), sin duplicar esa logica.  #}
+      {# ── Pagos: solo estado; el pago se registra en Cartera (unica escritora) ── #}
       {% if venta.factura_asociada %}
       <div class="mb-4" id="venta-pagos-card" data-venta-uuid="{{ venta.uuid }}">
         <p class="erp-section"><i class="bi bi-wallet2"></i>Pagos</p>
@@ -134,26 +129,14 @@
               · Saldo <strong>${{ venta.factura_asociada.saldo|default:0|format_cop }}</strong>
             </span>
           </div>
-          <div class="card-body py-3">
-            <div id="venta-pago-feedback" class="alert alert-danger d-none py-2 small mb-2" role="alert"></div>
-            <div class="row g-2 align-items-end">
-              <div class="col-md-4">
-                <label for="venta-pago-monto" class="form-label small fw-semibold">Monto a abonar</label>
-                <input type="number" step="0.01" min="0.01" class="form-control form-control-sm"
-                       id="venta-pago-monto" placeholder="0.00">
-              </div>
-              <div class="col-md-4">
-                <button type="button" class="solo-escritura btn btn-outline-success btn-sm w-100" id="btn-venta-abonar">
-                  <i class="bi bi-cash me-1"></i>Abonar
-                </button>
-              </div>
-              <div class="col-md-4">
-                <button type="button" class="solo-escritura btn btn-success btn-sm w-100" id="btn-venta-pagar-completo"
-                        {% if venta.factura_asociada.saldo <= 0 %}disabled{% endif %}>
-                  <i class="bi bi-check2-all me-1"></i>Pagar completamente
-                </button>
-              </div>
-            </div>
+          <div class="card-body py-3 d-flex align-items-center justify-content-between gap-2 flex-wrap">
+            <span class="small text-muted">
+              Los pagos se registran en Cartera, con su fecha, medio y referencia.
+            </span>
+            <a href="#cartera" class="btn btn-outline-success btn-sm" id="venta-ir-a-cartera"
+               data-bs-dismiss="offcanvas">
+              <i class="bi bi-cash-coin me-1"></i>Registrar pago en Cartera
+            </a>
           </div>
         </div>
       </div>

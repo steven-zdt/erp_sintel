@@ -4,9 +4,9 @@ ViewSet para Clientes - Tabulator Implementation + HTMX Offcanvas
 
 import logging
 
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import filters, serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound, ValidationError
@@ -14,16 +14,23 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.clientes.api.serializers import (
+    BuscarSoportesSerializer,
+    CandidatoSoporteSerializer,
     CarteraAbonoSerializer,
     CarteraDetailSerializer,
     CarteraListSerializer,
     ClienteDetailSerializer,
     ClienteListSerializer,
+    ConfirmarSoporteSerializer,
     ContactoClienteSerializer,
     DesdeRutSerializer,
     FacturaCxCListSerializer,
+    PagoClienteSerializer,
+    RegistrarPagoSerializer,
+    ReversarPagoSerializer,
+    SoportePagoCarteraSerializer,
 )
-from apps.clientes.models import Cartera, Cliente, ContactoCliente
+from apps.clientes.models import Cartera, Cliente, ContactoCliente, PagoCliente
 from apps.clientes.services.api_mixins import (
     CarteraServiceMixin,
     ClienteServiceMixin,
@@ -35,7 +42,7 @@ from apps.clientes.services.selectors import (
 )
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole, IsOperadorOrAdmin
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.api.utils import render_template_safe
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
@@ -689,6 +696,19 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
             "observaciones",
         )
 
+    @staticmethod
+    def _fecha_param(request, nombre):
+        """Fecha AAAA-MM-DD de un query param; 400 si viene mal formada."""
+        import datetime as dt
+
+        valor = (request.query_params.get(nombre) or "").strip()
+        if not valor:
+            return None
+        try:
+            return dt.date.fromisoformat(valor)
+        except ValueError:
+            raise ValidationError({nombre: ["Fecha invalida; use AAAA-MM-DD."]}) from None
+
     def list(self, request, *args, **kwargs):
         """
         GET /api/v1/clientes/cartera/ — Lista facturas de VENTA (fuente de verdad).
@@ -708,6 +728,9 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
             search=search,
             solo_vencidas=solo_vencidas,
             solo_pendientes=solo_pendientes,
+            vence_desde=self._fecha_param(request, "vence_desde"),
+            vence_hasta=self._fecha_param(request, "vence_hasta"),
+            ordering=request.query_params.get("ordering") or None,
         )
 
         paginator = self.pagination_class()
@@ -728,6 +751,57 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         data = CarteraSelector.get_cartera_kpis_facturas_venta()
         data["pagos_no_gestionados"] = pagos_no_gestionados_activo()
         return Response(data)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("cliente_uuid", str, required=True),
+            OpenApiParameter(
+                "corte", str, description="AAAA-MM-DD: facturas emitidas hasta esa fecha."
+            ),
+            OpenApiParameter("incluir_pagadas", bool),
+        ],
+        responses={(200, "application/pdf"): bytes},
+    )
+    @action(detail=False, methods=["get"], url_path="estado-cuenta")
+    def estado_cuenta(self, request):
+        """
+        GET .../cartera/estado-cuenta/?cliente_uuid=&corte=&incluir_pagadas= -- PDF con las facturas
+        de UN cliente, armado con el mismo selector y serializer de la lista (mismas cifras).
+        """
+        import uuid as uuid_lib
+
+        from django.http import HttpResponse
+
+        from apps.clientes.services.estado_cuenta_service import EstadoCuentaService
+
+        crudo = (request.query_params.get("cliente_uuid") or "").strip()
+        try:
+            cliente_uuid = uuid_lib.UUID(crudo)
+        except ValueError:
+            raise ValidationError({"cliente_uuid": ["Indique el cliente (uuid valido)."]}) from None
+        cliente = Cliente.objects.filter(uuid=cliente_uuid).first()
+        if cliente is None:
+            raise NotFound("Cliente no encontrado.")
+        corte = self._fecha_param(request, "corte")
+        incluir_pagadas = request.query_params.get("incluir_pagadas") in ("1", "true", "True")
+
+        qs = CarteraSelector.qs_list_facturas_venta(
+            cliente_uuid=cliente_uuid,
+            solo_pendientes=not incluir_pagadas,
+            emitidas_hasta=corte,
+        )
+        rows = list(qs)
+        cartera_map = CarteraSelector.get_cartera_map_by_factura_uuids(
+            factura_uuids=[r.uuid for r in rows]
+        )
+        filas = FacturaCxCListSerializer(rows, many=True, context={"cartera_map": cartera_map}).data
+        contenido = EstadoCuentaService.pdf(
+            cliente=cliente, filas=list(filas), corte=corte, incluir_pagadas=incluir_pagadas
+        )
+        logger.info("cartera: estado de cuenta cliente=%s usuario=%s", cliente.pk, request.user.pk)
+        respuesta = HttpResponse(contenido, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'inline; filename="estado-cuenta-{cliente.uuid}.pdf"'
+        return respuesta
 
     @extend_schema(responses={200: dict})
     @action(detail=False, methods=["get"], url_path="posibles-duplicados")
@@ -760,6 +834,215 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
             )
         except ValidationError as e:
             return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
+
+    @extend_schema(
+        request=RegistrarPagoSerializer, responses={201: PagoClienteSerializer(many=True)}
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="registrar-pago",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def registrar_pago(self, request):
+        """
+        POST /api/v1/clientes/cartera/registrar-pago/ -- registro manual de un pago (ADMIN y
+        OPERADOR). Puede cubrir varias facturas del mismo cliente; no admite excedente.
+        """
+        from apps.clientes.services.pagos_cartera_service import PagoCarteraService
+
+        serializer = RegistrarPagoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        pagos = PagoCarteraService.registrar_pago(
+            aplicaciones=[
+                {"cartera_uuid": a["cartera_uuid"], "valor": a["valor"]}
+                for a in datos["aplicaciones"]
+            ],
+            fecha=datos.get("fecha"),
+            medio=datos.get("medio", ""),
+            referencia=datos.get("referencia", ""),
+            observaciones=datos.get("observaciones", ""),
+            valor_recibido=datos.get("valor_recibido"),
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        pagos = PagoCliente.objects.filter(pk__in=[p.pk for p in pagos]).select_related(
+            "cartera", "registrado_por__user", "confirmado_por__user"
+        )
+        return Response(
+            PagoClienteSerializer(pagos, many=True).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(request=ReversarPagoSerializer, responses={200: PagoClienteSerializer})
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="reversar-pago",
+        permission_classes=[IsAdminRole],
+    )
+    def reversar_pago(self, request):
+        """
+        POST /api/v1/clientes/cartera/reversar-pago/ -- solo ADMIN. Libera la factura (saldo y
+        estado se restauran); el cobro queda REVERSADO y se conserva el rastro.
+        """
+        from apps.clientes.services.pagos_cartera_service import PagoCarteraService
+
+        serializer = ReversarPagoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reverso = PagoCarteraService.reversar_pago(
+            pago_uuid=serializer.validated_data["pago_uuid"],
+            motivo=serializer.validated_data["motivo"],
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response(PagoClienteSerializer(reverso).data)
+
+    @extend_schema(responses={200: PagoClienteSerializer(many=True)})
+    @action(detail=True, methods=["get"], url_path="historial-pagos")
+    def historial_pagos(self, request, uuid=None):
+        """
+        GET /api/v1/clientes/cartera/{uuid}/historial-pagos/ -- pagos, aplicaciones y reversos de
+        una factura. `uuid` puede ser el de la Cartera o el de la Factura de venta.
+        """
+        pagos = (
+            PagoCliente.objects.filter(Q(cartera__uuid=uuid) | Q(cartera__factura_uuid=uuid))
+            .select_related("cartera", "reversa_de", "registrado_por__user", "confirmado_por__user")
+            .order_by("-fecha", "-id")
+        )
+        return Response(PagoClienteSerializer(pagos, many=True).data)
+
+    # ── Comprobantes de pago hallados en el correo (solo ADMIN/OPERADOR) ──────────
+    @extend_schema(responses={200: CandidatoSoporteSerializer(many=True)})
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="soportes-candidatos",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def soportes_candidatos(self, request, uuid=None):
+        """
+        GET .../{uuid}/soportes-candidatos/ -- soportes ya indexados por Bancos que podrian ser el
+        pago de esta factura (uuid de Cartera o de Factura). Son candidatos: no cambian nada.
+        """
+        from apps.clientes.services.cartera_mail_service import CarteraMailService
+
+        candidatos = CarteraMailService.candidatos(uuid)
+        return Response(CandidatoSoporteSerializer(candidatos, many=True).data)
+
+    @extend_schema(request=BuscarSoportesSerializer, responses={200: dict})
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="buscar-soportes",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def buscar_soportes(self, request, uuid=None):
+        """
+        POST .../{uuid}/buscar-soportes/ -- pide a Bancos/Maildigester revisar el buzon (solo
+        lectura) y devuelve el resumen con los candidatos de esta factura.
+        """
+        from apps.clientes.services.cartera_mail_service import CarteraMailService
+
+        entrada = BuscarSoportesSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        try:
+            resumen = CarteraMailService.buscar(
+                uuid, datos.get("desde"), datos.get("hasta"), datos.get("buzon")
+            )
+        except ValidationError:
+            raise
+        except Exception:
+            logger.exception("cartera: no se pudo consultar el buzon")
+            return Response(
+                {"detail": "No se pudo consultar el buzon de correo. Intente de nuevo."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        resumen["candidatos"] = CandidatoSoporteSerializer(resumen["candidatos"], many=True).data
+        return Response(resumen)
+
+    @extend_schema(
+        request=ConfirmarSoporteSerializer, responses={201: SoportePagoCarteraSerializer}
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="confirmar-soporte",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def confirmar_soporte(self, request):
+        """
+        POST .../confirmar-soporte/ -- confirmacion humana de un soporte del correo: registra el
+        pago (una o varias facturas del mismo cliente) y congela la evidencia. Sin fecha en el
+        comprobante se usa la de recepcion del correo. Despues intenta guardar el adjunto original.
+        """
+        from apps.clientes.services.cartera_mail_service import CarteraMailService
+
+        entrada = ConfirmarSoporteSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        evidencia = CarteraMailService.confirmar(
+            soporte_uuid=datos["soporte_uuid"],
+            aplicaciones=[
+                {"cartera_uuid": a["cartera_uuid"], "valor": a["valor"]}
+                for a in datos["aplicaciones"]
+            ],
+            fecha=datos.get("fecha"),
+            medio=datos.get("medio", ""),
+            referencia=datos.get("referencia", ""),
+            observaciones=datos.get("observaciones", ""),
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        # Fuera de la transaccion del pago: si el buzon no responde, el pago ya es valido.
+        evidencia = CarteraMailService.archivar_adjunto(evidencia)
+        return Response(
+            SoportePagoCarteraSerializer(evidencia).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(responses={(200, "application/pdf"): bytes})
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"soportes-pago/(?P<grupo>[0-9a-fA-F-]{36})/pdf",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def soporte_pdf(self, request, grupo=None):
+        """GET .../soportes-pago/{grupo}/pdf/ -- PDF del soporte de pago (datos extraidos vs confirmados)."""
+        from django.http import HttpResponse
+
+        from apps.clientes.services.cartera_mail_service import CarteraMailService
+
+        contenido = CarteraMailService.pdf_soporte(grupo)
+        logger.info("cartera: descarga de soporte PDF grupo=%s usuario=%s", grupo, request.user.pk)
+        respuesta = HttpResponse(contenido, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'inline; filename="soporte-pago-{grupo}.pdf"'
+        return respuesta
+
+    @extend_schema(responses={(200, "application/octet-stream"): bytes})
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"soportes-pago/(?P<grupo>[0-9a-fA-F-]{36})/adjunto",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def soporte_adjunto(self, request, grupo=None):
+        """GET .../soportes-pago/{grupo}/adjunto/ -- el adjunto original guardado del correo."""
+        from django.http import FileResponse
+
+        from apps.clientes.models import SoportePagoCartera
+
+        evidencia = SoportePagoCartera.objects.filter(grupo=grupo).first()
+        if (
+            evidencia is None
+            or evidencia.adjunto_estado != "GUARDADO"
+            or not evidencia.adjunto_original
+        ):
+            raise NotFound("Este pago no tiene un adjunto guardado.")
+        logger.info("cartera: descarga de adjunto grupo=%s usuario=%s", grupo, request.user.pk)
+        return FileResponse(
+            evidencia.adjunto_original.open("rb"),
+            as_attachment=True,
+            filename=evidencia.nombre_adjunto or "soporte-pago.pdf",
+        )
 
     @action(detail=True, methods=["get", "post"], url_path="notas")
     def notas(self, request, uuid=None):

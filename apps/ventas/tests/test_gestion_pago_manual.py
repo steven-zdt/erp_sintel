@@ -52,16 +52,18 @@ class GestionPagoManualTests(SintelTestCase):
         assert ok and code == 200, (venta, code)
         self.venta.refresh_from_db()
 
-    def test_actualiza_estado_pago_y_fecha_pago(self):
+    def test_estado_y_fecha_de_pago_se_gestionan_en_cartera(self):
+        """Plan de Cartera (2026-11-11): la gestion manual de Ventas ya no escribe el pago."""
         ok, result, code = VentaBusinessService.actualizar_gestion_pago(
             self.venta,
             {"estado_pago": "PAGADA", "fecha_pago": "2026-06-05"},
         )
-        self.assertTrue(ok, result)
-        self.assertEqual(code, 200)
+        self.assertFalse(ok)
+        self.assertEqual(code, 400)
+        self.assertIn("Cartera", str(result))
         self.factura.refresh_from_db()
-        self.assertEqual(self.factura.estado_pago, "PAGADA")
-        self.assertEqual(self.factura.fecha_pago, datetime.date(2026, 6, 5))
+        self.assertEqual(self.factura.estado_pago, "NO_PAGADA")
+        self.assertIsNone(self.factura.fecha_pago)
 
     def test_actualiza_forma_pago_y_medio_pago_sin_tocar_lo_demas(self):
         ok, result, code = VentaBusinessService.actualizar_gestion_pago(
@@ -72,17 +74,6 @@ class GestionPagoManualTests(SintelTestCase):
         self.factura.refresh_from_db()
         self.assertEqual(self.factura.forma_pago, "Credito")
         self.assertEqual(self.factura.medio_pago_codigo, "10")
-        self.assertEqual(self.factura.estado_pago, "NO_PAGADA")
-
-    def test_rechaza_pagada_sin_fecha_pago(self):
-        ok, result, code = VentaBusinessService.actualizar_gestion_pago(
-            self.venta,
-            {"estado_pago": "PAGADA"},
-        )
-        self.assertFalse(ok)
-        self.assertEqual(code, 400)
-        self.assertIn("fecha_pago", result)
-        self.factura.refresh_from_db()
         self.assertEqual(self.factura.estado_pago, "NO_PAGADA")
 
     def test_rechaza_fecha_pago_anterior_a_fecha_emision(self):
@@ -138,9 +129,9 @@ class GestionPagoManualTests(SintelTestCase):
         numero_original = self.factura.numero
         ok, result, code = VentaBusinessService.actualizar_gestion_pago(
             self.venta,
-            {"numero": "FALSIFICADO-999", "estado_pago": "PAGO_PARCIAL"},
+            {"numero": "FALSIFICADO-999", "forma_pago": "Credito"},
         )
         self.assertTrue(ok, result)
         self.factura.refresh_from_db()
         self.assertEqual(self.factura.numero, numero_original)
-        self.assertEqual(self.factura.estado_pago, "PAGO_PARCIAL")
+        self.assertEqual(self.factura.forma_pago, "Credito")

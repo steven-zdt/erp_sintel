@@ -3,7 +3,7 @@ from decimal import Decimal
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from apps.clientes.models import Cartera, Cliente, ContactoCliente
+from apps.clientes.models import Cartera, Cliente, ContactoCliente, PagoCliente, SoportePagoCartera
 from apps.clientes.services.vencimiento import dias_de_atraso, vencimiento_efectivo
 from apps.core.api.utils import NormalizationMixin
 from apps.core.api.validadores_rut import CamposRutValidacionMixin, DvDelNitMixin
@@ -485,6 +485,8 @@ class FacturaCxCListSerializer(serializers.Serializer):
     estado_pago = serializers.SerializerMethodField()
     estado_pago_display = serializers.SerializerMethodField()
     pago_no_gestionado = serializers.SerializerMethodField()
+    fecha_ultimo_pago = serializers.SerializerMethodField()
+    ultimo_pago_aproximado = serializers.SerializerMethodField()
 
     _ESTADO_MAP = {"NO_PAGADA": "SIN_PAGO", "PAGO_PARCIAL": "PARCIAL", "PAGADA": "PAGADA"}
     _DISPLAY_MAP = {"NO_PAGADA": "Sin Pago", "PAGO_PARCIAL": "Pago Parcial", "PAGADA": "Pagada"}
@@ -537,6 +539,18 @@ class FacturaCxCListSerializer(serializers.Serializer):
             return self._CARTERA_DISPLAY_MAP.get(cartera["estado_pago"], cartera["estado_pago"])
         return self._DISPLAY_MAP.get(obj.estado_pago, obj.estado_pago)
 
+    @extend_schema_field(serializers.DateField(allow_null=True))
+    def get_fecha_ultimo_pago(self, obj):
+        """Fecha del ultimo pago confirmado y vigente; None si no hay pagos."""
+        cartera = self._cartera(obj)
+        return cartera.get("fecha_ultimo_pago") if cartera else None
+
+    @extend_schema_field(serializers.BooleanField())
+    def get_ultimo_pago_aproximado(self, obj):
+        """True si esa fecha viene de un cobro historico (sin fecha real del comprobante)."""
+        cartera = self._cartera(obj)
+        return bool(cartera and cartera.get("ultimo_pago_aproximado"))
+
     def get_valor_pagado(self, obj):
         cartera = self._cartera(obj)
         if cartera:
@@ -554,6 +568,157 @@ class CarteraAbonoSerializer(serializers.Serializer):
     """Serializer for registering a payment/abono on cartera."""
 
     monto = serializers.DecimalField(max_digits=15, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class PagoAplicacionInputSerializer(serializers.Serializer):
+    cartera_uuid = serializers.UUIDField(help_text="UUID de la fila de Cartera o de la Factura.")
+    valor = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class RegistrarPagoSerializer(serializers.Serializer):
+    """Registro manual de un pago, aplicado a una o varias facturas de un mismo cliente."""
+
+    aplicaciones = PagoAplicacionInputSerializer(many=True, allow_empty=False)
+    fecha = serializers.DateField(required=False)
+    medio = serializers.ChoiceField(choices=PagoCliente.MEDIOS, required=False, allow_blank=True)
+    referencia = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    observaciones = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    valor_recibido = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, min_value=Decimal("0.01")
+    )
+
+
+class CandidatoSoporteSerializer(serializers.Serializer):
+    """Soporte de pago hallado en el correo que podria corresponder a una factura (solo lectura)."""
+
+    uuid = serializers.UUIDField()
+    puntos = serializers.IntegerField()
+    nivel = serializers.CharField()
+    razones = serializers.ListField(child=serializers.CharField())
+    remitente = serializers.CharField(allow_blank=True)
+    recibido_en = serializers.DateTimeField(allow_null=True)
+    asunto = serializers.CharField(allow_blank=True)
+    nombre_adjunto = serializers.CharField(allow_blank=True)
+    banco = serializers.CharField(allow_blank=True)
+    monto = serializers.DecimalField(max_digits=15, decimal_places=2, allow_null=True)
+    fecha_pago = serializers.DateField(allow_null=True)
+    referencia = serializers.CharField(allow_blank=True)
+    pagador = serializers.CharField(allow_blank=True)
+
+
+class BuscarSoportesSerializer(serializers.Serializer):
+    desde = serializers.DateField(
+        required=False, help_text="Por defecto, la emision de la factura."
+    )
+    hasta = serializers.DateField(required=False)
+    buzon = serializers.UUIDField(
+        required=False, help_text="Obligatorio si hay 2+ buzones activos."
+    )
+
+
+class ConfirmarSoporteSerializer(serializers.Serializer):
+    """Confirmacion humana de un soporte del correo: lo aplica como pago a una o varias facturas."""
+
+    soporte_uuid = serializers.UUIDField()
+    aplicaciones = PagoAplicacionInputSerializer(many=True, allow_empty=False)
+    fecha = serializers.DateField(
+        required=False,
+        help_text="Fecha efectiva. Sin ella: la del comprobante o, si no trae, la de recepcion del correo.",
+    )
+    medio = serializers.ChoiceField(choices=PagoCliente.MEDIOS, required=False, allow_blank=True)
+    referencia = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    observaciones = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
+class SoportePagoCarteraSerializer(serializers.ModelSerializer):
+    pdf = serializers.SerializerMethodField()
+    adjunto = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SoportePagoCartera
+        fields = [
+            "grupo",
+            "fecha_efectiva",
+            "fecha_efectiva_origen",
+            "valor_recibido",
+            "remitente",
+            "recibido_en",
+            "asunto",
+            "nombre_adjunto",
+            "adjunto_estado",
+            "pdf",
+            "adjunto",
+        ]
+        read_only_fields = fields
+
+    def get_pdf(self, obj) -> str:
+        return f"/api/v1/clientes/cartera/soportes-pago/{obj.grupo}/pdf/"
+
+    def get_adjunto(self, obj) -> str | None:
+        if obj.adjunto_estado != "GUARDADO":
+            return None
+        return f"/api/v1/clientes/cartera/soportes-pago/{obj.grupo}/adjunto/"
+
+
+class ReversarPagoSerializer(serializers.Serializer):
+    pago_uuid = serializers.UUIDField()
+    motivo = serializers.CharField(max_length=300)
+
+
+class PagoClienteSerializer(serializers.ModelSerializer):
+    """Lectura del historial de pagos de una factura (aplicaciones y reversos)."""
+
+    factura = serializers.CharField(source="cartera.numero_factura", read_only=True)
+    cartera_uuid = serializers.UUIDField(source="cartera.uuid", read_only=True)
+    registrado_por_nombre = serializers.SerializerMethodField()
+    confirmado_por_nombre = serializers.SerializerMethodField()
+    reversa_de_uuid = serializers.UUIDField(source="reversa_de.uuid", read_only=True, default=None)
+    soporte_pdf = serializers.SerializerMethodField()
+
+    def get_soporte_pdf(self, obj) -> str | None:
+        """Ruta del PDF de soporte cuando el pago se confirmo desde un comprobante del correo."""
+        if obj.origen != "CORREO" or not obj.grupo:
+            return None
+        return f"/api/v1/clientes/cartera/soportes-pago/{obj.grupo}/pdf/"
+
+    class Meta:
+        model = PagoCliente
+        fields = [
+            "soporte_pdf",
+            "uuid",
+            "cartera_uuid",
+            "factura",
+            "fecha",
+            "monto",
+            "valor_recibido",
+            "medio",
+            "referencia",
+            "origen",
+            "estado",
+            "grupo",
+            "observaciones",
+            "motivo_reverso",
+            "reversa_de_uuid",
+            "soporte_correo_uuid",
+            "registrado_por_nombre",
+            "confirmado_por_nombre",
+            "confirmado_at",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    @staticmethod
+    def _nombre(perfil):
+        user = getattr(perfil, "user", None)
+        if user is None:
+            return None
+        return user.get_full_name() or user.get_username()
+
+    def get_registrado_por_nombre(self, obj) -> str | None:
+        return self._nombre(obj.registrado_por)
+
+    def get_confirmado_por_nombre(self, obj) -> str | None:
+        return self._nombre(obj.confirmado_por)
 
 
 class CarteraNotaInputSerializer(serializers.Serializer):

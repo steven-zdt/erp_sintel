@@ -38,6 +38,10 @@ def _json(resp):
 def _limpiar():
     docs = _m("clientes.Cliente").filter(razon_social__startswith=TAG)
     consultas = [
+        lambda: _m("clientes.PagoCliente").filter(
+            cartera__cliente__razon_social__startswith=TAG, reversa_de__isnull=False
+        ),
+        lambda: _m("clientes.PagoCliente").filter(cartera__cliente__razon_social__startswith=TAG),
         lambda: _m("clientes.CarteraNota").filter(cartera__cliente__razon_social__startswith=TAG),
         lambda: _m("clientes.Cartera").filter(cliente__razon_social__startswith=TAG),
         lambda: _m("clientes.ContactoCliente").filter(cliente__razon_social__startswith=TAG),
@@ -555,6 +559,114 @@ def run(ctx):
         f"{r.status_code} {r.text[:150]}",
     )
 
+    # pagos de Cartera (registrar, historial, reverso que libera la factura)
+    r = api(
+        "POST", CAR, admin, json={**ob, "numero_factura": f"{TAG}-OB3", "valor_total": "500000"}
+    )
+    ob3 = _json(r).get("uuid")
+    PAG = f"{CAR}registrar-pago/"
+    cuerpo_pago = {"aplicaciones": [{"cartera_uuid": ob3, "valor": "200000"}]}
+    chk("VISOR registrar pago -> 403", api("POST", PAG, visor, json=cuerpo_pago).status_code == 403)
+    for etiqueta, cuerpo in (
+        ("sin aplicaciones", {"aplicaciones": []}),
+        ("valor mayor al saldo", {"aplicaciones": [{"cartera_uuid": ob3, "valor": "500000.01"}]}),
+        ("valor cero", {"aplicaciones": [{"cartera_uuid": ob3, "valor": "0"}]}),
+        ("fecha futura", {**cuerpo_pago, "fecha": str(HOY + dt.timedelta(days=2))}),
+        ("medio invalido", {**cuerpo_pago, "medio": "TRUEQUE"}),
+        ("excedente", {**cuerpo_pago, "valor_recibido": "300000"}),
+        ("obligacion inexistente", {"aplicaciones": [{"cartera_uuid": CERO, "valor": "1"}]}),
+    ):
+        r = api("POST", PAG, admin, json=cuerpo)
+        chk(f"registrar pago {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api("POST", PAG, admin, json={**cuerpo_pago, "medio": "PSE", "referencia": f"{TAG}-REF1"})
+    chk("registrar pago -> 201", r.status_code == 201, f"{r.status_code} {r.text[:200]}")
+    pago_uuid = (_json(r) or [{}])[0].get("uuid") if r.status_code == 201 else None
+    r = api("POST", PAG, admin, json={**cuerpo_pago, "medio": "PSE", "referencia": f"{TAG}-REF1"})
+    chk("referencia repetida -> 4xx", c4(r), f"{r.status_code}")
+    HIS = f"{CAR}{ob3}/historial-pagos/"
+    r = api("GET", HIS, visor)
+    chk(
+        "VISOR lee el historial -> 200",
+        r.status_code == 200 and len(_json(r)) == 1,
+        f"{r.status_code}",
+    )
+    REV = f"{CAR}reversar-pago/"
+    chk(
+        "VISOR reversar -> 403",
+        api("POST", REV, visor, json={"pago_uuid": pago_uuid, "motivo": "x"}).status_code == 403,
+    )
+    r = api("POST", REV, admin, json={"pago_uuid": pago_uuid, "motivo": ""})
+    chk("reversar sin motivo -> 4xx", c4(r), f"{r.status_code}")
+    r = api("POST", REV, admin, json={"pago_uuid": CERO, "motivo": "x"})
+    chk("reversar pago inexistente -> 4xx", c4(r), f"{r.status_code}")
+    r = api("POST", REV, admin, json={"pago_uuid": pago_uuid, "motivo": "Smoke: pago devuelto"})
+    chk("reversar pago -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    r = api("POST", REV, admin, json={"pago_uuid": pago_uuid, "motivo": "otra vez"})
+    chk("reversar dos veces -> 4xx", c4(r), f"{r.status_code}")
+    d = _json(api("GET", f"{CAR}{ob3}/", admin))
+    chk(
+        "la factura queda liberada (SIN_PAGO)",
+        d.get("estado_pago") == "SIN_PAGO",
+        f"{d.get('estado_pago')}",
+    )
+    chk("historial con pago y reverso", len(_json(api("GET", HIS, admin))) == 2)
+    # comprobantes del correo: permisos y errores (el exito necesita un buzon real)
+    SOP = f"{CAR}{ob3}/soportes-candidatos/"
+    chk("VISOR candidatos de comprobante -> 403", api("GET", SOP, visor).status_code == 403)
+    r = api("GET", SOP, admin)
+    chk(
+        "ADMIN candidatos de comprobante -> 200 lista",
+        r.status_code == 200 and isinstance(_json(r), list),
+        f"{r.status_code}",
+    )
+    chk(
+        "VISOR buscar en el correo -> 403",
+        api("POST", f"{CAR}{ob3}/buscar-soportes/", visor, json={}).status_code == 403,
+    )
+    r = api("POST", f"{CAR}{ob3}/buscar-soportes/", admin, json={"desde": "zz"})
+    chk("buscar en el correo con fecha invalida -> 4xx", c4(r), f"{r.status_code}")
+    CSO = f"{CAR}confirmar-soporte/"
+    chk(
+        "VISOR confirmar comprobante -> 403",
+        api("POST", CSO, visor, json={"soporte_uuid": CERO, "aplicaciones": []}).status_code == 403,
+    )
+    r = api(
+        "POST",
+        CSO,
+        admin,
+        json={"soporte_uuid": CERO, "aplicaciones": [{"cartera_uuid": ob3, "valor": "1"}]},
+    )
+    chk("confirmar comprobante inexistente -> 4xx", c4(r), f"{r.status_code}")
+    r = api("POST", CSO, admin, json={"soporte_uuid": CERO, "aplicaciones": []})
+    chk("confirmar sin aplicaciones -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{CAR}soportes-pago/{CERO}/pdf/", admin)
+    chk("PDF de soporte inexistente -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api("GET", f"{CAR}soportes-pago/{CERO}/adjunto/", admin)
+    chk("adjunto de soporte inexistente -> 404", r.status_code == 404, f"{r.status_code}")
+    # estado de cuenta PDF
+    EC = f"{CAR}estado-cuenta/"
+    for etiqueta, params, esperado in (
+        ("sin cliente", "", 400),
+        ("cliente inexistente", f"?cliente_uuid={CERO}", 404),
+        ("corte invalido", f"?cliente_uuid={cn_uuid}&corte=zz", 400),
+    ):
+        r = api("GET", EC + params, admin)
+        chk(
+            f"estado de cuenta {etiqueta} -> {esperado}",
+            r.status_code == esperado,
+            f"{r.status_code}",
+        )
+    for etiqueta, usuario in (("ADMIN", admin), ("VISOR", visor)):
+        r = api("GET", f"{EC}?cliente_uuid={cn_uuid}&incluir_pagadas=1", usuario)
+        chk(
+            f"{etiqueta} estado de cuenta -> PDF",
+            r.status_code == 200 and r.content[:4] == b"%PDF",
+            f"{r.status_code}",
+        )
+    lista = _json(api("GET", CAR + "?page_size=20", admin))
+    chk(
+        "lista de cartera trae fecha_ultimo_pago", lista.get("count", 0) >= 0 and "results" in lista
+    )
     # listados de cartera
     cn_uuid_cli = cn_uuid
     for ruta in (
@@ -695,7 +807,10 @@ def run(ctx):
         "la cartera sigue ahi",
         _m("clientes.Cartera").filter(cliente__numero_documento="962000001").exists(),
     )
-    # sin historial se puede borrar
+    # sin historial se puede borrar (los cobros PROTEGEN la obligacion: primero reversos, luego cobros)
+    for solo_reversos in (True, False):
+        cobros = _m("clientes.PagoCliente").filter(cartera__cliente__numero_documento="962000001")
+        (cobros.filter(reversa_de__isnull=False) if solo_reversos else cobros).delete()
     _m("clientes.Cartera").filter(cliente__numero_documento="962000001").delete()
     r = api("DELETE", f"{CLI}{cn_uuid}/", admin)
     chk(

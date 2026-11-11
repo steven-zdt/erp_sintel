@@ -773,13 +773,9 @@
         }
     }
 
-    // ── Pagos (Ventas es la UNICA duena del pago de sus facturas) ──────────
-    // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion C): punto de entrada
-    // real de Abonar/Pagar completamente (antes vivia en Facturas, ver facturas_editor.js).
-    // La escritura real sigue en PagoFacturaService via VentaBusinessService.registrar_abono();
-    // al terminar, recarga el offcanvas completo (HTML del servidor, ya trae el saldo/estado_pago
-    // actualizados) en vez de intentar reflejarlo a mano en el DOM -- mismo patron que Facturas
-    // usaba antes.
+    // ── Pagos ──────────────────────────────────────────────────────────────
+    // Desde 2026-11-11 el pago de una venta se registra en Cartera (la tarjeta del detalle solo
+    // muestra el estado y enlaza a esa pestaña). Este widget queda inerte si no hay botones.
 
     function bindPagosWidget(offcanvasEl) {
         var card = offcanvasEl.querySelector('#venta-pagos-card');

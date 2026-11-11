@@ -1,11 +1,11 @@
-{# cartera_standalone.html (Fase 3b): proyeccion de solo lectura de Cartera. Sin "Nueva obligacion" ni "Abonar" -- toda obligacion nace de una Factura y se abona desde ahi. #}
+{# cartera_standalone.html: Cartera es la unica que registra pagos de facturas de venta (registrar, historial y reverso; ver clientes.cartera.pagos.js). #}
 
 <div class="ui-module ui-cartera" role="region" aria-label="Cartera" data-rol="{{ request.user.rol }}">
 
   <div class="erp-page-header">
     <div class="erp-page-header__text">
       <p class="erp-page-header__hint">
-        Lo que tus clientes te deben. Se abona desde la factura de venta (pestaña Facturas) -- aquí solo se consulta.
+        Lo que tus clientes te deben. Registra aquí cada pago y revisa el historial de cada factura.
       </p>
     </div>
     <div class="erp-page-header__actions">
@@ -45,5 +45,36 @@
       <strong>Nadie te debe por ahora</strong>
       Cuando cargues una factura de venta, aquí verás cuánto falta por cobrar.
     </div>
+  </div>
+
+  {# Paneles de pago e historial: los llena clientes.cartera.pagos.js #}
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartera-offcanvas-pago" aria-labelledby="cartera-offcanvas-pago-titulo" style="--bs-offcanvas-width:440px;">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="cartera-offcanvas-pago-titulo">Registrar pago</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body"></div>
+  </div>
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartera-offcanvas-historial" aria-labelledby="cartera-offcanvas-historial-titulo" style="--bs-offcanvas-width:440px;">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="cartera-offcanvas-historial-titulo">Pagos de la factura</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body"></div>
+  </div>
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartera-offcanvas-estado-cuenta" aria-labelledby="cartera-offcanvas-estado-cuenta-titulo" style="--bs-offcanvas-width:400px;">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="cartera-offcanvas-estado-cuenta-titulo">Estado de cuenta</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body"></div>
+  </div>
+  {# Comprobantes de pago del correo: los llena clientes.cartera.soportes.js #}
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartera-offcanvas-soportes" aria-labelledby="cartera-offcanvas-soportes-titulo" style="--bs-offcanvas-width:480px;">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="cartera-offcanvas-soportes-titulo">Comprobante de pago</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body"></div>
   </div>
 </div>

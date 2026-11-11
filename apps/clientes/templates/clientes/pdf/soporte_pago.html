@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Soporte de pago</title>
+<style>
+  @page { size: letter; margin: 1.6cm; }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1f2937; }
+  h1 { font-size: 16pt; margin: 0 0 2pt 0; }
+  h2 { font-size: 11pt; margin: 14pt 0 4pt 0; padding-bottom: 2pt; border-bottom: 1px solid #9ca3af; }
+  .sub { color: #6b7280; font-size: 9pt; margin-bottom: 6pt; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 3pt 4pt; vertical-align: top; }
+  th { text-align: left; background-color: #f3f4f6; font-size: 9pt; }
+  td.k { width: 36%; color: #4b5563; }
+  td.r, th.r { text-align: right; }
+  .aviso { margin-top: 14pt; padding: 6pt; border: 1px solid #d1d5db; background-color: #f9fafb; font-size: 8.5pt; color: #4b5563; }
+  .rev { color: #b91c1c; font-weight: bold; }
+</style>
+</head>
+<body>
+  <h1>Soporte de pago aplicado</h1>
+  <div class="sub">
+    {{ empresa.razon_social }}{% if empresa.nit %} · NIT {{ empresa.nit }}{% endif %}
+    {% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.ciudad %}, {{ empresa.ciudad }}{% endif %}{% endif %}
+  </div>
+
+  {% if "REVERSADO" in estados %}
+  <p class="rev">Atención: este pago fue reversado; ya no está aplicado a la factura.</p>
+  {% endif %}
+
+  <h2>Cliente</h2>
+  <table>
+    <tr><td class="k">Razón social</td><td>{{ cliente.razon_social }}</td></tr>
+    <tr><td class="k">Identificación</td><td>{{ cliente.numero_documento }}</td></tr>
+  </table>
+
+  <h2>Facturas a las que se aplicó</h2>
+  <table>
+    <tr><th>Factura</th><th class="r">Valor aplicado</th><th>Estado</th></tr>
+    {% for a in aplicaciones %}
+    <tr><td>{{ a.factura }}</td><td class="r">{{ a.valor }}</td><td>{{ a.estado }}</td></tr>
+    {% endfor %}
+    <tr><td><strong>Valor recibido</strong></td><td class="r"><strong>{{ valor_recibido }}</strong></td><td></td></tr>
+  </table>
+
+  <h2>Datos confirmados por el usuario</h2>
+  <table>
+    <tr><td class="k">Fecha efectiva del pago</td><td>{{ fecha_efectiva }}</td></tr>
+    <tr><td class="k">Origen de la fecha</td><td>{{ origen_fecha }}</td></tr>
+    <tr><td class="k">Medio de pago</td><td>{{ e.medio|default:"—" }}</td></tr>
+    <tr><td class="k">Referencia</td><td>{{ e.referencia|default:"—" }}</td></tr>
+    <tr><td class="k">Confirmado por</td><td>{{ confirmado_por }}</td></tr>
+    <tr><td class="k">Fecha y hora de confirmación</td><td>{{ confirmado_at }}</td></tr>
+    {% if e.observaciones %}<tr><td class="k">Observaciones</td><td>{{ e.observaciones }}</td></tr>{% endif %}
+  </table>
+
+  <h2>Datos extraídos del correo (sin validar)</h2>
+  <table>
+    <tr><td class="k">Remitente</td><td>{{ e.remitente|default:"—" }}</td></tr>
+    <tr><td class="k">Recibido el</td><td>{{ recibido_en|default:"—" }}</td></tr>
+    <tr><td class="k">Asunto</td><td>{{ e.asunto|default:"—" }}</td></tr>
+    <tr><td class="k">Identificador del mensaje</td><td>{% if e.message_id_header %}{{ e.message_id_header }}{% elif e.message_uid %}UID {{ e.message_uid }} del buzón {{ e.buzon_uuid }}{% else %}—{% endif %}</td></tr>
+    <tr><td class="k">Archivo adjunto</td><td>{{ e.nombre_adjunto|default:"Sin adjunto (soporte en el cuerpo del correo)" }}</td></tr>
+    <tr><td class="k">SHA-256 del soporte</td><td>{{ e.sha256 }}</td></tr>
+    <tr><td class="k">Banco detectado</td><td>{{ e.banco_detectado|default:"—" }}</td></tr>
+    <tr><td class="k">Valor detectado</td><td>{{ valor_detectado|default:"—" }}</td></tr>
+    <tr><td class="k">Fecha detectada en el comprobante</td><td>{{ fecha_detectada|default:"No identificada" }}</td></tr>
+    <tr><td class="k">Referencia detectada</td><td>{{ e.referencia_detectada|default:"—" }}</td></tr>
+    <tr><td class="k">Pagador detectado</td><td>{{ e.pagador_detectado|default:"—" }}</td></tr>
+  </table>
+
+  <p class="aviso">
+    Este documento es un soporte interno de conciliación de un pago recibido. No es una factura
+    electrónica ni sustituye el comprobante original del banco. Los datos extraídos del correo se
+    leyeron automáticamente y solo los datos confirmados fueron validados por la persona indicada.
+  </p>
+</body>
+</html>

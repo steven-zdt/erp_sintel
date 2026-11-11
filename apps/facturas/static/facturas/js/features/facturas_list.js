@@ -363,7 +363,14 @@
                 const root = gridElement.getAttribute('data-facturas-list-root');
                 const tabla = btnEdit.closest('table[data-naturaleza]');
                 const naturaleza = tabla ? (tabla.getAttribute('data-naturaleza') || '').toLowerCase() : '';
-                const esGestionPago = root === 'compras-facturas' || (root === 'facturas' && naturaleza === 'venta');
+                // El pago de una venta lo registra Cartera (fecha, medio, referencia, historial y
+                // reverso); desde aqui solo se lleva a esa pestaña.
+                if (root === 'facturas' && naturaleza === 'venta') {
+                    w.UIManager?.info?.('El pago de una factura de venta se registra en Cartera.');
+                    w.location.hash = '#cartera';
+                    return;
+                }
+                const esGestionPago = root === 'compras-facturas';
                 if (esGestionPago) {
                     gestionarPagoFactura(id, recargarTablas);
                     return;

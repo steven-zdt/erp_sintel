@@ -1,6 +1,6 @@
 /**
  * Feature: Cartera (Cuentas por Cobrar) v4.0 -- PLAN_SSOT_PAGOS_FACTURACION.md, Fase 3b.
- * ⚠️ Solo lectura: toda obligacion nace de una Factura y se abona desde ahi (Facturas, Fase 3a).
+ * Cartera es la unica que registra pagos de ventas (clientes.cartera.pagos.js: registrar, historial, reverso).
  * ⚠️ Feature-Sliced Architecture · Vanilla JS · API-First (DRF REST API)
  */
 (function(w, d) {
@@ -222,7 +222,39 @@
             }
         },
         { title: 'Estado', field: 'estado_pago', width: 125, hozAlign: 'center', formatter: fmtEstado },
+        { title: 'Último pago', field: 'fecha_ultimo_pago', width: 120, formatter: fmtUltimoPago },
+        { title: 'Acciones', field: 'uuid', width: 230, hozAlign: 'right', headerSort: false, formatter: fmtAcciones },
     ];
+
+    // Fecha del ultimo pago vigente; un cobro historico no trae la fecha real del comprobante.
+    function fmtUltimoPago(cell) {
+        const v = cell.getValue();
+        if (!v) return '<span class="text-muted">—</span>';
+        const [a, m, dd] = String(v).slice(0, 10).split('-');
+        const aprox = cell.getRow().getData().ultimo_pago_aproximado
+            ? ' <i class="bi bi-info-circle text-muted" title="Cobro histórico: no se conoce la fecha real del pago" aria-label="Fecha aproximada"></i>' : '';
+        return `<span class="erp-num">${esc(dd + '/' + m + '/' + a)}</span>${aprox}`;
+    }
+
+    // Registrar pago (ADMIN/OPERADOR, con saldo) e historial. El VISOR solo ve el historial.
+    function fmtAcciones(cell) {
+        const row = cell.getRow().getData();
+        const uuid = esc(row.uuid);
+        const rol = (d.querySelector('.ui-cartera') || {}).dataset?.rol || '';
+        const conSaldo = !row.pago_no_gestionado && row.estado_pago !== 'PAGADA' && parseFloat(row.saldo) > 0;
+        const pagar = conSaldo && ['ADMIN', 'OPERADOR'].includes(rol)
+            ? `<button type="button" class="btn btn-primary btn-sm py-0" data-cartera-accion="pagar" data-uuid="${uuid}"><i class="bi bi-cash-coin me-1"></i>Pagar</button> `
+            : '';
+        const comprobante = conSaldo && ['ADMIN', 'OPERADOR'].includes(rol)
+            ? `<button type="button" class="btn btn-outline-primary btn-sm py-0" data-cartera-accion="soportes" data-uuid="${uuid}" title="Buscar el comprobante de pago en el correo" aria-label="Buscar comprobante en el correo"><i class="bi bi-envelope-search"></i></button> `
+            : '';
+        const historial = row.pago_no_gestionado ? ''
+            : `<button type="button" class="btn btn-outline-secondary btn-sm py-0" data-cartera-accion="historial" data-uuid="${uuid}" title="Ver pagos de esta factura" aria-label="Ver pagos de esta factura"><i class="bi bi-clock-history"></i></button>`;
+        const estadoCuenta = row.cliente_uuid
+            ? `<button type="button" class="btn btn-outline-secondary btn-sm py-0" data-cartera-accion="estado-cuenta" data-uuid="${uuid}" title="Estado de cuenta del cliente (PDF)" aria-label="Estado de cuenta del cliente"><i class="bi bi-file-earmark-pdf"></i></button> `
+            : '';
+        return pagar + comprobante + estadoCuenta + historial;
+    }
 
     // ── Table Load ───────────────────────────────────────────────────────────
     async function loadCarteraTable() {
@@ -248,6 +280,8 @@
                 '/api/v1/clientes/cartera/',
                 COLUMNS,
                 {
+                    paginationSize: 20,
+                    paginationSizeSelector: [20, 50, 100],
                     searchInputSelector: DOM.search,
                     // La fabrica arma la URL desde estos parametros: los que se ponen en la URL
                     // de replaceData() se descartan, asi que el filtro activo va por aqui.

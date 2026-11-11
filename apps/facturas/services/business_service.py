@@ -131,10 +131,18 @@ class FacturaBusinessService:
         elif factura.naturaleza == Factura.Naturaleza.VENTA:
             from apps.clientes.services.business_service import CarteraBusinessService
 
-            if CarteraBusinessService.resolver_cartera(str(factura.uuid)):
-                CarteraBusinessService.registrar_abono(cartera_uuid=str(factura.uuid), monto=monto)
-            else:
-                PagoFacturaService.registrar_abono(factura, monto)
+            # Plan de Cartera (2026-11-11): Cartera es la UNICA escritora del pago de ventas. Sin
+            # cliente resoluble no hay Cartera, y ya no se escribe la factura por la puerta de atras.
+            if not CarteraBusinessService.resolver_cartera(str(factura.uuid)):
+                raise DRFValidationError(
+                    {
+                        "detail": (
+                            "El pago de una factura de venta se registra en Cartera: vincule la "
+                            "factura a un cliente (NIT del receptor) para poder abonarla."
+                        )
+                    }
+                )
+            CarteraBusinessService.registrar_abono(cartera_uuid=str(factura.uuid), monto=monto)
         else:
             PagoFacturaService.registrar_abono(factura, monto)
         factura.refresh_from_db()
@@ -1537,6 +1545,21 @@ class FacturaBusinessService:
 
         if not update_data:
             return factura
+
+        # Plan de Cartera (2026-11-11): el estado y la fecha de pago de una factura de VENTA solo
+        # los escribe Cartera (registrar pago / reversar). Reenviar el valor actual no es un cambio.
+        if factura.naturaleza == Factura.Naturaleza.VENTA:
+            cambios = {
+                campo: (
+                    "El pago de una factura de venta se gestiona en Cartera "
+                    "(registrar pago o reversar), no se edita aqui."
+                )
+                for campo in ("estado_pago", "fecha_pago")
+                if campo in update_data
+                and str(update_data[campo] or "") != str(getattr(factura, campo) or "")
+            }
+            if cambios:
+                raise ValidationError(cambios)
 
         # Valores fuera del catalogo de opciones (estado_pago="INVENTADO") se guardaban tal cual:
         # el modelo no hace full_clean al actualizar por este camino.

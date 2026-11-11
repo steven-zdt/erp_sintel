@@ -634,8 +634,29 @@ class CarteraBusinessService:
     def registrar_abono(
         cartera_uuid, monto, fecha=None, origen: str = "MANUAL", contabilizar: bool = True
     ) -> tuple:
+        """Abono simple: devuelve `(cartera, monto)`. Ver `aplicar_abono` para el detalle."""
+        cartera, monto, _pago = CarteraBusinessService.aplicar_abono(
+            cartera_uuid, monto, fecha=fecha, origen=origen, contabilizar=contabilizar
+        )
+        return cartera, monto
+
+    @staticmethod
+    @transaction.atomic
+    def aplicar_abono(
+        cartera_uuid,
+        monto,
+        fecha=None,
+        origen: str = "MANUAL",
+        contabilizar: bool = True,
+        detalle: dict | None = None,
+    ) -> tuple:
         """
         Atomic payment/abono registration on a Cartera record with locking.
+        Devuelve `(cartera, monto, pago_cliente)`; `detalle` son campos extra del `PagoCliente`
+        (medio, referencia, grupo, usuarios...) que fija `PagoCarteraService`.
+
+        Plan de Cartera (2026-11-11): Cartera es la UNICA escritora del pago de las facturas de
+        venta; `Factura.valor_pagado/estado_pago` son su proyeccion y solo se escriben desde aqui.
 
         Fase 2 de PLAN_SSOT_PAGOS_FACTURACION.md: con `factura_uuid`, la escritura real ocurre en
         `PagoFacturaService` (Factura.valor_pagado/estado_pago -- la autoridad real); esta fila de
@@ -689,15 +710,16 @@ class CarteraBusinessService:
 
         from ..models import PagoCliente
 
-        PagoCliente.objects.create(
+        pago = PagoCliente.objects.create(
             cartera=cartera,
             fecha=fecha or timezone.localdate(),
             monto=monto,
             origen=origen,
             contabilizar=contabilizar,
+            **(detalle or {}),
         )
 
-        return cartera, monto
+        return cartera, monto, pago
 
     @staticmethod
     def agregar_nota(cartera_uuid, texto: str, usuario=None, tipo: str = "SEGUIMIENTO"):

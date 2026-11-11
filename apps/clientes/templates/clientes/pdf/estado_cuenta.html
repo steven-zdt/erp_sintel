@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Estado de cuenta</title>
+<style>
+  @page { size: letter landscape; margin: 1.4cm 1.4cm 1.8cm 1.4cm;
+          @frame footer { -pdf-frame-content: pie; bottom: 0.6cm; margin-left: 1.4cm; margin-right: 1.4cm; height: 0.8cm; } }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #1f2937; }
+  h1 { font-size: 16pt; margin: 0 0 2pt 0; }
+  h2 { font-size: 10.5pt; margin: 12pt 0 4pt 0; padding-bottom: 2pt; border-bottom: 1px solid #9ca3af; }
+  .sub { color: #6b7280; font-size: 8.5pt; margin-bottom: 6pt; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 3pt 4pt; vertical-align: top; }
+  th { text-align: left; background-color: #f3f4f6; font-size: 8pt; border-bottom: 1px solid #9ca3af; }
+  td { border-bottom: 1px solid #e5e7eb; }
+  .r { text-align: right; }
+  .k { width: 18%; color: #4b5563; }
+  .tot td { font-weight: bold; border-top: 1px solid #1f2937; }
+  .mora { color: #b91c1c; }
+  .aviso { margin-top: 12pt; padding: 6pt; border: 1px solid #d1d5db; background-color: #f9fafb; font-size: 8pt; color: #4b5563; }
+</style>
+</head>
+<body>
+  <h1>Estado de cuenta</h1>
+  <div class="sub">
+    {{ empresa.razon_social }}{% if empresa.nit %} · NIT {{ empresa.nit }}{% endif %}
+    {% if empresa.direccion %}<br>{{ empresa.direccion }}{% if empresa.ciudad %}, {{ empresa.ciudad }}{% endif %}{% endif %}
+  </div>
+
+  <table>
+    <tr><td class="k">Cliente</td><td>{{ cliente.razon_social }}</td><td class="k">Generado el</td><td>{{ generado }}</td></tr>
+    <tr><td class="k">Identificación</td><td>{{ cliente.numero_documento }}</td>
+        <td class="k">Alcance</td><td>Facturas emitidas{% if corte %} hasta el {{ corte }}{% endif %} · {% if incluir_pagadas %}con las pagadas{% else %}solo con saldo pendiente{% endif %}</td></tr>
+  </table>
+
+  <h2>Resumen</h2>
+  <table>
+    <tr><th class="r">Facturado</th><th class="r">Pagado</th><th class="r">Saldo pendiente</th><th class="r">De ese saldo, vencido</th></tr>
+    <tr><td class="r">{{ r.facturado }}</td><td class="r">{{ r.pagado }}</td><td class="r"><strong>{{ r.saldo }}</strong></td><td class="r mora">{{ r.vencido }}</td></tr>
+  </table>
+
+  <h2>Antigüedad del saldo</h2>
+  <table>
+    <tr>{% for t in tramos %}<th class="r">{{ t.etiqueta }}</th>{% endfor %}</tr>
+    <tr>{% for t in tramos %}<td class="r">{{ t.valor }}</td>{% endfor %}</tr>
+  </table>
+
+  <h2>Detalle de facturas</h2>
+  <table repeat="1">
+    <thead>
+    <tr><th>Factura</th><th>Emisión</th><th>Vence</th><th class="r">Días mora</th><th class="r">Valor</th><th class="r">Pagado</th><th class="r">Saldo</th><th>Estado</th><th>Último pago</th></tr>
+    </thead>
+    {% for f in filas %}
+    <tr>
+      <td>{{ f.numero }}</td><td>{{ f.emision }}</td><td>{{ f.vence }}</td>
+      <td class="r{% if f.dias %} mora{% endif %}">{{ f.dias }}</td>
+      <td class="r">{{ f.total }}</td><td class="r">{{ f.pagado }}</td><td class="r">{{ f.saldo }}</td>
+      <td>{{ f.estado }}</td><td>{{ f.ultimo_pago }}</td>
+    </tr>
+    {% empty %}
+    <tr><td colspan="9">No hay facturas que cumplan los filtros.</td></tr>
+    {% endfor %}
+    {% if filas %}
+    <tr class="tot"><td colspan="4">Totales</td><td class="r">{{ r.facturado }}</td><td class="r">{{ r.pagado }}</td><td class="r">{{ r.saldo }}</td><td colspan="2"></td></tr>
+    {% endif %}
+  </table>
+
+  {% if r.no_gestionadas %}
+  <p class="aviso">{{ r.no_gestionadas }} factura(s) de un periodo histórico figuran como «No gestionado»: el documento no indica si se pagaron, por eso no suman en los totales.</p>
+  {% endif %}
+  <p class="aviso">
+    Informe interno de saldos de cartera a la fecha de generación. Los días de mora se cuentan hasta esa fecha.
+    No es una factura electrónica ni un documento tributario. «(aprox.)» indica un pago histórico sin fecha de comprobante.
+  </p>
+  <div id="pie" class="sub">{{ empresa.razon_social }} · Estado de cuenta de {{ cliente.razon_social }} · página <pdf:pagenumber> de <pdf:pagecount></div>
+</body>
+</html>

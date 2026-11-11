@@ -160,7 +160,7 @@ def test_la_factura_nace_con_la_plantilla_de_su_naturaleza_y_su_copia():
 @pytest.mark.django_db
 def test_sin_copia_rigen_las_reglas_de_siempre(api_admin):
     """Una factura anterior a las plantillas se gestiona como siempre."""
-    f = _factura("GOB-OLD")
+    f = _factura("GOB-OLD", "COMPRA")
     Factura.objects.filter(pk=f.pk).update(plantilla=None, plantilla_snapshot=None)
     manana = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
     casos = {
@@ -181,14 +181,14 @@ def test_sin_copia_rigen_las_reglas_de_siempre(api_admin):
 @pytest.mark.django_db
 def test_la_plantilla_puede_admitir_fechas_futuras_y_sin_fecha(api_admin):
     _nueva_plantilla(
-        "VENTA",
+        "COMPRA",
         pago={
             "exige_fecha_pago": False,
             "admite_fecha_futura": True,
             "admite_antes_de_emision": True,
         },
     )
-    f = _factura("GOB-LAX")
+    f = _factura("GOB-LAX", "COMPRA")
     manana = (timezone.localdate() + datetime.timedelta(days=1)).isoformat()
     for cuerpo in (
         {"estado_pago": "PAGADA"},
@@ -201,8 +201,8 @@ def test_la_plantilla_puede_admitir_fechas_futuras_y_sin_fecha(api_admin):
 
 @pytest.mark.django_db
 def test_plazo_maximo_de_pago(api_admin):
-    _nueva_plantilla("VENTA", pago={"plazo_maximo_dias": 30})
-    f = _factura("GOB-PLZ")
+    _nueva_plantilla("COMPRA", pago={"plazo_maximo_dias": 30})
+    f = _factura("GOB-PLZ", "COMPRA")
     r = api_admin.patch(
         _url(f), {"estado_pago": "PAGADA", "fecha_pago": "2026-05-01"}, format="json"
     )
@@ -216,10 +216,10 @@ def test_plazo_maximo_de_pago(api_admin):
 @pytest.mark.django_db
 def test_requisitos_del_pago_y_solo_lo_enviado(api_admin):
     _nueva_plantilla(
-        "VENTA",
+        "COMPRA",
         pago={"exige_sede": True, "exige_forma_pago": True, "exige_categoria_definida": True},
     )
-    f = _factura("GOB-REQ", categoria="MIXTO")
+    f = _factura("GOB-REQ", "COMPRA", categoria="MIXTO")
     r = api_admin.patch(
         _url(f), {"estado_pago": "PAGADA", "fecha_pago": "2026-03-20"}, format="json"
     )
@@ -237,8 +237,8 @@ def test_requisitos_del_pago_se_cumplen(api_admin, tenant1):
     from apps.empresa.models import Sede
 
     sede = Sede.objects.create(nombre="Principal GOB")
-    _nueva_plantilla("VENTA", pago={"exige_sede": True, "exige_forma_pago": True})
-    f = _factura("GOB-OK", forma_pago="Contado")
+    _nueva_plantilla("COMPRA", pago={"exige_sede": True, "exige_forma_pago": True})
+    f = _factura("GOB-OK", "COMPRA", forma_pago="Contado")
     r = api_admin.patch(
         _url(f),
         {"estado_pago": "PAGADA", "fecha_pago": "2026-03-20", "sede": str(sede.uuid)},

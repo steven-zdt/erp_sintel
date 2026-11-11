@@ -342,9 +342,10 @@ class TestVincularFactura:
         )
 
         assert malo.status_code == 400, malo.content
-        assert bueno.status_code == 200, bueno.content
+        # El estado de pago de una venta lo escribe Cartera: la gestion manual lo rechaza.
+        assert bueno.status_code == 400, bueno.content
         factura.refresh_from_db()
-        assert factura.estado_pago == "PAGADA"
+        assert factura.estado_pago == "NO_PAGADA"
 
 
 @pytest.mark.django_db
