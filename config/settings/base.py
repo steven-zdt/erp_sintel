@@ -422,6 +422,13 @@ CELERY_BEAT_SCHEDULE: dict = {
         "schedule": crontab(hour=6, minute=0),
         "options": {"expires": 3600},
     },
+    # Bancos: actualiza la bandeja de propuestas de EGRESOS (debitos -> pago a proveedores). Solo propone;
+    # una persona confirma y aplica (decision del usuario 2026-11-13).
+    "bancos-proponer-egresos-diario": {
+        "task": "apps.bancos.tasks.proponer_egresos_diario",
+        "schedule": crontab(hour=6, minute=15),
+        "options": {"expires": 3600},
+    },
     # Dashboard: snapshot diario de metricas y retencion de 90 dias.
     "dashboard-crear-snapshots-diarios": {
         "task": "apps.dashboard.tasks.crear_snapshot_metricas_diarias",
