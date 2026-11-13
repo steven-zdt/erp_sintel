@@ -6,6 +6,7 @@ import csv
 from collections import defaultdict
 from decimal import Decimal as D
 
+from django.db.models import Count
 from lxml import etree
 
 from apps.facturas.models import Factura, FacturaAnexos
@@ -73,9 +74,9 @@ for f in facts:
     )
     iva_x = d(x(root, "/*/cac:TaxTotal/cbc:TaxAmount"))
     lineas = root.xpath("/*/cac:InvoiceLine | /*/cac:CreditNoteLine", namespaces=NS)
-    suma_ext = sum(d(x(l, "cbc:LineExtensionAmount")) for l in lineas)
+    suma_ext = sum(d(x(ln, "cbc:LineExtensionAmount")) for ln in lineas)
     desc = sum(
-        d(x(l, "cac:AllowanceCharge[cbc:ChargeIndicator='false']/cbc:Amount")) for l in lineas
+        d(x(ln, "cac:AllowanceCharge[cbc:ChargeIndicator='false']/cbc:Amount")) for ln in lineas
     )
     items_db = list(f.items.all()) if hasattr(f, "items") else []
     suma_items_db = sum(i.subtotal for i in items_db)
@@ -108,7 +109,6 @@ for crit, lst in firmas.items():
     rep = {k: v for k, v in g.items() if len(v) > 1}
     print(crit, "->", "ninguno" if not rep else [(v) for v in rep.values()])
 print("\n--- duplicados en TODA la tabla Factura (cufe, emisor+numero) ---")
-from django.db.models import Count
 
 print(
     "cufe repetido:",

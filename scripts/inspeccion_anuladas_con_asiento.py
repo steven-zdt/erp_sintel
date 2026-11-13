@@ -1,8 +1,8 @@
 """Solo lectura: asientos ligados a facturas ANULADAS (factura, nota o pagos/cobros)."""
+from apps.clientes.models import PagoCliente
 from apps.contabilidad.models import AsientoContable
 from apps.facturas.models import Factura, NotaCredito
 from apps.proveedores.models import PagoProveedor
-from apps.clientes.models import PagoCliente
 
 an = {f.id: f for f in Factura.objects.filter(estado="ANULADA")}
 print("facturas ANULADA:", len(an), [f.numero for f in an.values()])
