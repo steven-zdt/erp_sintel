@@ -262,3 +262,14 @@ def test_reporting_hub_usa_el_rango_del_ejercicio_sin_fechas(rf):
             assert req.filters["fecha_fin"] == "2025-12-31"
     finally:
         ejercicios.retirar_peticion(token)
+
+
+def test_ejercicio_inexistente_en_la_api_se_rechaza_no_cae_en_otro(api_admin, facturas):
+    """Plan de parseo 9.4: el backend valida el ejercicio de cada operacion (antes caia en silencio al de hoy)."""
+    base = "/api/v1/facturas/?page_size=50"
+    r = api_admin.get(f"{base}&ejercicio=1999")
+    assert r.status_code == 400
+    assert r.json()["error"] == "ejercicio_invalido"
+    assert api_admin.get(base, HTTP_X_EJERCICIO="1999").status_code == 400
+    assert api_admin.get(f"{base}&ejercicio=todos").status_code == 200
+    assert api_admin.get(f"{base}&ejercicio=2025").status_code == 200

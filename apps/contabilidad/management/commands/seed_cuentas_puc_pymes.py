@@ -162,6 +162,7 @@ CUENTAS_PASIVO = [
     {"codigo": "233595", "nombre": "Otros Costos y Gastos", "nivel": 6},
     {"codigo": "2340", "nombre": "Instalamentos por Pagar", "nivel": 4},
     {"codigo": "2355", "nombre": "Deudas con Accionistas o Socios", "nivel": 4},
+    {"codigo": "235510", "nombre": "Socios", "nivel": 6},
     {"codigo": "2360", "nombre": "Dividendos o Participaciones por Pagar", "nivel": 4},
     # Retenciones en la Fuente
     {"codigo": "2365", "nombre": "Retencion en la Fuente", "nivel": 4},

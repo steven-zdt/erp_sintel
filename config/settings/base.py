@@ -238,6 +238,8 @@ SPECTACULAR_SETTINGS = {
     # (script scratch de la sesion: introspeccion de choices por nombre de campo).
     "ENUM_NAME_OVERRIDES": {
         "EstadoActivoFijoEnum": "apps.inventario.models.ActivoFijo.Estado",
+        "EstadoCorrelacionPropuestaEnum": "apps.bancos.models.CorrelacionPropuesta.Estado",
+        "EstadoCorrelacionLoteEnum": "apps.bancos.models.CorrelacionLote.Estado",
         "EstadoTrasladoInventarioEnum": "apps.inventario.models.TrasladoInventario.Estado",
         "EstadoCotizacionEnum": "apps.cotizaciones.models.Cotizacion.Estado",
         "EstadoFacturaEnum": "apps.facturas.models.Factura.Estado",
@@ -246,6 +248,8 @@ SPECTACULAR_SETTINGS = {
         "TipoFacturaEnum": "apps.facturas.models.Factura.TipoFactura",
         "CategoriaFacturaEnum": "apps.facturas.models.Factura.Categoria",
         "EstadoPropuestaCorreccionDianEnum": "apps.facturas.models.PropuestaCorreccion.Estado",
+        "EstadoRevisionManualFacturaEnum": "apps.facturas.models.FacturaRevisionManual.Estado",
+        "OrigenRevisionManualFacturaEnum": "apps.facturas.models.FacturaRevisionManual.Origen",
         "TipoPropuestaCorreccionDianEnum": "apps.facturas.models.PropuestaCorreccion.Tipo",
         "EstadoConciliacionDianLineaEnum": "apps.facturas.models.ConciliacionDianLinea.Estado",
         "EstadoConciliacionDianEnum": "apps.facturas.models.ConciliacionDian.Estado",
@@ -406,6 +410,13 @@ CELERY_BEAT_SCHEDULE: dict = {
     "clientes-sincronizar-cartera-vencida": {
         "task": "apps.clientes.tasks.sincronizar_cartera_vencida",
         "schedule": crontab(hour=5, minute=0),
+        "options": {"expires": 3600},
+    },
+    # Bancos: actualiza la bandeja de propuestas de correlacion de pagos (solo propone; una persona confirma
+    # y aplica). Despues de la sincronizacion de Cartera de las 05:00 (decision del usuario 2026-11-12).
+    "bancos-proponer-correlaciones-diario": {
+        "task": "apps.bancos.tasks.proponer_correlaciones_diario",
+        "schedule": crontab(hour=6, minute=0),
         "options": {"expires": 3600},
     },
     # Dashboard: snapshot diario de metricas y retencion de 90 dias.

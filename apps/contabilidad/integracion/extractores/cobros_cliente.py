@@ -27,9 +27,11 @@ class ExtractorCobrosCliente(AbstractExtractor):
     Cobros a clientes (Recibo de Caja): cancela la cuenta por cobrar contra el banco (G6-02).
 
     Lee `clientes.PagoCliente` con `contabilizar=True` que aun no tienen asiento. Un cobro con
-    monto negativo (reverso) invierte los lados del asiento. Si la factura de venta tiene
-    retenciones, la cuenta por cobrar registrada fue el NETO (total menos retenciones), asi que el
-    cobro se lleva a esa misma proporcion: la parte retenida ya quedo como anticipo de impuestos.
+    monto negativo (reverso) invierte los lados del asiento. El monto del cobro es la plata que
+    entro al banco: Cartera ya descuenta las retenciones practicadas por el cliente
+    (`Cartera.valor_retenciones`), asi que el cobro se lleva completo contra la CxC. La parte retenida
+    la cancela su propio asiento (factura con retenciones al causarse, o el ajuste de
+    `extractores/retenciones_cliente.py` si se registraron despues).
     """
 
     def extraer_pendientes(self) -> list[TransaccionEconomica]:
@@ -47,30 +49,12 @@ class ExtractorCobrosCliente(AbstractExtractor):
             .select_related("cartera", "cartera__cliente")
             .order_by("fecha", "id")
         )
-        factor = self._factores_neto(cobros)
-        return [self._mapear_a_dto(c, factor.get(c.cartera_id, Decimal("1"))) for c in cobros]
+        return [self._mapear_a_dto(c) for c in cobros]
 
-    @staticmethod
-    def _factores_neto(cobros) -> dict[int, Decimal]:
-        """neto/total de cada factura con retenciones (1 si no tiene factura o no retiene)."""
-        from apps.facturas.models import Factura
-
-        uuids = {c.cartera.factura_uuid for c in cobros if c.cartera.factura_uuid}
-        facturas = {f.uuid: f for f in Factura.objects.filter(uuid__in=uuids)}
-        factores = {}
-        for c in cobros:
-            f = facturas.get(c.cartera.factura_uuid)
-            if not f or not f.total:
-                continue
-            retenido = f.total_retencion_fuente + f.total_reteica + f.total_reteiva
-            if retenido > 0:
-                factores[c.cartera_id] = (f.total - retenido) / f.total
-        return factores
-
-    def _mapear_a_dto(self, cobro: PagoCliente, factor: Decimal) -> TransaccionEconomica:
+    def _mapear_a_dto(self, cobro: PagoCliente) -> TransaccionEconomica:
         cartera = cobro.cartera
         cliente = cartera.cliente
-        valor = (abs(cobro.monto) * factor).quantize(Decimal("0.01"))
+        valor = abs(cobro.monto).quantize(Decimal("0.01"))
         reverso = cobro.monto < 0
         lado_cxc, lado_banco = ("DEBE", "HABER") if reverso else ("HABER", "DEBE")
         return TransaccionEconomica(

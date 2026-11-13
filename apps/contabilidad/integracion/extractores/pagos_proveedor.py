@@ -86,6 +86,12 @@ class ExtractorPagosProveedor(AbstractExtractor):
         valor = (abs(pago.monto) * factor).quantize(Decimal("0.01"))
         reverso = pago.monto < 0
         lado_pasivo, lado_banco = ("HABER", "DEBE") if reverso else ("DEBE", "HABER")
+        # Lo que se le devuelve a un socio cancela la deuda con socios (235510), no la de proveedores.
+        pasivo = (
+            "DEUDA_SOCIOS"
+            if getattr(cuenta, "tipo_deuda", "COMPRA") == "PRESTAMO_SOCIO"
+            else "PASIVO_COMPRA_GASTO"
+        )
         return TransaccionEconomica(
             tipo=TipoTransaccion.PAGO_PROVEEDOR,
             fecha=pago.fecha,
@@ -97,7 +103,7 @@ class ExtractorPagosProveedor(AbstractExtractor):
                 razon_social=prov.razon_social,
             ),
             lineas=[
-                LineaTransaccion(concepto="PASIVO_COMPRA_GASTO", monto=valor, lado=lado_pasivo),
+                LineaTransaccion(concepto=pasivo, monto=valor, lado=lado_pasivo),
                 LineaTransaccion(concepto="BANCOS_PAGO_PROVEEDOR", monto=valor, lado=lado_banco),
             ],
             documento_origen=DocumentoOrigen(

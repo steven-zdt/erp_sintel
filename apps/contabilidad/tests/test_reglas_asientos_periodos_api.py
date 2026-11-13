@@ -45,6 +45,14 @@ def periodo(db):
     )
 
 
+@pytest.fixture
+def despues_del_periodo(monkeypatch):
+    """Hoy = dia 1 del mes siguiente al periodo de prueba (un periodo no se cierra antes de terminar)."""
+    from django.utils import timezone
+
+    monkeypatch.setattr(timezone, "localdate", lambda *a, **k: dt.date(2098, 12, 1))
+
+
 def _asiento(cuentas, estado="BORRADOR", debe="100", haber="100", numero="T-1"):
     asiento = AsientoContable.objects.create(
         numero=numero, fecha=dt.date(2098, 1, 10), descripcion="prueba", estado=estado
@@ -236,7 +244,7 @@ class TestEliminarAsiento:
 @pytest.mark.django_db
 class TestPeriodoCierre:
     def test_patch_cerrado_cierra_con_checklist_y_registra_quien(
-        self, api_admin, usuario_admin, periodo
+        self, api_admin, usuario_admin, periodo, despues_del_periodo
     ):
         resp = api_admin.patch(f"{PERIODOS}{periodo.uuid}/", {"estado": "CERRADO"}, format="json")
 
@@ -269,7 +277,9 @@ class TestPeriodoCierre:
         assert periodo.estado == "ABIERTO"
         assert periodo.fecha_cierre is None
 
-    def test_cerrar_action_tambien_registra_quien(self, api_admin, usuario_admin, periodo):
+    def test_cerrar_action_tambien_registra_quien(
+        self, api_admin, usuario_admin, periodo, despues_del_periodo
+    ):
         resp = api_admin.post(f"{PERIODOS}{periodo.uuid}/cerrar/", {}, format="json")
 
         assert resp.status_code == 200, resp.content
@@ -380,3 +390,17 @@ class TestRastroDeAprobacion:
             format="json",
         )
         assert r.status_code in (404, 405) and "lineas" not in r.content.decode()
+
+    def test_un_periodo_no_se_cierra_antes_de_que_termine(self, api_admin, periodo, monkeypatch):
+        from django.utils import timezone
+
+        monkeypatch.setattr(timezone, "localdate", lambda *a, **k: dt.date(2098, 1, 31))
+        resp = api_admin.post(f"{PERIODOS}{periodo.uuid}/cerrar/", {}, format="json")
+        assert resp.status_code in (400, 422), resp.content
+        assert "periodo_no_ha_terminado" in resp.content.decode()
+        periodo.refresh_from_db()
+        assert periodo.estado == "ABIERTO"
+
+        monkeypatch.setattr(timezone, "localdate", lambda *a, **k: dt.date(2098, 2, 1))
+        resp = api_admin.post(f"{PERIODOS}{periodo.uuid}/cerrar/", {}, format="json")
+        assert resp.status_code == 200, resp.content

@@ -30,9 +30,17 @@ def periodo(db):
     )
 
 
+@pytest.fixture
+def despues_del_periodo(monkeypatch):
+    """Hoy = dia 1 del mes siguiente al periodo de prueba (un periodo no se cierra antes de terminar)."""
+    from django.utils import timezone
+
+    monkeypatch.setattr(timezone, "localdate", lambda *a, **k: dt.date(2098, 12, 1))
+
+
 @pytest.mark.django_db
 class TestCierreConBorradores:
-    def test_periodo_con_borrador_no_se_cierra(self, api_admin, periodo):
+    def test_periodo_con_borrador_no_se_cierra(self, api_admin, periodo, despues_del_periodo):
         asiento = AsientoContable.objects.create(
             numero="L5-1",
             fecha=dt.date(2098, 3, 10),

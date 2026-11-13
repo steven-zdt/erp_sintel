@@ -30,7 +30,7 @@ from ..models import (
     Retencion,
 )
 from .dtos import TransaccionEconomica
-from .excepciones import AsientoYaExisteError
+from .excepciones import AsientoYaExisteError, DocumentoAnuladoError
 from .resolver import ResolverCuentas
 from .validadores import (
     validar_cuadratura,
@@ -78,6 +78,9 @@ class Contabilizador:
         """
         try:
             with transaction.atomic():
+                # 0. Un documento anulado (o su nota/pago) nunca se contabiliza.
+                self._validar_no_anulado(transaccion.documento_origen)
+
                 # 1. Resolve period from transaction date
                 periodo = self._resolver_periodo(transaccion.fecha)
                 validar_periodo_abierto(periodo)
@@ -240,6 +243,9 @@ class Contabilizador:
         Returns:
             Matching PeriodoContable instance
         """
+        # Regla general (sin certeza no se asume): sin fecha valida no se busca periodo ni se usa el vigente.
+        if fecha is None or not hasattr(fecha, "year"):
+            raise ValueError("Documento sin fecha valida: no se contabiliza (revision manual).")
         periodo = PeriodoContable.objects.filter(
             fecha_inicio__lte=fecha,
             fecha_fin__gte=fecha,
@@ -249,6 +255,52 @@ class Contabilizador:
             raise ValueError(f"No existe periodo contable para {fecha}")
 
         return periodo
+
+    @staticmethod
+    def _validar_no_anulado(documento_origen) -> None:
+        """Rechaza contabilizar una Factura ANULADA, la nota o el pago/cobro ligados a ella.
+
+        Regla del usuario (2026-11-13): las facturas en estado ANULADA NUNCA se procesan
+        contablemente, sin importar la via (Pull, contabilizar-manual, scripts).
+        """
+        from apps.facturas.models import Factura, NotaCredito
+
+        app, modelo, pk = documento_origen.app_label, documento_origen.modelo, documento_origen.id
+        factura_estado = None
+        if (app, modelo) == ("facturas", "Factura"):
+            factura_estado = Factura.objects.filter(id=pk).values_list("estado", flat=True).first()
+        elif (app, modelo) == ("facturas", "NotaCredito"):
+            factura_estado = (
+                NotaCredito.objects.filter(id=pk).values_list("factura__estado", flat=True).first()
+            )
+        elif (app, modelo) == ("proveedores", "PagoProveedor"):
+            from apps.proveedores.models import PagoProveedor
+
+            fu = (
+                PagoProveedor.objects.filter(id=pk)
+                .values_list("cuenta_pagar__factura_uuid", flat=True)
+                .first()
+            )
+            if fu:
+                factura_estado = (
+                    Factura.objects.filter(uuid=fu).values_list("estado", flat=True).first()
+                )
+        elif (app, modelo) == ("clientes", "PagoCliente"):
+            from apps.clientes.models import PagoCliente
+
+            fu = (
+                PagoCliente.objects.filter(id=pk)
+                .values_list("cartera__factura_uuid", flat=True)
+                .first()
+            )
+            if fu:
+                factura_estado = (
+                    Factura.objects.filter(uuid=fu).values_list("estado", flat=True).first()
+                )
+        if factura_estado == "ANULADA":
+            raise DocumentoAnuladoError(
+                f"{app}.{modelo}[{pk}] ({documento_origen.numero}) pertenece a una factura ANULADA: no se contabiliza."
+            )
 
     def _validar_no_existe(self, documento_origen) -> None:
         """

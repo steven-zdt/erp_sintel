@@ -21,6 +21,18 @@ _REGISTRO = {
     "inventario": ("apps.inventario", "inventario", "ExtractorInventario"),
     "pagos_proveedor": ("apps.proveedores", "pagos_proveedor", "ExtractorPagosProveedor"),
     "cobros_cliente": ("apps.clientes", "cobros_cliente", "ExtractorCobrosCliente"),
+    # despues de facturas: ajusta ventas ya causadas con retenciones registradas mas tarde
+    "retenciones_cliente": (
+        "apps.contabilidad",
+        "retenciones_cliente",
+        "ExtractorRetencionesCliente",
+    ),
+    # prestamos de socios: la entrada del extracto contra la deuda con el socio (235510)
+    "prestamos_recibidos": (
+        "apps.bancos",
+        "prestamos_recibidos",
+        "ExtractorPrestamosRecibidos",
+    ),
 }
 
 

@@ -55,3 +55,9 @@ class ConfiguracionContableIncompleteError(ContabilidadError):
     """Raised when tenant configuration is incomplete or corrupted."""
 
     pass
+
+
+class DocumentoAnuladoError(ContabilidadError):
+    """Un documento anulado (o que depende de uno) NUNCA se contabiliza (regla del usuario 2026-11-13)."""
+
+    pass

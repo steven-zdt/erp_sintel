@@ -95,6 +95,24 @@ class EjercicioMiddleware:
             from django.utils.http import urlencode
 
             return redirect(f"/ejercicio/seleccionar/?{urlencode({'next': request.path})}")
+        # Regla general (sin certeza no se asume): un ejercicio pedido de forma explicita en la API que no
+        # existe se rechaza; antes caia en silencio al de la sesion o al de hoy y devolvia datos de otro año.
+        if request.path.startswith("/api/"):
+            pedido = request.GET.get(ejercicios.PARAM) or request.META.get(ejercicios.HEADER)
+            if (
+                pedido
+                and str(pedido).strip().lower() != ejercicios.TODOS
+                and ejercicios._por_ref(pedido) is None
+            ):
+                from django.http import JsonResponse
+
+                return JsonResponse(
+                    {
+                        "error": "ejercicio_invalido",
+                        "message": f"El ejercicio «{str(pedido)[:40]}» no existe.",
+                    },
+                    status=400,
+                )
         token = ejercicios.publicar_peticion(request)
         try:
             return self.get_response(request)

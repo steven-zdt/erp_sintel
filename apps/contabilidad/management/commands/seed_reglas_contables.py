@@ -519,6 +519,25 @@ REGLAS_DEFECTO = [
         "cuenta_codigo": "111005",
         "descripcion": "Bancos moneda nacional (salida por pago a proveedor)",
     },
+    {
+        "tipo_transaccion": "PAGO_PROVEEDOR",
+        "concepto": "DEUDA_SOCIOS",
+        "cuenta_codigo": "235510",
+        "descripcion": "Abono a la deuda con un socio (devolucion de su prestamo)",
+    },
+    # PRESTAMO DE UN SOCIO (PRESTAMO_RECIBIDO): entra al banco y queda la deuda con el socio
+    {
+        "tipo_transaccion": "PRESTAMO_RECIBIDO",
+        "concepto": "BANCOS_PRESTAMO_RECIBIDO",
+        "cuenta_codigo": "111005",
+        "descripcion": "Bancos moneda nacional (entrada del prestamo)",
+    },
+    {
+        "tipo_transaccion": "PRESTAMO_RECIBIDO",
+        "concepto": "DEUDA_SOCIOS",
+        "cuenta_codigo": "235510",
+        "descripcion": "Deuda con el socio que presto a la empresa",
+    },
     # COBRO A CLIENTES (RECAUDO_CLIENTE): cancela la CxC contra el banco (Recibo de Caja)
     {
         "tipo_transaccion": "RECAUDO_CLIENTE",

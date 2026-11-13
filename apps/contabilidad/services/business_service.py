@@ -376,6 +376,7 @@ class ContabilidadBusinessService:
 
         self._validar_cuadratura(self._movimientos_guardados(asiento), "APROBADO")
         self._validar_periodo(asiento.fecha)
+        self._validar_pertenece_a_su_periodo(asiento)
 
         asiento.estado = "APROBADO"
         asiento.aprobado_por = aprobado_por
@@ -383,6 +384,24 @@ class ContabilidadBusinessService:
         self._recalcular_totales(asiento)
 
         return {"id": asiento.id, "estado": "APROBADO"}
+
+    @staticmethod
+    def _validar_pertenece_a_su_periodo(asiento: AsientoContable) -> None:
+        """
+        Invariante de ejercicio (PLAN_ACCION_PARSEO Fase 5): un asiento solo se aprueba dentro del periodo
+        (y por tanto del ano) que contiene su fecha; nunca se aprueba cruzado con otro mes/ejercicio.
+        """
+        periodo = asiento.periodo_contable
+        if periodo is not None and not (periodo.fecha_inicio <= asiento.fecha <= periodo.fecha_fin):
+            raise ValidationError(
+                {
+                    "periodo": (
+                        f"El asiento {asiento.numero} es del {asiento.fecha:%d/%m/%Y} pero esta en el "
+                        f"periodo {periodo.periodo} ({periodo.fecha_inicio:%d/%m/%Y} a "
+                        f"{periodo.fecha_fin:%d/%m/%Y}): no se aprueba cruzado entre periodos o ejercicios."
+                    )
+                }
+            )
 
     @staticmethod
     def _cuadra(asiento: AsientoContable) -> bool:
@@ -704,6 +723,23 @@ class ContabilidadBusinessService:
 
         bloqueos = []
 
+        # 0. Un periodo no se cierra antes de que termine (decision del usuario 2026-11-12): solo desde
+        # el dia 1 del periodo siguiente.
+        hoy = timezone.localdate()
+        if hoy <= periodo.fecha_fin:
+            bloqueos.append(
+                {
+                    "tipo": "periodo_no_ha_terminado",
+                    "app": "contabilidad",
+                    "cantidad": 1,
+                    "detalle": (
+                        f"El periodo {periodo.periodo} termina el {periodo.fecha_fin:%d/%m/%Y}: "
+                        "solo se puede cerrar desde el dia 1 del periodo siguiente."
+                    ),
+                    "accion_recomendada": "Esperar a que termine el periodo para cerrarlo.",
+                }
+            )
+
         # 1. Asientos descuadrados dentro del periodo (defensivo -- por
         # diseño, Contabilizador._validar_cuadratura() ya impide crear un
         # asiento descuadrado, pero se verifica igual antes de cerrar).
@@ -746,7 +782,14 @@ class ContabilidadBusinessService:
         # de su propia app -- no se reimplementa esa logica aqui, solo se
         # filtra por fecha del periodo).
         extractores = extractores_disponibles(
-            "facturas", "gastos", "inventario", "nomina", "pagos_proveedor", "cobros_cliente"
+            "facturas",
+            "gastos",
+            "inventario",
+            "nomina",
+            "pagos_proveedor",
+            "cobros_cliente",
+            "retenciones_cliente",
+            "prestamos_recibidos",
         )
         for nombre_app, ExtractorClass in extractores.items():
             try:
