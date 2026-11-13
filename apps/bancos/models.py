@@ -290,6 +290,14 @@ class MovimientoBancarioAplicacion(BaseModel):
         on_delete=models.SET_NULL,
         related_name="aplicaciones",
     )
+    # Entrega 2 de CxP: la propuesta de pago a proveedor (egreso) que origino esta aplicacion.
+    propuesta_pago = models.ForeignKey(
+        "PropuestaPagoProveedor",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="aplicaciones",
+    )
 
     class Meta(BaseModel.Meta):
         db_table = "bancos_movimiento_aplicacion"
@@ -625,3 +633,80 @@ class CorrelacionEvento(BaseModel):
 
     def __str__(self):
         return f"CorrelacionEvento({self.accion}, {self.estado_anterior}->{self.estado_posterior})"
+
+
+class PropuestaPagoProveedor(BaseModel):
+    """
+    Propuesta del motor de egresos (Entrega 2 de CxP): que factura(s) de compra explica un debito del extracto.
+    NO es un pago: no cambia saldos. Una persona la confirma o rechaza y, aparte, la aplica (por
+    `crear_aplicacion`, que abona la CxP con la fecha del movimiento). Nunca se borra: los cambios de estado
+    quedan en `historial` (quien, cuando, con que motivo).
+
+    El extracto de debitos casi nunca nombra al beneficiario ("TRANSFERENCIA VIRTUAL"), asi que la evidencia es
+    el VALOR: solo se propone cuando el valor coincide de forma UNICA con el saldo de una factura (o con la
+    suma exacta de varias del mismo proveedor) y ninguna otra explicacion compite. Todo lo dudoso queda sin
+    proponer.
+    """
+
+    class Estado(models.TextChoices):
+        PROPUESTA = "PROPUESTA", _("Propuesta")
+        CONFIRMADA = "CONFIRMADA", _("Confirmada")
+        RECHAZADA = "RECHAZADA", _("Rechazada")
+        OBSOLETA = "OBSOLETA", _("Obsoleta")
+
+    class EstadoAplicacion(models.TextChoices):
+        SIN_APLICAR = "SIN_APLICAR", _("Sin aplicar a Cuentas por Pagar")
+        PENDIENTE_APLICACION = "PENDIENTE_APLICACION", _("Pendiente de aplicar en Cuentas por Pagar")
+        APLICADA = "APLICADA", _("Aplicada en Cuentas por Pagar")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, db_index=True, editable=False)
+    transaccion = models.ForeignKey(
+        TransaccionBancaria, on_delete=models.PROTECT, related_name="propuestas_pago"
+    )
+    estado = models.CharField(
+        max_length=12, choices=Estado.choices, default=Estado.PROPUESTA, db_index=True
+    )
+    resultado = models.CharField(max_length=24, db_index=True)  # VALOR_UNICO | COMBINACION_UNICA
+    proveedor_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    proveedor_nombre = models.CharField(max_length=200, blank=True, default="")
+    valor_movimiento = models.DecimalField(max_digits=15, decimal_places=2)
+    asignaciones = models.JSONField(default=list, blank=True)  # [{factura_uuid, numero, monto}]
+    evidencia = models.JSONField(default=dict, blank=True)
+    reglas_version = models.CharField(max_length=40)
+    huella = models.CharField(max_length=64)
+    vista_en = models.DateTimeField(null=True, blank=True)
+    motivo_estado = models.TextField(blank=True, default="")
+    revisado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    revisado_en = models.DateTimeField(null=True, blank=True)
+    estado_aplicacion = models.CharField(
+        max_length=20,
+        choices=EstadoAplicacion.choices,
+        default=EstadoAplicacion.SIN_APLICAR,
+        db_index=True,
+    )
+    aplicado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    aplicado_en = models.DateTimeField(null=True, blank=True)
+    historial = models.JSONField(default=list, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "bancos_propuesta_pago_proveedor"
+        verbose_name = _("Propuesta de pago a proveedor")
+        verbose_name_plural = _("Propuestas de pago a proveedores")
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["transaccion", "huella"], name="uq_pago_prop_tx_huella"
+            ),
+            models.UniqueConstraint(
+                fields=["transaccion"],
+                condition=models.Q(estado="PROPUESTA"),
+                name="uq_pago_prop_una_abierta_por_tx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"PropuestaPagoProveedor({self.uuid}, {self.resultado}, {self.estado})"

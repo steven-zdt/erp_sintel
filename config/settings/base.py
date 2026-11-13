@@ -277,6 +277,8 @@ SPECTACULAR_SETTINGS = {
         "EstadoLiquidacionPrestacionEnum": "apps.empleados.models.LiquidacionPrestacion.ESTADOS",
         "EstadoPeriodoNominaEnum": "apps.empleados.models.PeriodoNomina.ESTADOS",
         "EstadoPagoProveedorEnum": "apps.proveedores.models.PagoProveedor.ESTADOS",
+        "EstadoAplicacionCorrelacionEnum": "apps.bancos.models.CorrelacionPropuesta.EstadoAplicacion",
+        "EstadoAplicacionPagoProveedorEnum": "apps.bancos.models.PropuestaPagoProveedor.EstadoAplicacion",
         "EstadoPagoCarteraEnum": "apps.clientes.models.Cartera.ESTADO_PAGO",
         "EstadoPagoDevengoEnum": "apps.empleados.models.Devengo.ESTADOS_PAGO",
         "StatusProveedorImportBatchEnum": "apps.proveedores.models.ProveedorImportBatch.Status",

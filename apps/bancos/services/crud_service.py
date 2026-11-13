@@ -632,6 +632,11 @@ class MovimientoBancarioAplicacionCRUDService:
         from apps.bancos.services.guard_doble_pago import validar_aplicacion_bancaria
 
         validar_aplicacion_bancaria(transaccion, tipo_referencia)
+        from apps.bancos.services.guard_doble_pago import validar_aplicacion_bancaria_egreso
+
+        validar_aplicacion_bancaria_egreso(
+            transaccion, tipo_referencia, referencia_uuid, monto_aplicado
+        )
         MovimientoBancarioAplicacionCRUDService._validar_naturaleza_documento(
             tipo_referencia, referencia_uuid
         )
@@ -654,6 +659,7 @@ class MovimientoBancarioAplicacionCRUDService:
             origen_matching=data.get("origen_matching", "MANUAL"),
             confianza=data.get("confianza"),
             propuesta_correlacion=data.get("propuesta_correlacion"),
+            propuesta_pago=data.get("propuesta_pago"),
         )
         aplicacion.full_clean()
         aplicacion.save()

@@ -796,13 +796,27 @@ class CuentasPagarBusinessService:
 
         from apps.proveedores.models import PagoProveedor
 
+        # Entrega 2: si el abono bancario que se deshace es identificable (mismo monto, vigente), el reverso
+        # queda ENLAZADO a el (reversa_de) y el original pasa a REVERSADO, igual que en Cartera.
+        original = (
+            PagoProveedor.objects.select_for_update()
+            .filter(cuenta_pagar=cuenta, origen="BANCOS", estado="CONFIRMADO", monto=reverso)
+            .order_by("-id")
+            .first()
+        )
         PagoProveedor.objects.create(
             cuenta_pagar=cuenta,
             fecha=timezone.localdate(),
             monto=-reverso,
             origen="BANCOS",
             observaciones=nota[:300],
+            reversa_de=original,
+            motivo_reverso=(motivo or "")[:300],
+            grupo=original.grupo if original else None,
         )
+        if original is not None:
+            original.estado = "REVERSADO"
+            original.save(update_fields=["estado", "updated_at"])
         return cuenta
 
     @staticmethod
@@ -847,7 +861,10 @@ class CuentasPagarBusinessService:
             .only("id", "uuid", "proveedor_uuid")
             .first()
         )
-        if not factura or not factura.proveedor_uuid:
+        # Sin `proveedor_uuid` NO se abandona (Entrega 2): ~la mitad de las compras reales no lo traen y el
+        # abono bancario quedaba en silencio sin aplicarse; `resolver_cuenta_pagar` resuelve el proveedor por el
+        # NIT del emisor igual que el pago manual.
+        if not factura:
             return None
 
         cuenta_pagar_obj = CuentasPagarBusinessService.resolver_cuenta_pagar(str(factura.uuid))

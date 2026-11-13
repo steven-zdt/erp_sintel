@@ -52,6 +52,9 @@ def _limpiar():
         ),
         lambda: _m("clientes.PagoCliente").filter(cartera__numero_factura__startswith=TAG),
         lambda: _m("proveedores.PagoProveedor").filter(
+            cuenta_pagar__numero_factura__startswith=TAG, reversa_de__isnull=False
+        ),
+        lambda: _m("proveedores.PagoProveedor").filter(
             cuenta_pagar__numero_factura__startswith=TAG
         ),
         lambda: _m("clientes.Cartera").filter(numero_factura__startswith=TAG),

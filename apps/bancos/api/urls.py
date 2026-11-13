@@ -11,6 +11,10 @@ from .views_correlacion import (
     CorrelacionPropuestaViewSet,
     CorrelacionReporteView,
 )
+from .views_correlacion_egresos import (
+    CorrelacionEgresosEjecutarView,
+    PropuestaPagoProveedorViewSet,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +51,11 @@ router.register(
     CorrelacionPropuestaViewSet,
     basename="bancos-correlacion-propuestas",
 )
+router.register(
+    r"correlacion-egresos/propuestas",
+    PropuestaPagoProveedorViewSet,
+    basename="bancos-correlacion-egresos-propuestas",
+)
 
 urlpatterns = [
     path(
@@ -68,6 +77,11 @@ urlpatterns = [
         "correlacion-pagos/discrepancias/exportar/",
         CorrelacionDiscrepanciasExportarView.as_view(),
         name="bancos-correlacion-discrepancias-exportar",
+    ),
+    path(
+        "correlacion-egresos/ejecutar/",
+        CorrelacionEgresosEjecutarView.as_view(),
+        name="bancos-correlacion-egresos-ejecutar",
     ),
     *router.urls,
 ]

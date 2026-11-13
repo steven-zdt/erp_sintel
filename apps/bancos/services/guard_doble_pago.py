@@ -68,3 +68,33 @@ def validar_confirmacion_desde_correo(soporte) -> None:
             "code": "registrar_desde_bancos",
         }
     )
+
+
+def validar_aplicacion_bancaria_egreso(
+    transaccion, tipo_referencia: str, referencia_uuid, monto
+) -> None:
+    """Simetrico del guard de cobros (Entrega 2 de CxP): Bancos no aplica a una factura de compra un debito cuyo
+    pago ya se registro a mano o en lote (mismo monto y misma fecha, origen MANUAL/LOTE): seria pagar dos veces
+    el mismo dinero. Primero hay que reversar ese pago en Cuentas por Pagar."""
+    if tipo_referencia != "FACTURA_COMPRA" or not referencia_uuid:
+        return
+    from apps.proveedores.models import PagoProveedor
+
+    previo = PagoProveedor.objects.filter(
+        cuenta_pagar__factura_uuid=referencia_uuid,
+        estado="CONFIRMADO",
+        monto=monto,
+        fecha=transaccion.fecha,
+        origen__in=["MANUAL", "LOTE"],
+    ).first()
+    if previo is not None:
+        raise ValidationError(
+            {
+                "transaccion": (
+                    "Esta factura ya tiene un pago registrado por el mismo valor y fecha "
+                    f"(origen {previo.origen}). Bancos es la autoridad del pago: reverse ese pago en "
+                    "Cuentas por Pagar y aplique el movimiento desde Bancos."
+                ),
+                "code": "doble_pago",
+            }
+        )
