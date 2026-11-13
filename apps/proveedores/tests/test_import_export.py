@@ -35,6 +35,7 @@ class _AdminTestCase(TestCase):
     def tget(self, url):
         return self.client.get(url)
 
+
 def _xlsx_bytes(rows, headers=_DEFAULT_HEADERS):
     wb = openpyxl.Workbook()
     ws = wb.active
@@ -74,9 +75,7 @@ class ProveedorImportBusinessServiceTests(_AdminTestCase):
             razon_social="Ya Existe SAS",
         )
         content = _xlsx_bytes([["NIT", "900700002", "Otro Nombre SAS"]])
-        batch, _ = ProveedorImportBusinessService.preview_batch(
-            filename="t.xlsx", content=content
-        )
+        batch, _ = ProveedorImportBusinessService.preview_batch(filename="t.xlsx", content=content)
         ProveedorImportBusinessService.validate_batch(batch)
         batch.refresh_from_db()
         self.assertEqual(batch.rows_duplicate, 1)
@@ -93,9 +92,7 @@ class ProveedorImportBusinessServiceTests(_AdminTestCase):
         content = _xlsx_bytes(
             [["NIT", "900700003", "Regimen Malo SAS", "NO_EXISTE"]], headers=headers
         )
-        batch, _ = ProveedorImportBusinessService.preview_batch(
-            filename="t.xlsx", content=content
-        )
+        batch, _ = ProveedorImportBusinessService.preview_batch(filename="t.xlsx", content=content)
         ProveedorImportBusinessService.validate_batch(batch)
         row = ProveedorImportRow.objects.get(batch=batch)
         self.assertEqual(row.status, ProveedorImportRow.Status.INVALID)
@@ -103,9 +100,7 @@ class ProveedorImportBusinessServiceTests(_AdminTestCase):
 
     def test_campos_obligatorios_faltantes(self):
         content = _xlsx_bytes([["NIT", "", "Sin Documento SAS"]])
-        batch, _ = ProveedorImportBusinessService.preview_batch(
-            filename="t.xlsx", content=content
-        )
+        batch, _ = ProveedorImportBusinessService.preview_batch(filename="t.xlsx", content=content)
         ProveedorImportBusinessService.validate_batch(batch)
         row = ProveedorImportRow.objects.get(batch=batch)
         self.assertEqual(row.status, ProveedorImportRow.Status.INVALID)
@@ -119,9 +114,7 @@ class ProveedorImportBusinessServiceTests(_AdminTestCase):
                 ["NIT", "900700007", "Proveedor Siete SAS"],
             ]
         )
-        batch, _ = ProveedorImportBusinessService.preview_batch(
-            filename="t.xlsx", content=content
-        )
+        batch, _ = ProveedorImportBusinessService.preview_batch(filename="t.xlsx", content=content)
         ProveedorImportBusinessService.validate_batch(batch)
         batch.refresh_from_db()
         self.assertEqual(batch.rows_valid, 2)
@@ -140,7 +133,9 @@ class ProveedorImportAPIContractTests(_AdminTestCase):
         from django.core.files.uploadedfile import SimpleUploadedFile
 
         f = SimpleUploadedFile(
-            filename, content, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            filename,
+            content,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         return self.client.post("/api/v1/proveedores/import/preview/", {"file": f})
 

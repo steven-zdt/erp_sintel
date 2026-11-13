@@ -127,12 +127,8 @@ class RepresentanteServiceCRUDTests(SintelTestCase):
                 "es_principal": False,
             },
         )
-        self.service.eliminar_representante(
-            representante_uuid=str(secundario.uuid)
-        )
-        self.assertEqual(
-            Representante.objects.filter(proveedor=self.proveedor).count(), 1
-        )
+        self.service.eliminar_representante(representante_uuid=str(secundario.uuid))
+        self.assertEqual(Representante.objects.filter(proveedor=self.proveedor).count(), 1)
 
     def test_no_se_puede_eliminar_el_unico_principal(self):
         rep = self.service.crear_representante(
@@ -145,9 +141,7 @@ class RepresentanteServiceCRUDTests(SintelTestCase):
             },
         )
         with self.assertRaises(ValidationError):
-            self.service.eliminar_representante(
-                representante_uuid=str(rep.uuid)
-            )
+            self.service.eliminar_representante(representante_uuid=str(rep.uuid))
         self.assertTrue(Representante.objects.filter(uuid=rep.uuid).exists())
 
     def test_se_puede_eliminar_principal_si_hay_otro_principal(self):
@@ -180,9 +174,7 @@ class RepresentanteServiceCRUDTests(SintelTestCase):
         principal1.refresh_from_db()
         self.assertFalse(principal1.es_principal)
         self.assertTrue(Representante.objects.get(pk=principal2.pk).es_principal)
-        self.service.eliminar_representante(
-            representante_uuid=str(principal1.uuid)
-        )
+        self.service.eliminar_representante(representante_uuid=str(principal1.uuid))
         self.assertFalse(Representante.objects.filter(uuid=principal1.uuid).exists())
 
 

@@ -526,4 +526,9 @@ def run(ctx):
         admin,
         json={"estado_pago": "PAGADA", "fecha_pago": HOY.isoformat()},
     )
-    chk("pagada con fecha de hoy -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    # Desde 2026-11-11 Cartera es la unica escritora del pago de ventas: el PATCH se rechaza.
+    chk(
+        "pago de una factura de VENTA por PATCH -> 400 (se gestiona en Cartera)",
+        r.status_code == 400 and "Cartera" in r.text,
+        f"{r.status_code} {r.text[:150]}",
+    )

@@ -1,7 +1,16 @@
 import logging
 
 from django.conf import settings
+from django.urls import path
 from rest_framework.routers import DefaultRouter
+
+from .views_correlacion import (
+    CorrelacionDiscrepanciasExportarView,
+    CorrelacionDiscrepanciasView,
+    CorrelacionEjecutarView,
+    CorrelacionPropuestaViewSet,
+    CorrelacionReporteView,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +42,35 @@ router.register(
 )
 
 router.register(r"soportes-pago", SoportePagoCorreoViewSet, basename="bancos-soportes-pago")
+router.register(
+    r"correlacion-pagos/propuestas",
+    CorrelacionPropuestaViewSet,
+    basename="bancos-correlacion-propuestas",
+)
 
-urlpatterns = router.urls
+urlpatterns = [
+    path(
+        "correlacion-pagos/reporte/",
+        CorrelacionReporteView.as_view(),
+        name="bancos-correlacion-reporte",
+    ),
+    path(
+        "correlacion-pagos/ejecutar/",
+        CorrelacionEjecutarView.as_view(),
+        name="bancos-correlacion-ejecutar",
+    ),
+    path(
+        "correlacion-pagos/discrepancias/",
+        CorrelacionDiscrepanciasView.as_view(),
+        name="bancos-correlacion-discrepancias",
+    ),
+    path(
+        "correlacion-pagos/discrepancias/exportar/",
+        CorrelacionDiscrepanciasExportarView.as_view(),
+        name="bancos-correlacion-discrepancias-exportar",
+    ),
+    *router.urls,
+]
 
 if settings.DEBUG:
     logger.debug(f"URLs de bancos registradas: {[str(url.pattern) for url in router.urls]}")

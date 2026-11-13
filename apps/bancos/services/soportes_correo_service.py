@@ -109,6 +109,7 @@ class SoportesPagoCorreoService:
                         "sha256": hashlib.sha256(adj["content"]).hexdigest(),
                         "nombre": nombre,
                         "texto": texto or cuerpo,
+                        "cuerpo": cuerpo,
                         "clase": clase,
                         "motivo": motivo,
                     }
@@ -123,6 +124,7 @@ class SoportesPagoCorreoService:
                         "sha256": hashlib.sha256(huella.encode()).hexdigest(),
                         "nombre": "",
                         "texto": cuerpo,
+                        "cuerpo": cuerpo,
                         "clase": clase,
                         "motivo": motivo,
                     }
@@ -137,6 +139,12 @@ class SoportesPagoCorreoService:
         asunto = mensaje.get("subject") or ""
         remitente = mensaje.get("from") or ""
         datos = soportes_pago.extraer_datos(candidato["texto"], asunto, remitente)
+        # El cuerpo del correo se guarda aunque haya PDF: ahi el cliente dice a que facturas va el pago.
+        cuerpo = candidato.get("cuerpo", "")
+        adjunto = candidato["texto"] if candidato["texto"] != cuerpo else ""
+        detalle = soportes_pago.detalle_facturas(asunto, cuerpo, adjunto)
+        citadas = [f for f in (datos["facturas"] or "").split(", ") if f]
+        citadas += [d["numero"] for d in detalle if d["numero"] not in citadas]
         recibido = _fecha_correo(mensaje)
         if recibido is not None and timezone.is_naive(recibido):
             recibido = timezone.make_aware(recibido)
@@ -159,9 +167,11 @@ class SoportesPagoCorreoService:
             beneficiario=datos["beneficiario"],
             pagador=datos["pagador"],
             sentido=datos["sentido"],
-            facturas_referidas=datos["facturas"],
+            facturas_referidas=", ".join(citadas)[:120],
             documento_tercero=datos["documento_tercero"][:20],
             texto_resumen=candidato["texto"][:2000],
+            cuerpo_correo=cuerpo[:4000],
+            detalle_facturas=detalle,
             cuenta_bancaria=_cuenta_propia(datos),
         )
         return True
@@ -307,6 +317,88 @@ class SoportesPagoCorreoService:
             )
         resumen["buzon"] = config.email_address
         resumen["buzon_uuid"] = str(config.uuid)
+        return resumen
+
+    # ------------------------------------------------------------------ relectura del cuerpo
+    @staticmethod
+    def completar_detalle(cliente, soportes) -> dict:
+        """
+        Relee del buzon (ya conectado, solo lectura) los correos de soportes ya registrados para guardar el
+        cuerpo del correo y el detalle por factura, que antes se descartaba si el correo traia PDF. Solo toca
+        `cuerpo_correo`, `detalle_facturas` y `facturas_referidas`; nada mas del soporte cambia. Si el correo
+        que devuelve el buzon con ese UID no tiene el mismo asunto, no se toca (el UID pudo cambiar).
+        """
+        por_uid: dict[int, list[SoportePagoCorreo]] = {}
+        for s in soportes:
+            if s.message_uid:
+                por_uid.setdefault(int(s.message_uid), []).append(s)
+        resumen = {"correos": len(por_uid), "actualizados": 0, "sin_cambio": 0, "no_coincide": 0}
+        resumen["no_encontrados"] = 0
+        uids = sorted(por_uid)
+        vistos = set()
+        for inicio in range(0, len(uids), LOTE_DESCARGA):
+            for mensaje in cliente.fetch_messages_by_uid_list(
+                uids[inicio : inicio + LOTE_DESCARGA]
+            ):
+                uid = int(mensaje.get("uid"))
+                vistos.add(uid)
+                asunto = mensaje.get("subject") or ""
+                cuerpo = _texto_cuerpo(mensaje)
+                for s in por_uid.get(uid, []):
+                    if asunto[:500].strip() != (s.asunto or "").strip():
+                        resumen["no_coincide"] += 1
+                        continue
+                    adjunto = s.texto_resumen if s.nombre_adjunto else ""
+                    detalle = soportes_pago.detalle_facturas(asunto, cuerpo, adjunto)
+                    citadas = [f for f in (s.facturas_referidas or "").split(", ") if f]
+                    citadas += [d["numero"] for d in detalle if d["numero"] not in citadas]
+                    nuevo = (cuerpo[:4000], detalle, ", ".join(citadas)[:120])
+                    if nuevo == (s.cuerpo_correo, s.detalle_facturas, s.facturas_referidas):
+                        resumen["sin_cambio"] += 1
+                        continue
+                    s.cuerpo_correo, s.detalle_facturas, s.facturas_referidas = nuevo
+                    s.save(
+                        update_fields=[
+                            "cuerpo_correo",
+                            "detalle_facturas",
+                            "facturas_referidas",
+                            "updated_at",
+                        ]
+                    )
+                    resumen["actualizados"] += 1
+        resumen["no_encontrados"] = sum(len(v) for u, v in por_uid.items() if u not in vistos)
+        return resumen
+
+    @classmethod
+    def completar_detalle_desde_buzon(cls, buzon_uuid, solo_faltantes: bool = True, cliente=None):
+        """Conecta al buzon de esos soportes (solo lectura), completa su detalle y desconecta."""
+        from apps.empresa.models import MailInboxConfig
+        from apps.empresa.services.mailbox_provider import (
+            MailboxCredentialsError,
+            build_mailbox_config,
+        )
+
+        config = MailInboxConfig.objects.filter(uuid=buzon_uuid).first()
+        if config is None:
+            raise ValidationError({"buzon": "Ese buzon no existe."})
+        soportes = SoportePagoCorreo.objects.filter(buzon_uuid=config.uuid).exclude(
+            message_uid__isnull=True
+        )
+        if solo_faltantes:
+            soportes = soportes.filter(cuerpo_correo="")
+        if cliente is None:
+            from services.maildigester.inbox_client import RealIMAPClient
+
+            cliente = RealIMAPClient()
+        try:
+            cliente.connect(build_mailbox_config(config))
+        except MailboxCredentialsError as exc:
+            raise ValidationError({"buzon": str(exc)}) from exc
+        try:
+            resumen = cls.completar_detalle(cliente, list(soportes))
+        finally:
+            cliente.disconnect()
+        resumen["buzon"] = config.email_address
         return resumen
 
     # ------------------------------------------------------------------ conciliacion

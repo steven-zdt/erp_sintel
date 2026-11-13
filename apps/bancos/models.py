@@ -193,6 +193,9 @@ class TipoReferenciaAplicacion(models.TextChoices):
     IMPUESTO = "IMPUESTO", _("Impuesto")
     TRANSFERENCIA_INTERNA = "TRANSFERENCIA_INTERNA", _("Transferencia entre Cuentas Propias")
     ANTICIPO = "ANTICIPO", _("Anticipo")
+    # Prestamo de un socio a la empresa (decision del usuario 2026-11-12): referencia_uuid = la CuentasPagar
+    # PRESTAMO_SOCIO que nace con el (PrestamoRecibidoService). Solo entradas de dinero.
+    PRESTAMO_RECIBIDO = "PRESTAMO_RECIBIDO", _("Prestamo recibido (deuda con un socio)")
     OTRO_INGRESO = "OTRO_INGRESO", _("Otro Ingreso")
     OTRO_EGRESO = "OTRO_EGRESO", _("Otro Egreso")
     AJUSTE = "AJUSTE", _("Ajuste")
@@ -202,6 +205,7 @@ class TipoReferenciaAplicacion(models.TextChoices):
 class OrigenMatchingAplicacion(models.TextChoices):
     MANUAL = "MANUAL", _("Manual")
     SUGERIDO = "SUGERIDO", _("Sugerido por el sistema")
+    CORRELACION = "CORRELACION", _("Propuesta de correlacion confirmada")
 
 
 class MovimientoBancarioAplicacion(BaseModel):
@@ -276,6 +280,15 @@ class MovimientoBancarioAplicacion(BaseModel):
         blank=True,
         verbose_name=_("Confianza del Matching"),
         help_text=_("Score 0-1 cuando origen_matching=SUGERIDO."),
+    )
+    # Fase 5 de correlacion: la propuesta confirmada que origino esta aplicacion (trazabilidad soporte ->
+    # movimiento -> aplicacion -> pago en Cartera). Nula para las aplicaciones hechas a mano.
+    propuesta_correlacion = models.ForeignKey(
+        "CorrelacionPropuesta",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="aplicaciones",
     )
 
     class Meta(BaseModel.Meta):
@@ -377,6 +390,11 @@ class SoportePagoCorreo(BaseModel):
     facturas_referidas = models.CharField(max_length=120, blank=True, default="")
     documento_tercero = models.CharField(max_length=20, blank=True, default="")
     texto_resumen = models.TextField(blank=True, default="")
+    # El cuerpo del correo (aunque traiga PDF): ahi el cliente suele decir a que facturas corresponde el pago.
+    cuerpo_correo = models.TextField(blank=True, default="")
+    # Facturas citadas en asunto, cuerpo o PDF, con el valor que el correo les asigna si lo dice:
+    # [{"numero": "FST381", "valor": "5000000.00" | None, "fuente": "cuerpo"|"asunto"|"adjunto"}].
+    detalle_facturas = models.JSONField(blank=True, default=list)
 
     # Conciliacion: la cuenta propia que el soporte permite identificar y el movimiento del extracto.
     cuenta_bancaria = models.ForeignKey(
@@ -440,3 +458,170 @@ class SoportesPagoBuzonEstado(BaseModel):
     def __str__(self):
         uid = self.ultimo_uid_visto if self.ultimo_uid_visto is not None else "NULL (sin escanear)"
         return f"SoportesPagoBuzonEstado(buzon={self.mailbox_config_id}, ultimo_uid={uid})"
+
+
+class CorrelacionLote(BaseModel):
+    """
+    Una ejecucion del motor de correlacion en modo PROPONER (Plan del Agente de Correlacion, Fase 3): quien la
+    lanzo, con que reglas y filtros, y que resulto. Solo puede correr un lote a la vez (bloqueo en el servicio).
+    """
+
+    class Estado(models.TextChoices):
+        EN_CURSO = "EN_CURSO", _("En curso")
+        TERMINADO = "TERMINADO", _("Terminado")
+        FALLIDO = "FALLIDO", _("Fallido")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, db_index=True, editable=False)
+    estado = models.CharField(max_length=12, choices=Estado.choices, default=Estado.EN_CURSO)
+    origen = models.CharField(max_length=12, default="MANUAL")  # MANUAL | COMANDO | TAREA
+    iniciado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    reglas_version = models.CharField(max_length=40)
+    filtros = models.JSONField(default=dict, blank=True)
+    resumen = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True, default="")
+    terminado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "bancos_correlacion_lote"
+        verbose_name = _("Lote de correlacion de pagos")
+        verbose_name_plural = _("Lotes de correlacion de pagos")
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"CorrelacionLote({self.uuid}, {self.estado})"
+
+
+class CorrelacionPropuesta(BaseModel):
+    """
+    Propuesta del motor de correlacion para un abono del extracto: que cliente y que facturas lo explican, con
+    que soporte del correo y con que evidencia. NO es un pago: no cambia saldos ni crea aplicaciones; la
+    confirmacion (Fase 4) y la aplicacion a Cartera (Fase 5) van aparte.
+
+    Idempotencia: la `huella` resume la evidencia (movimiento, soporte, resultado, cliente, reparto, version de
+    reglas). Reejecutar el motor con la misma evidencia no crea otra propuesta; si la evidencia cambia, la
+    propuesta abierta pasa a OBSOLETA y nace otra. Una RECHAZADA no reaparece mientras la evidencia sea la
+    misma. Nunca se borran: los cambios de estado quedan como historia.
+    """
+
+    class Estado(models.TextChoices):
+        PROPUESTA = "PROPUESTA", _("Propuesta")
+        CONFIRMADA = "CONFIRMADA", _("Confirmada")
+        RECHAZADA = "RECHAZADA", _("Rechazada")
+        OBSOLETA = "OBSOLETA", _("Obsoleta")
+
+    class EstadoAplicacion(models.TextChoices):
+        SIN_APLICAR = "SIN_APLICAR", _("Sin aplicar a Cartera")
+        PENDIENTE_APLICACION = "PENDIENTE_APLICACION", _("Pendiente de aplicar en Cartera")
+        APLICADA = "APLICADA", _("Aplicada en Cartera")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, db_index=True, editable=False)
+    lote = models.ForeignKey(
+        CorrelacionLote, null=True, blank=True, on_delete=models.SET_NULL, related_name="propuestas"
+    )
+    transaccion = models.ForeignKey(
+        TransaccionBancaria, on_delete=models.PROTECT, related_name="propuestas_correlacion"
+    )
+    soporte = models.ForeignKey(
+        SoportePagoCorreo,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="propuestas_correlacion",
+    )
+    estado = models.CharField(
+        max_length=12, choices=Estado.choices, default=Estado.PROPUESTA, db_index=True
+    )
+    # Lo que dijo el motor (CLARO_POR_EXTRACTO, RESUELTO_CON_SOPORTE, EXPLICADO_FUERA_DE_CARTERA, ...)
+    resultado = models.CharField(max_length=32, db_index=True)
+    motivo_buzon = models.CharField(max_length=32, blank=True, default="")
+    banda = models.CharField(max_length=16, blank=True, default="")
+    cliente_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    valor_movimiento = models.DecimalField(max_digits=15, decimal_places=2)
+    diferencia_valor = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    asignaciones = models.JSONField(default=list, blank=True)
+    evidencia = models.JSONField(default=dict, blank=True)
+    observacion = models.TextField(blank=True, default="")
+    reglas_version = models.CharField(max_length=40)
+    huella = models.CharField(max_length=64)
+    vista_en = models.DateTimeField(null=True, blank=True)
+    motivo_estado = models.TextField(blank=True, default="")
+    revisado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    revisado_en = models.DateTimeField(null=True, blank=True)
+    # Fase 5: aplicacion del cobro a Cartera desde la propuesta CONFIRMADA (una sola vez).
+    estado_aplicacion = models.CharField(
+        max_length=20,
+        choices=EstadoAplicacion.choices,
+        default=EstadoAplicacion.SIN_APLICAR,
+        db_index=True,
+    )
+    aplicado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    aplicado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "bancos_correlacion_propuesta"
+        verbose_name = _("Propuesta de correlacion de pago")
+        verbose_name_plural = _("Propuestas de correlacion de pago")
+        ordering = ["-created_at"]
+        constraints = [
+            # misma evidencia sobre el mismo movimiento = la misma propuesta (reejecutar no duplica)
+            models.UniqueConstraint(
+                fields=["transaccion", "huella"], name="uq_correlacion_tx_huella"
+            ),
+            # a lo sumo una propuesta abierta por movimiento
+            models.UniqueConstraint(
+                fields=["transaccion"],
+                condition=models.Q(estado="PROPUESTA"),
+                name="uq_correlacion_una_abierta_por_tx",
+            ),
+            # un soporte del correo respalda a lo sumo un movimiento confirmado (invariante 2 del plan)
+            models.UniqueConstraint(
+                fields=["soporte"],
+                condition=models.Q(estado="CONFIRMADA"),
+                name="uq_correlacion_soporte_confirmado",
+            ),
+        ]
+
+    def __str__(self):
+        return f"CorrelacionPropuesta({self.uuid}, {self.resultado}, {self.estado})"
+
+
+class CorrelacionEvento(BaseModel):
+    """
+    Bitacora inmutable de la revision humana de una propuesta (Fase 4): quien la confirmo, rechazo o revirtio,
+    en que estado la dejo y con que motivo. Nunca se edita ni se borra.
+    """
+
+    class Accion(models.TextChoices):
+        CONFIRMAR = "CONFIRMAR", _("Confirmar")
+        RECHAZAR = "RECHAZAR", _("Rechazar")
+        REVERTIR = "REVERTIR", _("Revertir confirmacion")
+        APLICAR = "APLICAR", _("Aplicar a Cartera")
+        REINTENTAR = "REINTENTAR", _("Reintentar aplicacion")
+
+    propuesta = models.ForeignKey(
+        CorrelacionPropuesta, on_delete=models.PROTECT, related_name="eventos"
+    )
+    actor = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    accion = models.CharField(max_length=12, choices=Accion.choices)
+    estado_anterior = models.CharField(max_length=12)
+    estado_posterior = models.CharField(max_length=12)
+    motivo = models.TextField(blank=True, default="")
+    # Lo que cambio fuera de la propuesta (soporte vinculado o desvinculado, valor disponible del movimiento).
+    detalle = models.JSONField(default=dict, blank=True)
+
+    class Meta(BaseModel.Meta):
+        db_table = "bancos_correlacion_evento"
+        verbose_name = _("Evento de revision de correlacion")
+        verbose_name_plural = _("Eventos de revision de correlacion")
+        ordering = ("id",)
+
+    def __str__(self):
+        return f"CorrelacionEvento({self.accion}, {self.estado_anterior}->{self.estado_posterior})"

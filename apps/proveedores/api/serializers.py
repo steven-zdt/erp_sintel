@@ -289,6 +289,8 @@ class FacturaCxPListSerializer(serializers.Serializer):
     # el detalle por uuid directo (resolver_fila_por_uuid) puede mostrarlo.
     anulada = serializers.BooleanField(read_only=True, default=False)
     pago_no_gestionado = serializers.SerializerMethodField()
+    # COMPRA | PRESTAMO_SOCIO (solo las CxP manuales pueden ser prestamos; una Factura siempre es COMPRA).
+    tipo_deuda = serializers.CharField(read_only=True, default="COMPRA")
 
     @extend_schema_field(serializers.BooleanField())
     def get_pago_no_gestionado(self, obj):

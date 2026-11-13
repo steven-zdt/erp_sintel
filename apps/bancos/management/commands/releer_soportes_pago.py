@@ -40,6 +40,15 @@ class Command(BaseCommand):
                 cambios = {}
                 for campo, clave in CAMPOS.items():
                     nuevo = datos.get(clave)
+                    if campo == "facturas_referidas":
+                        # conserva las facturas leidas del cuerpo/asunto del correo (detalle_facturas)
+                        citadas = [f for f in (nuevo or "").split(", ") if f]
+                        citadas += [
+                            d["numero"]
+                            for d in s.detalle_facturas or []
+                            if d["numero"] not in citadas
+                        ]
+                        nuevo = ", ".join(citadas)
                     if isinstance(nuevo, str):
                         nuevo = nuevo[: LARGOS.get(campo, 120)]
                     if nuevo in (None, "") or nuevo == getattr(s, campo):

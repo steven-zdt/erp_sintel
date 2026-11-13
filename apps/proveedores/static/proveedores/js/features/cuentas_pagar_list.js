@@ -68,8 +68,12 @@
     return AVATAR_COLORES[h % AVATAR_COLORES.length];
   }
 
-  function renderNumeroFactura(value) {
-    return '<span class="fw-semibold erp-num">' + escapeHtml(value || 'S/N') + '</span>';
+  function renderNumeroFactura(value, type, row) {
+    var etiqueta = row && row.tipo_deuda === 'PRESTAMO_SOCIO'
+      ? '<div><span class="erp-badge erp-badge--info" title="Préstamo de un socio a la empresa (entró por el banco)">' +
+        '<i class="bi bi-person-heart"></i>Préstamo de socio</span></div>'
+      : '';
+    return '<span class="fw-semibold erp-num">' + escapeHtml(value || 'S/N') + '</span>' + etiqueta;
   }
 
   function renderProveedorNombre(data, type, row) {
@@ -95,6 +99,16 @@
       else nota = '<div class="erp-date__rel">en ' + Math.abs(dias) + (dias === -1 ? ' día' : ' días') + '</div>';
     }
     return '<div class="erp-date"><div class="erp-date__main">' + texto + '</div>' + nota + '</div>';
+  }
+
+  // "Emitida": la fecha de la factura tal como la da el servidor (hora de Colombia), sin correrla de dia.
+  function renderFechaEmision(data) {
+    if (!data) return '<span class="text-muted small">—</span>';
+    var iso = String(data).slice(0, 10);
+    var fecha = new Date(iso + 'T00:00:00');
+    var texto = isNaN(fecha.getTime()) ? iso
+      : fecha.toLocaleDateString('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).replace(/\./g, '');
+    return '<div class="erp-date"><div class="erp-date__main">' + escapeHtml(texto) + '</div></div>';
   }
 
   function renderTotal(v) {
@@ -124,8 +138,9 @@
   }
 
   var COLUMNS = [
-    { data: 'numero_factura', title: 'Factura', className: 'text-start', render: function (v) { return renderNumeroFactura(v); } },
+    { data: 'numero_factura', title: 'Factura', className: 'text-start', render: renderNumeroFactura },
     { data: 'proveedor_nombre', title: 'Proveedor', render: renderProveedorNombre },
+    { data: 'fecha_emision', title: 'Emitida', className: 'text-nowrap', render: renderFechaEmision },
     { data: 'valor_total', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
     { data: 'saldo', title: 'Le debes', orderable: false, className: 'text-end', render: renderSaldo },
     { data: 'fecha_vencimiento', title: 'Vence', className: 'text-nowrap', render: renderFechaVencimiento },
@@ -197,7 +212,7 @@
     if (typeof DataTable === 'undefined' || !w.Sintel.Core || !w.Sintel.Core.DataTablesFactory) return;
     w.Sintel.Core.DataTablesFactory.create(TABLA_SELECTOR, _ajaxUrl(), COLUMNS, {
       pageLength: 20,
-      order: [[4, 'asc']],
+      order: [[5, 'asc']],  // Vence
       emptyTable: '<div class="erp-empty"><i class="bi bi-wallet2"></i>' +
         '<strong>No le debes nada a nadie</strong>' +
         'Las deudas aparecen aquí cuando cargas una factura de compra.</div>',

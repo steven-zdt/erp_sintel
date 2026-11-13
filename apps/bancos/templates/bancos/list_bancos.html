@@ -41,13 +41,21 @@
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="tab-soportes" data-bs-toggle="tab" data-bs-target="#tab-pane-soportes"
                 type="button" role="tab" aria-controls="tab-pane-soportes" aria-selected="false">
-          <i class="bi bi-envelope-paper me-2"></i>Soportes de pago (correo)
+          <i class="bi bi-envelope-paper me-2"></i>Soportes del correo
         </button>
       </li>
       <li class="nav-item" role="presentation">
         <button class="nav-link" id="tab-emparejar" data-bs-toggle="tab" data-bs-target="#tab-pane-emparejar"
                 type="button" role="tab" aria-controls="tab-pane-emparejar" aria-selected="false">
           <i class="bi bi-people me-2"></i>Emparejar con clientes
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-correlacion" data-bs-toggle="tab" data-bs-target="#tab-pane-correlacion"
+                type="button" role="tab" aria-controls="tab-pane-correlacion" aria-selected="false"
+                title="Correlación de soportes: propuestas del sistema para revisar">
+          <i class="bi bi-diagram-3 me-2"></i>Correlación
+          <span id="bancos-corr-contador" class="badge rounded-pill text-bg-secondary ms-1 d-none"></span>
         </button>
       </li>
     </ul>
@@ -246,6 +254,161 @@
           Pulsa «Buscar coincidencias» para ver qué abonos se pueden asignar a un cliente.
         </div>
       </div>
+
+      {# TAB 5: CORRELACION DE SOPORTES (Fase 4: revision humana de las propuestas del motor) #}
+      <div class="tab-pane fade" id="tab-pane-correlacion" role="tabpanel" aria-labelledby="tab-correlacion" tabindex="0">
+        <div class="erp-page-header">
+          <div class="erp-page-header__text">
+            <p class="erp-page-header__hint">
+              El sistema parte del extracto y busca en el correo solo cuando el banco no basta. Revisa cada propuesta:
+              «Confirmar» vincula el soporte con el movimiento (no cambia saldos); luego «Aplicar el pago en Cartera»
+              registra el cobro en las facturas propuestas, una sola vez.
+            </p>
+          </div>
+          <div class="erp-page-header__actions">
+            <button type="button" id="bancos-corr-proponer" class="btn btn-primary btn-sm solo-escritura">
+              <i class="bi bi-arrow-repeat me-1"></i>Actualizar propuestas
+            </button>
+          </div>
+        </div>
+        <ul class="nav nav-pills nav-sm mb-3 gap-1" role="tablist" aria-label="Vista de la correlación">
+          <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link active py-1 px-3" id="bancos-corr-ver-propuestas" data-vista="propuestas"
+                    role="tab" aria-selected="true"><i class="bi bi-diagram-3 me-1"></i>Propuestas</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button type="button" class="nav-link py-1 px-3" id="bancos-corr-ver-diferencias" data-vista="diferencias"
+                    role="tab" aria-selected="false"><i class="bi bi-exclamation-diamond me-1"></i>Diferencias</button>
+          </li>
+        </ul>
+        <div id="bancos-corr-vista-propuestas">
+        <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+          <div>
+            <label class="form-label small mb-0" for="bancos-corr-estado">Estado</label>
+            <select id="bancos-corr-estado" class="form-select form-select-sm">
+              <option value="PROPUESTA">Por revisar</option>
+              <option value="CONFIRMADA">Confirmadas</option>
+              <option value="RECHAZADA">Rechazadas</option>
+              <option value="OBSOLETA">Obsoletas</option>
+              <option value="TODAS">Todas</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label small mb-0" for="bancos-corr-resultado">Lectura del sistema</label>
+            <select id="bancos-corr-resultado" class="form-select form-select-sm">
+              <option value="">Todas</option>
+              <option value="CLARO_POR_EXTRACTO">Claro por el extracto</option>
+              <option value="RESUELTO_CON_SOPORTE">Resuelto con el soporte</option>
+              <option value="REVISION_MANUAL">Requiere revisión</option>
+              <option value="SOPORTE_YA_USADO_EN_CARTERA">Ya registrado en Cartera</option>
+              <option value="EXPLICADO_FUERA_DE_CARTERA">Facturas fuera de Cartera</option>
+            </select>
+          </div>
+          <div>
+            <label class="form-label small mb-0" for="bancos-corr-aplicacion">En Cartera</label>
+            <select id="bancos-corr-aplicacion" class="form-select form-select-sm">
+              <option value="">Todas</option>
+              <option value="SIN_APLICAR">Sin aplicar</option>
+              <option value="PENDIENTE_APLICACION">Pendiente de aplicar</option>
+              <option value="APLICADA">Pago aplicado</option>
+            </select>
+          </div>
+          <span id="bancos-corr-aviso" class="small text-muted" role="status"></span>
+        </div>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle" id="bancos-corr-tabla">
+            <thead><tr>
+              <th>Fecha</th><th class="text-end">Valor</th><th>Descripción del banco</th><th>Lectura</th>
+              <th>Cliente</th><th>Facturas</th><th>Soporte</th><th>Estado</th><th></th>
+            </tr></thead>
+            <tbody id="bancos-corr-cuerpo"></tbody>
+          </table>
+        </div>
+        <div id="bancos-corr-vacio" class="erp-empty d-none">
+          <i class="bi bi-diagram-3"></i><strong>No hay propuestas con ese filtro</strong>
+          Pulsa «Actualizar propuestas» para que el sistema revise los abonos sin aplicar.
+        </div>
+        </div>
+
+        {# Fase 6: bandejas de diferencias (solo lectura) y reporte en Excel -- correlacion_diferencias.js #}
+        <div id="bancos-dif-vista" class="d-none">
+          <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+            <div>
+              <label class="form-label small mb-0" for="bancos-dif-desde">Desde</label>
+              <input type="date" id="bancos-dif-desde" class="form-control form-control-sm">
+            </div>
+            <div>
+              <label class="form-label small mb-0" for="bancos-dif-hasta">Hasta</label>
+              <input type="date" id="bancos-dif-hasta" class="form-control form-control-sm">
+            </div>
+            <button type="button" id="bancos-dif-consultar" class="btn btn-outline-primary btn-sm">
+              <i class="bi bi-search me-1"></i>Consultar
+            </button>
+            <a id="bancos-dif-exportar" class="btn btn-outline-success btn-sm" href="#" download>
+              <i class="bi bi-file-earmark-excel me-1"></i>Exportar a Excel
+            </a>
+            <span id="bancos-dif-aviso" class="small text-muted" role="status"></span>
+          </div>
+          <div id="bancos-dif-error" class="invalid-feedback d-block mb-2" role="alert"></div>
+          <div class="btn-group btn-group-sm mb-3 flex-wrap" role="group" aria-label="Bandeja">
+            <button type="button" class="btn btn-outline-secondary active" data-bandeja="movimientos_sin_soporte">
+              Movimientos sin soporte <span class="badge text-bg-secondary ms-1" id="bancos-dif-n-movimientos_sin_soporte">0</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" data-bandeja="soportes_sin_movimiento">
+              Soportes sin movimiento <span class="badge text-bg-secondary ms-1" id="bancos-dif-n-soportes_sin_movimiento">0</span>
+            </button>
+            <button type="button" class="btn btn-outline-secondary" data-bandeja="discrepancias">
+              Discrepancias <span class="badge text-bg-danger ms-1" id="bancos-dif-n-discrepancias">0</span>
+            </button>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-sm align-middle" id="bancos-dif-tabla">
+              <thead id="bancos-dif-cabecera"></thead>
+              <tbody id="bancos-dif-cuerpo"></tbody>
+            </table>
+          </div>
+          <div id="bancos-dif-vacio" class="erp-empty d-none">
+            <i class="bi bi-check2-circle"></i><strong>Nada pendiente en esta bandeja</strong>
+            Cambia las fechas o revisa las otras bandejas.
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# Detalle de la evidencia de una propuesta (lo llena correlacion_propuestas.js con textContent) #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="bancos-corr-detalle" aria-labelledby="bancos-corr-titulo"
+     style="--bs-offcanvas-width: min(640px, 100vw);">
+  <div class="offcanvas-header border-bottom">
+    <div>
+      <h5 class="offcanvas-title mb-0" id="bancos-corr-titulo">Evidencia de la propuesta</h5>
+      <div id="bancos-corr-subtitulo" class="small text-muted"></div>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body" id="bancos-corr-cuerpo-detalle"></div>
+  <div class="border-top p-3 solo-escritura" id="bancos-corr-acciones">
+    <label class="form-label small mb-1" for="bancos-corr-motivo">Motivo u observación</label>
+    <textarea id="bancos-corr-motivo" class="form-control form-control-sm mb-1" rows="2" maxlength="2000"
+              placeholder="Obligatorio para rechazar o revertir"></textarea>
+    <div id="bancos-corr-error" class="invalid-feedback d-block mb-2" role="alert"></div>
+    <div class="d-flex flex-wrap gap-2 justify-content-end">
+      <button type="button" class="btn btn-outline-secondary btn-sm d-none" id="bancos-corr-revertir">
+        <i class="bi bi-arrow-counterclockwise me-1"></i>Revertir confirmación
+      </button>
+      <button type="button" class="btn btn-outline-danger btn-sm d-none" id="bancos-corr-rechazar">
+        <i class="bi bi-x-circle me-1"></i>Rechazar
+      </button>
+      <button type="button" class="btn btn-primary btn-sm d-none" id="bancos-corr-confirmar">
+        <i class="bi bi-link-45deg me-1"></i>Confirmar vínculo
+      </button>
+      <button type="button" class="btn btn-outline-primary btn-sm d-none" id="bancos-corr-reintentar">
+        <i class="bi bi-arrow-repeat me-1"></i>Reintentar en Cartera
+      </button>
+      <button type="button" class="btn btn-success btn-sm d-none" id="bancos-corr-aplicar">
+        <i class="bi bi-cash-coin me-1"></i>Aplicar el pago en Cartera
+      </button>
     </div>
   </div>
 </div>

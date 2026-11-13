@@ -46,6 +46,14 @@ def _limpiar():
         lambda: _m("bancos.TransaccionBancaria").filter(extracto__cuenta__nombre__startswith=TAG),
         lambda: _m("bancos.ExtractoBancario").filter(cuenta__nombre__startswith=TAG),
         lambda: _m("bancos.CuentaBancaria").filter(nombre__startswith=TAG),
+        # El detalle de pagos (Cartera/CxP) protege su factura: primero los reversos, luego los pagos.
+        lambda: _m("clientes.PagoCliente").filter(
+            cartera__numero_factura__startswith=TAG, reversa_de__isnull=False
+        ),
+        lambda: _m("clientes.PagoCliente").filter(cartera__numero_factura__startswith=TAG),
+        lambda: _m("proveedores.PagoProveedor").filter(
+            cuenta_pagar__numero_factura__startswith=TAG
+        ),
         lambda: _m("clientes.Cartera").filter(numero_factura__startswith=TAG),
         lambda: _m("proveedores.CuentasPagar").filter(numero_factura__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),

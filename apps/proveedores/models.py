@@ -351,6 +351,21 @@ class CuentasPagar(BaseModel):
         help_text="El documento de origen (OC/Factura) se anulo con saldo pendiente.",
     )
 
+    # Que se debe (decision del usuario 2026-11-12): una compra (factura/OC/manual) o un prestamo que un
+    # socio le hizo a la empresa. El prestamo nace en Bancos (`PrestamoRecibidoService`, con el abono del
+    # extracto) y su contabilidad va contra 235510 «Socios», no contra proveedores.
+    class TipoDeuda(models.TextChoices):
+        COMPRA = "COMPRA", "Compra"
+        PRESTAMO_SOCIO = "PRESTAMO_SOCIO", "Prestamo de socio"
+
+    tipo_deuda = models.CharField(
+        max_length=20,
+        choices=TipoDeuda.choices,
+        default=TipoDeuda.COMPRA,
+        db_index=True,
+        help_text="COMPRA o PRESTAMO_SOCIO (prestamo de un socio a la empresa).",
+    )
+
     # --- Trazabilidad del pago ---
     fecha_ultimo_pago = models.DateField(
         null=True,

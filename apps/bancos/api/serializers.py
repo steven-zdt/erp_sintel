@@ -427,6 +427,15 @@ class TerceroAsignacionSerializer(serializers.Serializer):
     uuid = serializers.UUIDField()
 
 
+class RegistrarPrestamoSerializer(serializers.Serializer):
+    """POST /transacciones/{uuid}/registrar-prestamo/: el abono es un prestamo de un socio a la empresa."""
+
+    proveedor_uuid = serializers.UUIDField(
+        help_text="El socio que presto, registrado como tercero en Proveedores."
+    )
+    notas = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
 class AsignarPagoSerializer(serializers.Serializer):
     """Payload de POST /transacciones/{uuid}/asignar-pago/ -- confirma en una
     sola operacion atomica la asignacion de un movimiento a una o varias

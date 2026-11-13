@@ -26,6 +26,7 @@ from apps.bancos.api.serializers import (
     ExtractoBancarioListSerializer,
     MovimientoBancarioAplicacionSerializer,
     MovimientoBancarioSugerenciaSerializer,
+    RegistrarPrestamoSerializer,
     SincronizacionBancariaSerializer,
     SoportePagoCorreoSerializer,
     TransaccionBancariaConciliarSerializer,
@@ -630,6 +631,35 @@ class TransaccionBancariaViewSet(
             serializer = MovimientoBancarioAplicacionSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
             aplicacion = self.service_crear_aplicacion(transaccion, serializer.validated_data)
+            return Response(
+                MovimientoBancarioAplicacionSerializer(aplicacion).data,
+                status=status.HTTP_201_CREATED,
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(
+        request=RegistrarPrestamoSerializer,
+        responses={201: MovimientoBancarioAplicacionSerializer},
+    )
+    @action(detail=True, methods=["post"], url_path="registrar-prestamo")
+    def registrar_prestamo(self, request, uuid=None):
+        """
+        El abono es un prestamo de un socio a la empresa: crea la deuda en Cuentas por pagar (tipo
+        PRESTAMO_SOCIO, fecha = la del movimiento, sin plazo fijo) y aplica el movimiento a ella.
+        Se deshace quitando la aplicacion (si la deuda no tiene abonos).
+        """
+        from apps.bancos.services.prestamo_recibido_service import PrestamoRecibidoService
+
+        try:
+            transaccion = self.get_object()
+            entrada = RegistrarPrestamoSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            aplicacion = PrestamoRecibidoService.registrar_por_uuid(
+                transaccion,
+                entrada.validated_data["proveedor_uuid"],
+                entrada.validated_data.get("notas", ""),
+            )
             return Response(
                 MovimientoBancarioAplicacionSerializer(aplicacion).data,
                 status=status.HTTP_201_CREATED,

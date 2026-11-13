@@ -538,12 +538,14 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         )
         records_filtered = len(filas)
 
+        # Indices de las columnas de cuentas_pagar_list.js (3 = "Le debes" no se ordena).
         ORDER_FIELDS = {
             0: "numero",
             1: "emisor_razon_social",
-            2: "total",
-            4: "payment_due_date",
-            5: "estado_pago",
+            2: "fecha_emision",
+            3: "total",
+            5: "payment_due_date",
+            6: "estado_pago",
         }
         order = body.get("order")
         if not isinstance(order, list) or not order or not isinstance(order[0], dict):

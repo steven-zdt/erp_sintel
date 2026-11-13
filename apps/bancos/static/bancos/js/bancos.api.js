@@ -98,10 +98,10 @@
         }
         return callHttp('POST', `${API_BASE}/extractos/analizar/`, formData);
       },
-      delete: async (uuid) => {
-        console.log(`[${MOD}] extractos.delete(${uuid})`);
+      delete: async (uuid, forzar = false) => {
+        console.log(`[${MOD}] extractos.delete(${uuid}, forzar=${forzar})`);
         if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
-        return callHttp('DELETE', `${API_BASE}/extractos/${uuid}/`);
+        return callHttp('DELETE', `${API_BASE}/extractos/${uuid}/${forzar ? '?forzar=true' : ''}`);
       },
       procesar: async (uuid, forzar = false) => {
         console.log(`[${MOD}] extractos.procesar(${uuid}, forzar=${forzar})`);
@@ -134,6 +134,11 @@
         console.log(`[${MOD}] transacciones.listarAplicaciones(${uuid})`);
         if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
         return callHttp('GET', `${API_BASE}/transacciones/${uuid}/aplicaciones/`);
+      },
+      registrarPrestamo: async (uuid, payload) => {
+        console.log(`[${MOD}] transacciones.registrarPrestamo(${uuid})`, payload);
+        if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
+        return callHttp('POST', `${API_BASE}/transacciones/${uuid}/registrar-prestamo/`, payload);
       },
       crearAplicacion: async (uuid, payload) => {
         console.log(`[${MOD}] transacciones.crearAplicacion(${uuid})`, payload);

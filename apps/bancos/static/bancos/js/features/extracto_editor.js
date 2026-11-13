@@ -512,7 +512,7 @@
     // endpoints ya usados en el vinculo rapido de arriba). El resto
     // (GASTO/NOMINA/IMPUESTO/TRANSFERENCIA_INTERNA/ANTICIPO/OTRO_*/AJUSTE/OTRO)
     // no exige referencia_uuid -- queda fuera de alcance, no regresion.
-    const APL_TIPOS_CON_BUSQUEDA = ['FACTURA_VENTA', 'FACTURA_COMPRA', 'CARTERA', 'CUENTA_POR_PAGAR'];
+    const APL_TIPOS_CON_BUSQUEDA = ['FACTURA_VENTA', 'FACTURA_COMPRA', 'CARTERA', 'CUENTA_POR_PAGAR', 'PRESTAMO_SOCIO'];
 
     function _actualizarVisibilidadBusquedaApl() {
       const conBusqueda = APL_TIPOS_CON_BUSQUEDA.includes(aplTipoSel?.value);
@@ -542,12 +542,12 @@
         const tipo = aplTipoSel?.value;
         if (tipo === 'FACTURA_COMPRA') return `${API_TX_BASE}search-facturas/?naturaleza=COMPRA&q=${encodeURIComponent(q)}`;
         if (tipo === 'CARTERA') return `${API_TX_BASE}search-clientes/?q=${encodeURIComponent(q)}`;
-        if (tipo === 'CUENTA_POR_PAGAR') return `${API_TX_BASE}search-proveedores/?q=${encodeURIComponent(q)}`;
+        if (tipo === 'CUENTA_POR_PAGAR' || tipo === 'PRESTAMO_SOCIO') return `${API_TX_BASE}search-proveedores/?q=${encodeURIComponent(q)}`;
         return `${API_TX_BASE}search-facturas/?naturaleza=VENTA&q=${encodeURIComponent(q)}`;
       },
       (item) => {
         const tipo = aplTipoSel?.value;
-        if (tipo === 'CARTERA' || tipo === 'CUENTA_POR_PAGAR') {
+        if (tipo === 'CARTERA' || tipo === 'CUENTA_POR_PAGAR' || tipo === 'PRESTAMO_SOCIO') {
           const nombre = item.nombre_comercial || item.razon_social;
           return `
             <div class="ac-name text-truncate">${_esc(nombre)}</div>
@@ -564,7 +564,7 @@
       (item) => {
         const tipo = aplTipoSel?.value;
         if (aplRefHidden) aplRefHidden.value = item.uuid;
-        const label = (tipo === 'CARTERA' || tipo === 'CUENTA_POR_PAGAR')
+        const label = (tipo === 'CARTERA' || tipo === 'CUENTA_POR_PAGAR' || tipo === 'PRESTAMO_SOCIO')
           ? (item.nombre_comercial || item.razon_social)
           : `${(item.prefijo ? item.prefijo + '-' : '')}${item.numero || '—'} — ${item.nombre || '—'}`;
         if (aplRefChipLabel) aplRefChipLabel.textContent = label;
@@ -679,6 +679,29 @@
         const montoRaw = container.querySelector('#apl-monto')?.value;
         const notas = container.querySelector('#apl-notas')?.value?.trim() || null;
         const referenciaUuid = container.querySelector('#apl-referencia-uuid')?.value || null;
+
+        if (tipo === 'PRESTAMO_SOCIO') {
+          // El prestamo toma el valor completo del movimiento: solo hace falta el socio (tercero de Proveedores).
+          if (!referenciaUuid) {
+            _mostrarFeedback(feedback, 'warning', 'Busca y elige al socio (debe estar dado de alta como tercero en Proveedores).');
+            return;
+          }
+          btnAgregar.disabled = true;
+          const resP = await w.Sintel.Bancos.API.transacciones.registrarPrestamo(
+            uuid, { proveedor_uuid: referenciaUuid, notas: notas || '' });
+          btnAgregar.disabled = false;
+          if (!resP?.ok) {
+            const d = resP?.data || {};
+            const msg = d.detail || Object.values(d).flat().join(' ') || 'No se pudo registrar el prestamo.';
+            _mostrarFeedback(feedback, 'danger', msg);
+            return;
+          }
+          container.querySelector('#apl-notas').value = '';
+          _limpiarReferenciaApl();
+          _mostrarFeedback(feedback, 'success', 'Prestamo registrado: la deuda quedo en Cuentas por pagar.');
+          await _cargarAplicaciones(container, uuid);
+          return;
+        }
 
         if (!montoRaw || parseFloat(montoRaw) <= 0) {
           _mostrarFeedback(feedback, 'warning', 'Ingresa un monto valido mayor a 0.');

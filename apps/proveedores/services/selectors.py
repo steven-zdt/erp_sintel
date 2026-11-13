@@ -366,6 +366,7 @@ LIST_FIELDS_CUENTAS_PAGAR = (
     "saldo",
     "estado_pago",
     "anulada",
+    "tipo_deuda",
     "fecha_ultimo_pago",
     "referencia_pago",
     "created_at",
@@ -473,6 +474,7 @@ class CuentasPagarSelector:
         origen,
         puede_eliminar,
         anulada=False,
+        tipo_deuda="COMPRA",
     ):
         """
         Forma comun de una fila del listado unificado de CxP. Consumida por
@@ -507,6 +509,7 @@ class CuentasPagarSelector:
             factura_uuid=factura_uuid,
             origen=origen,
             puede_eliminar=puede_eliminar,
+            tipo_deuda=tipo_deuda,
         )
 
     @staticmethod
@@ -652,7 +655,12 @@ class CuentasPagarSelector:
                     estado_pago=mapa.get(c.estado_pago, "NO_PAGADA"),
                     factura_uuid=None,
                     origen="MANUAL",
-                    puede_eliminar=(c.valor_pagado == Decimal("0.00")),
+                    # Un prestamo de socio se deshace desde Bancos (quitando su aplicacion), no aqui.
+                    puede_eliminar=(
+                        c.valor_pagado == Decimal("0.00")
+                        and c.tipo_deuda != CuentasPagar.TipoDeuda.PRESTAMO_SOCIO
+                    ),
+                    tipo_deuda=c.tipo_deuda,
                 )
             )
 

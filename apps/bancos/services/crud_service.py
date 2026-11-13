@@ -2,7 +2,6 @@ import logging
 from decimal import Decimal
 
 from django.db import transaction
-from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.bancos.models import (
@@ -135,27 +134,103 @@ class ExtractoBancarioCRUDService:
         return extracto
 
     @staticmethod
-    @transaction.atomic
-    def eliminar_extracto(extracto: ExtractoBancario, forzar: bool = False) -> None:
-        """Delete a bank statement and all its transactions.
+    def resumen_dependencias(extracto: ExtractoBancario) -> dict:
+        """Lo que cuelga de los movimientos del extracto y se deshace al eliminarlo."""
+        from apps.bancos.models import CorrelacionPropuesta, SoportePagoCorreo
 
-        Si ya tiene transacciones conciliadas o aplicaciones (y abonos ya sincronizados en
-        Cartera/CxP, que no se revierten) exige `forzar=true`, igual que reprocesarlo.
-        """
-        if not forzar:
-            conciliadas = extracto.transacciones.filter(conciliado=True).count()
-            aplicaciones = MovimientoBancarioAplicacion.objects.filter(
+        txs = extracto.transacciones.all()
+        aplicaciones = MovimientoBancarioAplicacion.objects.filter(transaccion__extracto=extracto)
+        return {
+            "movimientos": txs.count(),
+            "conciliados": txs.filter(conciliado=True).count(),
+            "aplicaciones": aplicaciones.count(),
+            "monto_aplicado": sum((a.monto_aplicado for a in aplicaciones), Decimal("0.00")),
+            "soportes_vinculados": SoportePagoCorreo.objects.filter(
                 transaccion__extracto=extracto
-            ).count()
-            if conciliadas or aplicaciones:
-                raise ValidationError(
-                    f"Este extracto tiene {conciliadas} transaccion(es) conciliada(s) y "
-                    f"{aplicaciones} aplicacion(es); eliminarlo las borra (los abonos ya hechos en "
-                    "Cartera/CxP no se revierten). Si esta seguro, repita con forzar=true."
+            ).count(),
+            "propuestas": CorrelacionPropuesta.objects.filter(
+                transaccion__extracto=extracto
+            ).count(),
+        }
+
+    @staticmethod
+    @transaction.atomic
+    def eliminar_extracto(extracto: ExtractoBancario, forzar: bool = False) -> dict:
+        """Elimina un extracto y sus movimientos, deshaciendo lo que dependia de ellos.
+
+        Sin conciliaciones, aplicaciones, soportes vinculados ni propuestas se borra directo. Si
+        las tiene exige `forzar=true` (el mensaje dice que se deshace) y, al forzar, todo en una
+        transaccion:
+        - cada aplicacion se elimina por `eliminar_aplicacion` (reversa su abono en Cartera/CxP);
+        - un movimiento conciliado por el vinculo antiguo (factura en la transaccion) se
+          des-concilia por `conciliar_transaccion` (reversa su abono);
+        - los soportes del correo vinculados vuelven a PENDIENTE (sin movimiento);
+        - las propuestas de correlacion de esos movimientos (y su historial) se eliminan: el
+          movimiento que explicaban deja de existir.
+        """
+        from apps.bancos.models import (
+            CorrelacionEvento,
+            CorrelacionPropuesta,
+            SoportePagoCorreo,
+        )
+
+        extracto = ExtractoBancario.objects.select_for_update().get(pk=extracto.pk)
+        dep = ExtractoBancarioCRUDService.resumen_dependencias(extracto)
+        hay_dependencias = (
+            dep["conciliados"]
+            or dep["aplicaciones"]
+            or dep["propuestas"]
+            or dep["soportes_vinculados"]
+        )
+        if hay_dependencias and not forzar:
+            partes = []
+            if dep["aplicaciones"]:
+                monto = f"{round(dep['monto_aplicado']):,}".replace(",", ".")
+                partes.append(
+                    f"{dep['aplicaciones']} aplicación(es) a facturas por ${monto} "
+                    "(se reversan sus abonos en Cartera y Cuentas por pagar)"
                 )
+            if dep["conciliados"]:
+                partes.append(f"{dep['conciliados']} movimiento(s) conciliado(s)")
+            if dep["soportes_vinculados"]:
+                partes.append(
+                    f"{dep['soportes_vinculados']} soporte(s) del correo vinculado(s) "
+                    "(vuelven a pendientes)"
+                )
+            if dep["propuestas"]:
+                partes.append(f"{dep['propuestas']} propuesta(s) de correlación (se eliminan)")
+            raise ValidationError(
+                {
+                    "detail": (
+                        "Este extracto ya se trabajó: " + "; ".join(partes) + ". Eliminarlo "
+                        "deshace todo eso. Si está seguro, repita con forzar=true."
+                    ),
+                    "code": "extracto_con_dependencias",
+                }
+            )
+
+        for aplicacion in list(
+            MovimientoBancarioAplicacion.objects.filter(transaccion__extracto=extracto)
+        ):
+            MovimientoBancarioAplicacionCRUDService.eliminar_aplicacion(aplicacion)
+        for tx in extracto.transacciones.filter(conciliado=True, factura_uuid__isnull=False):
+            TransaccionBancariaCRUDService.conciliar_transaccion(tx, {"conciliado": False})
+        SoportePagoCorreo.objects.filter(transaccion__extracto=extracto).update(
+            transaccion=None, estado=SoportePagoCorreo.Estado.PENDIENTE
+        )
+        propuestas = CorrelacionPropuesta.objects.filter(transaccion__extracto=extracto)
+        CorrelacionEvento.objects.filter(propuesta__in=propuestas).delete()
+        propuestas.delete()
+
         extracto_id = extracto.id
-        extracto.delete()  # CASCADE deletes related TransaccionBancaria records
-        logger.info(f"[ExtractoBancarioCRUD] Eliminado extracto ID={extracto_id}")
+        extracto.delete()  # CASCADE: sus TransaccionBancaria
+        logger.info(
+            "[ExtractoBancarioCRUD] Eliminado extracto ID=%s (forzar=%s) dependencias=%s",
+            extracto_id,
+            forzar,
+            dep,
+        )
+        return dep
 
 
 class TransaccionBancariaCRUDService:
@@ -541,11 +616,22 @@ class MovimientoBancarioAplicacionCRUDService:
         monto_aplicado = data["monto_aplicado"]
         tipo_referencia = data["tipo_referencia"]
         referencia_uuid = data.get("referencia_uuid")
-        fecha_aplicacion = data.get("fecha_aplicacion") or timezone.localdate()
+        # La fecha efectiva del pago la fija el extracto (decision del usuario 2026-11-12: Bancos es
+        # el unico dueno de las fechas de pago): por defecto la del movimiento, y el abono en
+        # Cartera/CxP siempre lleva la fecha del movimiento, no la del dia en que se aplica.
+        fecha_aplicacion = data.get("fecha_aplicacion") or transaccion.fecha
 
         MovimientoBancarioAplicacionCRUDService._validar_naturaleza_movimiento(
             transaccion, tipo_referencia
         )
+        if tipo_referencia == "PRESTAMO_RECIBIDO":
+            from apps.bancos.services.prestamo_recibido_service import PrestamoRecibidoService
+
+            PrestamoRecibidoService.validar_aplicacion(transaccion, referencia_uuid, monto_aplicado)
+        # Bancos es la autoridad: no aplicar un cobro que ya entro a Cartera por su comprobante.
+        from apps.bancos.services.guard_doble_pago import validar_aplicacion_bancaria
+
+        validar_aplicacion_bancaria(transaccion, tipo_referencia)
         MovimientoBancarioAplicacionCRUDService._validar_naturaleza_documento(
             tipo_referencia, referencia_uuid
         )
@@ -567,16 +653,17 @@ class MovimientoBancarioAplicacionCRUDService:
             notas=data.get("notas"),
             origen_matching=data.get("origen_matching", "MANUAL"),
             confianza=data.get("confianza"),
+            propuesta_correlacion=data.get("propuesta_correlacion"),
         )
         aplicacion.full_clean()
         aplicacion.save()
 
         MovimientoBancarioAplicacionCRUDService._sincronizar_conciliado(transaccion)
         MovimientoBancarioAplicacionCRUDService._sincronizar_cartera(
-            tipo_referencia, referencia_uuid, monto_aplicado, fecha_aplicacion
+            tipo_referencia, referencia_uuid, monto_aplicado, transaccion.fecha
         )
         MovimientoBancarioAplicacionCRUDService._sincronizar_cxp(
-            tipo_referencia, referencia_uuid, monto_aplicado, fecha_aplicacion
+            tipo_referencia, referencia_uuid, monto_aplicado, transaccion.fecha
         )
 
         logger.info(
@@ -663,6 +750,14 @@ class MovimientoBancarioAplicacionCRUDService:
         tipo_referencia_previo = aplicacion.tipo_referencia
         referencia_uuid_previa = aplicacion.referencia_uuid
         monto_previo = aplicacion.monto_aplicado
+        if "PRESTAMO_RECIBIDO" in (tipo_referencia_previo, data.get("tipo_referencia")):
+            raise ValidationError(
+                {
+                    "tipo_referencia": (
+                        "Un prestamo recibido no se edita: quite la aplicacion y registrelo de nuevo."
+                    )
+                }
+            )
 
         monto_nuevo = data.get("monto_aplicado", monto_previo)
         if "monto_aplicado" in data:
@@ -734,7 +829,7 @@ class MovimientoBancarioAplicacionCRUDService:
                     motivo="Aplicacion bancaria reasignada a otra factura.",
                 )
                 PaymentApplicationService.sincronizar_documento(
-                    referencia_uuid_final, monto_nuevo, aplicacion.fecha_aplicacion
+                    referencia_uuid_final, monto_nuevo, transaccion.fecha
                 )
             elif monto_nuevo < monto_previo:
                 PaymentApplicationService.revertir_documento(
@@ -759,13 +854,13 @@ class MovimientoBancarioAplicacionCRUDService:
                 tipo_referencia_final,
                 referencia_uuid_final,
                 monto_nuevo - monto_previo,
-                aplicacion.fecha_aplicacion,
+                transaccion.fecha,
             )
             MovimientoBancarioAplicacionCRUDService._sincronizar_cxp(
                 tipo_referencia_final,
                 referencia_uuid_final,
                 monto_nuevo - monto_previo,
-                aplicacion.fecha_aplicacion,
+                transaccion.fecha,
             )
         return aplicacion
 
@@ -777,7 +872,13 @@ class MovimientoBancarioAplicacionCRUDService:
         tipo_previo = aplicacion.tipo_referencia
         referencia_previa = aplicacion.referencia_uuid
         monto_previo = aplicacion.monto_aplicado
+        if tipo_previo == "PRESTAMO_RECIBIDO":
+            from apps.bancos.services.prestamo_recibido_service import PrestamoRecibidoService
+
+            PrestamoRecibidoService.antes_de_quitar(aplicacion)
         aplicacion.delete()
+        if tipo_previo == "PRESTAMO_RECIBIDO":
+            PrestamoRecibidoService.despues_de_quitar(referencia_previa)
 
         # B-07: borrar la aplicacion revierte el abono que hizo en Cartera/CxP y, si el movimiento
         # ya no queda aplicado al 100%, vuelve a pendiente.

@@ -27,6 +27,7 @@ def jwt_client(usuario_admin):
     client.defaults["HTTP_AUTHORIZATION"] = f"Bearer {AccessToken.for_user(usuario_admin)}"
     return client
 
+
 # ---------------------------------------------------------------------------
 # Suite 1: Idempotencia a nivel de servicio (sin HTTP)
 # ---------------------------------------------------------------------------
@@ -133,9 +134,7 @@ class TestIdempotenciaProveedores:
 
         prov2, creado2 = crear_proveedor(payload2)
         assert creado2 is True
-        assert (
-            prov2.id != prov1.id
-        ), "Different documento numbers should create different records"
+        assert prov2.id != prov1.id, "Different documento numbers should create different records"
         assert Proveedor.objects.all().count() == 2
 
 
@@ -178,9 +177,9 @@ class TestHTTPStatusCodesProveedores:
             content_type="application/json",
         )
         response_body = getattr(response, "data", None) or getattr(response, "content", b"")
-        assert (
-            response.status_code == 201
-        ), f"Expected 201, got {response.status_code}: {response_body}"
+        assert response.status_code == 201, (
+            f"Expected 201, got {response.status_code}: {response_body}"
+        )
         data = response.json()
         assert data.get("id") is not None, "Should return created proveedor ID"
 
@@ -217,9 +216,9 @@ class TestHTTPStatusCodesProveedores:
             data=json.dumps(payload),
             content_type="application/json",
         )
-        assert (
-            response1.status_code == 201
-        ), f"First POST should return 201, got {response1.status_code}: {response1.content}"
+        assert response1.status_code == 201, (
+            f"First POST should return 201, got {response1.status_code}: {response1.content}"
+        )
 
         # Segundo POST con el mismo numero_documento: debe rechazarse (400),
         # no actualizar en silencio.
@@ -229,8 +228,7 @@ class TestHTTPStatusCodesProveedores:
             content_type="application/json",
         )
         response2_body = getattr(response2, "data", None) or getattr(response2, "content", b"")
-        assert (
-            response2.status_code == 400
-        ), f"Expected 400 (documento duplicado), got {response2.status_code}: {response2_body}"
+        assert response2.status_code == 400, (
+            f"Expected 400 (documento duplicado), got {response2.status_code}: {response2_body}"
+        )
         assert "numero_documento" in response2.json()
-

@@ -58,9 +58,7 @@ def _dos_proveedores(empresa):
 
 @pytest.fixture
 def _admin_proveedores(empresa, _dos_proveedores):
-    return User.objects.create(
-        username="admin_prov", email="admin_prov@example.com", rol="ADMIN"
-    )
+    return User.objects.create(username="admin_prov", email="admin_prov@example.com", rol="ADMIN")
 
 
 @pytest.mark.django_db

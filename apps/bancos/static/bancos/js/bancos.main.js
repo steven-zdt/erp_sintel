@@ -163,6 +163,19 @@
       res = await w.Sintel.Bancos.API.cuentas.delete(currentDeleteUuid);
     } else if (currentDeleteType === 'extracto') {
       res = await w.Sintel.Bancos.API.extractos.delete(currentDeleteUuid);
+      // Un extracto ya trabajado (conciliaciones, aplicaciones, soportes, propuestas) pide
+      // forzar=true: se muestra lo que se deshace y se pide una segunda confirmacion.
+      const detalle = _detalleError(res);
+      if (!res.ok && res.status === 422 && /forzar=true/i.test(detalle)) {
+        const texto = detalle.replace(/\s*Si est[aá] seguro, repita con forzar=true\.?/i, '');
+        if (await w.UIManager?.confirm(texto + ' ¿Eliminar de todos modos?')) {
+          res = await w.Sintel.Bancos.API.extractos.delete(currentDeleteUuid, true);
+        } else {
+          currentDeleteUuid = null;
+          currentDeleteType = null;
+          return;
+        }
+      }
     }
 
     if (res && res.ok) {
@@ -182,6 +195,13 @@
 
     currentDeleteUuid = null;
     currentDeleteType = null;
+  }
+
+  function _detalleError(res) {
+    const detail = res?.data?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) return detail.join(' ');
+    return '';
   }
 
   // Registro en Namespace Global
