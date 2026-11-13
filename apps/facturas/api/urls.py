@@ -24,6 +24,7 @@ from rest_framework.routers import DefaultRouter
 from apps.facturas.api.conciliacion_views import ConciliacionDianViewSet
 from apps.facturas.api.plantillas import PlantillaFacturaViewSet
 from apps.facturas.api.propuesta_views import PropuestaCorreccionViewSet
+from apps.facturas.api.revision_manual_views import FacturaRevisionManualViewSet
 from apps.facturas.api.views_mail_ingestion import (
     MailAttachmentRecordsAPIView,
     MailIngestionCandidateIgnoreAPIView,
@@ -61,6 +62,9 @@ router.register(
     r"notas-credito", NotaCreditoViewSet, basename="nota-credito"
 )  # # WARNING: ANTES de r''
 router.register(r"conciliacion-dian", ConciliacionDianViewSet, basename="conciliacion-dian")
+router.register(
+    r"revision-manual", FacturaRevisionManualViewSet, basename="factura-revision-manual"
+)
 router.register(r"plantillas", PlantillaFacturaViewSet, basename="factura-plantillas")
 router.register(r"propuestas-dian", PropuestaCorreccionViewSet, basename="propuesta-dian")
 router.register(
@@ -126,9 +130,7 @@ urlpatterns = [
         MailAttachmentRecordsAPIView.as_view(),
         name="facturas_mail_attachments",
     ),
-    path(
-        f"{_INGESTA}memoria/", MailScanMemoryAPIView.as_view(), name="facturas_mail_scan_memory"
-    ),
+    path(f"{_INGESTA}memoria/", MailScanMemoryAPIView.as_view(), name="facturas_mail_scan_memory"),
     path(f"{_INGESTA}runs/", MailIngestionRunsListAPIView.as_view(), name="facturas_mail_runs"),
     path(
         f"{_INGESTA}runs/<uuid:run_uuid>/",

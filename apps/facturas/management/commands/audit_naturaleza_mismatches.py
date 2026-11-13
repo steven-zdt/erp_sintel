@@ -41,9 +41,7 @@ class Command(BaseCommand):
         en = _norm_nit(empresa_nit)
         wrong = []
 
-        for f in Factura.objects.only(
-            "id", "numero", "emisor_nit", "naturaleza"
-        ).iterator():
+        for f in Factura.objects.only("id", "numero", "emisor_nit", "naturaleza").iterator():
             emisor_norm = _norm_nit(f.emisor_nit)
             match = bool(emisor_norm and en and emisor_norm == en)
             expected = "VENTA" if match else "COMPRA"

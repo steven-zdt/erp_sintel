@@ -319,7 +319,9 @@ def _parse_invoice_ubl21(invoice_root: etree._Element) -> dict[str, Any]:
     issue_time = text(first(invoice_root, ".//*[local-name()='IssueTime']")) or ""
 
     fecha_emision = issue_date
-    if issue_time:
+    if (
+        issue_time and issue_date
+    ):  # sin IssueDate no hay fecha: una hora sola no se completa con nada
         fecha_emision = f"{issue_date}T{issue_time}"
     # WARNING: v2.61.3: Solo agregar timezone si no hay uno ya presente en la cadena
     # El issue_time puede incluir offset como "13:21:00-05:00" → ya tiene zona horaria
@@ -700,7 +702,9 @@ def _parse_credit_note_ubl21(credit_note_root: etree._Element) -> dict[str, Any]
     issue_time = text(first(credit_note_root, ".//*[local-name()='IssueTime']")) or ""
 
     fecha_emision = issue_date
-    if issue_time:
+    if (
+        issue_time and issue_date
+    ):  # sin IssueDate no hay fecha: una hora sola no se completa con nada
         fecha_emision = f"{issue_date}T{issue_time}"
     # WARNING: v2.61.3: Solo agregar timezone si no hay uno ya presente en la cadena
     # El issue_time puede incluir offset como "16:59:00-05:00" → ya tiene zona horaria

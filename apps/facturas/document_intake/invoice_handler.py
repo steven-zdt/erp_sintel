@@ -69,6 +69,12 @@ class InvoiceHandler:
                 async_mode=False,
             )
             if status_code != 200 or parsed.get("error") or not parsed.get("dto"):
+                FacturaBusinessService._derivar_a_revision_manual(
+                    parsed,
+                    document.content,
+                    document.filename,
+                    origen="CORREO" if "EMAIL" in str(document.source).upper() else "CARGA",
+                )
                 return self._result(
                     document,
                     ProcessingStatus.INVALID,

@@ -155,7 +155,7 @@ def _validate_document_dto_generic(
         # Solo bloqueamos si el total es significativamente menor al subtotal
         if total < (subtotal - Decimal("1.00")):
             errors.append("Totales incoherentes: total es significativamente menor que subtotal")
-    except (InvalidOperation, ValueError, TypeError):
+    except InvalidOperation, ValueError, TypeError:
         errors.append("Totales con valores numéricos inválidos")
         missing_fields.append("totales.subtotal|impuestos|total")
 
@@ -208,7 +208,7 @@ def _is_valid_date(date_str: str) -> bool:
         try:
             datetime.strptime(date_str, fmt)
             return True
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             continue
 
     # Intentar parseo ISO 8601 flexible (opcional, si dateutil está instalado)
@@ -220,7 +220,7 @@ def _is_valid_date(date_str: str) -> bool:
     except ImportError:
         # dateutil no está instalado, continuar sin él
         pass
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         pass
 
     return False

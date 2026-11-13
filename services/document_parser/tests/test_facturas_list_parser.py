@@ -229,11 +229,15 @@ def test_parse_csv_thousand_rows_exact_count():
 
 def test_parse_csv_near_max_rows_limit():
     max_rows = 50
-    result = parse_invoice_list(_build_csv_bytes(max_rows), filename="listado.csv", max_rows=max_rows)
+    result = parse_invoice_list(
+        _build_csv_bytes(max_rows), filename="listado.csv", max_rows=max_rows
+    )
     assert result["row_count"] == max_rows
 
     with pytest.raises(InvoiceListParseError, match="supera el limite"):
-        parse_invoice_list(_build_csv_bytes(max_rows + 1), filename="listado.csv", max_rows=max_rows)
+        parse_invoice_list(
+            _build_csv_bytes(max_rows + 1), filename="listado.csv", max_rows=max_rows
+        )
 
 
 def test_parse_csv_with_bom():

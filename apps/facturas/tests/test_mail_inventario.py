@@ -702,7 +702,15 @@ def test_un_pdf_con_numero_solo_de_digitos_no_se_da_por_cubierto_por_ese_numero(
 
     buscar(
         buzon,
-        {1: [adjunto("117.pdf", pdf_con_texto("Factura electronica de venta", "No. 117"), "application/pdf")]},
+        {
+            1: [
+                adjunto(
+                    "117.pdf",
+                    pdf_con_texto("Factura electronica de venta", "No. 117"),
+                    "application/pdf",
+                )
+            ]
+        },
         "t1",
     )
     pdf = MailAttachmentRecord.objects.get()

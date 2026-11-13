@@ -24,11 +24,7 @@ class Command(BaseCommand):
             empresa_nit = getattr(empresa, "nit", None) if empresa else None
 
             if not empresa_nit:
-                self.stdout.write(
-                    self.style.WARNING(
-                        "No hay empresa con NIT configurado."
-                    )
-                )
+                self.stdout.write(self.style.WARNING("No hay empresa con NIT configurado."))
                 return
 
             # Buscar facturas con naturaleza NULL
@@ -38,11 +34,7 @@ class Command(BaseCommand):
             count = facturas_sin_naturaleza.count()
 
             if count == 0:
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        "No hay facturas sin naturaleza."
-                    )
-                )
+                self.stdout.write(self.style.SUCCESS("No hay facturas sin naturaleza."))
                 return
 
             updated = 0
@@ -52,9 +44,7 @@ class Command(BaseCommand):
                 updated += 1
 
             total_updated += updated
-            self.stdout.write(
-                self.style.SUCCESS(f"Naturaleza backfilled: {updated} facturas")
-            )
+            self.stdout.write(self.style.SUCCESS(f"Naturaleza backfilled: {updated} facturas"))
 
         except Exception as e:
             self.stdout.write(self.style.ERROR(f"Error: {str(e)}"))

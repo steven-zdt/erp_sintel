@@ -181,7 +181,12 @@ def leer_f2593(contenido: bytes) -> dict[str, Any]:
             ),
             "ciiu": next((t for x, y, t in p1 if re.fullmatch(r"\d{4}", t) and 100 < x < 400), ""),
             "tarifa_por_mil": next(
-                (t for x, y, t in p1 if re.fullmatch(r"\d{1,2}(\.\d+)?", t) and 390 < x < 430 and y < 500), ""
+                (
+                    t
+                    for x, y, t in p1
+                    if re.fullmatch(r"\d{1,2}(\.\d+)?", t) and 390 < x < 430 and y < 500
+                ),
+                "",
             ),
         }
 

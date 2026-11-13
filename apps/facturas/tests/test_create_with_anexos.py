@@ -27,6 +27,7 @@ class CrearFacturaAnexosTests(SintelTestCase):
         """Valida que crear_factura crea Factura y FacturaAnexos sin TypeError."""
         factura_data = {
             "numero": "10020298",
+            "fecha_emision": "2026-03-10T10:00:00-05:00",
             "naturaleza": NaturalezaFactura.COMPRA,
             "emisor_nit": "900298074",
             "emisor_razon_social": "Proveedor Test",
@@ -62,6 +63,7 @@ class CrearFacturaAnexosTests(SintelTestCase):
         """Valida que crear_factura funciona sin anexos."""
         factura_data = {
             "numero": "10020299",
+            "fecha_emision": "2026-03-10T10:00:00-05:00",
             "naturaleza": NaturalezaFactura.VENTA,
             "emisor_nit": "901123299",
             "emisor_razon_social": "SINTEL",
@@ -88,6 +90,7 @@ class CrearFacturaAnexosTests(SintelTestCase):
         """Valida que crear_factura funciona con solo ubl_xml."""
         factura_data = {
             "numero": "10020300",
+            "fecha_emision": "2026-03-10T10:00:00-05:00",
             "naturaleza": NaturalezaFactura.COMPRA,
             "emisor_nit": "900298074",
             "emisor_razon_social": "Proveedor Test",

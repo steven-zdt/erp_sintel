@@ -4,7 +4,6 @@ Tests tenant-aware para importar_ubl (Service Layer).
 # WARNING: TENANT TESTS: Requieren base de datos y tenant (SintelTestCase).
 """
 
-
 from apps.empresa.models import Empresa
 from apps.facturas.models import Factura, NaturalezaFactura
 from apps.facturas.services import importar_ubl

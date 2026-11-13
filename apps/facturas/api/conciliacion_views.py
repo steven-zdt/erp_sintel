@@ -140,7 +140,11 @@ class ConciliacionDianViewSet(ServiceErrorMixin, BaseModelViewSet):
     @action(detail=True, methods=["get"], url_path="lineas")
     def lineas(self, request, uuid=None):
         conciliacion = self.get_object()
-        qs = conciliacion.lineas.select_related("fila", "factura").prefetch_related("propuestas").order_by("id")
+        qs = (
+            conciliacion.lineas.select_related("fila", "factura")
+            .prefetch_related("propuestas")
+            .order_by("id")
+        )
         estado = request.query_params.get("estado")
         if estado:
             if estado not in ConciliacionDianLinea.Estado.values:

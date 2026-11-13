@@ -57,9 +57,7 @@ class Command(BaseCommand):
             created += 1
 
         action = "SIMULADO" if dry_run else "CREADOS"
-        self.stdout.write(
-            self.style.SUCCESS(f"anexos {action.lower()}={created}")
-        )
+        self.stdout.write(self.style.SUCCESS(f"anexos {action.lower()}={created}"))
 
         total_created += created
 
@@ -67,7 +65,7 @@ class Command(BaseCommand):
         action = "SIMULADOS" if dry_run else "CREADOS"
         self.stdout.write(
             self.style.SUCCESS(
-                f"\n=== RESUMEN GLOBAL ===\n" f"Total anexos {action.lower()}: {total_created}"
+                f"\n=== RESUMEN GLOBAL ===\nTotal anexos {action.lower()}: {total_created}"
             )
         )
 

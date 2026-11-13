@@ -313,3 +313,107 @@ def enmascarar_cuenta(cuenta: str) -> str:
     """'12345678901' -> '*******8901' (para mostrar en pantalla)."""
     c = cuenta or ""
     return c if len(c) <= 4 else "*" * (len(c) - 4) + c[-4:]
+
+
+# Factura citada con prefijo (FST381, fst-381, FV 12) o como "factura No. 381" (sin prefijo: solo el numero).
+_FACTURA_CITADA = re.compile(
+    r"\b(FST|FV|FE|FC|SETT)\s?-?\s?(\d{1,7})\b"
+    r"|\bfact(?:ura)?s?\.?\s*(?:no\.?|n[°º]\.?|#|numero|número)?\s*(\d{2,7})\b",
+    re.IGNORECASE,
+)
+_VALOR_EN_LINEA = re.compile(
+    r"\$\s*([0-9]{1,3}(?:[.,][0-9]{3})+(?:[.,][0-9]{1,2})?|[0-9]+(?:[.,][0-9]{1,2})?)"
+    r"|\b([0-9]{1,3}(?:[.,][0-9]{3}){1,4}(?:[.,][0-9]{1,2})?)\b"
+)
+
+
+_NIT_EN_LINEA = re.compile(
+    r"\b(?:nit|c\.?c\.?|cedula|cédula)\b[^0-9]{0,5}[0-9][0-9.\-]{4,}", re.IGNORECASE
+)
+
+
+# Donde empieza el hilo citado de una respuesta/reenvio (Outlook, Gmail): lo de ahi abajo lo escribio otro.
+_HILO_CITADO = re.compile(
+    # "De: ... Enviado el:" en la misma linea o en la siguiente
+    r"^\s*(?:De|From)\s*:[^\n]*\n?[ \t]*(?:Enviado(?: el)?|Sent|Fecha|Date)\s*:"
+    r"|^\s*-{2,}\s*(?:Original Message|Mensaje original|Forwarded message|Mensaje reenviado)"
+    r"|^\s*El [^\n]{5,160} escribi[oó]\s*:"
+    r"|^\s*On [^\n]{5,160} wrote\s*:",
+    re.IGNORECASE | re.MULTILINE,
+)
+# Reporte de egreso en tabla (p. ej. Fortox): ... fecha egreso, VALOR PAGADO, #factura, valor factura ...
+# El valor pagado va ANTES de la factura; cada celda puede venir en su propia linea.
+_FILA_EGRESO = re.compile(
+    r"\b\d{2}[-/]\d{2}[-/]\d{4}\s+([0-9][0-9.,]*)\s+(FST|FV|FE|FC|SETT)\s?-?\s?(\d{1,7})\b",
+    re.IGNORECASE,
+)
+
+
+def mensaje_propio(cuerpo: str) -> str:
+    """El cuerpo sin el hilo citado (lo que escribio quien envia este correo)."""
+    m = _HILO_CITADO.search(cuerpo or "")
+    return (cuerpo or "")[: m.start()] if m else (cuerpo or "")
+
+
+def _filas_egreso(texto: str) -> list[tuple[str, Decimal | None]]:
+    if not re.search(r"valor\s+pagado", texto or "", re.IGNORECASE):
+        return []
+    return [
+        (f"{m.group(2).upper()}{int(m.group(3))}", _a_monto(m.group(1)))
+        for m in _FILA_EGRESO.finditer(texto)
+    ]
+
+
+def detalle_facturas(asunto: str = "", cuerpo: str = "", adjunto: str = "") -> list[dict]:
+    """
+    Facturas que el correo dice pagar, con el valor que les asigna cuando lo escribe en la MISMA linea
+    ("FST381 $ 5.000.000") o en un reporte de egreso en tabla (valor pagado antes de la factura). Una
+    factura sin valor queda con valor None: no se reparte nada a ojo. Del cuerpo solo cuenta el mensaje
+    propio, no el hilo citado (ahi suele estar lo que escribio SINTEL). Si una factura aparece en varias
+    fuentes, gana la primera con valor (cuerpo > asunto > adjunto).
+    """
+    vistos: dict[str, dict] = {}
+    cuerpo = mensaje_propio(cuerpo)
+    for fuente, texto in (("cuerpo", cuerpo), ("adjunto", adjunto)):
+        for numero, valor in _filas_egreso(texto):
+            if numero not in vistos:
+                vistos[numero] = {
+                    "numero": numero,
+                    "valor": f"{valor:.2f}" if valor else None,
+                    "fuente": fuente,
+                }
+    if vistos:
+        return list(vistos.values())
+    for fuente, texto in (("cuerpo", cuerpo), ("asunto", asunto), ("adjunto", adjunto)):
+        for linea in (texto or "").splitlines():
+            citas = list(_FACTURA_CITADA.finditer(linea))
+            if not citas:
+                continue
+            for i, m in enumerate(citas):
+                if m.group(1):
+                    numero = f"{m.group(1).upper()}{int(m.group(2))}"
+                else:
+                    numero = str(int(m.group(3)))
+                # el valor de esta factura: el primero entre esta cita y la siguiente
+                fin = citas[i + 1].start() if i + 1 < len(citas) else len(linea)
+                tramo = _NIT_EN_LINEA.sub(" ", linea[m.end() : fin])  # un NIT no es un valor
+                valor = None
+                for v in _VALOR_EN_LINEA.finditer(tramo):
+                    valor = _a_monto(v.group(1) or v.group(2))
+                    if valor:
+                        break
+                previo = vistos.get(numero)
+                if previo is None or (previo["valor"] is None and valor):
+                    vistos[numero] = {
+                        "numero": numero,
+                        "valor": f"{valor:.2f}" if valor else None,
+                        "fuente": fuente,
+                    }
+    # "381" suelto es la misma factura que "FST381" si esta tambien aparece con prefijo.
+    con_prefijo = {re.sub(r"\D", "", k): v for k, v in vistos.items() if not k.isdigit()}
+    for numero in [k for k in vistos if k.isdigit()]:
+        if numero in con_prefijo:
+            suelta = vistos.pop(numero)
+            if con_prefijo[numero]["valor"] is None and suelta["valor"]:
+                con_prefijo[numero]["valor"] = suelta["valor"]
+    return list(vistos.values())

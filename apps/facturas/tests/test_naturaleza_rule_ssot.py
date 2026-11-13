@@ -2,7 +2,6 @@
 Tests para validar regla de naturaleza (VENTA/COMPRA) con SSoT y normalización.
 """
 
-
 from apps.facturas.models import NaturalezaFactura
 from apps.facturas.services import _determinar_naturaleza, _norm_nit
 from tests.base import SintelTestCase

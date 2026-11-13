@@ -395,6 +395,14 @@ def _registrar_item(
             received_at = None
 
     campos = evaluar_xml(item, empresa_nit=empresa_nit, sha256=sha256)
+    from apps.facturas.services.revision_manual_service import registrar_si_fecha_dudosa
+
+    registrar_si_fecha_dudosa(
+        campos,
+        xml_text=item.get("xml_text") or "",
+        nombre=item.get("source_filename") or "",
+        procedencia={"source_email_id": item.get("source_email_id")},
+    )
     try:
         with transaction.atomic():
             MailIngestionCandidate.objects.create(
@@ -835,6 +843,16 @@ def reprocess_exported_files(self, config_uuid: str):
                         )
                     elif candidato.status == St.FAILED:
                         campos = evaluar_xml(item, empresa_nit=empresa_nit, sha256=sha)
+                        from apps.facturas.services.revision_manual_service import (
+                            registrar_si_fecha_dudosa,
+                        )
+
+                        registrar_si_fecha_dudosa(
+                            campos,
+                            xml_text=item.get("xml_text") or "",
+                            nombre=item.get("source_filename") or "",
+                            procedencia={"source_email_id": item.get("source_email_id")},
+                        )
                         for campo, valor in campos.items():
                             setattr(candidato, campo, valor)
                         if not candidato.xml_text:

@@ -3,9 +3,14 @@ Tests de humo para validar que listado no trae blobs y detalle sí (opcional).
 """
 
 from django.urls import reverse
+from django.utils import timezone as _tz
 
 from apps.facturas.models import Factura, FacturaAnexos, NaturalezaFactura
 from tests.base import SintelTestCase
+
+
+def _ahora():
+    return _tz.now()
 
 
 class PayloadsTests(SintelTestCase):
@@ -24,6 +29,7 @@ class PayloadsTests(SintelTestCase):
 
         # Crear factura con anexos
         self.f = Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="10020298",
             emisor_nit="900298074",
             emisor_razon_social="Proveedor Test",

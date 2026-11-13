@@ -3,9 +3,14 @@ Tests de humo para validar que la API de listado de facturas incluye naturaleza.
 """
 
 from django.urls import reverse
+from django.utils import timezone as _tz
 
 from apps.facturas.models import Factura, NaturalezaFactura
 from tests.base import SintelTestCase
+
+
+def _ahora():
+    return _tz.now()
 
 
 class FacturasListNaturalezaAPITests(SintelTestCase):
@@ -24,6 +29,7 @@ class FacturasListNaturalezaAPITests(SintelTestCase):
 
         # Crear factura de COMPRA (emisor diferente a empresa)
         Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="BOG1299136",
             emisor_nit="860030723",
             emisor_razon_social="Proveedor Test",
@@ -38,6 +44,7 @@ class FacturasListNaturalezaAPITests(SintelTestCase):
 
         # Crear factura de VENTA (emisor igual a empresa)
         Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="FST355",
             emisor_nit="901123299",
             emisor_razon_social="SINTEL TECNOLOGY SAS",

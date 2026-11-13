@@ -391,6 +391,9 @@ def revalidar_candidato(candidate: MailIngestionCandidate, perfil) -> MailIngest
         empresa_nit=empresa.nit if empresa else None,
         sha256=candidate.sha256,
     )
+    from apps.facturas.services.revision_manual_service import registrar_si_fecha_dudosa
+
+    registrar_si_fecha_dudosa(campos, xml_text=candidate.xml_text, nombre=candidate.source_filename)
     for campo, valor in campos.items():
         setattr(candidate, campo, valor)
     candidate.acted_by = perfil
@@ -712,6 +715,17 @@ def evaluar_xml(item: dict, *, empresa_nit: str | None, sha256: str) -> dict[str
         total = None
 
     belongs = metadata.get("belongs_to_tenant")
+    validation_message = metadata.get("validation_message")
+    status = St.READY if belongs is True else St.REQUIRES_REVIEW
+    if fecha_emision is None:
+        # La fecha de emision solo sale del documento: sin ella no hay READY. Queda para revision manual.
+        codigo = (
+            "fecha_emision_invalida" if metadata.get("fecha_emision") else "fecha_emision_ausente"
+        )
+        status = St.REQUIRES_REVIEW
+        validation_message = (
+            f"{codigo}: el XML no trae una fecha de emision valida. Requiere revision manual."
+        )
     return {
         **base,
         "dto": metadata.get("dto") or {},
@@ -725,7 +739,7 @@ def evaluar_xml(item: dict, *, empresa_nit: str | None, sha256: str) -> dict[str
         "moneda": metadata.get("moneda"),
         "cufe": metadata.get("cufe"),
         "belongs_to_tenant": belongs,
-        "validation_message": metadata.get("validation_message"),
-        # READY solo con pertenencia confirmada; False/None quedan para revision.
-        "status": St.READY if belongs is True else St.REQUIRES_REVIEW,
+        "validation_message": validation_message,
+        # READY solo con pertenencia confirmada y fecha de emision valida; lo demas queda para revision.
+        "status": status,
     }

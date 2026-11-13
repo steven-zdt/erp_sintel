@@ -76,7 +76,7 @@ class GastoValidator(BaseValidator):
                 total = Decimal(str(totales.get("total", "0.00")))
                 if total <= 0:
                     errors.append("El gasto no puede ser 0 o negativo")
-            except (InvalidOperation, ValueError, TypeError):
+            except InvalidOperation, ValueError, TypeError:
                 errors.append("Monto total inválido")
                 missing_fields.append("totales.total")
 
@@ -127,7 +127,7 @@ class GastoValidator(BaseValidator):
             try:
                 datetime.strptime(date_str, fmt)
                 return True
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 continue
 
         # Intentar parseo ISO 8601 flexible (opcional, si dateutil está instalado)
@@ -138,7 +138,7 @@ class GastoValidator(BaseValidator):
             return True
         except ImportError:
             pass
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
 
         return False

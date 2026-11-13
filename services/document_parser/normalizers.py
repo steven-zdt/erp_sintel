@@ -56,7 +56,7 @@ def normalize_encoding(content: bytes, encoding: str | None = None) -> bytes:
     if encoding:
         try:
             return content.decode(encoding).encode("utf-8")
-        except (UnicodeDecodeError, LookupError):
+        except UnicodeDecodeError, LookupError:
             pass
 
     # Detectar codificación automáticamente (si chardet está disponible)
@@ -66,7 +66,7 @@ def normalize_encoding(content: bytes, encoding: str | None = None) -> bytes:
             if detected and detected.get("encoding"):
                 try:
                     return content.decode(detected["encoding"]).encode("utf-8")
-                except (UnicodeDecodeError, LookupError):
+                except UnicodeDecodeError, LookupError:
                     pass
         except Exception:
             pass
@@ -294,7 +294,7 @@ def normalize_numeric_to_decimal_string(value: Any) -> str:
 
         # Formatear a 2 decimales
         return f"{decimal:.2f}"
-    except (ValueError, TypeError, Exception):
+    except ValueError, TypeError, Exception:
         return "0.00"
 
 
@@ -917,11 +917,7 @@ class SemanticMapper:
                 matched_synonym, score = self._find_best_match(column, synonyms)
 
                 # Verificar que esta columna no haya sido ya mapeada
-                if (
-                    matched_synonym
-                    and score > best_score
-                    and column not in mapping.values()
-                ):
+                if matched_synonym and score > best_score and column not in mapping.values():
                     best_column = column
                     best_score = score
 
@@ -944,9 +940,10 @@ class SemanticMapper:
             Nombre del campo inferido o None
         """
         # Si el valor es numérico, probablemente es precio_venta
-        if (isinstance(value, int | float | Decimal) or (
-            isinstance(value, str) and self._is_numeric(value)
-        )) and "precio_venta" in available_fields:
+        if (
+            isinstance(value, int | float | Decimal)
+            or (isinstance(value, str) and self._is_numeric(value))
+        ) and "precio_venta" in available_fields:
             return "precio_venta"
 
         # Si el valor es muy corto y alfanumérico, probablemente es código
@@ -983,5 +980,5 @@ class SemanticMapper:
             cleaned = value.replace("$", "").replace(",", "").replace(" ", "").strip()
             float(cleaned)
             return True
-        except (ValueError, AttributeError):
+        except ValueError, AttributeError:
             return False

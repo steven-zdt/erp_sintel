@@ -6,9 +6,15 @@ import textwrap
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone as _tz
 
 from apps.facturas.models import Factura, FacturaAnexos, NaturalezaFactura
 from tests.base import SintelTestCase
+
+
+def _ahora():
+    return _tz.now()
+
 
 # XML pesado simulado (con bloques grandes de firma y AttachedDocument)
 HEAVY_XML = (
@@ -141,6 +147,7 @@ class HeavyUBLTests(SintelTestCase):
         """Valida que el listado NO incluye campos XML pesados."""
         # Crear factura con anexos
         factura = Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="TEST001",
             emisor_nit="901123299",
             emisor_razon_social="SINTEL",
@@ -187,6 +194,7 @@ class HeavyUBLTests(SintelTestCase):
         """
         # Crear factura con anexos
         factura = Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="TEST002",
             emisor_nit="901123299",
             emisor_razon_social="SINTEL",

@@ -321,7 +321,9 @@ class FacturaImportBusinessService:
                     row, status=FacturaImportRow.Status.DUPLICATE_ROW, match_type="DUPLICATE_ROW"
                 )
                 rows_duplicate += 1
-                rows_valid += 1  # una fila duplicada es "valida" (se reconocio), solo no se crea de nuevo
+                rows_valid += (
+                    1  # una fila duplicada es "valida" (se reconocio), solo no se crea de nuevo
+                )
                 continue
 
             match_type, factura = FacturaImportBusinessService.match_row(normalized)
@@ -412,9 +414,7 @@ class FacturaImportBusinessService:
         dto = FacturaImportBusinessService._build_minimal_dto(row.normalized_data or {})
         try:
             with transaction.atomic():
-                result, code = FacturaBusinessService.guardar_desde_dto(
-                    dto
-                )
+                result, code = FacturaBusinessService.guardar_desde_dto(dto)
         except IntegrityError as exc:
             FacturaImportCRUDService.actualizar_row(
                 row,
@@ -436,9 +436,7 @@ class FacturaImportBusinessService:
             )
             return
         except Exception as exc:  # noqa: BLE001 -- aislar errores por fila, no tumbar el batch
-            logger.exception(
-                "import_batch_commit_row_error", extra={"row_uuid": str(row.uuid)}
-            )
+            logger.exception("import_batch_commit_row_error", extra={"row_uuid": str(row.uuid)})
             FacturaImportCRUDService.actualizar_row(
                 row,
                 status=FacturaImportRow.Status.FAILED,
@@ -511,7 +509,9 @@ class FacturaImportBusinessService:
                 rows_failed += 1
 
         final_status = (
-            FacturaImportBatch.Status.PARTIAL if rows_failed else FacturaImportBatch.Status.COMPLETED
+            FacturaImportBatch.Status.PARTIAL
+            if rows_failed
+            else FacturaImportBatch.Status.COMPLETED
         )
         FacturaImportCRUDService.actualizar_batch(
             batch,

@@ -3,9 +3,14 @@ Tests de humo para validar DELETE /api/v1/facturas/{id}/ sin error 500.
 """
 
 from django.urls import reverse
+from django.utils import timezone as _tz
 
 from apps.facturas.models import Factura, FacturaAnexos, NaturalezaFactura
 from tests.base import SintelTestCase
+
+
+def _ahora():
+    return _tz.now()
 
 
 class FacturaDeleteAPITests(SintelTestCase):
@@ -25,6 +30,7 @@ class FacturaDeleteAPITests(SintelTestCase):
 
         # Crear factura de prueba
         self.f = Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="DEL-001",
             emisor_nit="901123299",
             emisor_razon_social="SINTEL",

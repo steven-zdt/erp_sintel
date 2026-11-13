@@ -77,7 +77,9 @@ def _strip_bom(text: str) -> str:
     return text.lstrip("﻿")
 
 
-def _rows_from_csv(content: bytes, max_rows: int) -> tuple[list[dict[str, Any]], list[str], list[str]]:
+def _rows_from_csv(
+    content: bytes, max_rows: int
+) -> tuple[list[dict[str, Any]], list[str], list[str]]:
     """
     Convierte CSV crudo en (rows_raw, headers, warnings).
 
@@ -102,9 +104,7 @@ def _rows_from_csv(content: bytes, max_rows: int) -> tuple[list[dict[str, Any]],
     delimiter = _detect_csv_delimiter(sample)
 
     if not HAS_PANDAS:
-        raise InvoiceListParseError(
-            "pandas no esta instalado. Instala con: pip install pandas"
-        )
+        raise InvoiceListParseError("pandas no esta instalado. Instala con: pip install pandas")
 
     try:
         df = pd.read_csv(
@@ -120,9 +120,7 @@ def _rows_from_csv(content: bytes, max_rows: int) -> tuple[list[dict[str, Any]],
         raise InvoiceListParseError(f"Error al leer CSV: {exc}") from exc
 
     if len(df) > max_rows:
-        raise InvoiceListParseError(
-            f"El archivo supera el limite de {max_rows} filas permitidas."
-        )
+        raise InvoiceListParseError(f"El archivo supera el limite de {max_rows} filas permitidas.")
 
     headers = [str(c) for c in df.columns]
     # dropna(how="all") -- solo filas donde TODAS las columnas estan vacias
@@ -172,8 +170,10 @@ def _rows_from_excel(
             "pandas no esta instalado. Instala con: pip install pandas openpyxl"
         )
 
-    is_xls = bool(filename) and filename.lower().endswith(".xls") and not filename.lower().endswith(
-        ".xlsx"
+    is_xls = (
+        bool(filename)
+        and filename.lower().endswith(".xls")
+        and not filename.lower().endswith(".xlsx")
     )
     engine = "xlrd" if is_xls else "openpyxl"
 
@@ -224,9 +224,7 @@ def _rows_from_excel(
         raise InvoiceListParseError("La hoja de Excel esta vacia (sin columnas).")
 
     if len(df) > max_rows:
-        raise InvoiceListParseError(
-            f"El archivo supera el limite de {max_rows} filas permitidas."
-        )
+        raise InvoiceListParseError(f"El archivo supera el limite de {max_rows} filas permitidas.")
 
     headers = [str(c) for c in df.columns]
     df = df.dropna(how="all")
@@ -238,12 +236,16 @@ def _rows_from_excel(
     if fila_encabezado:
         # Pie del reporte ("51 Facturas procesadas ..."): una sola celda con texto, no es un documento.
         utiles = [
-            r for r in rows_raw if sum(1 for v in r.values() if isinstance(v, str) and v.strip()) > 1
+            r
+            for r in rows_raw
+            if sum(1 for v in r.values() if isinstance(v, str) and v.strip()) > 1
         ]
         if len(utiles) != len(rows_raw):
             warnings.append(f"footer_rows_skipped:{len(rows_raw) - len(utiles)}")
         rows_raw = utiles
-    sheet_used = str(sheet_to_read) if isinstance(sheet_to_read, str) else sheet_names[sheet_to_read]
+    sheet_used = (
+        str(sheet_to_read) if isinstance(sheet_to_read, str) else sheet_names[sheet_to_read]
+    )
     return rows_raw, headers, warnings, sheet_used, preambulo
 
 
@@ -379,8 +381,10 @@ def list_excel_sheets(content: bytes, filename: str | None = None) -> list[str]:
     if not HAS_PANDAS:
         raise InvoiceListParseError("pandas no esta instalado.")
 
-    is_xls = bool(filename) and filename.lower().endswith(".xls") and not filename.lower().endswith(
-        ".xlsx"
+    is_xls = (
+        bool(filename)
+        and filename.lower().endswith(".xls")
+        and not filename.lower().endswith(".xlsx")
     )
     engine = "xlrd" if is_xls else "openpyxl"
     try:

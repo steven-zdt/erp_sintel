@@ -32,7 +32,6 @@ class FacturaBackwardCompatTestCase(APITestCase):
     def setUp(self):
         super().setUp()
 
-
         # Crear factura
         self.factura = Factura.objects.create(
             numero="FAC-001",
@@ -189,7 +188,6 @@ class ItemFacturaBackwardCompatTestCase(APITestCase):
 
     def setUp(self):
         super().setUp()
-
 
         self.factura = Factura.objects.create(
             numero="FAC-ITEM-001",

@@ -37,6 +37,14 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
               <i class="bi bi-filetype-csv me-2"></i>Importar listado DIAN
             </button>
           </li>
+          {% if request.user.rol != "VISOR" %}
+          <li>
+            <button type="button" class="dropdown-item" id="btn-revision-manual" data-action="revision-manual"
+                    title="XML cuya fecha de emisión falta o no es válida: no pasan a Compras, Ventas ni Contabilidad hasta confirmar la fecha con un soporte">
+              <i class="bi bi-shield-exclamation me-2"></i>Revisión manual (fecha de emisión)
+            </button>
+          </li>
+          {% endif %}
           {# Ingesta por correo: "maildigester" llega a `modulos` con settings.MAILDIGESTER_ENABLED. #}
           {% if "maildigester" in modulos and request.user.rol != "VISOR" %}
           <li><hr class="dropdown-divider"></li>
@@ -197,6 +205,7 @@ facturas_list.js contra POST /api/v1/facturas/dt/?naturaleza=venta|compra.
 {% if "maildigester" in modulos %}
 {# Offcanvas pendientes correo #}
 {% include 'facturas/offcanvas_pendientes_factura.html' %}
+{% include 'facturas/offcanvas_revision_manual.html' %}
 {% endif %}
 
 {# LOOP 13: Offcanvas "Importar Listado DIAN" (CSV/XLS/XLSX) -- flujo propio, separado del XML UBL #}

@@ -1,0 +1,30 @@
+{# Revision manual de facturas con fecha de emision no confiable (PLAN_ACCION_PARSEO). Ids prefijados: fact-rev-* #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-fact-revision" aria-labelledby="fact-rev-titulo" style="width: 820px;">
+  <div class="offcanvas-header border-bottom">
+    <h5 class="offcanvas-title" id="fact-rev-titulo">
+      <i class="bi bi-shield-exclamation me-2"></i>Facturas en revisión manual
+      (<span id="fact-rev-count">0</span>)
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div class="alert alert-warning small">
+      <strong>Por qué están aquí:</strong> el XML no trae una fecha de emisión válida. El sistema <u>nunca inventa</u>
+      esa fecha (ni usa la del correo, la de carga o la de hoy), así que el documento no llega a Compras, Ventas
+      ni Contabilidad hasta que alguien confirme la fecha con un soporte verificable.
+    </div>
+    <div class="d-flex gap-2 mb-2 align-items-center">
+      <select id="fact-rev-filtro" class="form-select form-select-sm" style="max-width: 200px;">
+        <option value="PENDIENTE">Pendientes</option>
+        <option value="CORREGIDA">Corregidas</option>
+        <option value="DESCARTADA">Descartadas</option>
+        <option value="">Todas</option>
+      </select>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="fact-rev-refrescar">
+        <i class="bi bi-arrow-clockwise"></i>
+      </button>
+    </div>
+    <div id="fact-rev-feedback" class="small mb-2"></div>
+    <div id="fact-rev-lista"></div>
+  </div>
+</div>

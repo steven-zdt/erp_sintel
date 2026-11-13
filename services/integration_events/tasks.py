@@ -55,7 +55,7 @@ def send_webhook_event(self, event: dict) -> None:
 
     try:
         resp = requests.post(webhook_url, data=body, headers=headers, timeout=_WEBHOOK_TIMEOUT_S)
-    except (ConnectionError, TimeoutError, requests.exceptions.RequestException):
+    except ConnectionError, TimeoutError, requests.exceptions.RequestException:
         logger.warning(
             "integration_events.send_transient_error_will_retry",
             extra={

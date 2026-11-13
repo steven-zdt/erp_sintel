@@ -124,7 +124,9 @@ def pdfs_sin_xml(config):
     cufes = {p.detected_cufe for p in pdfs if p.detected_cufe}
     # Un numero solo de digitos ("117") no identifica un documento entre emisores distintos: no sirve para dar un
     # PDF por cubierto; se cruza por CUFE o por tener su XML en el mismo correo.
-    numeros = {p.detected_number for p in pdfs if p.detected_number and not p.detected_number.isdigit()}
+    numeros = {
+        p.detected_number for p in pdfs if p.detected_number and not p.detected_number.isdigit()
+    }
     cufes_erp = set(Factura.objects.filter(cufe__in=cufes).values_list("cufe", flat=True))
     numeros_erp = set(Factura.objects.filter(numero__in=numeros).values_list("numero", flat=True))
     sin_xml = [

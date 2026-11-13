@@ -82,7 +82,9 @@ class Command(BaseCommand):
         self.stdout.write(self.style.WARNING(f"Modo: {modo}"))
 
         if Empresa.get_solo() is None:
-            self.stdout.write(self.style.WARNING("Sin Empresa configurada -- nada que reconciliar."))
+            self.stdout.write(
+                self.style.WARNING("Sin Empresa configurada -- nada que reconciliar.")
+            )
             return
 
         self._reconciliar(apply_changes, limit_detalle)

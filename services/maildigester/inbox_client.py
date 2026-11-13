@@ -221,7 +221,9 @@ class RealIMAPClient:
         usado = f" Usuario con el que se intentó: «{username}»." if username else ""
         if es_gmail and parece_auth_fallida:
             return (
-                "Gmail rechazó la autenticación." + usado + " Revise que el usuario sea la dirección "
+                "Gmail rechazó la autenticación."
+                + usado
+                + " Revise que el usuario sea la dirección "
                 "completa (nombre@gmail.com) y que la 'Contraseña de aplicación' de 16 caracteres sea la "
                 "de ESA cuenta (la contraseña habitual no sirve con la verificación en 2 pasos; genere una en "
                 "https://myaccount.google.com/apppasswords). "
@@ -355,7 +357,9 @@ class RealIMAPClient:
         Solo ASCII simple: el texto viaja dentro de comillas IMAP, no puede traer comillas ni saltos de linea."""
         texto = (texto or "").strip()
         if not re.fullmatch(r"[A-Za-z0-9@._ -]{1,100}", texto):
-            raise ValueError("El filtro de remitente solo admite letras, numeros, espacios y @ . _ -")
+            raise ValueError(
+                "El filtro de remitente solo admite letras, numeros, espacios y @ . _ -"
+            )
         return ["OR", "FROM", f'"{texto}"', "SUBJECT", f'"{texto}"']
 
     def search_uids_by_date_range(

@@ -48,9 +48,7 @@ class Command(BaseCommand):
         fixed = 0
 
         with transaction.atomic():
-            for f in (
-                Factura.objects.all().only("id", "emisor_nit", "naturaleza").iterator()
-            ):
+            for f in Factura.objects.all().only("id", "emisor_nit", "naturaleza").iterator():
                 expected = _determinar_naturaleza(f.emisor_nit, empresa_nit)
 
                 if f.naturaleza != expected:
@@ -59,24 +57,17 @@ class Command(BaseCommand):
                         f.save(update_fields=["naturaleza"])
                     fixed += 1
                     self.stdout.write(
-                        f"  Factura ID={f.id} "
-                        f"Actual={f.naturaleza} → Esperada={expected}"
+                        f"  Factura ID={f.id} Actual={f.naturaleza} → Esperada={expected}"
                     )
 
         if fixed > 0:
             if dry_run:
-                self.stdout.write(
-                    self.style.WARNING(f"Se corregirían {fixed} facturas")
-                )
+                self.stdout.write(self.style.WARNING(f"Se corregirían {fixed} facturas"))
             else:
-                self.stdout.write(
-                    self.style.SUCCESS(f"Corregidas {fixed} facturas")
-                )
+                self.stdout.write(self.style.SUCCESS(f"Corregidas {fixed} facturas"))
             total_fixed += fixed
         else:
-            self.stdout.write(
-                self.style.SUCCESS("OK (0 correcciones necesarias)")
-            )
+            self.stdout.write(self.style.SUCCESS("OK (0 correcciones necesarias)"))
 
         if total_fixed > 0:
             if dry_run:

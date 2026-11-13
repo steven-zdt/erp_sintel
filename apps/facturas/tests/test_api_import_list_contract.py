@@ -65,9 +65,7 @@ class ImportListAPIContractTests(SintelTestCase):
         url = reverse("v1:factura-import-list-preview")
         content = _csv_bytes(rows)
         f = SimpleUploadedFile(filename, content, content_type="text/csv")
-        return self.api_client.post(
-            url, {"file": f}, format="multipart"
-        )
+        return self.api_client.post(url, {"file": f}, format="multipart")
 
     def test_post_preview_http_does_not_404_or_405(self):
         """
@@ -75,7 +73,22 @@ class ImportListAPIContractTests(SintelTestCase):
         debe llegar a import_list_preview(), no a import_list_detail()
         (que solo acepta GET y devolveria 405).
         """
-        resp = self._upload_csv([["Factura Electronica", "FV-API-001", "15/01/2026", "900111222-1", "Prov API", "900333444-5", "Cliente API", "100.000,00", "Vigente", ""]])
+        resp = self._upload_csv(
+            [
+                [
+                    "Factura Electronica",
+                    "FV-API-001",
+                    "15/01/2026",
+                    "900111222-1",
+                    "Prov API",
+                    "900333444-5",
+                    "Cliente API",
+                    "100.000,00",
+                    "Vigente",
+                    "",
+                ]
+            ]
+        )
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertIn("uuid", resp.data)
         self.assertEqual(resp.data["status"], "PREVIEW")
@@ -83,30 +96,54 @@ class ImportListAPIContractTests(SintelTestCase):
 
     def test_preview_never_creates_factura(self):
         count_before = Factura.objects.count()
-        resp = self._upload_csv([["Factura Electronica", "FV-API-002", "15/01/2026", "900111222-1", "Prov API", "900333444-5", "Cliente API", "100.000,00", "Vigente", ""]])
+        resp = self._upload_csv(
+            [
+                [
+                    "Factura Electronica",
+                    "FV-API-002",
+                    "15/01/2026",
+                    "900111222-1",
+                    "Prov API",
+                    "900333444-5",
+                    "Cliente API",
+                    "100.000,00",
+                    "Vigente",
+                    "",
+                ]
+            ]
+        )
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(Factura.objects.count(), count_before)
 
     def test_full_http_flow_preview_validate_commit(self):
         """Flujo completo via HTTP real: preview -> validate -> commit -> Factura pendiente creada."""
         resp = self._upload_csv(
-            [["Factura Electronica", "FV-API-003", "15/01/2026", "901123299-1", "SINTEL", "900333444-5", "Cliente API Flujo", "595.000,00", "Vigente", ""]]
+            [
+                [
+                    "Factura Electronica",
+                    "FV-API-003",
+                    "15/01/2026",
+                    "901123299-1",
+                    "SINTEL",
+                    "900333444-5",
+                    "Cliente API Flujo",
+                    "595.000,00",
+                    "Vigente",
+                    "",
+                ]
+            ]
         )
         self.assertEqual(resp.status_code, 200, resp.data)
         batch_uuid = resp.data["uuid"]
 
         validate_url = reverse("v1:factura-import-list-validate")
-        resp = self.api_client.post(
-            validate_url, {"batch_uuid": batch_uuid}, format="json"
-        )
+        resp = self.api_client.post(validate_url, {"batch_uuid": batch_uuid}, format="json")
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertEqual(resp.data["status"], "READY")
         self.assertEqual(resp.data["rows_valid"], 1)
 
         commit_url = reverse("v1:factura-import-list-commit")
-        resp = self.api_client.post(
-            commit_url, {"batch_uuid": batch_uuid}, format="json"
-        )
+        resp = self.api_client.post(commit_url, {"batch_uuid": batch_uuid}, format="json")
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assertIn(resp.data["status"], ("COMPLETED", "PARTIAL"))
         self.assertEqual(resp.data["rows_created"], 1)
@@ -117,7 +154,22 @@ class ImportListAPIContractTests(SintelTestCase):
         self.assertEqual(factura.items.count(), 0)
 
     def test_get_detail_and_rows_endpoints(self):
-        resp = self._upload_csv([["Factura Electronica", "FV-API-004", "15/01/2026", "900111222-1", "Prov API", "900333444-5", "Cliente API", "100.000,00", "Vigente", ""]])
+        resp = self._upload_csv(
+            [
+                [
+                    "Factura Electronica",
+                    "FV-API-004",
+                    "15/01/2026",
+                    "900111222-1",
+                    "Prov API",
+                    "900333444-5",
+                    "Cliente API",
+                    "100.000,00",
+                    "Vigente",
+                    "",
+                ]
+            ]
+        )
         batch_uuid = resp.data["uuid"]
 
         detail_url = reverse("v1:factura-import-list-detail", kwargs={"batch_uuid": batch_uuid})
@@ -134,7 +186,8 @@ class ImportListAPIContractTests(SintelTestCase):
     def test_detail_unknown_uuid_returns_404_not_405(self):
         """El lookahead no debe romper el caso real de un UUID que no existe."""
         detail_url = reverse(
-            "v1:factura-import-list-detail", kwargs={"batch_uuid": "00000000-0000-0000-0000-000000000000"}
+            "v1:factura-import-list-detail",
+            kwargs={"batch_uuid": "00000000-0000-0000-0000-000000000000"},
         )
         resp = self.api_client.get(detail_url)
         self.assertEqual(resp.status_code, 404)
@@ -142,13 +195,29 @@ class ImportListAPIContractTests(SintelTestCase):
     def test_batch_uuid_inexistente_no_es_visible(self):
         """LOOP 10: un batch_uuid inexistente nunca es visible (en el CRM ademas
         se verificaba que el batch quedara ligado a la empresa del tenant)."""
-        resp = self._upload_csv([["Factura Electronica", "FV-API-005", "15/01/2026", "900111222-1", "Prov API", "900333444-5", "Cliente API", "100.000,00", "Vigente", ""]])
+        resp = self._upload_csv(
+            [
+                [
+                    "Factura Electronica",
+                    "FV-API-005",
+                    "15/01/2026",
+                    "900111222-1",
+                    "Prov API",
+                    "900333444-5",
+                    "Cliente API",
+                    "100.000,00",
+                    "Vigente",
+                    "",
+                ]
+            ]
+        )
         batch_uuid = resp.data["uuid"]
 
         self.assertTrue(FacturaImportBatch.objects.filter(uuid=batch_uuid).exists())
 
         detail_url = reverse(
-            "v1:factura-import-list-detail", kwargs={"batch_uuid": "11111111-1111-1111-1111-111111111111"}
+            "v1:factura-import-list-detail",
+            kwargs={"batch_uuid": "11111111-1111-1111-1111-111111111111"},
         )
         resp = self.api_client.get(detail_url)
         self.assertEqual(resp.status_code, 404, resp.data)

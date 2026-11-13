@@ -28,14 +28,12 @@ def _safe_len(v):
     """Helper para obtener longitud segura."""
     try:
         return len(v) if v else 0
-    except (TypeError, AttributeError):
+    except TypeError, AttributeError:
         return 0
 
 
 @shared_task(name="services.document_ingest.tasks.document_ingest_task")
-def document_ingest_task(
-    file_b64: str, filename: str | None = None
-) -> dict[str, Any]:
+def document_ingest_task(file_b64: str, filename: str | None = None) -> dict[str, Any]:
     """
     Nombre canónico (dotted path) para evitar 'unregistered task'.
 

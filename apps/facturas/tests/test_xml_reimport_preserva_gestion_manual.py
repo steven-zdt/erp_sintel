@@ -25,9 +25,7 @@ class XmlReimportPreservaGestionManualTests(SintelTestCase):
         }
 
     def test_reimportar_mismo_cufe_no_sobrescribe_gestion_manual(self):
-        resultado, code = FacturaBusinessService.guardar_desde_dto(
-            self.dto
-        )
+        resultado, code = FacturaBusinessService.guardar_desde_dto(self.dto)
         self.assertEqual(code, 201, resultado)
         factura = Factura.objects.get(cufe="CUFE-RX-0001")
 
@@ -50,9 +48,7 @@ class XmlReimportPreservaGestionManualTests(SintelTestCase):
 
         # Reimportacion del MISMO XML/CUFE (ej. el usuario vuelve a subir el
         # mismo archivo por error, o un reproceso automatico del pipeline).
-        resultado2, code2 = FacturaBusinessService.guardar_desde_dto(
-            self.dto
-        )
+        resultado2, code2 = FacturaBusinessService.guardar_desde_dto(self.dto)
         self.assertEqual(code2, 200, resultado2)
         self.assertFalse(resultado2.get("created", True))
 

@@ -295,7 +295,7 @@ def _parse_catalog_to_dto(df, filename: str | None = None) -> dict[str, Any]:
 
             # Si no hay código, usar el índice como código temporal
             if not codigo:
-                codigo = f"TEMP-{idx+1}"
+                codigo = f"TEMP-{idx + 1}"
 
             # Si no hay nombre, usar código como nombre
             if not nombre:
@@ -328,7 +328,7 @@ def _parse_catalog_to_dto(df, filename: str | None = None) -> dict[str, Any]:
                 try:
                     float(precio_clean)  # Validar que sea numérico
                     producto_dto["precio_venta"] = precio_clean
-                except (ValueError, TypeError):
+                except ValueError, TypeError:
                     producto_dto["precio_venta"] = "0.00"
             else:
                 producto_dto["precio_venta"] = "0.00"

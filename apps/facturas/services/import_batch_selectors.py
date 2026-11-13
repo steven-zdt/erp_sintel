@@ -45,19 +45,11 @@ ROW_FIELDS = (
 class FacturaImportSelectors:
     @staticmethod
     def qs_batches():
-        return (
-            FacturaImportBatch.objects.all()
-            .only(*BATCH_FIELDS)
-            .order_by("-created_at")
-        )
+        return FacturaImportBatch.objects.all().only(*BATCH_FIELDS).order_by("-created_at")
 
     @staticmethod
     def get_batch(batch_uuid: str) -> FacturaImportBatch | None:
-        return (
-            FacturaImportBatch.objects.filter(uuid=batch_uuid)
-            .only(*BATCH_FIELDS)
-            .first()
-        )
+        return FacturaImportBatch.objects.filter(uuid=batch_uuid).only(*BATCH_FIELDS).first()
 
     @staticmethod
     def qs_rows(batch_uuid: str, status: str | None = None):
@@ -81,9 +73,7 @@ class FacturaImportSelectors:
         """
         if cufe:
             match = (
-                FacturaImportRow.objects.filter(
-                    normalized_data__cufe=cufe
-                )
+                FacturaImportRow.objects.filter(normalized_data__cufe=cufe)
                 .exclude(batch_id=exclude_batch_id)
                 .only(*ROW_FIELDS)
                 .first()
@@ -92,9 +82,7 @@ class FacturaImportSelectors:
                 return match
         if numero:
             return (
-                FacturaImportRow.objects.filter(
-                    normalized_data__document_number=numero
-                )
+                FacturaImportRow.objects.filter(normalized_data__document_number=numero)
                 .exclude(batch_id=exclude_batch_id)
                 .only(*ROW_FIELDS)
                 .first()

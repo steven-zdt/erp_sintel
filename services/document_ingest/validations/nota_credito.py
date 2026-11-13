@@ -157,7 +157,7 @@ class NotaCreditoValidator(BaseValidator):
             try:
                 datetime.strptime(date_str, fmt)
                 return True
-            except (ValueError, TypeError):
+            except ValueError, TypeError:
                 continue
 
         # Intentar parseo ISO 8601 flexible (opcional, si dateutil está instalado)
@@ -168,7 +168,7 @@ class NotaCreditoValidator(BaseValidator):
             return True
         except ImportError:
             pass
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             pass
 
         return False

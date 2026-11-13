@@ -11,6 +11,7 @@ Reglas SINTEL v3.5:
 
 import logging
 import re
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -616,6 +617,36 @@ class FacturaBusinessService:
         return None
 
     @staticmethod
+    def _derivar_a_revision_manual(
+        result: dict, contenido, filename: str, *, origen: str, procedencia: dict | None = None
+    ) -> None:
+        """Si el rechazo es por la fecha de emision, deja el XML en la bandeja de revision manual."""
+        from apps.facturas.services.revision_manual_service import (
+            RevisionManualFacturaService,
+            es_error_de_fecha,
+        )
+
+        motivo = es_error_de_fecha(result)
+        if not motivo or not contenido:
+            return
+        xml_text = (
+            contenido.decode("utf-8", errors="ignore")
+            if isinstance(contenido, bytes)
+            else str(contenido)
+        )
+        try:
+            RevisionManualFacturaService.registrar(
+                xml_text=xml_text,
+                motivo=motivo,
+                origen=origen,
+                dto=result.get("dto") or {},
+                nombre_archivo=filename or "",
+                procedencia=procedencia,
+            )
+        except Exception:  # la bandeja nunca debe tapar el rechazo original
+            logger.exception("[FacturaBS] no se pudo registrar la revision manual")
+
+    @staticmethod
     @transaction.atomic
     def guardar_desde_dto(
         dto: dict[str, Any],
@@ -898,13 +929,36 @@ class FacturaBusinessService:
             }, 409
 
         # Fecha emision
+        # Regla fiscal (PLAN_ACCION_PARSEO 2026-11-12): la fecha de emision SOLO sale del documento. Si falta o no
+        # se puede leer, NO se inventa (ni now() ni la fecha del correo): el documento no se guarda.
         fecha_emision_raw = dto.get("fecha_emision")
+        fecha_emision = None
         if isinstance(fecha_emision_raw, str):
-            fecha_emision = parse_datetime(fecha_emision_raw) or timezone.now()
+            try:
+                fecha_emision = parse_datetime(fecha_emision_raw.strip())
+                if fecha_emision is None:
+                    d = parse_date(fecha_emision_raw.strip())
+                    if d is not None:
+                        fecha_emision = timezone.make_aware(
+                            datetime.combine(d, datetime.min.time())
+                        )
+            except ValueError:  # formato correcto pero imposible (mes 13, dia 45...)
+                fecha_emision = None
         elif hasattr(fecha_emision_raw, "tzinfo"):
             fecha_emision = fecha_emision_raw
-        else:
-            fecha_emision = timezone.now()
+        if fecha_emision is None:
+            rechazo = {
+                "error": "fecha_emision_invalida" if fecha_emision_raw else "fecha_emision_ausente",
+                "message": (
+                    "El documento no trae una fecha de emision valida: no se guarda ni se le asigna "
+                    "ninguna fecha. Requiere revision manual con el XML original."
+                ),
+                "dto": dto,
+            }
+            FacturaBusinessService._derivar_a_revision_manual(
+                rechazo, xml_text, dto.get("source_filename") or "", origen="CARGA"
+            )
+            return rechazo, 422
 
         # Fecha vencimiento
         fecha_vencimiento_raw = dto.get("fecha_vencimiento")
@@ -1376,7 +1430,12 @@ class FacturaBusinessService:
                 logger.exception("[FacturaBS] ingest_document fallo con excepcion no controlada")
                 return {"error": "parse_error", "message": str(e)}, 422
 
-            # Si el parseo fallo o es preview, retornar tal cual
+            # Si el parseo fallo o es preview, retornar tal cual. Un rechazo por la FECHA DE EMISION deja el
+            # XML en la bandeja de revision manual (nunca se inventa la fecha).
+            if code >= 400 and not preview:
+                FacturaBusinessService._derivar_a_revision_manual(
+                    result, file_bytes, filename, origen="CARGA"
+                )
             if code >= 400 or preview:
                 return result, code
 

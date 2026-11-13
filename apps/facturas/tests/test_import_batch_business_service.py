@@ -86,8 +86,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
 
     def test_preview_same_file_twice_reuses_batch_loop8(self):
         """LOOP 8: el mismo archivo (mismo sha256) no crea un segundo expediente."""
-        content = _csv_bytes([["FE", "FV-9002", "15/01/2026", "901123299", "SINTEL",
-                                "900298074", "CLIENTE", "100000", "Aceptado", "cufe-9002"]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-9002",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "cufe-9002",
+                ]
+            ]
+        )
 
         batch1, reused1 = FacturaImportBusinessService.preview_batch(
             filename="a.csv", content=content, max_rows=1000
@@ -119,8 +133,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
             total=100000,
             cufe="cufe-exacto-001",
         )
-        content = _csv_bytes([["FE", "FV-EXIST-001", "15/01/2026", "901123299", "SINTEL",
-                                "900298074", "CLIENTE", "100000", "Aceptado", "cufe-exacto-001"]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-EXIST-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "cufe-exacto-001",
+                ]
+            ]
+        )
         batch, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content, max_rows=1000
         )
@@ -135,8 +163,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
         self.assertEqual(batch.rows_valid, 1)
 
     def test_validate_new_pending_document_with_minimum_evidence(self):
-        content = _csv_bytes([["FE", "FV-NEW-001", "15/01/2026", "901123299", "SINTEL",
-                                "900298074", "CLIENTE", "250000", "Aceptado", ""]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-NEW-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "250000",
+                    "Aceptado",
+                    "",
+                ]
+            ]
+        )
         batch, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content, max_rows=1000
         )
@@ -175,8 +217,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
             total=100000,
         )
         # Mismo numero, pero NIT emisor distinto al que realmente tiene la factura.
-        content = _csv_bytes([["FE", "FV-CONFLICT-001", "15/01/2026", "999999999", "OTRO",
-                                "888888888", "OTRO2", "100000", "Aceptado", ""]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-CONFLICT-001",
+                    "15/01/2026",
+                    "999999999",
+                    "OTRO",
+                    "888888888",
+                    "OTRO2",
+                    "100000",
+                    "Aceptado",
+                    "",
+                ]
+            ]
+        )
         batch, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content, max_rows=1000
         )
@@ -188,10 +244,30 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
     def test_validate_duplicate_row_within_same_batch(self):
         content = _csv_bytes(
             [
-                ["FE", "FV-DUP-001", "15/01/2026", "901123299", "SINTEL",
-                 "900298074", "CLIENTE", "100000", "Aceptado", "cufe-dup-001"],
-                ["FE", "FV-DUP-001", "15/01/2026", "901123299", "SINTEL",
-                 "900298074", "CLIENTE", "100000", "Aceptado", "cufe-dup-001"],
+                [
+                    "FE",
+                    "FV-DUP-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "cufe-dup-001",
+                ],
+                [
+                    "FE",
+                    "FV-DUP-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "cufe-dup-001",
+                ],
             ]
         )
         batch, _ = FacturaImportBusinessService.preview_batch(
@@ -209,8 +285,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
     def test_validate_duplicate_row_across_batches_after_commit(self):
         """Fila ya CREATED en un batch anterior -> el mismo CUFE en OTRO archivo (distinto
         sha256, por eso NO se reusa el batch) se marca DUPLICATE_ROW, no se crea 2 veces."""
-        content1 = _csv_bytes([["FE", "FV-CROSS-001", "15/01/2026", "901123299", "SINTEL",
-                                 "900298074", "CLIENTE", "100000", "Aceptado", "cufe-cross-001"]])
+        content1 = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-CROSS-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "cufe-cross-001",
+                ]
+            ]
+        )
         batch1, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content1, max_rows=1000
         )
@@ -222,10 +312,30 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
         # asi que preview_batch() SI crea un batch nuevo (no lo reusa).
         content2 = _csv_bytes(
             [
-                ["FE", "FV-CROSS-001", "15/01/2026", "901123299", "SINTEL",
-                 "900298074", "CLIENTE", "100000", "Aceptado", "cufe-cross-001"],
-                ["FE", "FV-CROSS-002", "16/01/2026", "901123299", "SINTEL",
-                 "900298074", "CLIENTE", "50000", "Aceptado", "cufe-cross-002"],
+                [
+                    "FE",
+                    "FV-CROSS-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "cufe-cross-001",
+                ],
+                [
+                    "FE",
+                    "FV-CROSS-002",
+                    "16/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "50000",
+                    "Aceptado",
+                    "cufe-cross-002",
+                ],
             ]
         )
         batch2, reused = FacturaImportBusinessService.preview_batch(
@@ -235,7 +345,10 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
         self.assertNotEqual(batch1.id, batch2.id)
 
         FacturaImportBusinessService.validate_batch(batch2)
-        rows = {r.normalized_data["document_number"]: r for r in FacturaImportRow.objects.filter(batch=batch2)}
+        rows = {
+            r.normalized_data["document_number"]: r
+            for r in FacturaImportRow.objects.filter(batch=batch2)
+        }
         self.assertEqual(rows["FV-CROSS-001"].status, FacturaImportRow.Status.DUPLICATE_ROW)
         self.assertEqual(rows["FV-CROSS-002"].status, FacturaImportRow.Status.NEW_PENDING_DOCUMENT)
 
@@ -247,8 +360,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
     # ── commit_batch (LOOP 7) ──────────────────────────────────────────
 
     def test_commit_creates_factura_pendiente_sin_xml_ni_items(self):
-        content = _csv_bytes([["FE", "FV-COMMIT-001", "15/01/2026", "901123299", "SINTEL",
-                                "900298074", "CLIENTE SAS", "1.500.000,00", "Aceptado", ""]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-COMMIT-001",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE SAS",
+                    "1.500.000,00",
+                    "Aceptado",
+                    "",
+                ]
+            ]
+        )
         batch, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content, max_rows=1000
         )
@@ -275,8 +402,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
 
     def test_commit_fails_row_when_empresa_nit_does_not_match(self):
         """Fila claramente ajena a este tenant: guardar_desde_dto() la rechaza, no debe tumbar el batch."""
-        content = _csv_bytes([["FE", "FV-AJENO-001", "15/01/2026", "111111111", "OTRA EMPRESA",
-                                "222222222", "OTRO CLIENTE", "100000", "Aceptado", ""]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-AJENO-001",
+                    "15/01/2026",
+                    "111111111",
+                    "OTRA EMPRESA",
+                    "222222222",
+                    "OTRO CLIENTE",
+                    "100000",
+                    "Aceptado",
+                    "",
+                ]
+            ]
+        )
         batch, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content, max_rows=1000
         )
@@ -292,8 +433,22 @@ class ImportBatchBusinessServiceTests(SintelTestCase):
         self.assertEqual(batch.status, FacturaImportBatch.Status.PARTIAL)
 
     def test_commit_requires_ready_status(self):
-        content = _csv_bytes([["FE", "FV-X", "15/01/2026", "901123299", "SINTEL",
-                                "900298074", "CLIENTE", "100000", "", ""]])
+        content = _csv_bytes(
+            [
+                [
+                    "FE",
+                    "FV-X",
+                    "15/01/2026",
+                    "901123299",
+                    "SINTEL",
+                    "900298074",
+                    "CLIENTE",
+                    "100000",
+                    "",
+                    "",
+                ]
+            ]
+        )
         batch, _ = FacturaImportBusinessService.preview_batch(
             filename="x.csv", content=content, max_rows=1000
         )

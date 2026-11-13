@@ -101,7 +101,7 @@ class InventarioValidator(BaseValidator):
                     precio_decimal = Decimal(precio_str)
                     if precio_decimal < Decimal("0.00"):
                         errors.append(f"Item {idx + 1}: precio_venta no puede ser negativo")
-                except (ValueError, InvalidOperation, AttributeError):
+                except ValueError, InvalidOperation, AttributeError:
                     errors.append(f"Item {idx + 1}: precio_venta debe ser un número válido")
             else:
                 # Precio es opcional, pero si está presente debe ser válido

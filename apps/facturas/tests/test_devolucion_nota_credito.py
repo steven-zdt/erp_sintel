@@ -98,9 +98,7 @@ class DevolucionNotaCreditoTests(SintelTestCase):
 
     def test_nc_con_item_resoluble_genera_entrada_devolucion(self):
         dto = self._dto(items=[self._item("PROD-NC-1")])
-        resultado, code = FacturaBusinessService.guardar_desde_dto(
-            dto, xml_text="<xml/>"
-        )
+        resultado, code = FacturaBusinessService.guardar_desde_dto(dto, xml_text="<xml/>")
         self.assertEqual(code, 201, resultado)
 
         nota = NotaCredito.objects.get(cude="CUDE-NC-1")
@@ -131,9 +129,7 @@ class DevolucionNotaCreditoTests(SintelTestCase):
 
     def test_nc_con_item_sin_match_de_codigo_omite_movimiento_sin_fallar(self):
         dto = self._dto(items=[self._item("CODIGO-INEXISTENTE")])
-        resultado, code = FacturaBusinessService.guardar_desde_dto(
-            dto, xml_text="<xml/>"
-        )
+        resultado, code = FacturaBusinessService.guardar_desde_dto(dto, xml_text="<xml/>")
         self.assertEqual(code, 201, resultado)
 
         nota = NotaCredito.objects.get(cude="CUDE-NC-1")
@@ -173,9 +169,7 @@ class DevolucionNotaCreditoTests(SintelTestCase):
                 self._item("SIN-MATCH", cantidad="1", linea_id="3"),
             ]
         )
-        resultado, code = FacturaBusinessService.guardar_desde_dto(
-            dto, xml_text="<xml/>"
-        )
+        resultado, code = FacturaBusinessService.guardar_desde_dto(dto, xml_text="<xml/>")
         self.assertEqual(code, 201, resultado)
 
         nota = NotaCredito.objects.get(cude="CUDE-NC-1")
@@ -191,14 +185,10 @@ class DevolucionNotaCreditoTests(SintelTestCase):
 
     def test_reimportar_mismo_cude_no_duplica_nc_ni_movimiento(self):
         dto = self._dto(items=[self._item("PROD-NC-1")])
-        resultado1, code1 = FacturaBusinessService.guardar_desde_dto(
-            dto, xml_text="<xml/>"
-        )
+        resultado1, code1 = FacturaBusinessService.guardar_desde_dto(dto, xml_text="<xml/>")
         self.assertEqual(code1, 201, resultado1)
 
-        resultado2, code2 = FacturaBusinessService.guardar_desde_dto(
-            dto, xml_text="<xml/>"
-        )
+        resultado2, code2 = FacturaBusinessService.guardar_desde_dto(dto, xml_text="<xml/>")
         # Idempotencia por CUDE (mismo mecanismo ya existente para Factura, sin
         # cambios de esta feature): NotaCredito ya existe -> 200, created=False,
         # sin volver a crear items ni movimientos.
@@ -220,9 +210,7 @@ class DevolucionNotaCreditoTests(SintelTestCase):
         """Regresion: una NC sin dto['items'] (XML legacy sin CreditNoteLine parseado,
         o import manual antiguo) se sigue creando exactamente igual que antes de v3.27."""
         dto = self._dto(items=[])
-        resultado, code = FacturaBusinessService.guardar_desde_dto(
-            dto, xml_text="<xml/>"
-        )
+        resultado, code = FacturaBusinessService.guardar_desde_dto(dto, xml_text="<xml/>")
         self.assertEqual(code, 201, resultado)
         nota = NotaCredito.objects.get(cude="CUDE-NC-1")
         self.assertEqual(nota.items.count(), 0)

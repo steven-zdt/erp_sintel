@@ -53,9 +53,7 @@ def route(
         media_type = (
             detection_result.get("media_type") if isinstance(detection_result, dict) else None
         )
-        (
-            detection_result.get("confidence", 0.0) if isinstance(detection_result, dict) else 0.0
-        )
+        (detection_result.get("confidence", 0.0) if isinstance(detection_result, dict) else 0.0)
     else:
         pass  # Si viene del normalizer, confianza alta
 

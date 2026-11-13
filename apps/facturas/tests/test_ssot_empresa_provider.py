@@ -2,7 +2,6 @@
 Tests para validar el SSoT de Empresa (provider canónico).
 """
 
-
 from django.test import TestCase
 
 from apps.empresa.models import Empresa

@@ -11,6 +11,7 @@ import logging
 import uuid
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.validators import MinValueValidator
 from django.db import models
@@ -579,6 +580,12 @@ class Factura(BaseModel):
         if self.consecutivo is None:
             self.consecutivo = 0
         if not self.fecha_emision:
+            # Solo un documento INTERNO (lo emite SINTEL ahora) nace con la fecha de hoy. Uno externo (XML,
+            # correo, carga) jamas: la fecha de emision es un dato fiscal que solo sale del documento.
+            if self.origen != self.Origen.INTERNO:
+                raise ValidationError(
+                    {"fecha_emision": "La fecha de emision es obligatoria y no se puede inferir."}
+                )
             self.fecha_emision = timezone.now()
         if self.total is None or self.total == Decimal("0.00"):
             self.total = (self.subtotal or Decimal("0.00")) + (self.impuestos or Decimal("0.00"))
@@ -2156,3 +2163,67 @@ class MailMessageScan(BaseModel):
 
     def __str__(self):
         return f"{self.mailbox_config_id}:{self.message_uid} ({'completo' if self.complete else 'parcial'})"
+
+
+class FacturaRevisionManual(BaseModel):
+    """
+    Bandeja de REVISION MANUAL de Facturas (PLAN_ACCION_PARSEO, Fase 3): un XML cuya fecha de emision falta, es
+    ilegible o imposible NO se guarda como Factura (la fecha es un dato fiscal que nunca se infiere); queda aqui,
+    visible para el operador, con el XML original, su procedencia y el motivo. Solo se libera con una correccion
+    SOPORTADA (fuente + referencia verificable + motivo), que queda en el historial junto al valor extraido.
+    Mientras este PENDIENTE no existe Factura, Venta, CxP, Cartera ni asiento derivado de este documento.
+    """
+
+    class Origen(models.TextChoices):
+        CARGA = "CARGA", _("Carga manual")
+        CORREO = "CORREO", _("Buzon de correo")
+
+    class Motivo(models.TextChoices):
+        AUSENTE = "fecha_emision_ausente", _("Fecha de emision ausente")
+        INVALIDA = "fecha_emision_invalida", _("Fecha de emision invalida o imposible")
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", _("Pendiente de revision")
+        CORREGIDA = "CORREGIDA", _("Corregida y cargada")
+        DESCARTADA = "DESCARTADA", _("Descartada")
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    sha256 = models.CharField(max_length=64, unique=True)
+    origen = models.CharField(max_length=10, choices=Origen.choices)
+    nombre_archivo = models.CharField(max_length=255, blank=True, default="")
+    procedencia = models.JSONField(default=dict, blank=True)
+    motivo = models.CharField(max_length=30, choices=Motivo.choices)
+    valor_extraido = models.CharField(max_length=120, blank=True, default="")
+    numero = models.CharField(max_length=60, blank=True, default="")
+    cufe = models.CharField(max_length=200, blank=True, default="")
+    emisor_nit = models.CharField(max_length=30, blank=True, default="")
+    xml_text = models.TextField()
+    dto = models.JSONField(default=dict, blank=True)
+    estado = models.CharField(
+        max_length=12, choices=Estado.choices, default=Estado.PENDIENTE, db_index=True
+    )
+    intentos = models.PositiveIntegerField(default=1)
+    fecha_confirmada = models.DateTimeField(null=True, blank=True)
+    fuente_soporte = models.CharField(max_length=120, blank=True, default="")
+    referencia_soporte = models.TextField(blank=True, default="")
+    motivo_correccion = models.TextField(blank=True, default="")
+    resuelto_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="revisiones_factura",
+    )
+    resuelto_at = models.DateTimeField(null=True, blank=True)
+    factura = models.ForeignKey(
+        Factura, on_delete=models.SET_NULL, null=True, blank=True, related_name="revision_manual"
+    )
+    historial = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = _("Revision manual de factura")
+        verbose_name_plural = _("Revisiones manuales de facturas")
+
+    def __str__(self):
+        return f"{self.numero or self.nombre_archivo} ({self.motivo}, {self.estado})"

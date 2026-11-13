@@ -7,14 +7,20 @@ respondia 500 (heredado del CRM; lo detecto `spectacular --validate`).
 from decimal import Decimal
 
 from django.urls import reverse
+from django.utils import timezone as _tz
 
 from apps.facturas.models import Factura, FacturaImpuesto
 from tests.base import SintelTestCase
 
 
+def _ahora():
+    return _tz.now()
+
+
 class DetalleImpuestosDesglosadosTests(SintelTestCase):
     def test_detalle_con_impuestos_desglosados_responde_200(self):
         factura = Factura.objects.create(
+            fecha_emision=_ahora(),
             numero="IMP-001",
             emisor_nit=self.empresa.nit,
             emisor_razon_social=self.empresa.razon_social,

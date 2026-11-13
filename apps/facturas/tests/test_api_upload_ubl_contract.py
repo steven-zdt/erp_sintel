@@ -33,9 +33,7 @@ class UploadUBLContractTests(SintelTestCase):
         url = reverse("v1:factura-upload-ubl")
         f = SimpleUploadedFile("test.xml", UBL_MIN, content_type="text/xml")
 
-        resp = self.api_client.post(
-            f"{url}?async=false", {"file": f}, format="multipart"
-        )
+        resp = self.api_client.post(f"{url}?async=false", {"file": f}, format="multipart")
 
         # Should return 201 Created
         self.assertIn(resp.status_code, (200, 201))
@@ -121,9 +119,7 @@ class UploadUBLContractTests(SintelTestCase):
         url = reverse("v1:factura-upload-ubl")
         f = SimpleUploadedFile("test.xml", UBL_MIN, content_type="text/xml")
 
-        resp = self.api_client.post(
-            f"{url}?async=false", {"file": f}, format="multipart"
-        )
+        resp = self.api_client.post(f"{url}?async=false", {"file": f}, format="multipart")
 
         self.assertIn(resp.status_code, (200, 201))
 
