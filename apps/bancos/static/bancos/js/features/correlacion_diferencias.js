@@ -152,9 +152,12 @@
 
   function vista(nombre) {
     const dif = nombre === 'diferencias';
-    el('bancos-corr-vista-propuestas').classList.toggle('d-none', dif);
+    const egr = nombre === 'egresos';
+    el('bancos-corr-vista-propuestas').classList.toggle('d-none', dif || egr);
     el('bancos-dif-vista').classList.toggle('d-none', !dif);
-    el('bancos-corr-proponer').classList.toggle('d-none', dif);
+    const vistaEgr = el('bancos-egr-vista');
+    if (vistaEgr) vistaEgr.classList.toggle('d-none', !egr);
+    el('bancos-corr-proponer').classList.toggle('d-none', dif || egr);
     d.querySelectorAll('#tab-pane-correlacion [data-vista]').forEach((b) => {
       b.classList.toggle('active', b.dataset.vista === nombre);
       b.setAttribute('aria-selected', b.dataset.vista === nombre ? 'true' : 'false');
