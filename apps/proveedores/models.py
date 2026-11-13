@@ -443,6 +443,18 @@ class PagoProveedor(BaseModel):
         ("LOTE", "Pago rapido (una o varias facturas)"),
         ("BANCOS", "Conciliacion bancaria"),
     ]
+    MEDIOS = [
+        ("TRANSFERENCIA", "Transferencia"),
+        ("CONSIGNACION", "Consignacion"),
+        ("PSE", "PSE"),
+        ("EFECTIVO", "Efectivo"),
+        ("CHEQUE", "Cheque"),
+        ("OTRO", "Otro"),
+    ]
+    ESTADOS = [
+        ("CONFIRMADO", "Confirmado"),
+        ("REVERSADO", "Reversado"),
+    ]
 
     uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
     cuenta_pagar = models.ForeignKey(
@@ -463,6 +475,50 @@ class PagoProveedor(BaseModel):
         default=True,
         help_text="Si es False, este pago no genera asiento contable.",
     )
+
+    # Paridad con Cartera (2026-11-13, plan de CxP Entrega 1): cada fila es la APLICACION de un pago a
+    # una obligacion; un pago que cubre varias facturas son varias filas con el mismo `grupo`. Un reverso
+    # es una fila de monto negativo con `reversa_de`; el pago original queda REVERSADO.
+    medio = models.CharField(max_length=15, choices=MEDIOS, blank=True, default="")
+    referencia = models.CharField(max_length=60, blank=True, default="")
+    estado = models.CharField(max_length=10, choices=ESTADOS, default="CONFIRMADO", db_index=True)
+    grupo = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="Agrupa las aplicaciones de un mismo pago realizado.",
+    )
+    valor_total_pago = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Valor total del pago realizado (la suma de sus aplicaciones).",
+    )
+    registrado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pagos_proveedor_registrados",
+    )
+    confirmado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="pagos_proveedor_confirmados",
+    )
+    confirmado_at = models.DateTimeField(null=True, blank=True)
+    reversa_de = models.ForeignKey(
+        "self",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="reversos",
+        help_text="Si esta fila es un reverso, el pago que deshace.",
+    )
+    motivo_reverso = models.CharField(max_length=300, blank=True, default="")
 
     class Meta:
         verbose_name = "Pago a proveedor"

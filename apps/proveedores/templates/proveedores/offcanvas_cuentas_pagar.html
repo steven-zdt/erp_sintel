@@ -100,6 +100,29 @@
           </div>
         </div>
 
+        <div class="row g-2 mb-3">
+          <div class="col-sm-4">
+            <label for="medio_abono_cuentas_pagar" class="form-label">Medio de pago</label>
+            <select id="medio_abono_cuentas_pagar" class="form-select">
+              <option value="">Sin indicar</option>
+              <option value="TRANSFERENCIA">Transferencia</option>
+              <option value="CONSIGNACION">Consignación</option>
+              <option value="PSE">PSE</option>
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="CHEQUE">Cheque</option>
+              <option value="OTRO">Otro</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <label for="referencia_abono_cuentas_pagar" class="form-label">Referencia</label>
+            <input type="text" id="referencia_abono_cuentas_pagar" class="form-control" maxlength="60" placeholder="Nº de transacción">
+          </div>
+          <div class="col-sm-4">
+            <label for="fecha_abono_cuentas_pagar" class="form-label">Fecha del pago</label>
+            <input type="date" id="fecha_abono_cuentas_pagar" class="form-control">
+          </div>
+        </div>
+
         <div class="mb-3">
           <label for="observaciones_abono_cuentas_pagar" class="form-label">Notas del pago <span class="text-muted fw-normal">(opcional)</span></label>
           <textarea id="observaciones_abono_cuentas_pagar" class="form-control" rows="2" placeholder="Ej: transferencia del 23/10"></textarea>
@@ -115,6 +138,19 @@
         <i class="bi bi-eye me-2 fs-5"></i>
         Solo lectura. Para registrar un pago usa «Abonar» en la lista.
       </div>
+    {% endif %}
+
+    {# --- 3. Historial de pagos de esta factura (se carga por API; ADMIN puede reversar) --- #}
+    <p class="section-title mt-4">Pagos registrados</p>
+    <div id="historial-pagos-cuentas-pagar" data-cxp-uuid="{{ cuentas_pagar.uuid }}"
+         data-rol="{{ request.user.rol }}" class="small">
+      <span class="text-muted">Cargando…</span>
+    </div>
+    {% if cuentas_pagar.proveedor_uuid %}
+      <a class="small d-inline-block mt-3" target="_blank" rel="noopener"
+         href="/api/v1/proveedores/cuentas-pagar/estado-cuenta/?proveedor_uuid={{ cuentas_pagar.proveedor_uuid }}">
+        <i class="bi bi-file-earmark-pdf me-1"></i>Estado de cuenta del proveedor (PDF)
+      </a>
     {% endif %}
 
   </div>

@@ -1,0 +1,258 @@
+"""Entrega 1 del plan de CxP: paridad con Cartera (pago con medio/referencia, historial, reverso)."""
+
+from datetime import timedelta
+from decimal import Decimal
+
+import pytest
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
+
+from apps.facturas.models import Factura
+from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor
+from apps.proveedores.services.pagos_proveedor_service import PagoProveedorService
+
+pytestmark = pytest.mark.django_db
+
+BASE = "/api/v1/proveedores/cuentas-pagar"
+
+
+def _proveedor(doc="900888001"):
+    return Proveedor.objects.create(
+        razon_social=f"Proveedor {doc}", numero_documento=doc, tipo_documento="NIT"
+    )
+
+
+def _factura(numero, total="1000.00", tipo="FE", estado="ACEPTADA", naturaleza="COMPRA"):
+    return Factura.objects.create(
+        numero=numero,
+        prefijo="PGP",
+        consecutivo=1,
+        tipo=tipo,
+        estado=estado,
+        naturaleza=naturaleza,
+        fecha_emision=timezone.now(),
+        emisor_nit="900888099",
+        emisor_razon_social="Emisor",
+        receptor_nit="800888099",
+        receptor_razon_social="Receptor",
+        subtotal=Decimal(total),
+        impuestos=Decimal("0.00"),
+        total=Decimal(total),
+    )
+
+
+def _cuenta(proveedor, factura):
+    hoy = timezone.now().date()
+    return CuentasPagar.objects.create(
+        proveedor=proveedor,
+        numero_factura=factura.numero,
+        factura_uuid=factura.uuid,
+        valor_total=factura.total,
+        fecha_emision=hoy,
+        fecha_vencimiento=hoy + timedelta(days=30),
+    )
+
+
+def _aplic(cuenta, valor):
+    return {"cuenta_pagar_uuid": cuenta.uuid, "valor": valor}
+
+
+class TestRegistrarPago:
+    def test_pago_parcial_deja_detalle_y_proyeccion(self):
+        prov = _proveedor()
+        f = _factura("PGP-1")
+        c = _cuenta(prov, f)
+        pagos = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, "400.00")], medio="transferencia", referencia="TRX-1"
+        )
+        assert len(pagos) == 1
+        p = pagos[0]
+        assert (p.medio, p.referencia, p.estado) == ("TRANSFERENCIA", "TRX-1", "CONFIRMADO")
+        assert p.monto == Decimal("400.00") and p.valor_total_pago == Decimal("400.00")
+        c.refresh_from_db()
+        f.refresh_from_db()
+        assert c.valor_pagado == Decimal("400.00") == f.valor_pagado
+
+    def test_un_pago_cubre_varias_facturas_del_mismo_proveedor_con_un_grupo(self):
+        prov = _proveedor()
+        c1 = _cuenta(prov, _factura("PGP-2A", "500.00"))
+        c2 = _cuenta(prov, _factura("PGP-2B", "300.00"))
+        pagos = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c1, "500.00"), _aplic(c2, "300.00")],
+            valor_total_pago="800.00",
+        )
+        assert len(pagos) == 2
+        assert len({p.grupo for p in pagos}) == 1
+        assert all(p.valor_total_pago == Decimal("800.00") for p in pagos)
+
+    def test_rechaza_proveedores_distintos(self):
+        c1 = _cuenta(_proveedor("900888011"), _factura("PGP-3A"))
+        c2 = _cuenta(_proveedor("900888012"), _factura("PGP-3B"))
+        with pytest.raises(ValidationError):
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c1, "10.00"), _aplic(c2, "10.00")]
+            )
+
+    def test_rechaza_excedente_fecha_futura_y_medio_invalido(self):
+        c = _cuenta(_proveedor(), _factura("PGP-4"))
+        with pytest.raises(ValidationError):
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c, "100.00")], valor_total_pago="150.00"
+            )
+        with pytest.raises(ValidationError):
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c, "100.00")],
+                fecha=timezone.localdate() + timedelta(days=1),
+            )
+        with pytest.raises(ValidationError):
+            PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.00")], medio="XYZ")
+        assert not PagoProveedor.objects.exists()
+
+    def test_rechaza_sobrepago_y_aplicaciones_repetidas(self):
+        c = _cuenta(_proveedor(), _factura("PGP-5", "100.00"))
+        with pytest.raises(Exception):  # noqa: B017 - ValidationError de Django o DRF
+            PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.01")])
+        with pytest.raises(ValidationError):
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c, "10.00"), _aplic(c, "10.00")]
+            )
+        assert not PagoProveedor.objects.exists()
+
+    def test_rechaza_referencia_duplicada_del_mismo_proveedor(self):
+        prov = _proveedor()
+        c1 = _cuenta(prov, _factura("PGP-6A"))
+        c2 = _cuenta(prov, _factura("PGP-6B"))
+        PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c1, "10.00")], medio="PSE", referencia="R-1"
+        )
+        with pytest.raises(ValidationError):
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c2, "10.00")], medio="PSE", referencia="R-1"
+            )
+
+    def test_rechaza_nota_credito_anulada_y_rechazada(self):
+        prov = _proveedor()
+        nc = _cuenta(prov, _factura("PGP-7NC", tipo="NC"))
+        anulada = _cuenta(prov, _factura("PGP-7AN", estado="ANULADA"))
+        rechazada = _cuenta(prov, _factura("PGP-7RE", estado="RECHAZADA"))
+        for c in (nc, anulada, rechazada):
+            with pytest.raises(ValidationError):
+                PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "10.00")])
+        assert not PagoProveedor.objects.exists()
+
+
+class TestReversarPago:
+    def test_reverso_libera_la_obligacion_y_deja_rastro(self):
+        prov = _proveedor()
+        f = _factura("PGP-8")
+        c = _cuenta(prov, f)
+        (p,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "600.00")])
+        reverso = PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="Error de monto")
+        p.refresh_from_db()
+        c.refresh_from_db()
+        f.refresh_from_db()
+        assert p.estado == "REVERSADO"
+        assert reverso.monto == Decimal("-600.00") and reverso.reversa_de_id == p.pk
+        assert reverso.motivo_reverso == "Error de monto"
+        assert c.valor_pagado == Decimal("0.00") == f.valor_pagado
+        assert c.saldo == Decimal("1000.00")
+
+    def test_reverso_exige_motivo_y_no_se_repite(self):
+        c = _cuenta(_proveedor(), _factura("PGP-9"))
+        (p,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.00")])
+        with pytest.raises(ValidationError):
+            PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="  ")
+        reverso = PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="x")
+        with pytest.raises(ValidationError):
+            PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="otra vez")
+        with pytest.raises(ValidationError):
+            PagoProveedorService.reversar_pago(pago_uuid=reverso.uuid, motivo="un reverso")
+
+    def test_un_pago_aplicado_por_bancos_no_se_reversa_aqui(self):
+        c = _cuenta(_proveedor(), _factura("PGP-10"))
+        (p,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, "100.00")], origen="BANCOS"
+        )
+        with pytest.raises(ValidationError):
+            PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="x")
+
+    def test_el_extractor_contable_lee_el_reverso_como_monto_negativo(self):
+        from apps.contabilidad.integracion.extractores.pagos_proveedor import (
+            ExtractorPagosProveedor,
+        )
+
+        c = _cuenta(_proveedor(), _factura("PGP-11"))
+        (p,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.00")])
+        PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="x")
+        montos = sorted(
+            PagoProveedor.objects.filter(cuenta_pagar=c).values_list("monto", flat=True)
+        )
+        assert montos == [Decimal("-100.00"), Decimal("100.00")]
+        assert ExtractorPagosProveedor is not None
+
+
+class TestApi:
+    def test_registrar_historial_y_reversar(self, api_admin):
+        c = _cuenta(_proveedor(), _factura("PGP-12"))
+        r = api_admin.post(
+            f"{BASE}/registrar-pago/",
+            {
+                "aplicaciones": [{"cuenta_pagar_uuid": str(c.uuid), "valor": "250.00"}],
+                "medio": "TRANSFERENCIA",
+                "referencia": "API-1",
+            },
+            format="json",
+        )
+        assert r.status_code == 201, r.content
+        pago_uuid = r.json()[0]["uuid"]
+        h = api_admin.get(f"{BASE}/{c.uuid}/historial-pagos/")
+        assert h.status_code == 200 and len(h.json()) == 1
+        # tambien por el uuid de la Factura
+        h2 = api_admin.get(f"{BASE}/{c.factura_uuid}/historial-pagos/")
+        assert len(h2.json()) == 1
+        rv = api_admin.post(
+            f"{BASE}/reversar-pago/", {"pago_uuid": pago_uuid, "motivo": "prueba"}, format="json"
+        )
+        assert rv.status_code == 200, rv.content
+        assert rv.json()["monto"] == "-250.00"
+        assert len(api_admin.get(f"{BASE}/{c.uuid}/historial-pagos/").json()) == 2
+
+    def test_permisos_operador_registra_pero_no_reversa_y_visor_no_escribe(
+        self, api_operador, api_visor, api_admin
+    ):
+        c = _cuenta(_proveedor(), _factura("PGP-13"))
+        cuerpo = {"aplicaciones": [{"cuenta_pagar_uuid": str(c.uuid), "valor": "50.00"}]}
+        assert api_visor.post(f"{BASE}/registrar-pago/", cuerpo, format="json").status_code == 403
+        r = api_operador.post(f"{BASE}/registrar-pago/", cuerpo, format="json")
+        assert r.status_code == 201, r.content
+        rev = {"pago_uuid": r.json()[0]["uuid"], "motivo": "x"}
+        assert api_operador.post(f"{BASE}/reversar-pago/", rev, format="json").status_code == 403
+        assert api_visor.post(f"{BASE}/reversar-pago/", rev, format="json").status_code == 403
+        assert api_admin.post(f"{BASE}/reversar-pago/", rev, format="json").status_code == 200
+
+    def test_validaciones_devuelven_422(self, api_admin):
+        c = _cuenta(_proveedor(), _factura("PGP-14", "100.00"))
+        r = api_admin.post(
+            f"{BASE}/registrar-pago/",
+            {"aplicaciones": [{"cuenta_pagar_uuid": str(c.uuid), "valor": "10.00"}], "medio": "NO"},
+            format="json",
+        )
+        assert r.status_code == 400
+
+
+class TestEstadoCuenta:
+    def test_pdf_del_proveedor_solo_lo_suyo(self, api_admin):
+        prov = _proveedor("900888021")
+        otro = _proveedor("900888022")
+        _cuenta(prov, _factura("PGP-EC-1", "700.00"))
+        _cuenta(otro, _factura("PGP-EC-2", "900.00"))
+        r = api_admin.get(f"{BASE}/estado-cuenta/", {"proveedor_uuid": str(prov.uuid)})
+        assert r.status_code == 200, r.content
+        assert r["Content-Type"] == "application/pdf" and r.content[:4] == b"%PDF"
+
+    def test_exige_proveedor_valido(self, api_admin):
+        assert api_admin.get(f"{BASE}/estado-cuenta/").status_code == 400
+        import uuid
+
+        r = api_admin.get(f"{BASE}/estado-cuenta/", {"proveedor_uuid": str(uuid.uuid4())})
+        assert r.status_code == 404

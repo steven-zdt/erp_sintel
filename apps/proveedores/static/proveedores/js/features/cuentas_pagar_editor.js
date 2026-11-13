@@ -75,11 +75,20 @@
   /**
    * Guarda un abono por API
    */
-  async function registrarAbono(uuid, monto, observaciones, btn) {
+  async function registrarAbono(uuid, monto, observaciones, btn, extra) {
     if (!uuid) return;
     if (btn) btn.disabled = true;
 
-    const url = `${API_URL}${uuid}/registrar-abono/`;
+    // Pago con detalle (medio, referencia, fecha): una aplicacion a esta factura (mismo servicio
+    // que el pago de varias facturas). El abono simple `registrar-abono/` sigue para otros clientes.
+    const url = `${API_URL}registrar-pago/`;
+    const cuerpo = {
+      aplicaciones: [{ cuenta_pagar_uuid: uuid, valor: (parseFloat(monto) || 0).toFixed(2) }],
+      observaciones: observaciones || ''
+    };
+    if (extra && extra.medio) cuerpo.medio = extra.medio;
+    if (extra && extra.referencia) cuerpo.referencia = extra.referencia;
+    if (extra && extra.fecha) cuerpo.fecha = extra.fecha;
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -87,10 +96,7 @@
           'Content-Type': 'application/json',
           'X-CSRFToken': w.Sintel?.CSRFToken || d.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
         },
-        body: JSON.stringify({
-          monto: parseFloat(monto) || 0,
-          observaciones: observaciones || ''
-        })
+        body: JSON.stringify(cuerpo)
       });
 
       const data = await response.json();
@@ -118,9 +124,9 @@
       } else {
         if (btn) btn.disabled = false;
         if (w.UIManager?.notifyError) {
-          w.UIManager.notifyError(data.error || "Error al registrar abono.");
+          w.UIManager.notifyError(mensajeError(data, "Error al registrar abono."));
         } else {
-          alert(data.error || "Error al registrar abono.");
+          alert(mensajeError(data, "Error al registrar abono."));
         }
       }
     } catch (err) {
@@ -129,6 +135,99 @@
       if (w.UIManager?.notifyError) {
         w.UIManager.notifyError("Error de conexion de red.");
       }
+    }
+  }
+
+  /** Aplana el cuerpo de error de la API (detail / error / errores por campo) en un texto. */
+  function mensajeError(data, respaldo) {
+    if (!data) return respaldo;
+    if (typeof data === 'string') return data;
+    if (data.error) return mensajeError(data.error, respaldo);
+    if (data.detail) return mensajeError(data.detail, respaldo);
+    const partes = [];
+    Object.keys(data).forEach(function (k) {
+      const v = data[k];
+      partes.push(Array.isArray(v) ? v.join(' ') : String(v));
+    });
+    return partes.join(' ') || respaldo;
+  }
+
+  const fmtCOP = function (v) {
+    return '$' + Math.round(Number(v) || 0).toLocaleString('es-CO');
+  };
+
+  /** Pinta el historial de pagos de la factura (textContent: nunca innerHTML con datos del servidor). */
+  async function cargarHistorialPagos() {
+    const cont = d.querySelector('#historial-pagos-cuentas-pagar');
+    if (!cont) return;
+    try {
+      const r = await fetch(`${API_URL}${cont.dataset.cxpUuid}/historial-pagos/`, {
+        headers: { Accept: 'application/json' }
+      });
+      const filas = await r.json();
+      cont.textContent = '';
+      if (!r.ok || !Array.isArray(filas) || !filas.length) {
+        const vacio = d.createElement('span');
+        vacio.className = 'text-muted';
+        vacio.textContent = 'Aún no hay pagos registrados.';
+        cont.appendChild(vacio);
+        return;
+      }
+      const esAdmin = cont.dataset.rol === 'ADMIN';
+      filas.forEach(function (p) {
+        const fila = d.createElement('div');
+        fila.className = 'd-flex justify-content-between align-items-start border-bottom py-2 gap-2';
+        const info = d.createElement('div');
+        const esReverso = Number(p.monto) < 0;
+        const linea1 = d.createElement('div');
+        linea1.className = esReverso ? 'text-danger fw-semibold' : 'fw-semibold';
+        linea1.textContent = `${p.fecha} · ${fmtCOP(p.monto)}${esReverso ? ' (reverso)' : ''}${p.estado === 'REVERSADO' ? ' · reversado' : ''}`;
+        const linea2 = d.createElement('div');
+        linea2.className = 'text-muted';
+        const medio = [p.medio, p.referencia].filter(Boolean).join(' ');
+        linea2.textContent = [medio, p.registrado_por_nombre, p.motivo_reverso].filter(Boolean).join(' · ') || '—';
+        info.appendChild(linea1);
+        info.appendChild(linea2);
+        fila.appendChild(info);
+        if (esAdmin && !esReverso && p.estado === 'CONFIRMADO' && p.origen !== 'BANCOS') {
+          const b = d.createElement('button');
+          b.type = 'button';
+          b.className = 'btn btn-sm btn-outline-danger btn-reversar-pago-cxp flex-shrink-0';
+          b.dataset.pagoUuid = p.uuid;
+          b.textContent = 'Reversar';
+          fila.appendChild(b);
+        }
+        cont.appendChild(fila);
+      });
+    } catch (err) {
+      console.error(`${MOD} Error cargando historial:`, err);
+      cont.textContent = 'No se pudo cargar el historial.';
+    }
+  }
+
+  async function reversarPago(pagoUuid) {
+    const motivo = (w.prompt('Motivo del reverso (obligatorio):') || '').trim();
+    if (!motivo) return;
+    try {
+      const r = await fetch(`${API_URL}reversar-pago/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf() },
+        body: JSON.stringify({ pago_uuid: pagoUuid, motivo: motivo })
+      });
+      const data = await r.json().catch(function () { return {}; });
+      if (r.ok) {
+        w.UIManager?.notifySuccess?.('Pago reversado: la factura volvió a quedar con saldo.');
+        w.Sintel.Proveedores.CuentasPagarList?.refresh?.();
+        const el = d.querySelector(`${CONTAINER_ID} .offcanvas`);
+        if (el) {
+          w.UIManager?.handleOffcanvas ? w.UIManager.handleOffcanvas(el, 'hide') : bootstrap.Offcanvas.getInstance(el)?.hide();
+        }
+      } else {
+        w.UIManager?.notifyError?.(mensajeError(data, 'No se pudo reversar el pago.'));
+      }
+    } catch (err) {
+      console.error(`${MOD} Error de red:`, err);
+      w.UIManager?.notifyError?.('Error de conexion de red.');
     }
   }
 
@@ -285,8 +384,19 @@
 
         if (inputMonto && uuid) {
           if (!form.reportValidity()) return;
-          registrarAbono(uuid, inputMonto.value, inputObservaciones ? inputObservaciones.value : '', btnGuardarAbono);
+          registrarAbono(uuid, inputMonto.value, inputObservaciones ? inputObservaciones.value : '', btnGuardarAbono, {
+            medio: form.querySelector('#medio_abono_cuentas_pagar')?.value || '',
+            referencia: form.querySelector('#referencia_abono_cuentas_pagar')?.value || '',
+            fecha: form.querySelector('#fecha_abono_cuentas_pagar')?.value || ''
+          });
         }
+      }
+
+      // Reversar un pago del historial (solo ADMIN; el servidor lo vuelve a exigir)
+      const btnReversar = e.target.closest('.btn-reversar-pago-cxp');
+      if (btnReversar && btnReversar.dataset.pagoUuid) {
+        e.preventDefault();
+        reversarPago(btnReversar.dataset.pagoUuid);
       }
     });
 
@@ -297,6 +407,7 @@
       if (!target || ('#' + target.id) !== CONTAINER_ID) return;
       const offcanvasEl = target.querySelector('.offcanvas');
       if (!offcanvasEl) return;
+      cargarHistorialPagos();
       if (w.UIManager?.handleOffcanvas) {
         w.UIManager.handleOffcanvas(offcanvasEl, 'show');
       } else {

@@ -42,6 +42,10 @@ def _limpiar():
             normalized_data__razon_social__startswith=TAG
         ),
         lambda: _m("proveedores.ProveedorImportBatch").filter(filename__startswith=TAG),
+        # primero los reversos (PROTECT de reversa_de), luego el resto de los pagos
+        lambda: _m("proveedores.PagoProveedor").filter(
+            cuenta_pagar__proveedor__razon_social__startswith=TAG, reversa_de__isnull=False
+        ),
         lambda: _m("proveedores.PagoProveedor").filter(
             cuenta_pagar__proveedor__razon_social__startswith=TAG
         ),
@@ -459,6 +463,54 @@ def run(ctx):
     r = api("POST", f"{CXP}zz/registrar-abono/", admin, json={"monto": "1"})
     chk("abono a uuid basura: sin 5xx", r.status_code < 500, f"{r.status_code}")
 
+    # pago con detalle (paridad con Cartera): registrar-pago -> historial -> reverso -> estado de cuenta
+    r = api("POST", CXP, admin, json={**ob, "numero_factura": f"{TAG}-OB9", "valor_total": "500000"})
+    pg_uuid = _json(r).get("uuid")
+    chk("crear cxp para pago con detalle -> 201", r.status_code == 201 and pg_uuid, f"{r.status_code}")
+    RP = f"{CXP}registrar-pago/"
+    cuerpo_pago = {
+        "aplicaciones": [{"cuenta_pagar_uuid": pg_uuid, "valor": "200000"}],
+        "medio": "TRANSFERENCIA",
+        "referencia": f"{TAG}-REF1",
+    }
+    chk("VISOR registrar-pago -> 403", api("POST", RP, visor, json=cuerpo_pago).status_code == 403)
+    for etiqueta, malo in (
+        ("sin aplicaciones", {"aplicaciones": []}),
+        ("medio invalido", {"medio": "TRUEQUE"}),
+        ("fecha futura", {"fecha": str(HOY + dt.timedelta(days=3))}),
+        ("excede el saldo", {"aplicaciones": [{"cuenta_pagar_uuid": pg_uuid, "valor": "500000.01"}]}),
+        ("uuid basura", {"aplicaciones": [{"cuenta_pagar_uuid": "zz", "valor": "1"}]}),
+    ):
+        r = api("POST", RP, admin, json={**cuerpo_pago, **malo})
+        chk(f"registrar-pago {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api("POST", RP, ctx.operador, json=cuerpo_pago)
+    pagos = _json(r) if r.status_code == 201 else []
+    chk("OPERADOR registrar-pago -> 201", r.status_code == 201 and len(pagos) == 1, f"{r.status_code} {r.text[:150]}")
+    pago_uuid = pagos[0]["uuid"] if pagos else CERO
+    r = api("POST", RP, admin, json=cuerpo_pago)
+    chk("misma referencia y medio -> 4xx (duplicado)", c4(r), f"{r.status_code}")
+    r = api("GET", f"{CXP}{pg_uuid}/historial-pagos/", visor)
+    chk("VISOR historial-pagos -> 200 con 1 pago", r.status_code == 200 and len(_json(r)) == 1, f"{r.status_code}")
+    RV = f"{CXP}reversar-pago/"
+    chk(
+        "OPERADOR reversar-pago -> 403",
+        api("POST", RV, ctx.operador, json={"pago_uuid": pago_uuid, "motivo": "x"}).status_code == 403,
+    )
+    chk("reversar sin motivo -> 4xx", c4(api("POST", RV, admin, json={"pago_uuid": pago_uuid, "motivo": ""})))
+    r = api("POST", RV, admin, json={"pago_uuid": pago_uuid, "motivo": "pago mal registrado"})
+    chk("ADMIN reversar-pago -> 200 monto negativo", r.status_code == 200 and str(_json(r).get("monto")).startswith("-200000"), f"{r.status_code} {r.text[:150]}")
+    r = api("POST", RV, admin, json={"pago_uuid": pago_uuid, "motivo": "otra vez"})
+    chk("reversar dos veces -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{CXP}{pg_uuid}/", admin)
+    chk("tras el reverso el saldo vuelve a 500000", str(_json(r).get("saldo")) in ("500000.00", "500000"), f"{r.status_code} {r.text[:120]}")
+    r = api("GET", f"{CXP}{pg_uuid}/historial-pagos/", admin)
+    chk("historial: pago REVERSADO + reverso", r.status_code == 200 and len(_json(r)) == 2, f"{r.status_code}")
+    r = api("GET", f"{CXP}estado-cuenta/?proveedor_uuid={pj_uuid}", admin)
+    chk("estado de cuenta PDF -> 200", r.status_code == 200 and r.content[:4] == b"%PDF", f"{r.status_code}")
+    chk("estado de cuenta sin proveedor -> 4xx", c4(api("GET", f"{CXP}estado-cuenta/", admin)))
+    r = api("DELETE", f"{CXP}{pg_uuid}/", admin)
+    chk("DELETE cxp con pagos reversados -> 4xx (conserva rastro)", c4(r), f"{r.status_code}")
+
     # listados cxp
     for ruta in (
         "",
@@ -703,9 +755,11 @@ def run(ctx):
         "la cxp sigue ahi",
         _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").exists(),
     )
-    _m("proveedores.PagoProveedor").filter(
-        cuenta_pagar__proveedor__numero_documento="963000001"
-    ).delete()
+    for solo_reversos in (True, False):  # los reversos primero (PROTECT de reversa_de)
+        _m("proveedores.PagoProveedor").filter(
+            cuenta_pagar__proveedor__numero_documento="963000001",
+            reversa_de__isnull=not solo_reversos,
+        ).delete()
     _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").delete()
     api("PATCH", f"{PRV}{pn_uuid}/", admin, json={"activo": False})
     r = api("DELETE", f"{PRV}{pn_uuid}/", admin)

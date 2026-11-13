@@ -642,8 +642,33 @@ class CuentasPagarBusinessService:
         origen: str = "MANUAL",
         contabilizar: bool = True,
     ):
+        """Abono simple (compatibilidad): devuelve la CxP. El detalle completo (medio, referencia,
+        reverso, historial) lo escribe `PagoProveedorService`; ambos pasan por `aplicar_abono`."""
+        cuenta, _pago = CuentasPagarBusinessService.aplicar_abono(
+            cuenta_pagar_uuid,
+            monto,
+            observaciones,
+            fecha=fecha,
+            origen=origen,
+            contabilizar=contabilizar,
+        )
+        return cuenta
+
+    @staticmethod
+    @transaction.atomic
+    def aplicar_abono(
+        cuenta_pagar_uuid: str,
+        monto,
+        observaciones: str,
+        fecha=None,
+        origen: str = "MANUAL",
+        contabilizar: bool = True,
+        detalle: dict | None = None,
+    ):
         """
-        Registra un abono sobre una factura en Cuentas por Pagar.
+        Registra un abono sobre una factura en Cuentas por Pagar. Devuelve `(cuenta, pago)`;
+        `detalle` son campos extra de `PagoProveedor` (medio, referencia, grupo, usuarios...) que
+        fija `PagoProveedorService` (paridad con `CarteraBusinessService.aplicar_abono`).
 
         Fase 2 de PLAN_SSOT_PAGOS_FACTURACION.md: con `factura_uuid`, la escritura real ocurre en
         `PagoFacturaService` (Factura.valor_pagado/estado_pago -- la autoridad real); esta fila de
@@ -716,16 +741,17 @@ class CuentasPagarBusinessService:
         # Se hace un save completo para asegurar que las validaciones y el calculo
         # dinamico de saldo y estado_pago de CuentasPagar.save() se ejecuten adecuadamente.
         cuenta_pagar_obj.save()
-        PagoProveedor.objects.create(
+        pago = PagoProveedor.objects.create(
             cuenta_pagar=cuenta_pagar_obj,
             fecha=fecha or timezone.localdate(),
             monto=monto_dec,
             origen=origen,
             observaciones=(observaciones or "")[:300],
             contabilizar=contabilizar,
+            **(detalle or {}),
         )
 
-        return cuenta_pagar_obj
+        return cuenta_pagar_obj, pago
 
     @staticmethod
     @transaction.atomic

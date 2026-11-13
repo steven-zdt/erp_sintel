@@ -21,6 +21,7 @@ from apps.core.ejercicios import pago_no_gestionado
 
 from ..models import (
     CuentasPagar,
+    PagoProveedor,
     Proveedor,
     ProveedorImportBatch,
     ProveedorImportRow,
@@ -501,6 +502,78 @@ class CuentasPagarAbonoSerializer(serializers.Serializer):
         help_text="Monto a abonar a la factura",
     )
     observaciones = serializers.CharField(required=False, allow_blank=True, default="")
+
+
+class PagoProveedorAplicacionInputSerializer(serializers.Serializer):
+    cuenta_pagar_uuid = serializers.UUIDField(
+        help_text="UUID de la Cuenta por Pagar o de la Factura de compra."
+    )
+    valor = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class RegistrarPagoProveedorSerializer(serializers.Serializer):
+    """Registro de un pago, aplicado a una o varias facturas de compra de un mismo proveedor."""
+
+    aplicaciones = PagoProveedorAplicacionInputSerializer(many=True, allow_empty=False)
+    fecha = serializers.DateField(required=False)
+    medio = serializers.ChoiceField(choices=PagoProveedor.MEDIOS, required=False, allow_blank=True)
+    referencia = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    observaciones = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    valor_total_pago = serializers.DecimalField(
+        max_digits=18, decimal_places=2, required=False, min_value=Decimal("0.01")
+    )
+
+
+class ReversarPagoProveedorSerializer(serializers.Serializer):
+    pago_uuid = serializers.UUIDField()
+    motivo = serializers.CharField(max_length=300)
+
+
+class PagoProveedorSerializer(serializers.ModelSerializer):
+    """Lectura del historial de pagos de una obligacion (aplicaciones y reversos)."""
+
+    factura = serializers.CharField(source="cuenta_pagar.numero_factura", read_only=True)
+    cuenta_pagar_uuid = serializers.UUIDField(source="cuenta_pagar.uuid", read_only=True)
+    registrado_por_nombre = serializers.SerializerMethodField()
+    confirmado_por_nombre = serializers.SerializerMethodField()
+    reversa_de_uuid = serializers.UUIDField(source="reversa_de.uuid", read_only=True, default=None)
+
+    class Meta:
+        model = PagoProveedor
+        fields = [
+            "uuid",
+            "cuenta_pagar_uuid",
+            "factura",
+            "fecha",
+            "monto",
+            "valor_total_pago",
+            "medio",
+            "referencia",
+            "origen",
+            "estado",
+            "grupo",
+            "observaciones",
+            "motivo_reverso",
+            "reversa_de_uuid",
+            "registrado_por_nombre",
+            "confirmado_por_nombre",
+            "confirmado_at",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    @staticmethod
+    def _nombre(perfil) -> str | None:
+        user = getattr(perfil, "user", None)
+        if user is None:
+            return None
+        return (user.get_full_name() or user.get_username()) or None
+
+    def get_registrado_por_nombre(self, obj) -> str | None:
+        return self._nombre(obj.registrado_por)
+
+    def get_confirmado_por_nombre(self, obj) -> str | None:
+        return self._nombre(obj.confirmado_por)
 
 
 # ==============================================================================

@@ -2,7 +2,8 @@ import logging
 from types import SimpleNamespace
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from drf_spectacular.utils import extend_schema
+from django.db.models import Q
+from drf_spectacular.utils import OpenApiParameter, extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -12,7 +13,7 @@ from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly
+from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole, IsOperadorOrAdmin
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.api.utils import render_template_safe
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
@@ -21,6 +22,7 @@ from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer,
 # debe tener referencias contables. Contabilidad es la unica propietaria.
 from apps.core.ejercicios import pagos_no_gestionados_activo
 from apps.core.rut_archivos import vincular as vincular_rut
+from apps.perfil.services.crud_service import PerfilCRUDService
 from apps.proveedores.api.import_mixin import ProveedorImportMixin
 from apps.proveedores.api.serializers import (
     CuentasPagarAbonoSerializer,
@@ -29,13 +31,16 @@ from apps.proveedores.api.serializers import (
     CuentasPagarPagarLoteSerializer,
     DesdeRutProveedorSerializer,
     FacturaCxPListSerializer,
+    PagoProveedorSerializer,
     ProveedorDetailSerializer,
     ProveedorEntradaSerializer,
     ProveedorListSerializer,
+    RegistrarPagoProveedorSerializer,
     RepresentanteDetailSerializer,
     RepresentanteListSerializer,
+    ReversarPagoProveedorSerializer,
 )
-from apps.proveedores.models import CuentasPagar, Proveedor, Representante
+from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor, Representante
 from apps.proveedores.services.api_mixins import (
     CuentasPagarServiceMixin,
     ProveedorServiceMixin,
@@ -651,6 +656,135 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         except Exception as exc:
             return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
 
+    @extend_schema(
+        request=RegistrarPagoProveedorSerializer,
+        responses={201: PagoProveedorSerializer(many=True)},
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="registrar-pago",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def registrar_pago(self, request):
+        """
+        POST /api/v1/proveedores/cuentas-pagar/registrar-pago/ -- registra un pago (ADMIN y
+        OPERADOR). Puede cubrir varias facturas del mismo proveedor; no admite excedente.
+        """
+        from apps.proveedores.services.pagos_proveedor_service import PagoProveedorService
+
+        serializer = RegistrarPagoProveedorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        datos = serializer.validated_data
+        pagos = PagoProveedorService.registrar_pago(
+            aplicaciones=[
+                {"cuenta_pagar_uuid": a["cuenta_pagar_uuid"], "valor": a["valor"]}
+                for a in datos["aplicaciones"]
+            ],
+            fecha=datos.get("fecha"),
+            medio=datos.get("medio", ""),
+            referencia=datos.get("referencia", ""),
+            observaciones=datos.get("observaciones", ""),
+            valor_total_pago=datos.get("valor_total_pago"),
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        pagos = PagoProveedor.objects.filter(pk__in=[p.pk for p in pagos]).select_related(
+            "cuenta_pagar", "registrado_por__user", "confirmado_por__user"
+        )
+        return Response(
+            PagoProveedorSerializer(pagos, many=True).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(
+        request=ReversarPagoProveedorSerializer, responses={200: PagoProveedorSerializer}
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="reversar-pago",
+        permission_classes=[IsAdminRole],
+    )
+    def reversar_pago(self, request):
+        """
+        POST /api/v1/proveedores/cuentas-pagar/reversar-pago/ -- solo ADMIN. Libera la factura
+        (saldo y estado se restauran); el pago queda REVERSADO y se conserva el rastro.
+        """
+        from apps.proveedores.services.pagos_proveedor_service import PagoProveedorService
+
+        serializer = ReversarPagoProveedorSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reverso = PagoProveedorService.reversar_pago(
+            pago_uuid=serializer.validated_data["pago_uuid"],
+            motivo=serializer.validated_data["motivo"],
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response(PagoProveedorSerializer(reverso).data)
+
+    @extend_schema(responses={200: PagoProveedorSerializer(many=True)})
+    @action(detail=True, methods=["get"], url_path="historial-pagos")
+    def historial_pagos(self, request, uuid=None):
+        """
+        GET /api/v1/proveedores/cuentas-pagar/{uuid}/historial-pagos/ -- pagos, aplicaciones y
+        reversos de una factura. `uuid` puede ser el de la CxP o el de la Factura de compra.
+        """
+        pagos = (
+            PagoProveedor.objects.filter(
+                Q(cuenta_pagar__uuid=uuid) | Q(cuenta_pagar__factura_uuid=uuid)
+            )
+            .select_related(
+                "cuenta_pagar", "reversa_de", "registrado_por__user", "confirmado_por__user"
+            )
+            .order_by("-fecha", "-id")
+        )
+        return Response(PagoProveedorSerializer(pagos, many=True).data)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter("proveedor_uuid", str, required=True),
+            OpenApiParameter("corte", str, description="Facturas emitidas hasta AAAA-MM-DD."),
+            OpenApiParameter("incluir_pagadas", bool),
+        ],
+        responses={(200, "application/pdf"): bytes},
+    )
+    @action(detail=False, methods=["get"], url_path="estado-cuenta")
+    def estado_cuenta(self, request):
+        """
+        GET .../cuentas-pagar/estado-cuenta/?proveedor_uuid=&corte=&incluir_pagadas= -- PDF con las
+        facturas de UN proveedor, armado con el mismo selector de la lista (mismas cifras).
+        """
+        import uuid as uuid_lib
+        from datetime import date
+
+        from django.http import HttpResponse
+
+        from apps.proveedores.services.estado_cuenta_service import EstadoCuentaProveedorService
+
+        try:
+            proveedor_uuid = uuid_lib.UUID(
+                (request.query_params.get("proveedor_uuid") or "").strip()
+            )
+        except ValueError:
+            raise DRFValidationError(
+                {"proveedor_uuid": ["Indique el proveedor (uuid valido)."]}
+            ) from None
+        proveedor = Proveedor.objects.filter(uuid=proveedor_uuid).first()
+        if proveedor is None:
+            raise NotFound("Proveedor no encontrado.")
+        corte = None
+        crudo = (request.query_params.get("corte") or "").strip()
+        if crudo:
+            try:
+                corte = date.fromisoformat(crudo)
+            except ValueError:
+                raise DRFValidationError({"corte": ["Fecha invalida (AAAA-MM-DD)."]}) from None
+        incluir_pagadas = request.query_params.get("incluir_pagadas") in ("1", "true", "True")
+        contenido = EstadoCuentaProveedorService.pdf(
+            proveedor=proveedor, corte=corte, incluir_pagadas=incluir_pagadas
+        )
+        respuesta = HttpResponse(contenido, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'inline; filename="estado-cuenta-{proveedor.uuid}.pdf"'
+        return respuesta
+
     @extend_schema(request=CuentasPagarPagarLoteSerializer, responses={200: dict})
     @action(detail=False, methods=["post"], url_path="pagar-lote")
     def pagar_lote(self, request, *args, **kwargs):
@@ -731,6 +865,11 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
                     saldo=fila.saldo,
                     estado_pago=mapa_a_cxp.get(fila.estado_pago, "SIN_PAGO"),
                     anulada=getattr(fila, "anulada", False),
+                    # Para el enlace al estado de cuenta; sin NIT que coincida exacto no se enlaza
+                    # (no se adivina el proveedor).
+                    proveedor_uuid=Proveedor.objects.filter(numero_documento=fila.emisor_nit)
+                    .values_list("uuid", flat=True)
+                    .first(),
                 )
 
         context = {
