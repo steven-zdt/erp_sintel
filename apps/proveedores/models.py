@@ -454,6 +454,7 @@ class PagoProveedor(BaseModel):
         ("LOTE", "Pago rapido (una o varias facturas)"),
         ("BANCOS", "Conciliacion bancaria"),
         ("CORREO", "Comprobante hallado en el correo"),
+        ("CAJA_MENOR", "Pago con el fondo de Caja Menor"),
     ]
     MEDIOS = [
         ("TRANSFERENCIA", "Transferencia"),
@@ -890,3 +891,127 @@ class SolicitudPagoProveedor(BaseModel):
 
     def __str__(self):
         return f"Solicitud de pago {self.total} a {self.proveedor_id} ({self.estado})"
+
+
+class FondoCajaMenor(BaseModel):
+    """
+    Fondo de Caja Menor de un mes (D-P7, decisiones del usuario 2026-11-13).
+
+    El monto lo fija la empresa al abrir el fondo (nunca un valor por defecto en codigo). El saldo no utilizado se
+    TRASLADA al mes siguiente: `saldo_inicial` es el efectivo contado en el arqueo del mes anterior y la entrega
+    de efectivo del mes es `monto_asignado - saldo_inicial`. Disponible = monto_asignado + reposiciones -
+    egresos aprobados. Lo registra el OPERADOR (custodio) y lo aprueba/arquea un ADMIN.
+    """
+
+    ESTADOS = [("ABIERTO", "Abierto"), ("CERRADO", "Cerrado (arqueado)")]
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    periodo = models.DateField(unique=True, help_text="Primer dia del mes del fondo.")
+    monto_asignado = models.DecimalField(max_digits=15, decimal_places=2)
+    saldo_inicial = models.DecimalField(
+        max_digits=15, decimal_places=2, default=0, help_text="Efectivo trasladado del arqueo del mes anterior."
+    )
+    tope_egreso = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text="Valor maximo de un egreso; vacio = sin tope (solo limita el saldo).",
+    )
+    custodio = models.ForeignKey("perfil.Perfil", on_delete=models.PROTECT, related_name="+")
+    estado = models.CharField(max_length=10, choices=ESTADOS, default="ABIERTO", db_index=True)
+    creado_por = models.ForeignKey("perfil.Perfil", on_delete=models.PROTECT, related_name="+")
+    # arqueo de cierre
+    efectivo_contado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    diferencia = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    explicacion_diferencia = models.CharField(max_length=300, blank=True, default="")
+    cerrado_por = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    cerrado_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = "Fondo de Caja Menor"
+        verbose_name_plural = "Fondos de Caja Menor"
+        ordering = ["-periodo"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(monto_asignado__gt=0), name="cajamenor_monto_positivo"),
+        ]
+
+    def __str__(self):
+        return f"Caja Menor {self.periodo:%Y-%m} ({self.estado})"
+
+
+class EgresoCajaMenor(BaseModel):
+    """Salida de efectivo del fondo, con soporte. Nace PENDIENTE (OPERADOR) o APROBADO (ADMIN)."""
+
+    ESTADOS = [
+        ("PENDIENTE", "Pendiente de aprobacion"),
+        ("APROBADO", "Aprobado"),
+        ("RECHAZADO", "Rechazado"),
+        ("ANULADO", "Anulado"),
+    ]
+    SOPORTES = [
+        ("FACTURA", "Factura"),
+        ("DOCUMENTO_EQUIVALENTE", "Documento equivalente"),
+        ("RECIBO", "Recibo o cuenta de cobro"),
+        ("OTRO", "Otro soporte"),
+    ]
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    fondo = models.ForeignKey(FondoCajaMenor, on_delete=models.PROTECT, related_name="egresos")
+    fecha = models.DateField()
+    valor = models.DecimalField(max_digits=15, decimal_places=2)
+    beneficiario = models.CharField(max_length=200)
+    concepto = models.CharField(max_length=300)
+    categoria = models.CharField(max_length=60, blank=True, default="")
+    soporte_tipo = models.CharField(max_length=25, choices=SOPORTES)
+    soporte_referencia = models.CharField(max_length=80)
+    cuenta_pagar = models.ForeignKey(
+        CuentasPagar,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="egresos_caja_menor",
+        help_text="Obligacion que se paga con este egreso (el pago queda en su historial, origen CAJA_MENOR).",
+    )
+    pago = models.OneToOneField(
+        PagoProveedor, on_delete=models.PROTECT, null=True, blank=True, related_name="egreso_caja_menor"
+    )
+    estado = models.CharField(max_length=10, choices=ESTADOS, default="PENDIENTE", db_index=True)
+    registrado_por = models.ForeignKey("perfil.Perfil", on_delete=models.PROTECT, related_name="+")
+    resuelto_por = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.PROTECT, null=True, blank=True, related_name="+"
+    )
+    resuelto_at = models.DateTimeField(null=True, blank=True)
+    motivo = models.CharField(max_length=300, blank=True, default="")
+
+    class Meta:
+        verbose_name = "Egreso de Caja Menor"
+        verbose_name_plural = "Egresos de Caja Menor"
+        ordering = ["-fecha", "-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(valor__gt=0), name="cajamenor_egreso_positivo"),
+        ]
+
+    def __str__(self):
+        return f"Egreso {self.valor} a {self.beneficiario} ({self.estado})"
+
+
+class ReposicionCajaMenor(BaseModel):
+    """Efectivo que un ADMIN entrega para restituir egresos YA aprobados (nunca se repone por rutina)."""
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    fondo = models.ForeignKey(FondoCajaMenor, on_delete=models.PROTECT, related_name="reposiciones")
+    fecha = models.DateField()
+    valor = models.DecimalField(max_digits=15, decimal_places=2)
+    nota = models.CharField(max_length=300, blank=True, default="")
+    registrado_por = models.ForeignKey("perfil.Perfil", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        verbose_name = "Reposicion de Caja Menor"
+        verbose_name_plural = "Reposiciones de Caja Menor"
+        ordering = ["-fecha", "-created_at"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(valor__gt=0), name="cajamenor_reposicion_positiva"),
+        ]

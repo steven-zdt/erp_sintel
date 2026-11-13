@@ -237,6 +237,8 @@ SPECTACULAR_SETTINGS = {
     # entre modelos: nombre explicito por modelo. Regenerar al migrar cada app
     # (script scratch de la sesion: introspeccion de choices por nombre de campo).
     "ENUM_NAME_OVERRIDES": {
+        "EstadoFondoCajaMenorEnum": "apps.proveedores.models.FondoCajaMenor.ESTADOS",
+        "EstadoEgresoCajaMenorEnum": "apps.proveedores.models.EgresoCajaMenor.ESTADOS",
         "EstadoActivoFijoEnum": "apps.inventario.models.ActivoFijo.Estado",
         "EstadoCorrelacionPropuestaEnum": "apps.bancos.models.CorrelacionPropuesta.Estado",
         "EstadoCorrelacionLoteEnum": "apps.bancos.models.CorrelacionLote.Estado",
