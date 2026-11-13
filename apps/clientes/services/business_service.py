@@ -23,6 +23,7 @@ from .crud_service import (
 from .plantilla_parametros import ReglasCliente
 from .plantilla_service import GobernanzaCliente, reglas_de_snapshot, resolver, snapshot
 from .selectors import CarteraSelector, ClienteSelector
+from .vencimiento import vence_para_cartera
 
 logger = logging.getLogger(__name__)
 
@@ -588,7 +589,9 @@ class CarteraBusinessService:
 
         cliente = None
         if factura.cliente_uuid:
-            cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).only("id").first()
+            cliente = (
+                Cliente.objects.filter(uuid=factura.cliente_uuid).only("id", "dias_credito").first()
+            )
         elif factura.receptor_nit and factura.receptor_razon_social:
             # La factura aun no esta ligada a un cliente (ingesta por XML/correo): se resuelve
             # por el NIT del receptor, o se crea con los datos de la factura.
@@ -605,7 +608,7 @@ class CarteraBusinessService:
             defaults={
                 "factura_uuid": factura.uuid,
                 "fecha_emision": fecha_emision or factura.payment_due_date,
-                "fecha_vencimiento": factura.payment_due_date or fecha_emision,
+                "fecha_vencimiento": vence_para_cartera(factura, cliente, fecha_emision),
                 "valor_total": factura.total,
             },
         )
@@ -867,7 +870,9 @@ class CarteraBusinessService:
 
         cartera = Cartera.objects.filter(factura_uuid=factura.uuid).first()
         if not cartera:
-            cliente = Cliente.objects.filter(uuid=factura.cliente_uuid).only("id").first()
+            cliente = (
+                Cliente.objects.filter(uuid=factura.cliente_uuid).only("id", "dias_credito").first()
+            )
             if not cliente:
                 return None
             hoy = fecha or tz.now().date()
@@ -877,7 +882,7 @@ class CarteraBusinessService:
                 numero_factura=factura.numero[:50],
                 factura_uuid=factura.uuid,
                 fecha_emision=fecha_emision or hoy,
-                fecha_vencimiento=factura.payment_due_date or hoy,
+                fecha_vencimiento=vence_para_cartera(factura, cliente, hoy),
                 valor_total=factura.total or Decimal("0"),
             )
 

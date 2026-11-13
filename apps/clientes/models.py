@@ -349,6 +349,16 @@ class Cartera(BaseModel):
     valor_pagado = models.DecimalField(
         max_digits=18, decimal_places=2, default=0, help_text="Monto pagado"
     )
+    # Retenciones que el cliente practico sobre la factura (ReteFuente, ReteICA, ReteIVA registradas en
+    # contabilidad.Retencion sobre la Factura de venta). No son plata que vaya a entrar: el saldo por cobrar
+    # es valor_total - valor_retenciones - valor_pagado. Se recalcula en save() desde la factura.
+    valor_retenciones = models.DecimalField(
+        max_digits=18,
+        decimal_places=2,
+        default=0,
+        editable=False,
+        help_text="Retenciones practicadas por el cliente sobre la factura",
+    )
     saldo = models.DecimalField(
         max_digits=18, decimal_places=2, default=0, editable=False, help_text="Saldo pendiente"
     )
@@ -381,13 +391,39 @@ class Cartera(BaseModel):
     def __str__(self):
         return f"Factura {self.numero_factura} - {self.cliente.razon_social} - {self.estado_pago}"
 
+    def retenciones_de_la_factura(self):
+        """Suma de las retenciones vigentes (no reversadas) registradas sobre la Factura de venta."""
+        from decimal import Decimal
+
+        if not self.factura_uuid:
+            return Decimal("0")
+        from apps.contabilidad.models import Retencion
+        from apps.facturas.models import Factura
+
+        factura_id = (
+            Factura.objects.filter(uuid=self.factura_uuid).values_list("id", flat=True).first()
+        )
+        if factura_id is None:
+            return Decimal("0")
+        total = Retencion.objects.filter(
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id=factura_id,
+            reversada=False,
+        ).aggregate(t=models.Sum("monto"))["t"]
+        return total or Decimal("0")
+
     def save(self, *args, **kwargs):
         from decimal import Decimal
 
         if self.valor_pagado is None or self.valor_pagado < Decimal("0"):
             self.valor_pagado = Decimal("0")
 
-        self.saldo = self.valor_total - self.valor_pagado
+        self.valor_retenciones = self.retenciones_de_la_factura()
+        self.saldo = self.valor_total - self.valor_retenciones - self.valor_pagado
+        update_fields = kwargs.get("update_fields")
+        if update_fields is not None and "saldo" in update_fields:
+            kwargs["update_fields"] = {*update_fields, "valor_retenciones"}
 
         if self.valor_pagado == Decimal("0"):
             self.estado_pago = "SIN_PAGO"

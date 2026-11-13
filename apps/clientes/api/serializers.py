@@ -366,6 +366,7 @@ class CarteraListSerializer(serializers.ModelSerializer):
             "fecha_vencimiento",
             "valor_total",
             "valor_pagado",
+            "valor_retenciones",
             "saldo",
             "estado_pago",
             "estado_pago_display",
@@ -481,6 +482,7 @@ class FacturaCxCListSerializer(serializers.Serializer):
     vencida = serializers.SerializerMethodField()
     valor_total = serializers.DecimalField(source="total", max_digits=15, decimal_places=2)
     valor_pagado = serializers.SerializerMethodField()
+    valor_retenciones = serializers.SerializerMethodField()
     saldo = serializers.SerializerMethodField()
     estado_pago = serializers.SerializerMethodField()
     estado_pago_display = serializers.SerializerMethodField()
@@ -564,6 +566,12 @@ class FacturaCxCListSerializer(serializers.Serializer):
         if cartera:
             return str(cartera["valor_pagado"])
         return str(obj.total) if obj.estado_pago == "PAGADA" else "0.00"
+
+    @extend_schema_field(serializers.DecimalField(max_digits=18, decimal_places=2))
+    def get_valor_retenciones(self, obj):
+        """Retenciones que el cliente practico sobre la factura (no es plata por cobrar)."""
+        cartera = self._cartera(obj)
+        return str(cartera.get("valor_retenciones") or "0.00") if cartera else "0.00"
 
     def get_saldo(self, obj):
         cartera = self._cartera(obj)

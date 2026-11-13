@@ -36,11 +36,15 @@
     };
 
     // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
-    const COP = (v) => (w.DOMUtils && typeof w.DOMUtils.formatCurrency === 'function')
-        ? w.DOMUtils.formatCurrency(parseFloat(v) || 0, { minimumFractionDigits: 0 })
-        : new Intl.NumberFormat('es-CO', {
-            style: 'currency', currency: 'COP', minimumFractionDigits: 0
-        }).format(parseFloat(v) || 0);
+    // En la lista de Cuentas por cobrar los montos van redondeados al peso, sin decimales (pedido del
+    // usuario 2026-11-11). Solo es presentacion: los calculos y la API conservan los centavos.
+    // Formato colombiano fijo, sin depender del navegador: miles con punto (550.550 = quinientos cincuenta
+    // mil quinientos cincuenta), sin decimales.
+    const COP = (v) => {
+        const n = Math.round(parseFloat(v) || 0);
+        const miles = String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        return (n < 0 ? '-$' : '$') + miles;
+    };
 
     // ── KPIs ─────────────────────────────────────────────────────────────────
     // Las tarjetas se pintan aqui (el endpoint ya entrega los numeros); las que llevan
@@ -200,19 +204,26 @@
     }
 
     const COLUMNS = [
-        { title: 'Cliente y factura', field: 'cliente_nombre', widthGrow: 3, minWidth: 170, formatter: fmtCliente },
-        { title: 'Vence', field: 'fecha_vencimiento', width: 125, formatter: fmtVence },
+        { title: 'Cliente y factura', field: 'cliente_nombre', width: 200, formatter: fmtCliente },
+        { title: 'Vence', field: 'fecha_vencimiento', width: 132, formatter: fmtVence },
         {
-            title: 'Total', field: 'valor_total', width: 100, hozAlign: 'right',
+            title: 'Total', field: 'valor_total', width: 104, hozAlign: 'right', headerHozAlign: 'right',
             formatter: (cell) => `<span class="erp-num">${COP(cell.getValue())}</span>`
         },
         {
-            title: 'Abonado', field: 'valor_pagado', width: 95, hozAlign: 'right',
-            formatter: (cell) => cell.getRow().getData().pago_no_gestionado ? '<span class="erp-num text-muted">—</span>'
-                : `<span class="erp-num text-muted">${COP(cell.getValue())}</span>`
+            title: 'Abonado', field: 'valor_pagado', width: 122, hozAlign: 'right', headerHozAlign: 'right',
+            formatter: (cell) => {
+                const row = cell.getRow().getData();
+                if (row.pago_no_gestionado) return '<span class="erp-num text-muted">—</span>';
+                // Retenciones que practico el cliente: no son plata por cobrar, se muestran aparte.
+                const ret = parseFloat(row.valor_retenciones) > 0
+                    ? `<div class="small text-muted" title="Retenciones practicadas por el cliente">ret. ${COP(row.valor_retenciones)}</div>`
+                    : '';
+                return `<span class="erp-num text-muted">${COP(cell.getValue())}</span>${ret}`;
+            }
         },
         {
-            title: 'Te deben', field: 'saldo', width: 105, hozAlign: 'right',
+            title: 'Te deben', field: 'saldo', width: 122, hozAlign: 'right', headerHozAlign: 'right',
             formatter: (cell) => {
                 const row = cell.getRow().getData();
                 if (row.pago_no_gestionado) return '<span class="erp-num text-muted">—</span>';
@@ -221,9 +232,9 @@
                     : `<span class="erp-num fw-bold" style="color:var(--erp-danger)">${COP(cell.getValue())}</span>`;
             }
         },
-        { title: 'Estado', field: 'estado_pago', width: 118, hozAlign: 'center', formatter: fmtEstado },
+        { title: 'Estado', field: 'estado_pago', width: 126, hozAlign: 'center', formatter: fmtEstado },
         { title: 'Último pago', field: 'fecha_ultimo_pago', width: 105, formatter: fmtUltimoPago },
-        { title: 'Acciones', field: 'uuid', width: 200, hozAlign: 'right', headerSort: false, frozen: true, formatter: fmtAcciones },
+        { title: 'Acciones', field: 'uuid', width: 192, hozAlign: 'right', headerSort: false, frozen: true, formatter: fmtAcciones },
     ];
 
     // Fecha del ultimo pago vigente; un cobro historico no trae la fecha real del comprobante.

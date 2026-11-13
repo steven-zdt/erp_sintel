@@ -36,8 +36,8 @@
 
   <h2>Resumen</h2>
   <table>
-    <tr><th class="r">Facturado</th><th class="r">Pagado</th><th class="r">Saldo pendiente</th><th class="r">De ese saldo, vencido</th></tr>
-    <tr><td class="r">{{ r.facturado }}</td><td class="r">{{ r.pagado }}</td><td class="r"><strong>{{ r.saldo }}</strong></td><td class="r mora">{{ r.vencido }}</td></tr>
+    <tr><th class="r">Facturado</th><th class="r">Retenido por el cliente</th><th class="r">Pagado</th><th class="r">Saldo pendiente</th><th class="r">De ese saldo, vencido</th></tr>
+    <tr><td class="r">{{ r.facturado }}</td><td class="r">{{ r.retenido }}</td><td class="r">{{ r.pagado }}</td><td class="r"><strong>{{ r.saldo }}</strong></td><td class="r mora">{{ r.vencido }}</td></tr>
   </table>
 
   <h2>Antigüedad del saldo</h2>
@@ -49,20 +49,20 @@
   <h2>Detalle de facturas</h2>
   <table repeat="1">
     <thead>
-    <tr><th>Factura</th><th>Emisión</th><th>Vence</th><th class="r">Días mora</th><th class="r">Valor</th><th class="r">Pagado</th><th class="r">Saldo</th><th>Estado</th><th>Último pago</th></tr>
+    <tr><th>Factura</th><th>Emisión</th><th>Vence</th><th class="r">Días mora</th><th class="r">Valor</th><th class="r">Retenido</th><th class="r">Pagado</th><th class="r">Saldo</th><th>Estado</th><th>Último pago</th></tr>
     </thead>
     {% for f in filas %}
     <tr>
       <td>{{ f.numero }}</td><td>{{ f.emision }}</td><td>{{ f.vence }}</td>
       <td class="r{% if f.dias %} mora{% endif %}">{{ f.dias }}</td>
-      <td class="r">{{ f.total }}</td><td class="r">{{ f.pagado }}</td><td class="r">{{ f.saldo }}</td>
+      <td class="r">{{ f.total }}</td><td class="r">{{ f.retenido }}</td><td class="r">{{ f.pagado }}</td><td class="r">{{ f.saldo }}</td>
       <td>{{ f.estado }}</td><td>{{ f.ultimo_pago }}</td>
     </tr>
     {% empty %}
-    <tr><td colspan="9">No hay facturas que cumplan los filtros.</td></tr>
+    <tr><td colspan="10">No hay facturas que cumplan los filtros.</td></tr>
     {% endfor %}
     {% if filas %}
-    <tr class="tot"><td colspan="4">Totales</td><td class="r">{{ r.facturado }}</td><td class="r">{{ r.pagado }}</td><td class="r">{{ r.saldo }}</td><td colspan="2"></td></tr>
+    <tr class="tot"><td colspan="4">Totales</td><td class="r">{{ r.facturado }}</td><td class="r">{{ r.retenido }}</td><td class="r">{{ r.pagado }}</td><td class="r">{{ r.saldo }}</td><td colspan="2"></td></tr>
     {% endif %}
   </table>
 

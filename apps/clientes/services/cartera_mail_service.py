@@ -118,6 +118,8 @@ class CarteraMailService:
             SoportePagoCorreo.objects.exclude(estado=SoportePagoCorreo.Estado.IGNORADO)
             .exclude(sentido="SALIDA")
             .exclude(uuid__in=usados)
+            # con movimiento en el extracto se registra desde Bancos (la autoridad del pago)
+            .filter(transaccion__isnull=True)
             .filter(Q(recibido_en__isnull=True) | Q(recibido_en__date__gte=cartera.fecha_emision))
         )
         salida = []
@@ -207,6 +209,11 @@ class CarteraMailService:
             raise ValidationError(
                 {"soporte_uuid": ["Este soporte es un pago saliente, no un cobro."]}
             )
+        # Bancos es la autoridad del pago (decision del usuario 2026-11-11): si el soporte ya tiene su
+        # movimiento en el extracto, el pago se registra desde Bancos, no desde el correo.
+        from apps.bancos.services.guard_doble_pago import validar_confirmacion_desde_correo
+
+        validar_confirmacion_desde_correo(soporte)
 
         if fecha:
             origen_fecha = "USUARIO"

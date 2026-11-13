@@ -61,6 +61,7 @@ class EstadoCuentaService:
         saldo_total = sum((_dec(f.get("saldo")) for f in gestionadas), CERO)
         return {
             "facturado": sum((_dec(f.get("valor_total")) for f in gestionadas), CERO),
+            "retenido": sum((_dec(f.get("valor_retenciones")) for f in gestionadas), CERO),
             "pagado": sum((_dec(f.get("valor_pagado")) for f in gestionadas), CERO),
             "saldo": saldo_total,
             "vencido": sum((v for k, v in tramos.items() if k != "Por vencer"), CERO),
@@ -83,6 +84,7 @@ class EstadoCuentaService:
             "incluir_pagadas": incluir_pagadas,
             "r": {
                 "facturado": _cop(r["facturado"]),
+                "retenido": _cop(r["retenido"]),
                 "pagado": _cop(r["pagado"]),
                 "saldo": _cop(r["saldo"]),
                 "vencido": _cop(r["vencido"]),
@@ -96,6 +98,7 @@ class EstadoCuentaService:
                     "vence": _fecha(_iso_a_fecha(f.get("fecha_vencimiento"))) or "—",
                     "dias": int(f.get("dias_atraso") or 0),
                     "total": _cop(f.get("valor_total")),
+                    "retenido": _cop(f.get("valor_retenciones")),
                     "pagado": _cop(f.get("valor_pagado")),
                     "saldo": "—" if f.get("pago_no_gestionado") else _cop(f.get("saldo")),
                     "estado": f.get("estado_pago_display") or "",

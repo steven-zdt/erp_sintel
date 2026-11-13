@@ -44,6 +44,16 @@ def vencimiento_efectivo(fecha_emision, payment_due_date, dias_credito):
     return None, None
 
 
+def vence_para_cartera(factura, cliente, respaldo):
+    """Vencimiento que se guarda al crear una fila de Cartera: la fecha de la factura o, si no trae,
+    emision + plazo del cliente (`Cliente.dias_credito`); `respaldo` si no se puede determinar.
+    Misma regla que la lista de Cartera (`vencimiento_efectivo`), para que no difieran."""
+    vence, _origen = vencimiento_efectivo(
+        factura.fecha_emision, factura.payment_due_date, getattr(cliente, "dias_credito", None)
+    )
+    return vence or respaldo
+
+
 def dias_de_atraso(vence, hoy=None):
     """Dias que lleva vencida (0 si aun no vence o no hay fecha)."""
     if not vence:

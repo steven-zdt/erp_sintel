@@ -1260,18 +1260,20 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
             # 2. Resolver cliente via UUID blando
             cliente = (
                 Cliente.objects.filter(uuid=factura.cliente_uuid)
-                .only("id", "uuid", "razon_social", "numero_documento")
+                .only("id", "uuid", "razon_social", "numero_documento", "dias_credito")
                 .first()
             )
 
             if cliente:
+                from apps.clientes.services.vencimiento import vence_para_cartera
+
                 hoy = tz.now().date()
                 cartera = Cartera.objects.create(
                     cliente=cliente,
                     numero_factura=factura.numero[:50],
                     factura_uuid=factura.uuid,
                     fecha_emision=(factura.fecha_emision.date() if factura.fecha_emision else hoy),
-                    fecha_vencimiento=(factura.payment_due_date or hoy),
+                    fecha_vencimiento=vence_para_cartera(factura, cliente, hoy),
                     valor_total=(factura.total or Decimal("0")),
                 )
 
