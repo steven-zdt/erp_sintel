@@ -119,6 +119,8 @@
         // DEUDA-31 (2026-10-09): aprobacion individual por empleado dentro
         // de un periodo, complementa PAGO_NOMINA (el periodo completo).
         PAGO_NOMINA_INDIVIDUAL: 'Nómina (individual)',
+        // D-P2 (2026-11-13): pago a proveedor registrado por un OPERADOR.
+        PAGO_PROVEEDOR: 'Pago a proveedor',
     };
 
     function renderTipoDocumento(value) {
@@ -233,6 +235,7 @@
         // nodo "PAGO_NOMINA" del DTO de ApprovalTraceService._trazabilidad_pago_nomina().
         PAGO_NOMINA: 'empleados',
         PAGO_NOMINA_INDIVIDUAL: 'empleados',
+        PAGO_PROVEEDOR: 'proveedores',
     };
 
     function renderNodo(node) {

@@ -151,11 +151,15 @@ def run(ctx):
     )
     chk(
         "aplicar sin confirmar -> 409",
-        api("POST", f"{EGR}propuestas/{uuid}/aplicar/", operador, json={}).status_code == 409,
+        api("POST", f"{EGR}propuestas/{uuid}/aplicar/", admin, json={}).status_code == 409,
     )
     r = api("POST", f"{EGR}propuestas/{uuid}/confirmar/", operador, json={})
     chk("OPERADOR confirmar -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
-    r = api("POST", f"{EGR}propuestas/{uuid}/aplicar/", operador, json={})
+    chk(
+        "OPERADOR aplicar -> 403 (D-P2: pagar a un proveedor lo aplica un ADMIN)",
+        api("POST", f"{EGR}propuestas/{uuid}/aplicar/", operador, json={}).status_code == 403,
+    )
+    r = api("POST", f"{EGR}propuestas/{uuid}/aplicar/", admin, json={})
     chk(
         "aplicar -> 200 APLICADA",
         r.status_code == 200 and _json(r).get("estado_aplicacion") == "APLICADA",
@@ -163,7 +167,7 @@ def run(ctx):
     )
     chk(
         "aplicar dos veces -> 409",
-        api("POST", f"{EGR}propuestas/{uuid}/aplicar/", operador, json={}).status_code == 409,
+        api("POST", f"{EGR}propuestas/{uuid}/aplicar/", admin, json={}).status_code == 409,
     )
     factura.refresh_from_db()
     chk("la factura queda pagada", factura.saldo == 0 and factura.estado_pago == "PAGADA")

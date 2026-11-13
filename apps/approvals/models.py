@@ -87,6 +87,9 @@ class SolicitudAprobacion(BaseModel):
         # (resolver/aprobar/rechazar/snapshot), enganchado en
         # TIPO_DOCUMENTO_REGISTRY de este mismo archivo mas abajo.
         PROYECTO_INICIO = "PROYECTO_INICIO", _("Inicio de Proyecto (Viabilidad)")
+        # D-P2 (2026-11-13): pago a proveedor registrado por un OPERADOR; `objeto_uuid` =
+        # proveedores.SolicitudPagoProveedor.uuid. Lo aprueba otro ADMIN y recien ahi se aplica.
+        PAGO_PROVEEDOR = "PAGO_PROVEEDOR", _("Pago a Proveedor")
 
     class Estado(models.TextChoices):
         PENDIENTE = "PENDIENTE", _("Pendiente")

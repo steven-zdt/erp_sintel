@@ -417,6 +417,36 @@ def _snapshot_proyecto_inicio(proyecto):
     return ProyectoInicioAprobacionService.snapshot_proyecto(proyecto)
 
 
+def _resolver_pago_proveedor(objeto_uuid):
+    from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+    return SolicitudPagoProveedorService.resolver(objeto_uuid)
+
+
+def _aprobar_pago_proveedor(objeto_uuid, usuario, observacion):
+    from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+    return SolicitudPagoProveedorService.aprobar_desde_centro(objeto_uuid, usuario, observacion)
+
+
+def _devolver_pago_proveedor(objeto_uuid, usuario, motivo):
+    from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+    return SolicitudPagoProveedorService.devolver_desde_centro(objeto_uuid, usuario, motivo)
+
+
+def _snapshot_pago_proveedor(solicitud):
+    from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+    return SolicitudPagoProveedorService.snapshot(solicitud)
+
+
+def _prioridad_pago_proveedor(solicitud):
+    from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+    return SolicitudPagoProveedorService.prioridad(solicitud)
+
+
 # PLAN_AJUSTE_CICLO_PROYECTOS_FASE_1_VIABILIDAD_APROBACION: extiende el
 # registry existente (sin tocar el modelo SolicitudAprobacion ni el resto
 # de este servicio, tal como preve el comentario de arriba) para el gate
@@ -469,6 +499,13 @@ TIPO_DOCUMENTO_REGISTRY = {
         "aprobar": _aprobar_proyecto_inicio,
         "devolver_para_correccion": _rechazar_proyecto_inicio,
         "snapshot": _snapshot_proyecto_inicio,
+    },
+    SolicitudAprobacion.TipoDocumento.PAGO_PROVEEDOR: {
+        "resolver": _resolver_pago_proveedor,
+        "aprobar": _aprobar_pago_proveedor,
+        "devolver_para_correccion": _devolver_pago_proveedor,
+        "snapshot": _snapshot_pago_proveedor,
+        "prioridad": _prioridad_pago_proveedor,
     },
 }
 

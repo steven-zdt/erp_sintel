@@ -223,7 +223,12 @@ class TestApi:
         c = _cuenta(_proveedor(), _factura("PGP-13"))
         cuerpo = {"aplicaciones": [{"cuenta_pagar_uuid": str(c.uuid), "valor": "50.00"}]}
         assert api_visor.post(f"{BASE}/registrar-pago/", cuerpo, format="json").status_code == 403
+        # D-P2: el OPERADOR pide el pago (202, pendiente de aprobacion) y no mueve el saldo
         r = api_operador.post(f"{BASE}/registrar-pago/", cuerpo, format="json")
+        assert r.status_code == 202, r.content
+        assert r.json()["estado"] == "PENDIENTE"
+        assert PagoProveedor.objects.filter(cuenta_pagar=c).count() == 0
+        r = api_admin.post(f"{BASE}/registrar-pago/", cuerpo, format="json")
         assert r.status_code == 201, r.content
         rev = {"pago_uuid": r.json()[0]["uuid"], "motivo": "x"}
         assert api_operador.post(f"{BASE}/reversar-pago/", rev, format="json").status_code == 403

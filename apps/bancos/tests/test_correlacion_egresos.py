@@ -331,9 +331,14 @@ class TestApi:
             api_operador.post(f"{BASE}/propuestas/{uuid}/confirmar/", {}, format="json").status_code
             == 200
         )
-        ap = api_operador.post(f"{BASE}/propuestas/{uuid}/aplicar/", {}, format="json")
+        # D-P2: aplicar la propuesta paga al proveedor -> solo un ADMIN (el OPERADOR confirma, no aplica)
+        assert (
+            api_operador.post(f"{BASE}/propuestas/{uuid}/aplicar/", {}, format="json").status_code
+            == 403
+        )
+        ap = api_admin.post(f"{BASE}/propuestas/{uuid}/aplicar/", {}, format="json")
         assert ap.status_code == 200 and ap.json()["estado_aplicacion"] == "APLICADA"
-        again = api_operador.post(f"{BASE}/propuestas/{uuid}/aplicar/", {}, format="json")
+        again = api_admin.post(f"{BASE}/propuestas/{uuid}/aplicar/", {}, format="json")
         assert again.status_code == 409
         detalle = api_visor.get(f"{BASE}/propuestas/{uuid}/")
         assert detalle.status_code == 200 and len(detalle.json()["historial"]) == 3

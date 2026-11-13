@@ -49,6 +49,17 @@ def _limpiar():
         lambda: _m("proveedores.PagoProveedor").filter(
             cuenta_pagar__proveedor__razon_social__startswith=TAG
         ),
+        lambda: _m("approvals.SolicitudAprobacion").filter(
+            tipo_documento="PAGO_PROVEEDOR",
+            objeto_uuid__in=list(
+                _m("proveedores.SolicitudPagoProveedor")
+                .filter(proveedor__razon_social__startswith=TAG)
+                .values_list("uuid", flat=True)
+            ),
+        ),
+        lambda: _m("proveedores.SolicitudPagoProveedor").filter(
+            proveedor__razon_social__startswith=TAG
+        ),
         lambda: _m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG),
         lambda: _m("proveedores.Representante").filter(proveedor__razon_social__startswith=TAG),
         lambda: _m("contabilidad.ConfiguracionRetenciones").filter(nit_tercero__startswith="963"),
@@ -492,10 +503,33 @@ def run(ctx):
     ):
         r = api("POST", RP, admin, json={**cuerpo_pago, **malo})
         chk(f"registrar-pago {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    # D-P2: el OPERADOR pide el pago (202, pendiente de aprobacion): no mueve saldos y se puede retirar
     r = api("POST", RP, ctx.operador, json=cuerpo_pago)
+    sol = _json(r) if r.status_code == 202 else {}
+    chk(
+        "OPERADOR registrar-pago -> 202 PENDIENTE",
+        r.status_code == 202 and sol.get("estado") == "PENDIENTE",
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("GET", f"{CXP}{pg_uuid}/historial-pagos/", visor)
+    chk("la solicitud pendiente no crea pago", r.status_code == 200 and len(_json(r)) == 0)
+    r = api("POST", RP, ctx.operador, json={**cuerpo_pago, "referencia": f"{TAG}-REF1B"})
+    chk("segunda solicitud de la misma factura -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    chk(
+        "VISOR cancelar solicitud -> 403",
+        api("POST", f"{CXP}solicitudes-pago/{sol.get('uuid', CERO)}/cancelar/", visor).status_code
+        == 403,
+    )
+    r = api("POST", f"{CXP}solicitudes-pago/{sol.get('uuid', CERO)}/cancelar/", ctx.operador)
+    chk(
+        "OPERADOR cancela su solicitud -> 200 CANCELADA",
+        r.status_code == 200 and _json(r).get("estado") == "CANCELADA",
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("POST", RP, admin, json=cuerpo_pago)
     pagos = _json(r) if r.status_code == 201 else []
     chk(
-        "OPERADOR registrar-pago -> 201",
+        "ADMIN registrar-pago -> 201",
         r.status_code == 201 and len(pagos) == 1,
         f"{r.status_code} {r.text[:150]}",
     )

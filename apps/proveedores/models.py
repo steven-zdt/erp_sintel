@@ -832,3 +832,61 @@ class ProveedorImportRow(BaseModel):
 
     def __str__(self):
         return f"ProveedorImportRow(batch={self.batch_id}, row={self.row_number}, status={self.status})"
+
+
+class SolicitudPagoProveedor(BaseModel):
+    """
+    Pago a proveedor registrado por un OPERADOR que espera la aprobacion de un ADMIN (D-P2, decision del usuario
+    2026-11-13: "Operador registra, Admin aprueba").
+
+    Mientras esta PENDIENTE no existe ningun `PagoProveedor`: no baja el saldo ni genera asiento. Guarda lo que
+    el OPERADOR pidio (`datos`); al aprobar el Centro de Aprobaciones (otro ADMIN, nunca quien lo registro) se
+    aplica con `PagoProveedorService.registrar_pago` / `CxpMailService.confirmar` y queda `APLICADA`.
+    """
+
+    ESTADOS = [
+        ("PENDIENTE", "Pendiente de aprobacion"),
+        ("APLICADA", "Aprobada y aplicada"),
+        ("DEVUELTA", "Devuelta para correccion"),
+        ("CANCELADA", "Cancelada"),
+    ]
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    proveedor = models.ForeignKey(
+        Proveedor, on_delete=models.PROTECT, related_name="solicitudes_pago"
+    )
+    estado = models.CharField(max_length=10, choices=ESTADOS, default="PENDIENTE", db_index=True)
+    total = models.DecimalField(max_digits=15, decimal_places=2)
+    datos = models.JSONField(
+        default=dict,
+        help_text="aplicaciones, fecha, medio, referencia, observaciones, valor_total_pago, transaccion_uuid, soporte_uuid.",
+    )
+    soporte_correo_uuid = models.UUIDField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="Comprobante del correo que reserva (si lo hay).",
+    )
+    solicitante = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.PROTECT, related_name="solicitudes_pago_proveedor"
+    )
+    resuelto_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="+",
+    )
+    resuelto_at = models.DateTimeField(null=True, blank=True)
+    motivo = models.CharField(max_length=300, blank=True, default="")
+    grupo_resultante = models.UUIDField(
+        null=True, blank=True, help_text="PagoProveedor.grupo creado al aprobar."
+    )
+
+    class Meta:
+        verbose_name = "Solicitud de pago a proveedor"
+        verbose_name_plural = "Solicitudes de pago a proveedor"
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Solicitud de pago {self.total} a {self.proveedor_id} ({self.estado})"

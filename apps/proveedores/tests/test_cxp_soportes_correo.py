@@ -92,7 +92,7 @@ def _confirmar(api, soporte, cuenta, valor="1000000", **extra):
     )
 
 
-def test_candidatos_solo_salida_ordenados_y_sin_cambiar_la_factura(api_operador):
+def test_candidatos_solo_salida_ordenados_y_sin_cambiar_la_factura(api_admin):
     c = _cuenta(_proveedor())
     bueno = _soporte()
     parcial = _soporte(
@@ -102,7 +102,7 @@ def test_candidatos_solo_salida_ordenados_y_sin_cambiar_la_factura(api_operador)
     _soporte(sha="d" * 64, sentido="ENTRADA")  # es un cobro
     _soporte(sha="f" * 64, sentido="")  # sentido desconocido: no se asume
     _soporte(sha="e" * 64, estado="IGNORADO")
-    resp = api_operador.get(f"{API}{c.uuid}/soportes-candidatos/")
+    resp = api_admin.get(f"{API}{c.uuid}/soportes-candidatos/")
     assert resp.status_code == 200, resp.content
     filas = resp.json()
     assert [f["uuid"] for f in filas] == [str(bueno.uuid), str(parcial.uuid)]
@@ -111,7 +111,7 @@ def test_candidatos_solo_salida_ordenados_y_sin_cambiar_la_factura(api_operador)
     assert c.valor_pagado == 0 and not PagoProveedor.objects.exists()
 
 
-def test_un_soporte_con_movimiento_en_el_extracto_no_es_candidato(api_operador):
+def test_un_soporte_con_movimiento_en_el_extracto_no_es_candidato(api_admin):
     c = _cuenta(_proveedor())
     cuenta = CuentaBancaria.objects.create(nombre="SOPCXP", banco="B", tipo="AHORROS", numero="S-1")
     extracto = ExtractoBancario.objects.create(
@@ -121,13 +121,13 @@ def test_un_soporte_con_movimiento_en_el_extracto_no_es_candidato(api_operador):
         extracto=extracto, fecha=dt.date(2026, 11, 10), descripcion="X", valor=-1000000, saldo=0
     )
     _soporte(transaccion=tx)
-    assert api_operador.get(f"{API}{c.uuid}/soportes-candidatos/").json() == []
+    assert api_admin.get(f"{API}{c.uuid}/soportes-candidatos/").json() == []
 
 
-def test_confirmar_deja_pago_correo_sin_respaldo_y_evidencia(api_operador):
+def test_confirmar_deja_pago_correo_sin_respaldo_y_evidencia(api_admin):
     c = _cuenta(_proveedor())
     s = _soporte()
-    resp = _confirmar(api_operador, s, c, medio="PSE")
+    resp = _confirmar(api_admin, s, c, medio="PSE")
     assert resp.status_code == 201, resp.content
     datos = resp.json()
     assert datos["fecha_efectiva_origen"] == "COMPROBANTE"
@@ -143,55 +143,55 @@ def test_confirmar_deja_pago_correo_sin_respaldo_y_evidencia(api_operador):
     assert ev.valor_pagado == Decimal("1000000.00")
 
 
-def test_sin_fecha_en_el_comprobante_se_usa_la_de_recepcion_del_correo(api_operador):
+def test_sin_fecha_en_el_comprobante_se_usa_la_de_recepcion_del_correo(api_admin):
     c = _cuenta(_proveedor())
     s = _soporte(fecha_pago=None)
-    resp = _confirmar(api_operador, s, c)
+    resp = _confirmar(api_admin, s, c)
     assert resp.status_code == 201, resp.content
     assert resp.json()["fecha_efectiva_origen"] == "CORREO"
 
 
-def test_la_fecha_indicada_por_el_usuario_manda(api_operador):
+def test_la_fecha_indicada_por_el_usuario_manda(api_admin):
     c = _cuenta(_proveedor())
     s = _soporte()
     fecha = str(timezone.localdate() - dt.timedelta(days=6))
-    resp = _confirmar(api_operador, s, c, fecha=fecha)
+    resp = _confirmar(api_admin, s, c, fecha=fecha)
     assert resp.status_code == 201, resp.content
     assert resp.json()["fecha_efectiva_origen"] == "USUARIO"
     assert resp.json()["fecha_efectiva"] == fecha
 
 
-def test_sin_ninguna_fecha_se_exige_indicarla(api_operador):
+def test_sin_ninguna_fecha_se_exige_indicarla(api_admin):
     c = _cuenta(_proveedor())
     s = _soporte(fecha_pago=None, recibido_en=None)
-    resp = _confirmar(api_operador, s, c)
+    resp = _confirmar(api_admin, s, c)
     assert 400 <= resp.status_code < 500 and "fecha" in resp.json()
     assert not PagoProveedor.objects.exists()
 
 
-def test_un_mismo_soporte_no_genera_dos_pagos(api_operador):
+def test_un_mismo_soporte_no_genera_dos_pagos(api_admin):
     prov = _proveedor()
     c1 = _cuenta(prov, "SPE-A")
     c2 = _cuenta(prov, "SPE-B")
     s = _soporte()
-    assert _confirmar(api_operador, s, c1).status_code == 201
-    resp = _confirmar(api_operador, s, c2)
+    assert _confirmar(api_admin, s, c1).status_code == 201
+    resp = _confirmar(api_admin, s, c2)
     assert 400 <= resp.status_code < 500
     assert PagoProveedor.objects.count() == 1
 
 
-def test_un_soporte_ignorado_o_de_entrada_no_se_confirma(api_operador):
+def test_un_soporte_ignorado_o_de_entrada_no_se_confirma(api_admin):
     c = _cuenta(_proveedor())
-    assert _confirmar(api_operador, _soporte(estado="IGNORADO"), c).status_code in (400, 422)
-    assert _confirmar(api_operador, _soporte(sha="b" * 64, sentido="ENTRADA"), c).status_code in (
+    assert _confirmar(api_admin, _soporte(estado="IGNORADO"), c).status_code in (400, 422)
+    assert _confirmar(api_admin, _soporte(sha="b" * 64, sentido="ENTRADA"), c).status_code in (
         400,
         422,
     )
-    assert _confirmar(api_operador, _soporte(sha="c" * 64, sentido=""), c).status_code in (400, 422)
+    assert _confirmar(api_admin, _soporte(sha="c" * 64, sentido=""), c).status_code in (400, 422)
     assert not PagoProveedor.objects.exists()
 
 
-def test_con_movimiento_en_el_extracto_se_registra_desde_bancos(api_operador):
+def test_con_movimiento_en_el_extracto_se_registra_desde_bancos(api_admin):
     c = _cuenta(_proveedor())
     cuenta = CuentaBancaria.objects.create(
         nombre="SOPCXP2", banco="B", tipo="AHORROS", numero="S-2"
@@ -202,18 +202,18 @@ def test_con_movimiento_en_el_extracto_se_registra_desde_bancos(api_operador):
     tx = TransaccionBancaria.objects.create(
         extracto=extracto, fecha=dt.date(2026, 11, 10), descripcion="X", valor=-1000000, saldo=0
     )
-    resp = _confirmar(api_operador, _soporte(transaccion=tx), c)
+    resp = _confirmar(api_admin, _soporte(transaccion=tx), c)
     assert 400 <= resp.status_code < 500
     assert "registrar_desde_bancos" in resp.content.decode()
     assert not PagoProveedor.objects.exists()
 
 
-def test_distribuye_un_soporte_entre_varias_facturas_del_mismo_proveedor(api_operador):
+def test_distribuye_un_soporte_entre_varias_facturas_del_mismo_proveedor(api_admin):
     prov = _proveedor()
     c1 = _cuenta(prov, "SPE-M1", "600000.00")
     c2 = _cuenta(prov, "SPE-M2", "400000.00")
     s = _soporte()
-    resp = api_operador.post(
+    resp = api_admin.post(
         f"{API}confirmar-soporte/",
         {
             "soporte_uuid": str(s.uuid),
@@ -250,18 +250,18 @@ def test_reversar_un_pago_por_correo_libera_el_soporte(api_admin):
     ]
 
 
-def test_pdf_del_soporte_y_enlace_en_el_historial(api_operador):
+def test_pdf_del_soporte_y_enlace_en_el_historial(api_admin):
     c = _cuenta(_proveedor())
     s = _soporte(fecha_pago=None)
-    _confirmar(api_operador, s, c, referencia="REF-PDF-1")
+    _confirmar(api_admin, s, c, referencia="REF-PDF-1")
     grupo = PagoProveedor.objects.get().grupo
-    resp = api_operador.get(f"{API}soportes-pago/{grupo}/pdf/")
+    resp = api_admin.get(f"{API}soportes-pago/{grupo}/pdf/")
     assert resp.status_code == 200 and resp["Content-Type"] == "application/pdf"
     assert resp.content.startswith(b"%PDF")
-    historial = api_operador.get(f"{API}{c.uuid}/historial-pagos/").json()
+    historial = api_admin.get(f"{API}{c.uuid}/historial-pagos/").json()
     assert historial[0]["soporte_pdf"].endswith(f"{grupo}/pdf/")
     assert (
-        api_operador.get(f"{API}soportes-pago/{'0' * 8}-0000-0000-0000-{'0' * 12}/pdf/").status_code
+        api_admin.get(f"{API}soportes-pago/{'0' * 8}-0000-0000-0000-{'0' * 12}/pdf/").status_code
         == 400
     )
 
@@ -289,7 +289,7 @@ def _buzon():
     )
 
 
-def test_el_adjunto_original_se_guarda_si_su_huella_coincide(api_operador):
+def test_el_adjunto_original_se_guarda_si_su_huella_coincide(api_admin):
     buzon = _buzon()
     c = _cuenta(_proveedor())
     s = _soporte(buzon_uuid=buzon.uuid)
@@ -299,11 +299,11 @@ def test_el_adjunto_original_se_guarda_si_su_huella_coincide(api_operador):
     assert ev.adjunto_estado == "NO_DISPONIBLE"
     ev = CxpMailService.archivar_adjunto(ev, cliente_imap=_ImapFalso(CONTENIDO))
     assert ev.adjunto_estado == "GUARDADO" and ev.adjunto_original.read() == CONTENIDO
-    resp = api_operador.get(f"{API}soportes-pago/{ev.grupo}/adjunto/")
+    resp = api_admin.get(f"{API}soportes-pago/{ev.grupo}/adjunto/")
     assert resp.status_code == 200 and b"".join(resp.streaming_content) == CONTENIDO
 
 
-def test_un_adjunto_con_otra_huella_no_se_guarda_y_una_falla_no_deshace_el_pago(api_operador):
+def test_un_adjunto_con_otra_huella_no_se_guarda_y_una_falla_no_deshace_el_pago(api_admin):
     class Roto(_ImapFalso):
         def connect(self, config):
             raise OSError("sin red")
@@ -317,7 +317,7 @@ def test_un_adjunto_con_otra_huella_no_se_guarda_y_una_falla_no_deshace_el_pago(
     )
     ev = CxpMailService.archivar_adjunto(ev, cliente_imap=_ImapFalso(b"otro contenido"))
     assert ev.adjunto_estado == "NO_DISPONIBLE" and not ev.adjunto_original
-    assert api_operador.get(f"{API}soportes-pago/{ev.grupo}/adjunto/").status_code == 404
+    assert api_admin.get(f"{API}soportes-pago/{ev.grupo}/adjunto/").status_code == 404
     c2 = _cuenta(prov, "SPE-R")
     ev2 = CxpMailService.confirmar(
         soporte_uuid=_soporte(sha="b" * 64, buzon_uuid=buzon.uuid).uuid,
@@ -329,7 +329,7 @@ def test_un_adjunto_con_otra_huella_no_se_guarda_y_una_falla_no_deshace_el_pago(
     assert c2.estado_pago == "PAGADA"
 
 
-def test_buscar_en_el_buzon_devuelve_resumen_y_candidatos(api_operador, monkeypatch):
+def test_buscar_en_el_buzon_devuelve_resumen_y_candidatos(api_admin, monkeypatch):
     from apps.bancos.services.soportes_correo_service import SoportesPagoCorreoService
 
     _buzon()
@@ -342,13 +342,13 @@ def test_buscar_en_el_buzon_devuelve_resumen_y_candidatos(api_operador, monkeypa
         return {"revisados": 4, "nuevos": 0, "ya_registrados": 4, "has_more": False}
 
     monkeypatch.setattr(SoportesPagoCorreoService, "buscar_en_buzon", staticmethod(falso))
-    resp = api_operador.post(f"{API}{c.uuid}/buscar-soportes/", {}, format="json")
+    resp = api_admin.post(f"{API}{c.uuid}/buscar-soportes/", {}, format="json")
     assert resp.status_code == 200, resp.content
     assert resp.json()["revisados"] == 4 and len(resp.json()["candidatos"]) == 1
     assert llamado["desde"] == c.fecha_emision
 
 
-def test_si_el_buzon_falla_responde_503(api_operador, monkeypatch):
+def test_si_el_buzon_falla_responde_503(api_admin, monkeypatch):
     from apps.bancos.services.soportes_correo_service import SoportesPagoCorreoService
 
     c = _cuenta(_proveedor())
@@ -357,7 +357,7 @@ def test_si_el_buzon_falla_responde_503(api_operador, monkeypatch):
         raise OSError("sin red")
 
     monkeypatch.setattr(SoportesPagoCorreoService, "buscar_en_buzon", staticmethod(roto))
-    resp = api_operador.post(f"{API}{c.uuid}/buscar-soportes/", {}, format="json")
+    resp = api_admin.post(f"{API}{c.uuid}/buscar-soportes/", {}, format="json")
     assert resp.status_code == 503
 
 

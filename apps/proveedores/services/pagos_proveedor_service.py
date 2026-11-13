@@ -46,6 +46,7 @@ class PagoProveedorService:
         contabilizar: bool = True,
         transaccion_uuid=None,
         soporte_correo_uuid=None,
+        confirmado_por=None,
     ) -> list[PagoProveedor]:
         """
         Registra un pago confirmado y lo aplica a una o varias obligaciones del MISMO proveedor.
@@ -116,7 +117,7 @@ class PagoProveedorService:
             "grupo": grupo,
             "valor_total_pago": total,
             "registrado_por": perfil,
-            "confirmado_por": perfil,
+            "confirmado_por": confirmado_por or perfil,
             "confirmado_at": timezone.now(),
             "soporte_correo_uuid": soporte_correo_uuid,
         }

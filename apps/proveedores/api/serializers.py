@@ -26,6 +26,7 @@ from ..models import (
     ProveedorImportBatch,
     ProveedorImportRow,
     Representante,
+    SolicitudPagoProveedor,
     SoportePagoProveedor,
 )
 from ..services import (
@@ -622,9 +623,13 @@ class CandidatoSoportePagoProveedorSerializer(serializers.Serializer):
 
 
 class BuscarSoportesPagoProveedorSerializer(serializers.Serializer):
-    desde = serializers.DateField(required=False, help_text="Por defecto, la emision de la factura.")
+    desde = serializers.DateField(
+        required=False, help_text="Por defecto, la emision de la factura."
+    )
     hasta = serializers.DateField(required=False)
-    buzon = serializers.UUIDField(required=False, help_text="Obligatorio si hay 2+ buzones activos.")
+    buzon = serializers.UUIDField(
+        required=False, help_text="Obligatorio si hay 2+ buzones activos."
+    )
 
 
 class ConfirmarSoportePagoProveedorSerializer(serializers.Serializer):
@@ -844,3 +849,19 @@ class ProveedorEntradaSerializer(ProveedorDetailSerializer):
 
     class Meta(ProveedorDetailSerializer.Meta):
         fields = (*ProveedorDetailSerializer.Meta.fields, "representante")
+
+
+class SolicitudPagoProveedorSerializer(serializers.ModelSerializer):
+    """Pago pedido por un OPERADOR que espera la aprobacion de un ADMIN (D-P2)."""
+
+    proveedor = serializers.CharField(source="proveedor.razon_social", read_only=True)
+    solicitante = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SolicitudPagoProveedor
+        fields = ["uuid", "estado", "total", "proveedor", "solicitante", "motivo", "created_at"]
+        read_only_fields = fields
+
+    def get_solicitante(self, obj) -> str:
+        user = getattr(obj.solicitante, "user", None)
+        return (user.get_full_name() or user.get_username()) if user else "—"

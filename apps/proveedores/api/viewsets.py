@@ -43,6 +43,7 @@ from apps.proveedores.api.serializers import (
     RepresentanteListSerializer,
     RespaldarPagoSerializer,
     ReversarPagoProveedorSerializer,
+    SolicitudPagoProveedorSerializer,
     SoportePagoProveedorSerializer,
 )
 from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor, Representante
@@ -663,7 +664,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
 
     @extend_schema(
         request=RegistrarPagoProveedorSerializer,
-        responses={201: PagoProveedorSerializer(many=True)},
+        responses={201: PagoProveedorSerializer(many=True), 202: SolicitudPagoProveedorSerializer},
     )
     @action(
         detail=False,
@@ -673,27 +674,36 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
     )
     def registrar_pago(self, request):
         """
-        POST /api/v1/proveedores/cuentas-pagar/registrar-pago/ -- registra un pago (ADMIN y
-        OPERADOR). Puede cubrir varias facturas del mismo proveedor; no admite excedente.
+        POST /api/v1/proveedores/cuentas-pagar/registrar-pago/ -- registra un pago. Puede cubrir varias
+        facturas del mismo proveedor; no admite excedente. D-P2: lo que registra un ADMIN se aplica
+        (201); lo que registra un OPERADOR queda pendiente en el Centro de Aprobaciones (202) y no
+        mueve saldos ni asientos hasta que otro ADMIN lo apruebe.
         """
-        from apps.proveedores.services.pagos_proveedor_service import PagoProveedorService
+        from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
 
         serializer = RegistrarPagoProveedorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         datos = serializer.validated_data
-        pagos = PagoProveedorService.registrar_pago(
-            aplicaciones=[
-                {"cuenta_pagar_uuid": a["cuenta_pagar_uuid"], "valor": a["valor"]}
-                for a in datos["aplicaciones"]
-            ],
-            fecha=datos.get("fecha"),
-            medio=datos.get("medio", ""),
-            referencia=datos.get("referencia", ""),
-            observaciones=datos.get("observaciones", ""),
-            valor_total_pago=datos.get("valor_total_pago"),
-            transaccion_uuid=datos.get("transaccion_uuid"),
+        resultado, pagos, _evidencia = SolicitudPagoProveedorService.registrar(
+            usuario=request.user,
             perfil=PerfilCRUDService.perfil_de(request.user),
+            datos={
+                "aplicaciones": [
+                    {"cuenta_pagar_uuid": a["cuenta_pagar_uuid"], "valor": a["valor"]}
+                    for a in datos["aplicaciones"]
+                ],
+                "fecha": datos.get("fecha"),
+                "medio": datos.get("medio", ""),
+                "referencia": datos.get("referencia", ""),
+                "observaciones": datos.get("observaciones", ""),
+                "valor_total_pago": datos.get("valor_total_pago"),
+                "transaccion_uuid": datos.get("transaccion_uuid"),
+            },
         )
+        if resultado == "PENDIENTE":
+            return Response(
+                SolicitudPagoProveedorSerializer(pagos).data, status=status.HTTP_202_ACCEPTED
+            )
         pagos = PagoProveedor.objects.filter(pk__in=[p.pk for p in pagos]).select_related(
             "cuenta_pagar", "registrado_por__user", "confirmado_por__user"
         )
@@ -726,9 +736,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         )
         return Response(PagoProveedorSerializer(reverso).data)
 
-    @extend_schema(
-        request=RespaldarPagoSerializer, responses={200: PagoProveedorSerializer}
-    )
+    @extend_schema(request=RespaldarPagoSerializer, responses={200: PagoProveedorSerializer})
     @action(
         detail=False,
         methods=["post"],
@@ -838,7 +846,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
 
     @extend_schema(
         request=ConfirmarSoportePagoProveedorSerializer,
-        responses={201: SoportePagoProveedorSerializer},
+        responses={201: SoportePagoProveedorSerializer, 202: SolicitudPagoProveedorSerializer},
     )
     @action(
         detail=False,
@@ -857,21 +865,50 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
         entrada = ConfirmarSoportePagoProveedorSerializer(data=request.data)
         entrada.is_valid(raise_exception=True)
         datos = entrada.validated_data
-        evidencia = CxpMailService.confirmar(
-            soporte_uuid=datos["soporte_uuid"],
-            aplicaciones=[
-                {"cuenta_pagar_uuid": a["cuenta_pagar_uuid"], "valor": a["valor"]}
-                for a in datos["aplicaciones"]
-            ],
-            fecha=datos.get("fecha"),
-            medio=datos.get("medio", ""),
-            referencia=datos.get("referencia", ""),
-            observaciones=datos.get("observaciones", ""),
+        from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+        resultado, solicitud, evidencia = SolicitudPagoProveedorService.registrar(
+            usuario=request.user,
             perfil=PerfilCRUDService.perfil_de(request.user),
+            datos={
+                "soporte_uuid": datos["soporte_uuid"],
+                "aplicaciones": [
+                    {"cuenta_pagar_uuid": a["cuenta_pagar_uuid"], "valor": a["valor"]}
+                    for a in datos["aplicaciones"]
+                ],
+                "fecha": datos.get("fecha"),
+                "medio": datos.get("medio", ""),
+                "referencia": datos.get("referencia", ""),
+                "observaciones": datos.get("observaciones", ""),
+            },
         )
+        if resultado == "PENDIENTE":
+            return Response(
+                SolicitudPagoProveedorSerializer(solicitud).data, status=status.HTTP_202_ACCEPTED
+            )
         # Fuera de la transaccion del pago: si el buzon no responde, el pago ya es valido.
         evidencia = CxpMailService.archivar_adjunto(evidencia)
-        return Response(SoportePagoProveedorSerializer(evidencia).data, status=status.HTTP_201_CREATED)
+        return Response(
+            SoportePagoProveedorSerializer(evidencia).data, status=status.HTTP_201_CREATED
+        )
+
+    @extend_schema(request=None, responses={200: SolicitudPagoProveedorSerializer})
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path=r"solicitudes-pago/(?P<solicitud_uuid>[0-9a-fA-F-]{36})/cancelar",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def cancelar_solicitud_pago(self, request, solicitud_uuid=None):
+        """POST .../solicitudes-pago/{uuid}/cancelar/ -- quien registro el pago (o un ADMIN) retira su solicitud."""
+        from apps.proveedores.services.solicitud_pago_service import SolicitudPagoProveedorService
+
+        solicitud = SolicitudPagoProveedorService.cancelar(
+            solicitud_uuid=solicitud_uuid,
+            usuario=request.user,
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response(SolicitudPagoProveedorSerializer(solicitud).data)
 
     @extend_schema(responses={(200, "application/pdf"): bytes})
     @action(

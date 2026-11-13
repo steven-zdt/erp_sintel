@@ -72,7 +72,39 @@ class ApprovalTraceService:
             return ApprovalTraceService._trazabilidad_pago_nomina(solicitud)
         if solicitud.tipo_documento == SolicitudAprobacion.TipoDocumento.PAGO_NOMINA_INDIVIDUAL:
             return ApprovalTraceService._trazabilidad_pago_nomina_individual(solicitud)
+        if solicitud.tipo_documento == SolicitudAprobacion.TipoDocumento.PAGO_PROVEEDOR:
+            return ApprovalTraceService._trazabilidad_pago_proveedor(solicitud)
         return _dto_vacio(solicitud)
+
+    @staticmethod
+    def _trazabilidad_pago_proveedor(solicitud: SolicitudAprobacion) -> dict:
+        """Solicitud de pago a proveedor: nodo del pago pedido y su valor (el detalle esta en el snapshot)."""
+        from apps.proveedores.models import SolicitudPagoProveedor
+
+        dto = _dto_vacio(solicitud)
+        pedido = (
+            SolicitudPagoProveedor.objects.filter(uuid=solicitud.objeto_uuid)
+            .select_related("proveedor")
+            .first()
+        )
+        if not pedido:
+            return dto
+        nodo = {
+            "tipo": "PAGO_PROVEEDOR",
+            "uuid": str(pedido.uuid),
+            "numero": f"Pago a {pedido.proveedor.razon_social}",
+            "estado": pedido.estado,
+            "valor": str(pedido.total),
+            "fecha": pedido.datos.get("fecha"),
+        }
+        dto["nodes"].append(nodo)
+        dto["origin"] = nodo
+        dto["financial_summary"] = {
+            "valor_pago": str(pedido.total),
+            "proveedor": pedido.proveedor.razon_social,
+            "facturas": len(pedido.datos.get("aplicaciones", [])),
+        }
+        return dto
 
     @staticmethod
     def _trazabilidad_orden_compra(solicitud: SolicitudAprobacion) -> dict:

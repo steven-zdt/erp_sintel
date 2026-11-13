@@ -29,7 +29,7 @@ from django.template.loader import render_to_string
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from ..models import PagoProveedor, SoportePagoProveedor
+from ..models import PagoProveedor, SolicitudPagoProveedor, SoportePagoProveedor
 from .business_service import CuentasPagarBusinessService
 from .pagos_proveedor_service import PagoProveedorService
 
@@ -64,12 +64,19 @@ def _fecha(valor) -> str:
 class CxpMailService:
     # ------------------------------------------------------------------ candidatos
     @staticmethod
-    def _ids_de_soportes_usados() -> set:
-        return set(
+    def _ids_de_soportes_usados(excluir_solicitud=None) -> set:
+        """Soportes que ya respaldan un pago vigente o que reserva una solicitud de pago pendiente de aprobacion."""
+        usados = set(
             PagoProveedor.objects.filter(
                 soporte_correo_uuid__isnull=False, estado="CONFIRMADO", monto__gt=0
             ).values_list("soporte_correo_uuid", flat=True)
         )
+        reservados = SolicitudPagoProveedor.objects.filter(
+            estado="PENDIENTE", soporte_correo_uuid__isnull=False
+        )
+        if excluir_solicitud:
+            reservados = reservados.exclude(uuid=excluir_solicitud)
+        return usados | set(reservados.values_list("soporte_correo_uuid", flat=True))
 
     @staticmethod
     def _puntuar(soporte, cuenta, proveedor) -> tuple[int, list[str], bool]:
@@ -200,6 +207,8 @@ class CxpMailService:
         referencia: str = "",
         observaciones: str = "",
         perfil=None,
+        confirmado_por=None,
+        solicitud_uuid=None,
     ) -> SoportePagoProveedor:
         """
         Confirma un soporte del correo: registra el pago (origen CORREO), congela la evidencia y devuelve
@@ -222,7 +231,7 @@ class CxpMailService:
                     ]
                 }
             )
-        if soporte.uuid in cls._ids_de_soportes_usados():
+        if soporte.uuid in cls._ids_de_soportes_usados(excluir_solicitud=solicitud_uuid):
             raise ValidationError(
                 {"soporte_uuid": ["Este soporte ya respalda un pago vigente: no se usa dos veces."]}
             )
@@ -252,6 +261,7 @@ class CxpMailService:
             origen="CORREO",
             soporte_correo_uuid=soporte.uuid,
             perfil=perfil,
+            confirmado_por=confirmado_por,
         )
         return SoportePagoProveedor.objects.create(
             grupo=pagos[0].grupo,
@@ -275,7 +285,7 @@ class CxpMailService:
             medio=pagos[0].medio,
             referencia=pagos[0].referencia,
             observaciones=observaciones[:300],
-            confirmado_por=perfil,
+            confirmado_por=confirmado_por or perfil,
             confirmado_at=timezone.now(),
             adjunto_estado="SIN_ADJUNTO" if not soporte.nombre_adjunto else "NO_DISPONIBLE",
         )

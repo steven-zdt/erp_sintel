@@ -105,10 +105,14 @@
 
       const data = await response.json();
       if (response.ok) {
+        // D-P2: un OPERADOR no aplica el pago, lo pide (202) y un ADMIN lo aprueba en el Centro de Aprobaciones.
+        const texto = response.status === 202
+          ? "Pago enviado a aprobación: no baja el saldo hasta que un ADMIN lo apruebe en el Centro de Aprobaciones."
+          : "Abono registrado correctamente.";
         if (w.UIManager?.notifySuccess) {
-          w.UIManager.notifySuccess("Abono registrado correctamente.");
+          w.UIManager.notifySuccess(texto);
         } else {
-          alert("Abono registrado correctamente.");
+          alert(texto);
         }
 
         // Refrescar tabla de Cuentas por Pagar

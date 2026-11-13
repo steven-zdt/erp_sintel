@@ -11,6 +11,10 @@ from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
+from apps.bancos.api.guardia_pago_proveedor import (
+    TIPOS_QUE_PAGAN_PROVEEDOR,
+    respuesta_si_no_es_admin,
+)
 from apps.bancos.api.serializers import (
     AnalizarExtractoInputSerializer,
     AprenderCuentasSerializer,
@@ -630,6 +634,10 @@ class TransaccionBancariaViewSet(
 
             serializer = MovimientoBancarioAplicacionSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
+            if serializer.validated_data.get("tipo_referencia") in TIPOS_QUE_PAGAN_PROVEEDOR:
+                denegado = respuesta_si_no_es_admin(request)
+                if denegado:
+                    return denegado
             aplicacion = self.service_crear_aplicacion(transaccion, serializer.validated_data)
             return Response(
                 MovimientoBancarioAplicacionSerializer(aplicacion).data,
@@ -683,6 +691,10 @@ class TransaccionBancariaViewSet(
             transaccion = self.get_object()
             serializer = AsignarPagoSerializer(data=request.data)
             serializer.is_valid(raise_exception=True)
+            if transaccion.valor < 0:  # una salida solo se aplica a facturas de compra / CxP
+                denegado = respuesta_si_no_es_admin(request)
+                if denegado:
+                    return denegado
 
             aplicaciones = self.service_asignar_pago_multiple(
                 transaccion,

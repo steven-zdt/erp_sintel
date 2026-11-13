@@ -22,7 +22,7 @@ from apps.bancos.services.correlacion_egresos_service import CorrelacionEgresosS
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
+from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdminOrReadOnly
 
 
 class EgresosEjecutarSerializer(serializers.Serializer):
@@ -188,7 +188,7 @@ class PropuestaPagoProveedorViewSet(ServiceErrorMixin, BaseModelViewSet):
     @extend_schema(
         request=EgresosRevisionSerializer, responses={200: PropuestaPagoProveedorDetalleSerializer}
     )
-    @action(detail=True, methods=["post"], url_path="aplicar")
+    @action(detail=True, methods=["post"], url_path="aplicar", permission_classes=[IsAdminRole])
     def aplicar(self, request, uuid=None):
         """Abona la CxP por el reparto de una propuesta CONFIRMADA (una sola vez), con la fecha del movimiento."""
         return self._revisar(request, CorrelacionEgresosService.aplicar)
@@ -196,6 +196,11 @@ class PropuestaPagoProveedorViewSet(ServiceErrorMixin, BaseModelViewSet):
     @extend_schema(
         request=EgresosRevisionSerializer, responses={200: PropuestaPagoProveedorDetalleSerializer}
     )
-    @action(detail=True, methods=["post"], url_path="reintentar-aplicacion")
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="reintentar-aplicacion",
+        permission_classes=[IsAdminRole],
+    )
     def reintentar_aplicacion(self, request, uuid=None):
         return self._revisar(request, CorrelacionEgresosService.reintentar)
