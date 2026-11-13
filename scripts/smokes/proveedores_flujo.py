@@ -536,6 +536,44 @@ def run(ctx):
     ):
         r = api("POST", RS, admin, json={**cuerpo_rs, **malo})
         chk(f"respaldar-pago {etiqueta} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    # comprobantes de pago saliente del correo (Entrega 4): permisos, validaciones y PDF
+    chk(
+        "anonimo soportes-candidatos -> 401",
+        api("GET", f"{CXP}{pg_uuid}/soportes-candidatos/", None).status_code == 401,
+    )
+    chk(
+        "VISOR soportes-candidatos -> 403",
+        api("GET", f"{CXP}{pg_uuid}/soportes-candidatos/", visor).status_code == 403,
+    )
+    r = api("GET", f"{CXP}{pg_uuid}/soportes-candidatos/", ctx.operador)
+    chk(
+        "OPERADOR soportes-candidatos -> 200 lista",
+        r.status_code == 200 and isinstance(_json(r), list),
+        f"{r.status_code}",
+    )
+    chk(
+        "VISOR buscar-soportes -> 403",
+        api("POST", f"{CXP}{pg_uuid}/buscar-soportes/", visor, json={}).status_code == 403,
+    )
+    CS = f"{CXP}confirmar-soporte/"
+    cuerpo_cs = {
+        "soporte_uuid": CERO,
+        "aplicaciones": [{"cuenta_pagar_uuid": pg_uuid, "valor": "1000"}],
+    }
+    chk("VISOR confirmar-soporte -> 403", api("POST", CS, visor, json=cuerpo_cs).status_code == 403)
+    chk("confirmar-soporte inexistente -> 4xx", c4(api("POST", CS, ctx.operador, json=cuerpo_cs)))
+    chk(
+        "confirmar-soporte sin aplicaciones -> 4xx",
+        c4(api("POST", CS, ctx.operador, json={**cuerpo_cs, "aplicaciones": []})),
+    )
+    chk(
+        "confirmar-soporte uuid basura: sin 5xx",
+        api("POST", CS, ctx.operador, json={**cuerpo_cs, "soporte_uuid": "zz"}).status_code < 500,
+    )
+    r = api("GET", f"{CXP}soportes-pago/{CERO}/pdf/", ctx.operador)
+    chk("PDF de soporte inexistente -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{CXP}soportes-pago/{CERO}/adjunto/", ctx.operador)
+    chk("adjunto de soporte inexistente -> 404", r.status_code == 404, f"{r.status_code}")
     RV = f"{CXP}reversar-pago/"
     chk(
         "OPERADOR reversar-pago -> 403",

@@ -26,6 +26,7 @@ from ..models import (
     ProveedorImportBatch,
     ProveedorImportRow,
     Representante,
+    SoportePagoProveedor,
 )
 from ..services import (
     DETAIL_FIELDS,
@@ -552,6 +553,7 @@ class PagoProveedorSerializer(serializers.ModelSerializer):
     registrado_por_nombre = serializers.SerializerMethodField()
     confirmado_por_nombre = serializers.SerializerMethodField()
     reversa_de_uuid = serializers.UUIDField(source="reversa_de.uuid", read_only=True, default=None)
+    soporte_pdf = serializers.SerializerMethodField()
 
     class Meta:
         model = PagoProveedor
@@ -573,6 +575,7 @@ class PagoProveedorSerializer(serializers.ModelSerializer):
             "historico_sin_respaldo",
             "respaldo_transaccion_uuid",
             "respaldo_motivo",
+            "soporte_pdf",
             "registrado_por_nombre",
             "confirmado_por_nombre",
             "confirmado_at",
@@ -592,6 +595,80 @@ class PagoProveedorSerializer(serializers.ModelSerializer):
 
     def get_confirmado_por_nombre(self, obj) -> str | None:
         return self._nombre(obj.confirmado_por)
+
+    def get_soporte_pdf(self, obj) -> str | None:
+        """Ruta del PDF de soporte cuando el pago se confirmo desde un comprobante del correo."""
+        if obj.origen != "CORREO" or not obj.grupo:
+            return None
+        return f"/api/v1/proveedores/cuentas-pagar/soportes-pago/{obj.grupo}/pdf/"
+
+
+class CandidatoSoportePagoProveedorSerializer(serializers.Serializer):
+    """Comprobante de pago saliente hallado en el correo que podria corresponder a una factura de compra."""
+
+    uuid = serializers.UUIDField()
+    puntos = serializers.IntegerField()
+    nivel = serializers.CharField()
+    razones = serializers.ListField(child=serializers.CharField())
+    remitente = serializers.CharField(allow_blank=True)
+    recibido_en = serializers.DateTimeField(allow_null=True)
+    asunto = serializers.CharField(allow_blank=True)
+    nombre_adjunto = serializers.CharField(allow_blank=True)
+    banco = serializers.CharField(allow_blank=True)
+    monto = serializers.DecimalField(max_digits=15, decimal_places=2, allow_null=True)
+    fecha_pago = serializers.DateField(allow_null=True)
+    referencia = serializers.CharField(allow_blank=True)
+    beneficiario = serializers.CharField(allow_blank=True)
+
+
+class BuscarSoportesPagoProveedorSerializer(serializers.Serializer):
+    desde = serializers.DateField(required=False, help_text="Por defecto, la emision de la factura.")
+    hasta = serializers.DateField(required=False)
+    buzon = serializers.UUIDField(required=False, help_text="Obligatorio si hay 2+ buzones activos.")
+
+
+class ConfirmarSoportePagoProveedorSerializer(serializers.Serializer):
+    """Confirmacion humana de un comprobante del correo: lo aplica como pago a una o varias facturas."""
+
+    soporte_uuid = serializers.UUIDField()
+    aplicaciones = PagoProveedorAplicacionInputSerializer(many=True, allow_empty=False)
+    fecha = serializers.DateField(
+        required=False,
+        help_text="Fecha efectiva. Sin ella: la del comprobante o, si no trae, la de recepcion del correo.",
+    )
+    medio = serializers.ChoiceField(choices=PagoProveedor.MEDIOS, required=False, allow_blank=True)
+    referencia = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    observaciones = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
+class SoportePagoProveedorSerializer(serializers.ModelSerializer):
+    pdf = serializers.SerializerMethodField()
+    adjunto = serializers.SerializerMethodField()
+
+    class Meta:
+        model = SoportePagoProveedor
+        fields = [
+            "grupo",
+            "fecha_efectiva",
+            "fecha_efectiva_origen",
+            "valor_pagado",
+            "remitente",
+            "recibido_en",
+            "asunto",
+            "nombre_adjunto",
+            "adjunto_estado",
+            "pdf",
+            "adjunto",
+        ]
+        read_only_fields = fields
+
+    def get_pdf(self, obj) -> str:
+        return f"/api/v1/proveedores/cuentas-pagar/soportes-pago/{obj.grupo}/pdf/"
+
+    def get_adjunto(self, obj) -> str | None:
+        if obj.adjunto_estado != "GUARDADO":
+            return None
+        return f"/api/v1/proveedores/cuentas-pagar/soportes-pago/{obj.grupo}/adjunto/"
 
 
 # ==============================================================================

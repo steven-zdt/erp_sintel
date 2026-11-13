@@ -164,7 +164,7 @@ class CorrelacionEgresosService:
                     estado="CONFIRMADO",
                     monto=valor,
                     fecha=tx.fecha,
-                    origen__in=["MANUAL", "LOTE"],
+                    origen__in=["MANUAL", "LOTE", "CORREO"],
                 ).select_related("cuenta_pagar")
                 if previo.exists():
                     informe_previo.append(

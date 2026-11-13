@@ -8,10 +8,21 @@ UUID Lookup Field: AGENTS.md SS14
 
 import uuid
 
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 
 from apps.core.models import BaseModel
 from apps.proveedores.choices.ambito_plantilla import AMBITOS_PLANTILLA_PROVEEDOR
+
+# Adjuntos de soportes de pago: privados (fuera de MEDIA_ROOT, que nginx sirve sin autenticacion);
+# solo se entregan por un endpoint autenticado.
+cxp_soportes_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
+
+
+def _cxp_soportes_storage() -> FileSystemStorage:
+    """Callable para el FileField: la migracion guarda esta referencia y no la ruta absoluta."""
+    return cxp_soportes_storage
 
 
 class PlantillaProveedor(BaseModel):
@@ -442,6 +453,7 @@ class PagoProveedor(BaseModel):
         ("MANUAL", "Pago o abono registrado a mano"),
         ("LOTE", "Pago rapido (una o varias facturas)"),
         ("BANCOS", "Conciliacion bancaria"),
+        ("CORREO", "Comprobante hallado en el correo"),
     ]
     MEDIOS = [
         ("TRANSFERENCIA", "Transferencia"),
@@ -527,6 +539,9 @@ class PagoProveedor(BaseModel):
     respaldo_transaccion_uuid = models.UUIDField(null=True, blank=True, db_index=True)
     respaldo_motivo = models.CharField(max_length=300, blank=True, default="")
 
+    # Entrega 4: el comprobante del correo (`bancos.SoportePagoCorreo`, sentido SALIDA) que origino el pago.
+    soporte_correo_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+
     class Meta:
         verbose_name = "Pago a proveedor"
         verbose_name_plural = "Pagos a proveedores"
@@ -535,6 +550,81 @@ class PagoProveedor(BaseModel):
 
     def __str__(self):
         return f"Pago {self.monto} a {self.cuenta_pagar.numero_factura} ({self.fecha})"
+
+
+class SoportePagoProveedor(BaseModel):
+    """
+    Evidencia de un pago a proveedor aplicado desde un comprobante hallado en el correo (Entrega 4 de CxP;
+    simetrica de `clientes.SoportePagoCartera`).
+
+    Se crea SOLO cuando una persona confirma el comprobante: congela los datos EXTRAIDOS del correo (remitente,
+    recepcion, asunto, huella, lo leido del comprobante) por separado de los CONFIRMADOS (fecha efectiva,
+    valor, medio, quien confirmo). Un correo candidato no es un pago. Una fila por pago (`grupo`).
+    """
+
+    FECHA_ORIGEN = [
+        ("COMPROBANTE", "Fecha leida del comprobante"),
+        ("CORREO", "Fecha de recepcion del correo (el comprobante no trae fecha)"),
+        ("USUARIO", "Fecha indicada por quien confirmo"),
+    ]
+    ADJUNTO_ESTADO = [
+        ("GUARDADO", "Adjunto original guardado"),
+        ("SIN_ADJUNTO", "El correo no trae adjunto (soporte en el cuerpo)"),
+        ("NO_DISPONIBLE", "No se pudo recuperar el adjunto del buzon"),
+    ]
+
+    uuid = models.UUIDField(default=uuid.uuid4, editable=False, unique=True, db_index=True)
+    grupo = models.UUIDField(unique=True, help_text="PagoProveedor.grupo del pago que respalda.")
+    soporte_correo_uuid = models.UUIDField(db_index=True)
+
+    # Datos extraidos del correo y del comprobante (congelados al confirmar).
+    remitente = models.CharField(max_length=255, blank=True, default="")
+    asunto = models.CharField(max_length=500, blank=True, default="")
+    recibido_en = models.DateTimeField(null=True, blank=True)
+    buzon_uuid = models.UUIDField(null=True, blank=True)
+    message_uid = models.BigIntegerField(null=True, blank=True)
+    message_id_header = models.CharField(max_length=255, blank=True, default="")
+    nombre_adjunto = models.CharField(max_length=255, blank=True, default="")
+    sha256 = models.CharField(max_length=64)
+    banco_detectado = models.CharField(max_length=30, blank=True, default="")
+    monto_detectado = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    fecha_detectada = models.DateField(null=True, blank=True)
+    referencia_detectada = models.CharField(max_length=40, blank=True, default="")
+    beneficiario_detectado = models.CharField(max_length=120, blank=True, default="")
+
+    # Datos confirmados por el usuario.
+    fecha_efectiva = models.DateField()
+    fecha_efectiva_origen = models.CharField(max_length=12, choices=FECHA_ORIGEN)
+    valor_pagado = models.DecimalField(max_digits=18, decimal_places=2)
+    medio = models.CharField(max_length=15, blank=True, default="")
+    referencia = models.CharField(max_length=60, blank=True, default="")
+    observaciones = models.CharField(max_length=300, blank=True, default="")
+    confirmado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="soportes_cxp_confirmados",
+    )
+    confirmado_at = models.DateTimeField()
+
+    adjunto_original = models.FileField(
+        upload_to="cxp/soportes/%Y/%m/",
+        storage=_cxp_soportes_storage,
+        null=True,
+        blank=True,
+    )
+    adjunto_estado = models.CharField(
+        max_length=14, choices=ADJUNTO_ESTADO, default="NO_DISPONIBLE"
+    )
+
+    class Meta:
+        verbose_name = "Soporte de pago a proveedor"
+        verbose_name_plural = "Soportes de pago a proveedores"
+        ordering = ["-confirmado_at"]
+
+    def __str__(self):
+        return f"Soporte {self.sha256[:8]} ({self.fecha_efectiva})"
 
 
 class Representante(BaseModel):

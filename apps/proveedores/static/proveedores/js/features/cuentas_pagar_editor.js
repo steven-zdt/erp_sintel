@@ -81,11 +81,15 @@
 
     // Pago con detalle (medio, referencia, fecha): una aplicacion a esta factura (mismo servicio
     // que el pago de varias facturas). El abono simple `registrar-abono/` sigue para otros clientes.
-    const url = `${API_URL}registrar-pago/`;
+    // Con un comprobante del correo elegido (Entrega 4) se confirma ese soporte: el servidor lo valida, registra
+    // el pago con origen CORREO y congela la evidencia.
+    const soporte = extra && extra.soporte_uuid;
+    const url = soporte ? `${API_URL}confirmar-soporte/` : `${API_URL}registrar-pago/`;
     const cuerpo = {
       aplicaciones: [{ cuenta_pagar_uuid: uuid, valor: (parseFloat(monto) || 0).toFixed(2) }],
       observaciones: observaciones || ''
     };
+    if (soporte) cuerpo.soporte_uuid = soporte;
     if (extra && extra.medio) cuerpo.medio = extra.medio;
     if (extra && extra.referencia) cuerpo.referencia = extra.referencia;
     if (extra && extra.fecha) cuerpo.fecha = extra.fecha;
@@ -193,6 +197,15 @@
           marca.className = 'text-warning-emphasis';
           marca.textContent = 'Sin respaldo bancario: falta vincularlo con su débito del extracto.';
           info.appendChild(marca);
+        }
+        if (p.soporte_pdf) {
+          const enlace = d.createElement('a');
+          enlace.href = p.soporte_pdf;
+          enlace.target = '_blank';
+          enlace.rel = 'noopener';
+          enlace.className = 'd-inline-block';
+          enlace.textContent = 'Ver soporte del correo (PDF)';
+          info.appendChild(enlace);
         }
         fila.appendChild(info);
         if (esAdmin && !esReverso && p.estado === 'CONFIRMADO' && p.origen !== 'BANCOS') {
@@ -398,10 +411,17 @@
 
         if (inputMonto && uuid) {
           if (!form.reportValidity()) return;
+          const inputFecha = form.querySelector('#fecha_abono_cuentas_pagar');
+          const soporteUuid = form.querySelector('#soporte_correo_cuentas_pagar')?.value || '';
+          // Con comprobante, la fecha solo se envia si la persona la cambio: si no, el servidor usa la del
+          // comprobante (o la de recepcion del correo) y deja constancia de su origen.
+          const fechaPropuesta = inputFecha?.dataset.propuesta;
+          const enviarFecha = !soporteUuid || (inputFecha && inputFecha.value !== fechaPropuesta);
           registrarAbono(uuid, inputMonto.value, inputObservaciones ? inputObservaciones.value : '', btnGuardarAbono, {
             medio: form.querySelector('#medio_abono_cuentas_pagar')?.value || '',
             referencia: form.querySelector('#referencia_abono_cuentas_pagar')?.value || '',
-            fecha: form.querySelector('#fecha_abono_cuentas_pagar')?.value || ''
+            fecha: enviarFecha ? (inputFecha?.value || '') : '',
+            soporte_uuid: soporteUuid
           });
         }
       }

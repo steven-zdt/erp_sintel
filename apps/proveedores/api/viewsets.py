@@ -25,6 +25,9 @@ from apps.core.rut_archivos import vincular as vincular_rut
 from apps.perfil.services.crud_service import PerfilCRUDService
 from apps.proveedores.api.import_mixin import ProveedorImportMixin
 from apps.proveedores.api.serializers import (
+    BuscarSoportesPagoProveedorSerializer,
+    CandidatoSoportePagoProveedorSerializer,
+    ConfirmarSoportePagoProveedorSerializer,
     CuentasPagarAbonoSerializer,
     CuentasPagarDetailSerializer,
     CuentasPagarListSerializer,
@@ -40,6 +43,7 @@ from apps.proveedores.api.serializers import (
     RepresentanteListSerializer,
     RespaldarPagoSerializer,
     ReversarPagoProveedorSerializer,
+    SoportePagoProveedorSerializer,
 )
 from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor, Representante
 from apps.proveedores.services.api_mixins import (
@@ -779,6 +783,141 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
                 }
             )
         return Response({"cantidad": len(filas), "total": f"{total:.2f}", "pagos": filas})
+
+    # -- Comprobantes de pago saliente hallados en el correo (Entrega 4; solo ADMIN/OPERADOR) --------
+    @extend_schema(responses={200: CandidatoSoportePagoProveedorSerializer(many=True)})
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path="soportes-candidatos",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def soportes_candidatos(self, request, uuid=None):
+        """
+        GET .../{uuid}/soportes-candidatos/ -- comprobantes de pago saliente ya indexados por Bancos que podrian
+        ser el pago de esta factura de compra (uuid de la CxP o de la Factura). Son candidatos: no cambian nada.
+        """
+        from apps.proveedores.services.cxp_mail_service import CxpMailService
+
+        candidatos = CxpMailService.candidatos(uuid)
+        return Response(CandidatoSoportePagoProveedorSerializer(candidatos, many=True).data)
+
+    @extend_schema(request=BuscarSoportesPagoProveedorSerializer, responses={200: dict})
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="buscar-soportes",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def buscar_soportes(self, request, uuid=None):
+        """
+        POST .../{uuid}/buscar-soportes/ -- pide a Bancos/Maildigester revisar el buzon (solo lectura) y
+        devuelve el resumen con los candidatos de esta factura.
+        """
+        from apps.proveedores.services.cxp_mail_service import CxpMailService
+
+        entrada = BuscarSoportesPagoProveedorSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        try:
+            resumen = CxpMailService.buscar(
+                uuid, datos.get("desde"), datos.get("hasta"), datos.get("buzon")
+            )
+        except DRFValidationError:
+            raise
+        except Exception:
+            logger.exception("cxp: no se pudo consultar el buzon")
+            return Response(
+                {"detail": "No se pudo consultar el buzon de correo. Intente de nuevo."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        resumen["candidatos"] = CandidatoSoportePagoProveedorSerializer(
+            resumen["candidatos"], many=True
+        ).data
+        return Response(resumen)
+
+    @extend_schema(
+        request=ConfirmarSoportePagoProveedorSerializer,
+        responses={201: SoportePagoProveedorSerializer},
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="confirmar-soporte",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def confirmar_soporte(self, request):
+        """
+        POST .../confirmar-soporte/ -- confirmacion humana de un comprobante del correo: registra el pago (una
+        o varias facturas del mismo proveedor, origen CORREO, «sin respaldo bancario» hasta vincular su debito)
+        y congela la evidencia. Sin fecha en el comprobante se usa la de recepcion del correo.
+        """
+        from apps.proveedores.services.cxp_mail_service import CxpMailService
+
+        entrada = ConfirmarSoportePagoProveedorSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        evidencia = CxpMailService.confirmar(
+            soporte_uuid=datos["soporte_uuid"],
+            aplicaciones=[
+                {"cuenta_pagar_uuid": a["cuenta_pagar_uuid"], "valor": a["valor"]}
+                for a in datos["aplicaciones"]
+            ],
+            fecha=datos.get("fecha"),
+            medio=datos.get("medio", ""),
+            referencia=datos.get("referencia", ""),
+            observaciones=datos.get("observaciones", ""),
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        # Fuera de la transaccion del pago: si el buzon no responde, el pago ya es valido.
+        evidencia = CxpMailService.archivar_adjunto(evidencia)
+        return Response(SoportePagoProveedorSerializer(evidencia).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={(200, "application/pdf"): bytes})
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"soportes-pago/(?P<grupo>[0-9a-fA-F-]{36})/pdf",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def soporte_pdf(self, request, grupo=None):
+        """GET .../soportes-pago/{grupo}/pdf/ -- PDF del soporte de pago (datos extraidos vs confirmados)."""
+        from django.http import HttpResponse
+
+        from apps.proveedores.services.cxp_mail_service import CxpMailService
+
+        contenido = CxpMailService.pdf_soporte(grupo)
+        logger.info("cxp: descarga de soporte PDF grupo=%s usuario=%s", grupo, request.user.pk)
+        respuesta = HttpResponse(contenido, content_type="application/pdf")
+        respuesta["Content-Disposition"] = f'inline; filename="soporte-pago-{grupo}.pdf"'
+        return respuesta
+
+    @extend_schema(responses={(200, "application/octet-stream"): bytes})
+    @action(
+        detail=False,
+        methods=["get"],
+        url_path=r"soportes-pago/(?P<grupo>[0-9a-fA-F-]{36})/adjunto",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def soporte_adjunto(self, request, grupo=None):
+        """GET .../soportes-pago/{grupo}/adjunto/ -- el adjunto original guardado del correo."""
+        from django.http import FileResponse
+
+        from apps.proveedores.models import SoportePagoProveedor
+
+        evidencia = SoportePagoProveedor.objects.filter(grupo=grupo).first()
+        if (
+            evidencia is None
+            or evidencia.adjunto_estado != "GUARDADO"
+            or not evidencia.adjunto_original
+        ):
+            raise NotFound("Este pago no tiene un adjunto guardado.")
+        logger.info("cxp: descarga de adjunto grupo=%s usuario=%s", grupo, request.user.pk)
+        return FileResponse(
+            evidencia.adjunto_original.open("rb"),
+            as_attachment=True,
+            filename=evidencia.nombre_adjunto or "soporte-pago.pdf",
+        )
 
     @extend_schema(responses={200: PagoProveedorSerializer(many=True)})
     @action(detail=True, methods=["get"], url_path="historial-pagos")

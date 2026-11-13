@@ -85,7 +85,7 @@ def validar_aplicacion_bancaria_egreso(
         estado="CONFIRMADO",
         monto=monto,
         fecha=transaccion.fecha,
-        origen__in=["MANUAL", "LOTE"],
+        origen__in=["MANUAL", "LOTE", "CORREO"],
     ).first()
     if previo is not None:
         raise ValidationError(

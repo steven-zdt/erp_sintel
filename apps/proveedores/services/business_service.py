@@ -751,7 +751,7 @@ class CuentasPagarBusinessService:
             # Entrega 3: un pago manual o en lote nace SIN respaldo bancario (si no hay soporte en Bancos se
             # puede registrar igual); se vincula luego con un debito (`respaldar_pago`). Un pago de Bancos
             # ya tiene su movimiento.
-            **{"historico_sin_respaldo": origen in ("LOTE", "MANUAL"), **(detalle or {})},
+            **{"historico_sin_respaldo": origen in ("LOTE", "MANUAL", "CORREO"), **(detalle or {})},
         )
 
         return cuenta_pagar_obj, pago

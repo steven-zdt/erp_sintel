@@ -43,6 +43,7 @@ def _media_root_temporal(settings, tmp_path, monkeypatch):
     from apps.clientes.models import cartera_soportes_storage
     from apps.compras.requisiciones.models import requisiciones_storage
     from apps.core.models import rut_storage
+    from apps.proveedores.models import cxp_soportes_storage
     from apps.proyectos.models import documentos_storage
 
     settings.MEDIA_ROOT = tmp_path / "media"
@@ -52,6 +53,7 @@ def _media_root_temporal(settings, tmp_path, monkeypatch):
         requisiciones_storage,
         rut_storage,
         cartera_soportes_storage,
+        cxp_soportes_storage,
     ):
         privado = str(settings.PRIVATE_MEDIA_ROOT)
         monkeypatch.setattr(storage, "base_location", privado, raising=False)

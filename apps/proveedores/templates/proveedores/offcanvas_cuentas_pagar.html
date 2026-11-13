@@ -128,6 +128,18 @@
           «sin respaldo bancario» hasta que lo vincules con su débito del extracto.
         </p>
 
+        {# Entrega 4: comprobante de pago hallado en el correo (candidato: solo se aplica al registrar el pago) #}
+        <div class="mb-3" id="cxp-soportes-correo" data-cxp-uuid="{{ cuentas_pagar.uuid }}"
+             data-saldo="{{ cuentas_pagar.saldo|unlocalize }}">
+          <button type="button" class="btn btn-outline-primary btn-sm" id="btn-buscar-soportes-cxp">
+            <i class="bi bi-envelope me-1" aria-hidden="true"></i>Buscar comprobante en el correo
+          </button>
+          <span id="cxp-soportes-estado" class="small text-muted ms-2" role="status" aria-live="polite"></span>
+          <div id="cxp-soportes-usando" class="alert alert-info py-2 small mt-2 mb-0 d-none" role="status"></div>
+          <div id="cxp-soportes-lista" class="mt-2"></div>
+          <input type="hidden" id="soporte_correo_cuentas_pagar" value="">
+        </div>
+
         <div class="mb-3">
           <label for="observaciones_abono_cuentas_pagar" class="form-label">Notas del pago <span class="text-muted fw-normal">(opcional)</span></label>
           <textarea id="observaciones_abono_cuentas_pagar" class="form-control" rows="2" placeholder="Ej: transferencia del 23/10"></textarea>
