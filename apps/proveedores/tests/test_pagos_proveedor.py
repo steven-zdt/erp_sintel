@@ -80,6 +80,8 @@ class TestRegistrarPago:
         pagos = PagoProveedorService.registrar_pago(
             aplicaciones=[_aplic(c1, "500.00"), _aplic(c2, "300.00")],
             valor_total_pago="800.00",
+            medio="PSE",
+            referencia="E-GRUPO",
         )
         assert len(pagos) == 2
         assert len({p.grupo for p in pagos}) == 1
@@ -111,7 +113,9 @@ class TestRegistrarPago:
     def test_rechaza_sobrepago_y_aplicaciones_repetidas(self):
         c = _cuenta(_proveedor(), _factura("PGP-5", "100.00"))
         with pytest.raises(Exception):  # noqa: B017 - ValidationError de Django o DRF
-            PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.01")])
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c, "100.01")], medio="PSE", referencia="E-1"
+            )
         with pytest.raises(ValidationError):
             PagoProveedorService.registrar_pago(
                 aplicaciones=[_aplic(c, "10.00"), _aplic(c, "10.00")]
@@ -137,7 +141,9 @@ class TestRegistrarPago:
         rechazada = _cuenta(prov, _factura("PGP-7RE", estado="RECHAZADA"))
         for c in (nc, anulada, rechazada):
             with pytest.raises(ValidationError):
-                PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "10.00")])
+                PagoProveedorService.registrar_pago(
+                    aplicaciones=[_aplic(c, "10.00")], medio="PSE", referencia="E-2"
+                )
         assert not PagoProveedor.objects.exists()
 
 
@@ -146,7 +152,9 @@ class TestReversarPago:
         prov = _proveedor()
         f = _factura("PGP-8")
         c = _cuenta(prov, f)
-        (p,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "600.00")])
+        (p,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, "600.00")], medio="PSE", referencia="E-3"
+        )
         reverso = PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="Error de monto")
         p.refresh_from_db()
         c.refresh_from_db()
@@ -159,7 +167,9 @@ class TestReversarPago:
 
     def test_reverso_exige_motivo_y_no_se_repite(self):
         c = _cuenta(_proveedor(), _factura("PGP-9"))
-        (p,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.00")])
+        (p,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, "100.00")], medio="PSE", referencia="E-4"
+        )
         with pytest.raises(ValidationError):
             PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="  ")
         reverso = PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="x")
@@ -182,7 +192,9 @@ class TestReversarPago:
         )
 
         c = _cuenta(_proveedor(), _factura("PGP-11"))
-        (p,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "100.00")])
+        (p,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, "100.00")], medio="PSE", referencia="E-5"
+        )
         PagoProveedorService.reversar_pago(pago_uuid=p.uuid, motivo="x")
         montos = sorted(
             PagoProveedor.objects.filter(cuenta_pagar=c).values_list("monto", flat=True)
@@ -221,7 +233,11 @@ class TestApi:
         self, api_operador, api_visor, api_admin
     ):
         c = _cuenta(_proveedor(), _factura("PGP-13"))
-        cuerpo = {"aplicaciones": [{"cuenta_pagar_uuid": str(c.uuid), "valor": "50.00"}]}
+        cuerpo = {
+            "aplicaciones": [{"cuenta_pagar_uuid": str(c.uuid), "valor": "50.00"}],
+            "medio": "PSE",
+            "referencia": "E-API-13",
+        }
         assert api_visor.post(f"{BASE}/registrar-pago/", cuerpo, format="json").status_code == 403
         # D-P2: el OPERADOR pide el pago (202, pendiente de aprobacion) y no mueve el saldo
         r = api_operador.post(f"{BASE}/registrar-pago/", cuerpo, format="json")
@@ -298,7 +314,9 @@ class TestPagosSinRespaldo:
         _c, lote = self._lote()
         assert lote.historico_sin_respaldo is True
         c2 = _cuenta(_proveedor("900888032"), _factura("PGP-L2"))
-        (manual,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c2, "10.00")])
+        (manual,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c2, "10.00")], medio="PSE", referencia="E-6"
+        )
         assert manual.historico_sin_respaldo is True  # sin soporte en Bancos se puede pagar igual
         c3 = _cuenta(_proveedor("900888033"), _factura("PGP-L3"))
         (banco,) = PagoProveedorService.registrar_pago(
@@ -377,3 +395,49 @@ class TestPagosSinRespaldo:
         )
         assert api_admin.post(f"{BASE}/respaldar-pago/", cuerpo, format="json").status_code == 200
         assert api_visor.get(f"{BASE}/pagos-sin-respaldo/").json()["cantidad"] == 0
+
+
+class TestEvidenciaDelPagoManual:
+    """D-P4 (decision del usuario 2026-11-13): medio obligatorio y evidencia segun el medio."""
+
+    def _pagar(self, **extra):
+        c = _cuenta(_proveedor(), _factura(f"PGP-EV-{len(extra)}{extra.get('medio', '')}"))
+        return PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "10.00")], **extra)
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {},  # sin medio
+            {"medio": "TRANSFERENCIA"},
+            {"medio": "PSE", "referencia": " "},
+            {"medio": "CONSIGNACION"},
+            {"medio": "CHEQUE"},
+            {"medio": "EFECTIVO"},
+            {"medio": "OTRO", "observaciones": "  "},
+        ],
+    )
+    def test_rechaza_pagos_sin_evidencia(self, extra):
+        with pytest.raises(ValidationError):
+            self._pagar(**extra)
+        assert not PagoProveedor.objects.exists()
+
+    @pytest.mark.parametrize(
+        "extra",
+        [
+            {"medio": "TRANSFERENCIA", "referencia": "T-1"},
+            {"medio": "PSE", "referencia": "P-1"},
+            {"medio": "CONSIGNACION", "referencia": "C-1"},
+            {"medio": "CHEQUE", "referencia": "000123"},
+            {"medio": "EFECTIVO", "observaciones": "Pago de caja a la entrega"},
+            {"medio": "OTRO", "observaciones": "Compensacion acordada con el proveedor"},
+        ],
+    )
+    def test_acepta_la_evidencia_del_medio(self, extra):
+        (pago,) = self._pagar(**extra)
+        assert pago.medio == extra["medio"]
+
+    def test_lote_y_bancos_no_exigen_medio(self):
+        c = _cuenta(_proveedor(), _factura("PGP-EV-LB"))
+        PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "5.00")], origen="LOTE")
+        PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "5.00")], origen="BANCOS")
+        assert PagoProveedor.objects.filter(cuenta_pagar=c).count() == 2

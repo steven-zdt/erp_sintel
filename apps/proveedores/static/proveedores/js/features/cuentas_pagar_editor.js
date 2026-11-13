@@ -146,6 +146,26 @@
     }
   }
 
+  /**
+   * D-P4: evidencia segun el medio. Transferencia, PSE, consignacion y cheque exigen la referencia; efectivo y otro
+   * exigen explicar el pago en observaciones. El servidor vuelve a validarlo.
+   */
+  d.addEventListener('change', (e) => {
+    const medio = e.target.closest('#medio_abono_cuentas_pagar');
+    if (!medio) return;
+    const form = medio.closest('form');
+    const referencia = form?.querySelector('#referencia_abono_cuentas_pagar');
+    const observaciones = form?.querySelector('#observaciones_abono_cuentas_pagar');
+    const pideReferencia = ['TRANSFERENCIA', 'PSE', 'CONSIGNACION', 'CHEQUE'].includes(medio.value);
+    const pideObservacion = ['EFECTIVO', 'OTRO'].includes(medio.value);
+    if (referencia) {
+      referencia.required = pideReferencia;
+      referencia.placeholder = medio.value === 'CHEQUE' ? 'Nº de cheque' : 'Nº de transacción';
+    }
+    if (observaciones) observaciones.required = pideObservacion;
+    d.querySelector('#cxp-referencia-oblig')?.classList.toggle('d-none', !pideReferencia);
+  });
+
   /** Aplana el cuerpo de error de la API (detail / error / errores por campo) en un texto. */
   function mensajeError(data, respaldo) {
     if (!data) return respaldo;

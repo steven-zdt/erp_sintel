@@ -246,7 +246,9 @@ class TestRevisionYAplicacion:
             fecha_vencimiento=date(2026, 4, 1),
         )
         PagoProveedorService.registrar_pago(
-            aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "150000.00"}]
+            aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "150000.00"}],
+            medio="PSE",
+            referencia="E-REV",
         )
         with pytest.raises(ValidationError):
             S.confirmar(p, perfil)

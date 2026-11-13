@@ -1,5 +1,6 @@
 """D-P2: el OPERADOR pide el pago a un proveedor y otro ADMIN lo aprueba en el Centro de Aprobaciones."""
 
+import uuid
 from decimal import Decimal
 
 import pytest
@@ -23,7 +24,12 @@ TIPO = SolicitudAprobacion.TipoDocumento.PAGO_PROVEEDOR
 def _pedir(api, cuenta, valor="400000.00", **extra):
     return api.post(
         f"{API}registrar-pago/",
-        {"aplicaciones": [{"cuenta_pagar_uuid": str(cuenta.uuid), "valor": valor}], **extra},
+        {
+            "aplicaciones": [{"cuenta_pagar_uuid": str(cuenta.uuid), "valor": valor}],
+            "medio": "PSE",
+            "referencia": f"R-{uuid.uuid4().hex[:10]}",
+            **extra,
+        },
         format="json",
     )
 

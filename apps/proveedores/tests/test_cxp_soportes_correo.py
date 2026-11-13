@@ -86,6 +86,8 @@ def _confirmar(api, soporte, cuenta, valor="1000000", **extra):
         {
             "soporte_uuid": str(soporte.uuid),
             "aplicaciones": [{"cuenta_pagar_uuid": str(cuenta.uuid), "valor": valor}],
+            "medio": "PSE",
+            "referencia": f"R-{soporte.sha256[:10]}",
             **extra,
         },
         format="json",
@@ -221,6 +223,8 @@ def test_distribuye_un_soporte_entre_varias_facturas_del_mismo_proveedor(api_adm
                 {"cuenta_pagar_uuid": str(c1.uuid), "valor": "600000"},
                 {"cuenta_pagar_uuid": str(c2.uuid), "valor": "400000"},
             ],
+            "medio": "PSE",
+            "referencia": "R-DIST",
         },
         format="json",
     )
@@ -294,7 +298,10 @@ def test_el_adjunto_original_se_guarda_si_su_huella_coincide(api_admin):
     c = _cuenta(_proveedor())
     s = _soporte(buzon_uuid=buzon.uuid)
     ev = CxpMailService.confirmar(
-        soporte_uuid=s.uuid, aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "1000000"}]
+        soporte_uuid=s.uuid,
+        aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "1000000"}],
+        medio="PSE",
+        referencia="R-DIR",
     )
     assert ev.adjunto_estado == "NO_DISPONIBLE"
     ev = CxpMailService.archivar_adjunto(ev, cliente_imap=_ImapFalso(CONTENIDO))
@@ -314,6 +321,8 @@ def test_un_adjunto_con_otra_huella_no_se_guarda_y_una_falla_no_deshace_el_pago(
     ev = CxpMailService.confirmar(
         soporte_uuid=_soporte(buzon_uuid=buzon.uuid).uuid,
         aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "1000000"}],
+        medio="PSE",
+        referencia="R-DIR2",
     )
     ev = CxpMailService.archivar_adjunto(ev, cliente_imap=_ImapFalso(b"otro contenido"))
     assert ev.adjunto_estado == "NO_DISPONIBLE" and not ev.adjunto_original
@@ -322,6 +331,8 @@ def test_un_adjunto_con_otra_huella_no_se_guarda_y_una_falla_no_deshace_el_pago(
     ev2 = CxpMailService.confirmar(
         soporte_uuid=_soporte(sha="b" * 64, buzon_uuid=buzon.uuid).uuid,
         aplicaciones=[{"cuenta_pagar_uuid": c2.uuid, "valor": "1000000"}],
+        medio="PSE",
+        referencia="R-DIR3",
     )
     ev2 = CxpMailService.archivar_adjunto(ev2, cliente_imap=Roto(CONTENIDO))
     assert ev2.adjunto_estado == "NO_DISPONIBLE"
@@ -368,7 +379,10 @@ def test_bancos_no_aplica_un_debito_cuyo_pago_ya_entro_por_correo():
     c = _cuenta(_proveedor())
     s = _soporte()
     CxpMailService.confirmar(
-        soporte_uuid=s.uuid, aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "1000000"}]
+        soporte_uuid=s.uuid,
+        aplicaciones=[{"cuenta_pagar_uuid": c.uuid, "valor": "1000000"}],
+        medio="PSE",
+        referencia="R-DIR",
     )
     cuenta = CuentaBancaria.objects.create(
         nombre="SOPCXP3", banco="B", tipo="AHORROS", numero="S-3"

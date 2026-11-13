@@ -494,6 +494,9 @@ def run(ctx):
     for etiqueta, malo in (
         ("sin aplicaciones", {"aplicaciones": []}),
         ("medio invalido", {"medio": "TRUEQUE"}),
+        ("sin medio (D-P4)", {"medio": ""}),
+        ("transferencia sin referencia (D-P4)", {"referencia": ""}),
+        ("efectivo sin observacion (D-P4)", {"medio": "EFECTIVO", "observaciones": ""}),
         ("fecha futura", {"fecha": str(HOY + dt.timedelta(days=3))}),
         (
             "excede el saldo",

@@ -107,6 +107,9 @@ class PagoProveedorService:
                     }
                 )
 
+        PagoProveedorService._validar_evidencia(
+            origen, medio, referencia, observaciones, transaccion_uuid
+        )
         PagoProveedorService._validar_pagables(resueltas)
         PagoProveedorService._validar_duplicados(proveedor, medio, referencia)
 
@@ -153,6 +156,30 @@ class PagoProveedorService:
                 )
             ]
         return pagos
+
+    @staticmethod
+    def _validar_evidencia(origen, medio, referencia, observaciones, transaccion_uuid) -> None:
+        """
+        D-P4 (decision del usuario 2026-11-13): un pago hecho a mano (MANUAL o desde un comprobante del correo)
+        debe decir como se pago y dejar rastro. Medio obligatorio; TRANSFERENCIA, PSE y CONSIGNACION exigen
+        la referencia, CHEQUE el numero del cheque (como referencia), EFECTIVO y OTRO una observacion que
+        explique el pago. Si el debito ya esta en Bancos (`transaccion_uuid`) Bancos es la evidencia. Los pagos
+        LOTE (historicos) y BANCOS no pasan por aqui.
+        """
+        if origen not in ("MANUAL", "CORREO") or transaccion_uuid:
+            return
+        if not medio:
+            raise ValidationError({"medio": ["Indique como se pago (medio de pago)."]})
+        if medio in ("TRANSFERENCIA", "PSE", "CONSIGNACION") and not referencia:
+            raise ValidationError(
+                {"referencia": ["Indique la referencia o numero de aprobacion del pago."]}
+            )
+        if medio == "CHEQUE" and not referencia:
+            raise ValidationError({"referencia": ["Indique el numero del cheque."]})
+        if medio in ("EFECTIVO", "OTRO") and not (observaciones or "").strip():
+            raise ValidationError(
+                {"observaciones": ["Explique el pago en efectivo u otro medio (observaciones)."]}
+            )
 
     @staticmethod
     def _validar_pagables(resueltas: dict) -> None:

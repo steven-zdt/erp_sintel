@@ -102,9 +102,9 @@
 
         <div class="row g-2 mb-3">
           <div class="col-sm-4">
-            <label for="medio_abono_cuentas_pagar" class="form-label">Medio de pago</label>
-            <select id="medio_abono_cuentas_pagar" class="form-select">
-              <option value="">Sin indicar</option>
+            <label for="medio_abono_cuentas_pagar" class="form-label">Medio de pago <span class="text-danger">*</span></label>
+            <select id="medio_abono_cuentas_pagar" class="form-select" required>
+              <option value="">Seleccione…</option>
               <option value="TRANSFERENCIA">Transferencia</option>
               <option value="CONSIGNACION">Consignación</option>
               <option value="PSE">PSE</option>
@@ -114,7 +114,7 @@
             </select>
           </div>
           <div class="col-sm-4">
-            <label for="referencia_abono_cuentas_pagar" class="form-label">Referencia</label>
+            <label for="referencia_abono_cuentas_pagar" class="form-label">Referencia <span id="cxp-referencia-oblig" class="text-danger d-none">*</span></label>
             <input type="text" id="referencia_abono_cuentas_pagar" class="form-control" maxlength="60" placeholder="Nº de transacción">
           </div>
           <div class="col-sm-4">
