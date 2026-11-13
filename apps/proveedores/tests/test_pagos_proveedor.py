@@ -482,3 +482,70 @@ class TestComprasAnterioresAlCorte:
         f = _factura("PGP-2026")
         r = api_admin.post(f"{BASE}/registrar-pago/", self._cuerpo(f.uuid), format="json")
         assert r.status_code == 201, r.content
+
+
+class TestCxpAlCargarLaFactura:
+    """D-P6 (decision del usuario 2026-11-13): la compra nace con su CxP, solo con certeza."""
+
+    def _compra(self, numero, proveedor=None, **cambios):
+        f = _factura(numero, cambios.pop("total", "5000.00"), **cambios.pop("kw", {}))
+        if proveedor is not None:
+            f.proveedor_uuid = proveedor.uuid
+        for campo, valor in cambios.items():
+            setattr(f, campo, valor)
+        f.save()
+        return f
+
+    def test_crea_la_cxp_con_proveedor_existente_y_es_idempotente(self):
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService as S
+
+        prov = _proveedor()
+        f = self._compra("D6-1", prov)
+        c = S.materializar_al_cargar(f)
+        assert c is not None and c.factura_uuid == f.uuid and c.valor_total == f.total
+        assert c.proveedor_id == prov.id
+        assert S.materializar_al_cargar(f).pk == c.pk
+        assert CuentasPagar.objects.filter(numero_factura="D6-1").count() == 1
+
+    def test_no_crea_la_cxp_sin_certeza(self):
+        from apps.proveedores.services.business_service import CuentasPagarBusinessService as S
+
+        prov = _proveedor()
+        casos = {
+            "sin proveedor": self._compra("D6-2"),
+            "valor cero": self._compra("D6-3", prov, total="0.00"),
+            "nota credito": self._compra("D6-4", prov, kw={"tipo": "NC"}),
+            "anulada": self._compra("D6-5", prov, kw={"estado": "ANULADA"}),
+            "rechazada": self._compra("D6-6", prov, kw={"estado": "RECHAZADA"}),
+            "de 2025": self._compra(
+                "D6-7", prov, fecha_emision=timezone.make_aware(timezone.datetime(2025, 5, 2))
+            ),
+            "proveedor inexistente": self._compra("D6-8", proveedor=SimpleNamespaceProv()),
+        }
+        for motivo, f in casos.items():
+            assert S.materializar_al_cargar(f) is None, motivo
+        assert not CuentasPagar.objects.exists()
+        assert not Proveedor.objects.exclude(pk=prov.pk).exists()  # nunca crea terceros
+
+    def test_el_comando_ensaya_y_luego_crea(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        prov = _proveedor()
+        self._compra("D6-9", prov)
+        self._compra("D6-10")  # sin proveedor: se omite
+        salida = StringIO()
+        call_command("materializar_cxp_compras", stdout=salida)
+        assert "creables: 1" in salida.getvalue() and not CuentasPagar.objects.exists()
+        call_command("materializar_cxp_compras", "--ejecutar", stdout=StringIO())
+        assert list(CuentasPagar.objects.values_list("numero_factura", flat=True)) == ["D6-9"]
+
+
+class SimpleNamespaceProv:
+    """uuid de un proveedor que no existe."""
+
+    def __init__(self):
+        import uuid
+
+        self.uuid = uuid.uuid4()

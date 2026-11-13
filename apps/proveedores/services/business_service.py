@@ -616,6 +616,35 @@ class CuentasPagarBusinessService:
         return cuenta_pagar_obj
 
     @staticmethod
+    def materializar_al_cargar(factura):
+        """
+        D-P6 (decision del usuario 2026-11-13): una compra nace con su CxP al cargarse la factura, no en el primer
+        abono. Solo cuando hay certeza: factura de COMPRA que no sea nota credito, anulada ni rechazada, con
+        fecha de emision posterior al corte de saldos (D-P5), valor mayor a cero y un proveedor YA existente
+        (nunca se crea un tercero al cargar). Idempotente. Devuelve la CxP o None si no aplica.
+        """
+        from apps.facturas.models import Factura
+        from apps.proveedores.models import Proveedor
+
+        # Recien creada, la factura aun trae los valores crudos del DTO (texto): se lee tal como quedo guardada.
+        factura = Factura.objects.filter(pk=factura.pk).first()
+        if factura is None:
+            return None
+        if (
+            factura.naturaleza != Factura.Naturaleza.COMPRA
+            or factura.tipo == Factura.TipoFactura.NC
+            or factura.estado in (Factura.Estado.ANULADA, Factura.Estado.RECHAZADA)
+            or not factura.total
+            or factura.total <= Decimal("0")
+            or not factura.fecha_emision
+            or es_anterior_o_igual_al_corte(factura.fecha_emision)
+            or not factura.proveedor_uuid
+            or not Proveedor.objects.filter(uuid=factura.proveedor_uuid).exists()
+        ):
+            return None
+        return CuentasPagarBusinessService._materializar_desde_factura(factura.uuid)
+
+    @staticmethod
     def resolver_cuenta_pagar(cuenta_pagar_uuid: str):
         """
         Resuelve una CuentasPagar por uuid aceptando los 2 origenes posibles

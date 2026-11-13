@@ -1158,6 +1158,19 @@ class FacturaBusinessService:
 
             CarteraBusinessService.registrar_factura_vencida(factura)
 
+        # D-P6: la compra nace con su cuenta por pagar (solo con proveedor ya existente y certeza del
+        # documento). Un fallo aqui nunca bloquea la carga: queda en la lista unificada y se materializa al pagar.
+        if naturaleza == Factura.Naturaleza.COMPRA:
+            try:
+                from django.db import transaction as _tx
+
+                from apps.proveedores.services.business_service import CuentasPagarBusinessService
+
+                with _tx.atomic():
+                    CuentasPagarBusinessService.materializar_al_cargar(factura)
+            except Exception:
+                logger.exception("[facturas] no se pudo crear la CxP de %s", factura.numero)
+
         # Guardar impuestos desglosados - Fase 2
         from apps.facturas.models import FacturaImpuesto
 

@@ -173,3 +173,26 @@ class ImportarUblServiceTests(SintelTestCase):
         self.assertEqual(factura.naturaleza, NaturalezaFactura.COMPRA)
         self.assertEqual(factura.numero, "BOG1299136")
         self.assertEqual(payload["naturaleza"], NaturalezaFactura.COMPRA)
+
+    def test_d_p6_la_compra_nace_con_su_cxp_solo_si_el_proveedor_ya_existe(self):
+        """D-P6: al cargar la factura de compra se crea su CxP, nunca se crea el proveedor."""
+        from apps.proveedores.models import CuentasPagar, Proveedor
+
+        payload, code = importar_ubl(XML_COMPRA, preview=False)
+        self.assertEqual(code, 201)
+        factura = Factura.objects.get(numero="BOG1299136")
+        self.assertFalse(CuentasPagar.objects.exists())  # sin proveedor registrado: no se asume
+        self.assertFalse(Proveedor.objects.exists())
+
+        factura.delete()
+        Proveedor.objects.create(
+            razon_social="Emisor registrado",
+            numero_documento=factura.emisor_nit,
+            tipo_documento="NIT",
+        )
+        payload, code = importar_ubl(XML_COMPRA, preview=False)
+        self.assertEqual(code, 201)
+        nueva = Factura.objects.get(numero="BOG1299136")
+        cxp = CuentasPagar.objects.get(numero_factura="BOG1299136")
+        self.assertEqual(cxp.factura_uuid, nueva.uuid)
+        self.assertEqual(cxp.valor_total, nueva.total)
