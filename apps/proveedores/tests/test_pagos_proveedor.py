@@ -441,3 +441,44 @@ class TestEvidenciaDelPagoManual:
         PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "5.00")], origen="LOTE")
         PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c, "5.00")], origen="BANCOS")
         assert PagoProveedor.objects.filter(cuenta_pagar=c).count() == 2
+
+
+class TestComprasAnterioresAlCorte:
+    """D-P5 (decision del usuario 2026-11-13): las compras de 2025 quedan fuera de CxP hasta D-C2."""
+
+    def _compra_2025(self, numero="PGP-2025"):
+        f = _factura(numero, "75000.00")
+        f.fecha_emision = timezone.make_aware(timezone.datetime(2025, 6, 10, 12, 0))
+        f.save(update_fields=["fecha_emision"])
+        return f
+
+    def _cuerpo(self, uuid):
+        return {
+            "aplicaciones": [{"cuenta_pagar_uuid": str(uuid), "valor": "1000.00"}],
+            "medio": "PSE",
+            "referencia": f"D5-{str(uuid)[:8]}",
+        }
+
+    @pytest.mark.parametrize("rol", ["api_admin", "api_operador"])
+    def test_no_se_paga_ni_se_materializa_una_compra_de_2025(self, rol, request):
+        api = request.getfixturevalue(rol)
+        f = self._compra_2025()
+        r = api.post(f"{BASE}/registrar-pago/", self._cuerpo(f.uuid), format="json")
+        assert r.status_code in (400, 422), r.content
+        assert "corte de saldos" in r.content.decode()
+        assert not CuentasPagar.objects.filter(factura_uuid=f.uuid).exists()
+        assert not PagoProveedor.objects.exists()
+
+    def test_una_cxp_de_2025_ya_existente_tampoco_admite_abonos(self, api_admin):
+        f = self._compra_2025("PGP-2025B")
+        c = _cuenta(_proveedor(), f)
+        c.fecha_emision = f.fecha_emision.date()
+        c.save(update_fields=["fecha_emision"])
+        r = api_admin.post(f"{BASE}/registrar-pago/", self._cuerpo(c.uuid), format="json")
+        assert r.status_code in (400, 422), r.content
+        assert not PagoProveedor.objects.exists()
+
+    def test_una_compra_de_2026_sigue_pagandose(self, api_admin):
+        f = _factura("PGP-2026")
+        r = api_admin.post(f"{BASE}/registrar-pago/", self._cuerpo(f.uuid), format="json")
+        assert r.status_code == 201, r.content

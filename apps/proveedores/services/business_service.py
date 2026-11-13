@@ -10,6 +10,8 @@ from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.core.corte_saldos import es_anterior_o_igual_al_corte
+
 from ..models import Proveedor, Representante
 from .crud_service import ProveedorCRUDService, RepresentanteCRUDService
 from .plantilla_service import GobernanzaProveedor, reglas_de_snapshot, resolver, snapshot
@@ -698,6 +700,18 @@ class CuentasPagarBusinessService:
             # obligacion pendiente -- no admite nuevos abonos.
             raise ValidationError(
                 "Esta obligacion fue anulada junto con su documento de origen; no admite abonos."
+            )
+
+        # D-P5 (decision del usuario 2026-11-13): las compras con fecha de emision <= corte de saldos (2025) se
+        # mantienen fuera de Cuentas por Pagar hasta D-C2 (relacion de pendientes al 31-12-2025 del contador):
+        # el XML no dice si se pagaron y su deuda real ya vive en la apertura (220505). No se les abona.
+        if cuenta_pagar_obj.factura_uuid and es_anterior_o_igual_al_corte(
+            cuenta_pagar_obj.fecha_emision
+        ):
+            raise ValidationError(
+                "Esta compra es anterior al corte de saldos iniciales: su estado de pago no se "
+                "gestiona en el ERP hasta que se defina su saldo de apertura (relacion de pendientes "
+                "al 31-12-2025). No admite abonos ni pagos."
             )
 
         monto_dec = Decimal(str(monto))
