@@ -84,10 +84,10 @@ class TestRevisionNominaIndividual(APITestCase):
         res = self.tpost(
             URL_PERIODOS,
             data={
-                "periodo_mes": "2024-06",
-                "fecha_inicio": "2024-06-01",
-                "fecha_fin": "2024-06-15",
-                "fecha_pago": "2024-06-15",
+                "periodo_mes": "2026-06",
+                "fecha_inicio": "2026-06-01",
+                "fecha_fin": "2026-06-15",
+                "fecha_pago": "2026-06-15",
             },
         )
         self.assertJSONResponse(res, status.HTTP_201_CREATED)
@@ -99,9 +99,9 @@ class TestRevisionNominaIndividual(APITestCase):
                 "empleado": empleado.id,
                 "contrato": contrato.id,
                 "periodo": self.periodo_uuid,
-                "periodo_mes": "2024-06",
+                "periodo_mes": "2026-06",
                 "dias_laborados": "15",
-                "fecha_pago": "2024-06-15",
+                "fecha_pago": "2026-06-15",
             },
         )
         self.assertJSONResponse(res, status.HTTP_201_CREATED)

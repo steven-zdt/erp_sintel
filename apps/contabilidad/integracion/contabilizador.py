@@ -30,7 +30,7 @@ from ..models import (
     Retencion,
 )
 from .dtos import TransaccionEconomica
-from .excepciones import AsientoYaExisteError, DocumentoAnuladoError
+from .excepciones import AsientoYaExisteError, DocumentoAnteriorAlCorteError, DocumentoAnuladoError
 from .resolver import ResolverCuentas
 from .validadores import (
     validar_cuadratura,
@@ -80,6 +80,9 @@ class Contabilizador:
             with transaction.atomic():
                 # 0. Un documento anulado (o su nota/pago) nunca se contabiliza.
                 self._validar_no_anulado(transaccion.documento_origen)
+
+                # 0b. Lo anterior o igual al corte de saldos iniciales ya esta en el asiento de apertura.
+                self._validar_posterior_al_corte(transaccion)
 
                 # 1. Resolve period from transaction date
                 periodo = self._resolver_periodo(transaccion.fecha)
@@ -255,6 +258,23 @@ class Contabilizador:
             raise ValueError(f"No existe periodo contable para {fecha}")
 
         return periodo
+
+    @staticmethod
+    def _validar_posterior_al_corte(transaccion) -> None:
+        """Respaldo del corte para cualquier via (extractor, script, API): no se contabiliza dos veces.
+
+        Sin fecha no se decide aqui: `_resolver_periodo` la rechaza (revision manual).
+        """
+        from apps.core.corte_saldos import (
+            es_anterior_o_igual_al_corte,
+            fecha_corte_saldos_iniciales,
+        )
+
+        if es_anterior_o_igual_al_corte(transaccion.fecha):
+            raise DocumentoAnteriorAlCorteError(
+                f"{transaccion.documento_origen.numero}: la fecha {transaccion.fecha} es anterior o igual al corte "
+                f"de saldos iniciales ({fecha_corte_saldos_iniciales()}); ya esta en el asiento de apertura."
+            )
 
     @staticmethod
     def _validar_no_anulado(documento_origen) -> None:

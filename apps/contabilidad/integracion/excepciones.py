@@ -61,3 +61,9 @@ class DocumentoAnuladoError(ContabilidadError):
     """Un documento anulado (o que depende de uno) NUNCA se contabiliza (regla del usuario 2026-11-13)."""
 
     pass
+
+
+class DocumentoAnteriorAlCorteError(ContabilidadError):
+    """La fecha del documento es anterior o igual al corte de saldos iniciales: ya esta en la apertura."""
+
+    pass

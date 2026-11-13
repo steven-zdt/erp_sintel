@@ -1,3 +1,4 @@
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import date
@@ -120,6 +121,27 @@ class AbstractExtractor(ABC):
     Extractors implement the 'Pull Model' by reading data from source apps
     (facturas, gastos, etc.) and converting them into TransaccionEconomica DTOs.
     """
+
+    def __init_subclass__(cls, **kwargs):
+        """Corte de saldos iniciales para TODO extractor (actual o futuro).
+
+        Envuelve el `extraer_pendientes` que defina cada subclase para que solo devuelva documentos
+        con fecha posterior al corte: lo anterior o igual ya esta resumido en el asiento de apertura y
+        contabilizarlo lo contaria dos veces. Un DTO sin fecha se conserva (el Contabilizador lo rechaza
+        y queda para revision manual: no se asume ni se descarta en silencio).
+        """
+        super().__init_subclass__(**kwargs)
+        original = cls.__dict__.get("extraer_pendientes")
+        if original is None or getattr(original, "_con_corte", False):
+            return
+
+        @functools.wraps(original)
+        def con_corte(self, *args, **kw):
+            corte = fecha_corte_saldos_iniciales()
+            return [d for d in original(self, *args, **kw) if d.fecha is None or d.fecha > corte]
+
+        con_corte._con_corte = True
+        cls.extraer_pendientes = con_corte
 
     def __init__(self):
         self.contabilizador = Contabilizador()
