@@ -351,6 +351,14 @@
         if (uuid) openOffcanvas(uuid, 'ver');
       }
 
+      // Registrar un pago (ADMIN/OPERADOR): abre el panel con el formulario de pago
+      const btnPagar = e.target.closest('.btn-pagar-cuentas-pagar');
+      if (btnPagar) {
+        e.stopPropagation();
+        const uuid = btnPagar.getAttribute('data-uuid');
+        if (uuid) openOffcanvas(uuid);
+      }
+
       // Evento click para eliminar
       const btnEliminar = e.target.closest('.btn-eliminar-cuentas-pagar');
       if (btnEliminar) {

@@ -21,7 +21,7 @@
  *
  * PLAN_SSOT_PAGOS_FACTURACION.md, Fase 3b: pantalla de solo lectura -- toda
  * obligacion nace de una Factura y se abona desde ahi (Facturas, Fase 3a).
- * Solo se renderiza el boton "Ver detalle" (.btn-ver-cuentas-pagar, que
+ * Acciones: "Registrar pago" (ADMIN/OPERADOR, con saldo; Entrega 1 de CxP, paridad con Cartera) y "Ver detalle"
  * cuentas_pagar_editor.js ya abre en modo=ver); Abonar/Pagar/Eliminar se
  * retiraron de esta lista.
  */
@@ -134,6 +134,12 @@
   function renderAcciones(data, type, row) {
     var botones = '<button type="button" class="btn btn-outline-secondary btn-ver-cuentas-pagar" ' +
       'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
+    // Registrar pago (paridad con Cartera): solo ADMIN/OPERADOR, con saldo y en un periodo gestionado.
+    var rol = (d.querySelector('.ui-cuentas-pagar') || {}).dataset ? d.querySelector('.ui-cuentas-pagar').dataset.rol : '';
+    if (rol !== 'VISOR' && row.estado_pago !== 'PAGADA' && !row.pago_no_gestionado && parseFloat(row.saldo) > 0) {
+      botones = '<button type="button" class="btn btn-outline-primary btn-pagar-cuentas-pagar" ' +
+        'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar pago" aria-label="Registrar pago"><i class="bi bi-cash-coin"></i></button>' + botones;
+    }
     return '<div class="btn-group btn-group-sm">' + botones + '</div>';
   }
 
