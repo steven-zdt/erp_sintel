@@ -748,7 +748,10 @@ class CuentasPagarBusinessService:
             origen=origen,
             observaciones=(observaciones or "")[:300],
             contabilizar=contabilizar,
-            **(detalle or {}),
+            # Entrega 3: un pago manual o en lote nace SIN respaldo bancario (si no hay soporte en Bancos se
+            # puede registrar igual); se vincula luego con un debito (`respaldar_pago`). Un pago de Bancos
+            # ya tiene su movimiento.
+            **{"historico_sin_respaldo": origen in ("LOTE", "MANUAL"), **(detalle or {})},
         )
 
         return cuenta_pagar_obj, pago

@@ -188,6 +188,12 @@
         linea2.textContent = [medio, p.registrado_por_nombre, p.motivo_reverso].filter(Boolean).join(' · ') || '—';
         info.appendChild(linea1);
         info.appendChild(linea2);
+        if (p.historico_sin_respaldo && p.estado === 'CONFIRMADO') {
+          const marca = d.createElement('div');
+          marca.className = 'text-warning-emphasis';
+          marca.textContent = 'Sin respaldo bancario: falta vincularlo con su débito del extracto.';
+          info.appendChild(marca);
+        }
         fila.appendChild(info);
         if (esAdmin && !esReverso && p.estado === 'CONFIRMADO' && p.origen !== 'BANCOS') {
           const b = d.createElement('button');

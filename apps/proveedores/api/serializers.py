@@ -522,10 +522,25 @@ class RegistrarPagoProveedorSerializer(serializers.Serializer):
     valor_total_pago = serializers.DecimalField(
         max_digits=18, decimal_places=2, required=False, min_value=Decimal("0.01")
     )
+    transaccion_uuid = serializers.UUIDField(
+        required=False,
+        help_text=(
+            "Debito del extracto que respalda el pago (mismo valor). Sin soporte en Bancos se omite: "
+            "el pago queda registrado «sin respaldo bancario» hasta vincularlo."
+        ),
+    )
 
 
 class ReversarPagoProveedorSerializer(serializers.Serializer):
     pago_uuid = serializers.UUIDField()
+    motivo = serializers.CharField(max_length=300)
+
+
+class RespaldarPagoSerializer(serializers.Serializer):
+    """Vincula un pago historico sin respaldo con el debito del extracto que lo explica."""
+
+    pago_uuid = serializers.UUIDField()
+    transaccion_uuid = serializers.UUIDField()
     motivo = serializers.CharField(max_length=300)
 
 
@@ -555,6 +570,9 @@ class PagoProveedorSerializer(serializers.ModelSerializer):
             "observaciones",
             "motivo_reverso",
             "reversa_de_uuid",
+            "historico_sin_respaldo",
+            "respaldo_transaccion_uuid",
+            "respaldo_motivo",
             "registrado_por_nombre",
             "confirmado_por_nombre",
             "confirmado_at",

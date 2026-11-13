@@ -109,9 +109,17 @@ def _explicaciones(valor: Decimal, fecha, obligaciones: list[dict]) -> list[tupl
 
 
 def _debitos_sin_resolver():
+    from apps.proveedores.models import PagoProveedor
+
     corte = fecha_corte_saldos_iniciales()
+    respaldan = PagoProveedor.objects.filter(respaldo_transaccion_uuid__isnull=False).values(
+        "respaldo_transaccion_uuid"
+    )
     return (
         TransaccionBancaria.objects.filter(valor__lt=0, fecha__gt=corte, conciliado=False)
+        .exclude(
+            uuid__in=respaldan
+        )  # un debito que ya respalda un pago historico no se vuelve a proponer
         .exclude(aplicaciones__isnull=False)
         .order_by("fecha", "id")
     )

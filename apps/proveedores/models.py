@@ -520,6 +520,13 @@ class PagoProveedor(BaseModel):
     )
     motivo_reverso = models.CharField(max_length=300, blank=True, default="")
 
+    # Entrega 3 (decision D-P1, 2026-11-13): un pago cargado en lote desde el historico NO tiene un debito
+    # bancario que lo respalde. Se conserva como pagado pero marcado; deja de estarlo cuando una persona lo
+    # vincula a un debito del extracto (`PagoProveedorService.respaldar_pago`, mismo valor, motivo obligatorio).
+    historico_sin_respaldo = models.BooleanField(default=False, db_index=True)
+    respaldo_transaccion_uuid = models.UUIDField(null=True, blank=True, db_index=True)
+    respaldo_motivo = models.CharField(max_length=300, blank=True, default="")
+
     class Meta:
         verbose_name = "Pago a proveedor"
         verbose_name_plural = "Pagos a proveedores"

@@ -38,6 +38,7 @@ from apps.proveedores.api.serializers import (
     RegistrarPagoProveedorSerializer,
     RepresentanteDetailSerializer,
     RepresentanteListSerializer,
+    RespaldarPagoSerializer,
     ReversarPagoProveedorSerializer,
 )
 from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor, Representante
@@ -686,6 +687,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             referencia=datos.get("referencia", ""),
             observaciones=datos.get("observaciones", ""),
             valor_total_pago=datos.get("valor_total_pago"),
+            transaccion_uuid=datos.get("transaccion_uuid"),
             perfil=PerfilCRUDService.perfil_de(request.user),
         )
         pagos = PagoProveedor.objects.filter(pk__in=[p.pk for p in pagos]).select_related(
@@ -719,6 +721,64 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             perfil=PerfilCRUDService.perfil_de(request.user),
         )
         return Response(PagoProveedorSerializer(reverso).data)
+
+    @extend_schema(
+        request=RespaldarPagoSerializer, responses={200: PagoProveedorSerializer}
+    )
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="respaldar-pago",
+        permission_classes=[IsAdminRole],
+    )
+    def respaldar_pago(self, request):
+        """
+        POST .../cuentas-pagar/respaldar-pago/ -- solo ADMIN. Vincula un pago historico (cargado en lote, sin
+        debito bancario) con el debito del extracto del mismo valor: deja de estar marcado «sin respaldo».
+        """
+        from apps.proveedores.services.pagos_proveedor_service import PagoProveedorService
+
+        serializer = RespaldarPagoSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        pago = PagoProveedorService.respaldar_pago(
+            pago_uuid=serializer.validated_data["pago_uuid"],
+            transaccion_uuid=serializer.validated_data["transaccion_uuid"],
+            motivo=serializer.validated_data["motivo"],
+            perfil=PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response(PagoProveedorSerializer(pago).data)
+
+    @extend_schema(responses={200: dict})
+    @action(detail=False, methods=["get"], url_path="pagos-sin-respaldo")
+    def pagos_sin_respaldo(self, request):
+        """
+        GET .../cuentas-pagar/pagos-sin-respaldo/ -- pagos historicos sin debito bancario que los respalde,
+        con los debitos candidatos (mismo valor, sin aplicar). Es un informe: no cambia nada.
+        """
+        from apps.proveedores.services.pagos_proveedor_service import PagoProveedorService
+
+        filas, total = [], 0
+        for p in PagoProveedorService.pagos_sin_respaldo():
+            total += p.monto
+            filas.append(
+                {
+                    "pago_uuid": str(p.uuid),
+                    "factura": p.cuenta_pagar.numero_factura,
+                    "proveedor": p.cuenta_pagar.proveedor.razon_social,
+                    "fecha": p.fecha.isoformat(),
+                    "monto": f"{p.monto:.2f}",
+                    "origen": p.origen,
+                    "debitos_candidatos": [
+                        {
+                            "transaccion_uuid": str(t.uuid),
+                            "fecha": t.fecha.isoformat(),
+                            "descripcion": t.descripcion,
+                        }
+                        for t in PagoProveedorService.debitos_candidatos(p)
+                    ],
+                }
+            )
+        return Response({"cantidad": len(filas), "total": f"{total:.2f}", "pagos": filas})
 
     @extend_schema(responses={200: PagoProveedorSerializer(many=True)})
     @action(detail=True, methods=["get"], url_path="historial-pagos")

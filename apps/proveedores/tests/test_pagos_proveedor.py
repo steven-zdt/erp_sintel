@@ -256,3 +256,119 @@ class TestEstadoCuenta:
 
         r = api_admin.get(f"{BASE}/estado-cuenta/", {"proveedor_uuid": str(uuid.uuid4())})
         assert r.status_code == 404
+
+
+class TestPagosSinRespaldo:
+    """Entrega 3 (decision D-P1): los pagos LOTE quedan pagados pero marcados hasta que un debito los respalde."""
+
+    def _lote(self, numero="PGP-L1", monto="500000.00", dia=12):
+        from datetime import date
+
+        c = _cuenta(_proveedor("900888031"), _factura(numero, monto))
+        (p,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, monto)], fecha=date(2026, 3, dia), origen="LOTE"
+        )
+        return c, p
+
+    def _debito(self, valor, dia=12):
+        from datetime import date
+
+        from apps.bancos.models import CuentaBancaria, ExtractoBancario, TransaccionBancaria
+
+        cuenta = CuentaBancaria.objects.get_or_create(
+            nombre="Resp", defaults={"banco": "B", "tipo": "AHORROS", "numero": "RS-1"}
+        )[0]
+        ext = ExtractoBancario.objects.get_or_create(
+            cuenta=cuenta, mes=3, anio=2026, defaults={"saldo_inicial": 0, "saldo_final": 0}
+        )[0]
+        return TransaccionBancaria.objects.create(
+            extracto=ext,
+            fecha=date(2026, 3, dia),
+            descripcion="TRANSFERENCIA VIRTUAL",
+            valor=-Decimal(str(valor)),
+            saldo=0,
+        )
+
+    def test_lote_y_manual_nacen_sin_respaldo_y_el_de_bancos_no(self):
+        _c, lote = self._lote()
+        assert lote.historico_sin_respaldo is True
+        c2 = _cuenta(_proveedor("900888032"), _factura("PGP-L2"))
+        (manual,) = PagoProveedorService.registrar_pago(aplicaciones=[_aplic(c2, "10.00")])
+        assert manual.historico_sin_respaldo is True  # sin soporte en Bancos se puede pagar igual
+        c3 = _cuenta(_proveedor("900888033"), _factura("PGP-L3"))
+        (banco,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c3, "10.00")], origen="BANCOS"
+        )
+        assert banco.historico_sin_respaldo is False
+
+    def test_registrar_con_el_debito_de_bancos_lo_vincula_de_una(self):
+        tx = self._debito("250000")
+        c = _cuenta(_proveedor("900888034"), _factura("PGP-L4", "250000"))
+        (p,) = PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(c, "250000.00")], transaccion_uuid=tx.uuid
+        )
+        assert p.historico_sin_respaldo is False and p.respaldo_transaccion_uuid == tx.uuid
+        c2 = _cuenta(_proveedor("900888035"), _factura("PGP-L5", "999"))
+        with pytest.raises(ValidationError):  # valor distinto al del debito
+            PagoProveedorService.registrar_pago(
+                aplicaciones=[_aplic(c2, "999.00")], transaccion_uuid=self._debito("250000").uuid
+            )
+        assert PagoProveedor.objects.filter(cuenta_pagar=c2).count() == 0  # nada quedo a medias
+
+    def test_respaldar_con_un_debito_del_mismo_valor_quita_la_marca(self):
+        _c, p = self._lote()
+        tx = self._debito("500000")
+        assert [t.uuid for t in PagoProveedorService.debitos_candidatos(p)] == [tx.uuid]
+        r = PagoProveedorService.respaldar_pago(
+            pago_uuid=p.uuid, transaccion_uuid=tx.uuid, motivo="visto en el extracto"
+        )
+        assert r.historico_sin_respaldo is False and r.respaldo_transaccion_uuid == tx.uuid
+        assert PagoProveedorService.debitos_candidatos(p) == []  # ya respalda a este pago
+
+    def test_respaldar_exige_valor_igual_motivo_y_un_solo_pago_por_debito(self):
+        _c, p = self._lote()
+        distinto = self._debito("499999")
+        with pytest.raises(ValidationError):
+            PagoProveedorService.respaldar_pago(
+                pago_uuid=p.uuid, transaccion_uuid=distinto.uuid, motivo="valor distinto"
+            )
+        tx = self._debito("500000")
+        with pytest.raises(ValidationError):
+            PagoProveedorService.respaldar_pago(
+                pago_uuid=p.uuid, transaccion_uuid=tx.uuid, motivo="  "
+            )
+        PagoProveedorService.respaldar_pago(
+            pago_uuid=p.uuid, transaccion_uuid=tx.uuid, motivo="visto en el extracto"
+        )
+        with pytest.raises(ValidationError):  # ya no esta marcado
+            PagoProveedorService.respaldar_pago(
+                pago_uuid=p.uuid, transaccion_uuid=tx.uuid, motivo="otra vez"
+            )
+
+    def test_un_debito_que_respalda_un_pago_no_se_propone_de_nuevo(self):
+        from apps.bancos.services.correlacion_egresos_service import CorrelacionEgresosService
+
+        _c, p = self._lote()
+        _factura("PGP-L9", "500000")  # explicaria el debito por valor unico
+        tx = self._debito("500000")
+        PagoProveedorService.respaldar_pago(
+            pago_uuid=p.uuid, transaccion_uuid=tx.uuid, motivo="visto en el extracto"
+        )
+        assert CorrelacionEgresosService.proponer(dry_run=True)["propuestas"] == []
+
+    def test_api_informe_y_respaldo_con_permisos(self, api_admin, api_operador, api_visor):
+        _c, p = self._lote()
+        tx = self._debito("500000")
+        r = api_visor.get(f"{BASE}/pagos-sin-respaldo/")
+        assert r.status_code == 200 and r.json()["cantidad"] == 1
+        assert r.json()["pagos"][0]["debitos_candidatos"][0]["transaccion_uuid"] == str(tx.uuid)
+        cuerpo = {
+            "pago_uuid": str(p.uuid),
+            "transaccion_uuid": str(tx.uuid),
+            "motivo": "visto en extracto",
+        }
+        assert (
+            api_operador.post(f"{BASE}/respaldar-pago/", cuerpo, format="json").status_code == 403
+        )
+        assert api_admin.post(f"{BASE}/respaldar-pago/", cuerpo, format="json").status_code == 200
+        assert api_visor.get(f"{BASE}/pagos-sin-respaldo/").json()["cantidad"] == 0

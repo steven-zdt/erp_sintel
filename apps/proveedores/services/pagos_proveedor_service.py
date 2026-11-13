@@ -44,6 +44,7 @@ class PagoProveedorService:
         origen: str = "MANUAL",
         perfil=None,
         contabilizar: bool = True,
+        transaccion_uuid=None,
     ) -> list[PagoProveedor]:
         """
         Registra un pago confirmado y lo aplica a una o varias obligaciones del MISMO proveedor.
@@ -130,6 +131,24 @@ class PagoProveedorService:
                 detalle=detalle_base,
             )
             pagos.append(pago)
+        if transaccion_uuid:
+            # El soporte ya esta en Bancos: se vincula al registrar (si no, el pago queda "sin respaldo").
+            if len(pagos) != 1:
+                raise ValidationError(
+                    {
+                        "transaccion_uuid": [
+                            "Solo se vincula un debito a un pago de una sola factura."
+                        ]
+                    }
+                )
+            pagos = [
+                PagoProveedorService.respaldar_pago(
+                    pago_uuid=pagos[0].uuid,
+                    transaccion_uuid=transaccion_uuid,
+                    motivo="Vinculado al registrar el pago",
+                    perfil=perfil,
+                )
+            ]
         return pagos
 
     @staticmethod
@@ -251,3 +270,86 @@ class PagoProveedorService:
         pago.estado = "REVERSADO"
         pago.save(update_fields=["estado", "updated_at"])
         return reverso
+
+    @staticmethod
+    def pagos_sin_respaldo():
+        """Pagos vigentes marcados como historico sin respaldo bancario (decision D-P1)."""
+        return (
+            PagoProveedor.objects.filter(
+                historico_sin_respaldo=True, estado="CONFIRMADO", monto__gt=0
+            )
+            .select_related("cuenta_pagar__proveedor")
+            .order_by("fecha", "id")
+        )
+
+    @staticmethod
+    def debitos_candidatos(pago: PagoProveedor) -> list:
+        """Debitos del extracto por el MISMO valor, sin aplicar y que no respalden ya otro pago (candidatos)."""
+        from apps.bancos.models import TransaccionBancaria
+
+        usados = PagoProveedor.objects.filter(respaldo_transaccion_uuid__isnull=False).values(
+            "respaldo_transaccion_uuid"
+        )
+        return list(
+            TransaccionBancaria.objects.filter(valor=-pago.monto, aplicaciones__isnull=True)
+            .exclude(uuid__in=usados)
+            .order_by("fecha")
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def respaldar_pago(*, pago_uuid, transaccion_uuid, motivo: str, perfil=None) -> PagoProveedor:
+        """
+        Una persona vincula un pago historico sin respaldo con el debito del extracto que lo explica: el pago
+        deja de estar marcado. No mueve saldos ni asientos (el pago ya existe); solo deja la evidencia.
+        Exige MISMO valor y que el debito no este aplicado ni respalde ya otro pago.
+        """
+        from apps.bancos.models import TransaccionBancaria
+
+        motivo = (motivo or "").strip()
+        if len(motivo) < 5:
+            raise ValidationError({"motivo": ["Escriba el motivo (al menos 5 caracteres)."]})
+        pago = PagoProveedor.objects.select_for_update().filter(uuid=pago_uuid).first()
+        if pago is None:
+            raise ValidationError({"pago_uuid": ["El pago no existe."]})
+        if pago.monto <= CERO or pago.estado != "CONFIRMADO" or not pago.historico_sin_respaldo:
+            raise ValidationError(
+                {
+                    "pago_uuid": [
+                        "Solo se respalda un pago vigente marcado como historico sin respaldo."
+                    ]
+                }
+            )
+        tx = TransaccionBancaria.objects.select_for_update().filter(uuid=transaccion_uuid).first()
+        if tx is None:
+            raise ValidationError({"transaccion_uuid": ["El movimiento no existe."]})
+        if tx.valor >= CERO or abs(tx.valor) != pago.monto:
+            raise ValidationError(
+                {
+                    "transaccion_uuid": [
+                        f"El movimiento debe ser un debito por el mismo valor del pago ({pago.monto})."
+                    ]
+                }
+            )
+        if tx.aplicaciones.exists():
+            raise ValidationError(
+                {
+                    "transaccion_uuid": [
+                        "Ese movimiento ya esta aplicado a otro documento en Bancos."
+                    ]
+                }
+            )
+        if PagoProveedor.objects.filter(respaldo_transaccion_uuid=tx.uuid).exists():
+            raise ValidationError({"transaccion_uuid": ["Ese movimiento ya respalda otro pago."]})
+        pago.historico_sin_respaldo = False
+        pago.respaldo_transaccion_uuid = tx.uuid
+        pago.respaldo_motivo = motivo[:300]
+        pago.save(
+            update_fields=[
+                "historico_sin_respaldo",
+                "respaldo_transaccion_uuid",
+                "respaldo_motivo",
+                "updated_at",
+            ]
+        )
+        return pago
