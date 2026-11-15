@@ -3007,6 +3007,19 @@
             // "oficial", pero cada uno debe leerse solo).
             this._renderMargenBadge('via-margen-cotizacion', resumen.viabilidad?.margen_cotizacion_pct);
             this._renderMargenBadge('via-margen-inversion', resumen.viabilidad?.margen_inversion_pct);
+
+            // Costos consolidados para la aprobacion (2026-11-15): eje cotizacion comercial + OC +
+            // factura. Solo lectura; se gestionan en Fase 2.
+            const cons = resumen.costos_consolidados || {};
+            const cot = cons.cotizacion_comercial;
+            set('via-cons-cotizacion', cot
+                ? `${cot.numero} · ${w.proyectosAPI.formatCurrency(cot.valor_antes_iva)}`
+                : '— sin cotización');
+            const oc = cons.ordenes_compra;
+            set('via-cons-ordenes', oc
+                ? `${oc.cantidad} orden(es) · ${w.proyectosAPI.formatCurrency(oc.comprometido)}`
+                : '— sin órdenes');
+            set('via-cons-factura', w.proyectosAPI.formatCurrency(cons.valor_vendido));
         },
 
         _renderMargenBadge(elId, margenPct) {

@@ -485,7 +485,7 @@
 
             <div class="col-md-12 mt-4 pt-3 border-top">
               <h6 class="text-dark fw-bold mb-3">
-                <i class="bi bi-graph-up-arrow me-2 text-info"></i>⑥ Análisis de Viabilidad
+                <i class="bi bi-graph-up-arrow me-2 text-info"></i>⑤ Análisis de Viabilidad
               </h6>
               <p class="text-muted small mb-3">Compara lo que se vendió contra los costos del proyecto, para saber si es rentable. El sistema calcula todo automáticamente a partir de lo registrado arriba — no necesita calcular nada manualmente.</p>
 
@@ -493,6 +493,29 @@
                 <div class="card-body p-3 text-center">
                   <small class="text-muted d-block">Valor del Proyecto (vendido, antes de IVA)</small>
                   <span class="fs-4 fw-bold text-success" id="via-valor-vendido">$ 0</span>
+                </div>
+              </div>
+
+              {% comment %}Costos consolidados para la aprobacion (2026-11-15): eje = cotizacion comercial;
+                 ademas ordenes de compra y factura si existen (se gestionan en Fase 2). Solo lectura.{% endcomment %}
+              <div class="card border-info border-opacity-50 mb-3">
+                <div class="card-header bg-info bg-opacity-10 py-2">
+                  <small class="fw-bold text-info-emphasis"><i class="bi bi-clipboard-data me-1"></i>Costos para la aprobación (eje: cotización)</small>
+                </div>
+                <div class="card-body p-3">
+                  <div class="d-flex justify-content-between mb-2">
+                    <small class="text-muted"><i class="bi bi-file-earmark-check me-1"></i>Cotización comercial (eje de costos)</small>
+                    <span class="fw-semibold font-monospace" id="via-cons-cotizacion">— sin cotización</span>
+                  </div>
+                  <div class="d-flex justify-content-between mb-2">
+                    <small class="text-muted"><i class="bi bi-cart-check me-1"></i>Órdenes de compra (comprometido)</small>
+                    <span class="fw-semibold font-monospace" id="via-cons-ordenes">— sin órdenes</span>
+                  </div>
+                  <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                    <small class="text-muted"><i class="bi bi-receipt-cutoff me-1"></i>Factura (valor final vendido)</small>
+                    <span class="fw-semibold font-monospace text-success" id="via-cons-factura">$ 0</span>
+                  </div>
+                  <div class="form-text mt-1">La cotización, las órdenes de compra y las facturas se gestionan en la Fase 2 (Planeación).</div>
                 </div>
               </div>
 

@@ -518,6 +518,38 @@ class ProyectoInicioResumenService:
         solicitud = ProyectoInicioAprobacionService.get_ultima_solicitud(proyecto)
         estado_aprobacion = solicitud.estado if solicitud else "SIN_ENVIAR"
 
+        # Costos consolidados para la aprobacion (decision del usuario 2026-11-15): eje = cotizacion
+        # comercial (lo vinculado en Planeacion); ademas ordenes de compra y factura (valor vendido)
+        # si existen. Es SOLO LECTURA para que el aprobador vea el panorama -- no cambia la viabilidad
+        # (margenes de arriba) ni el gate Inicio->Planeacion.
+        costos_consolidados = {
+            "cotizacion_comercial": None,
+            "ordenes_compra": None,
+            "valor_vendido": facturas_resumen["valor_vendido_subtotal"],
+        }
+        try:
+            from .cotizacion_planeacion_service import ProyectoCotizacionPlaneacionService
+
+            _cot = ProyectoCotizacionPlaneacionService.obtener_resumen_cotizacion(proyecto)
+            if _cot and _cot.get("cotizacion"):
+                costos_consolidados["cotizacion_comercial"] = {
+                    "numero": _cot["cotizacion"]["numero"],
+                    "valor_antes_iva": _cot["cotizacion"]["valor_antes_iva"],
+                }
+        except Exception:
+            pass
+        try:
+            from apps.compras.services.selectors import OrdenCompraSelector
+
+            _oc = OrdenCompraSelector.get_resumen_proyecto(str(proyecto.uuid))
+            if _oc and _oc.get("cantidad"):
+                costos_consolidados["ordenes_compra"] = {
+                    "cantidad": _oc["cantidad"],
+                    "comprometido": str(_oc["comprometido"]),
+                }
+        except Exception:
+            pass
+
         return {
             "supervisor": (
                 {"id": proyecto.supervisor_id, "nombre": proyecto.supervisor_nombre}
@@ -543,6 +575,7 @@ class ProyectoInicioResumenService:
                 "total": str(_q(total_invertido)),
             },
             "viabilidad": viabilidad,
+            "costos_consolidados": costos_consolidados,
             "estado_aprobacion": estado_aprobacion,
             "comentario_devolucion": (
                 solicitud.comentario_devolucion
