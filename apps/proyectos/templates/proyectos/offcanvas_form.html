@@ -1587,6 +1587,12 @@
           <button type="button" class="btn btn-primary" id="btn-wizard-next">
             Continuar<i class="bi bi-arrow-right ms-1"></i>
           </button>
+          {# Avanzar formalmente de fase (gate del backend). Se separa de "Continuar" (que solo navega):
+             2026-11-15, tras liberar la navegacion (D2) los botones "Avanzar a Fase X" de los candados
+             quedaron ocultos; este boton del pie los reemplaza para un proyecto ya guardado. #}
+          <button type="button" class="btn btn-success d-none btn-avanzar-fase-action" id="btn-wizard-avanzar" data-target-fase="">
+            <i class="bi bi-check2-circle me-1"></i>Avanzar fase
+          </button>
           <button type="submit" class="btn btn-success d-none" id="btn-wizard-save">
             <i class="bi bi-check-circle me-1"></i>Guardar Todo
           </button>

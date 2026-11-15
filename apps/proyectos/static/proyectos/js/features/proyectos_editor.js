@@ -510,6 +510,25 @@
                 if (textoEl) textoEl.textContent = textos[estado] || textos['SIN_ENVIAR'];
             }
         }
+
+        // Boton "Avanzar fase" del pie (2026-11-15): al liberar la navegacion (D2) los botones
+        // "Avanzar a Fase X" de los candados quedaron ocultos; este los reemplaza. Avanza a la fase
+        // SIGUIENTE a la actual (gate del backend via el listener delegado de .btn-avanzar-fase-action).
+        // Solo para un proyecto ya guardado y que no esta en CIERRE.
+        const btnAvanzar = d.getElementById('btn-wizard-avanzar');
+        if (btnAvanzar) {
+            const ORDEN = ['BORRADOR', 'INICIO', 'PLANEACION', 'EJECUCION', 'CIERRE'];
+            const LABELS = { INICIO: '1. Inicio', PLANEACION: '2. Planeación', EJECUCION: '3. Ejecución', CIERRE: '4. Cierre' };
+            const idx = ORDEN.indexOf(currentFase);
+            const siguiente = (idx >= 0 && idx < ORDEN.length - 1) ? ORDEN[idx + 1] : null;
+            if (currentProyecto && siguiente) {
+                btnAvanzar.dataset.targetFase = siguiente;
+                btnAvanzar.innerHTML = `<i class="bi bi-check2-circle me-1"></i>Avanzar a ${LABELS[siguiente] || siguiente}`;
+                btnAvanzar.classList.remove('d-none');
+            } else {
+                btnAvanzar.classList.add('d-none');
+            }
+        }
     }
 
     /**
