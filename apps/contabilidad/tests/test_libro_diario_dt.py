@@ -133,3 +133,48 @@ def test_libro_diario_dt_resuelve_periodo_uuid(client, empresa):
     numeros = [row["numero"] for row in resp.json()["data"]]
     assert "LD-PERIODO" in numeros
     assert "LD-OTRO-MES" not in numeros
+
+
+@pytest.mark.django_db
+def test_libro_diario_dt_sin_periodo_usa_el_ejercicio_activo(client, empresa, settings):
+    """Sin periodo ni fechas, dt() muestra el ejercicio elegido, no el mes en curso."""
+    from datetime import date
+
+    from apps.core.models import Ejercicio
+
+    settings.EJERCICIO_FILTRAR_LISTADOS = True
+    _login_tenant(client, empresa, "user_libro_ejercicio")
+    Ejercicio.objects.get_or_create(
+        anio=2025,
+        defaults={
+            "fecha_inicio": date(2025, 1, 1),
+            "fecha_fin": date(2025, 12, 31),
+            "estado": "HISTORICO",
+        },
+    )
+    AsientoContable.objects.create(
+        numero="LD-2025",
+        fecha="2025-03-10",
+        descripcion="Asiento 2025",
+        estado="APROBADO",
+        total_debe=400,
+        total_haber=400,
+    )
+    AsientoContable.objects.create(
+        numero="LD-2024",
+        fecha="2024-12-31",
+        descripcion="Asiento de otro ejercicio",
+        estado="APROBADO",
+        total_debe=50,
+        total_haber=50,
+    )
+
+    resp = client.post(
+        f"{DT_URL}?ejercicio=2025",
+        data=_dt_payload(),
+        content_type="application/json",
+    )
+    assert resp.status_code == status.HTTP_200_OK
+    numeros = [row["numero"] for row in resp.json()["data"]]
+    assert "LD-2025" in numeros
+    assert "LD-2024" not in numeros

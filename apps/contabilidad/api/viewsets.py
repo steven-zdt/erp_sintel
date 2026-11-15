@@ -2110,9 +2110,15 @@ class LibroDiarioViewSet(ServiceErrorMixin, ContabilidadServiceMixin, viewsets.V
                     status=status.HTTP_400_BAD_REQUEST,
                 )
         else:
-            hoy = date.today()
-            fecha_inicio = date(hoy.year, hoy.month, 1)
-            fecha_fin = hoy
+            from apps.core.ejercicios import rango_ejercicio_activo
+
+            rango = rango_ejercicio_activo()
+            if rango:
+                fecha_inicio, fecha_fin = rango
+            else:
+                hoy = date.today()
+                fecha_inicio = date(hoy.year, hoy.month, 1)
+                fecha_fin = hoy
 
         base_qs = AsientoContableSelector.get_qs_list().filter(
             fecha__gte=fecha_inicio,
