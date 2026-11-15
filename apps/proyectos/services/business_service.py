@@ -556,34 +556,6 @@ def cambiar_fase_proyecto(
 # ==============================================================================
 
 
-def _resolver_cotizacion_para_alta(cotizacion_uuid):
-    """Cotizacion valida para que nazca un proyecto (D4, 2026-11-15): existe, esta APROBADA y no es
-    ya la cotizacion principal de otro proyecto. Devuelve la Cotizacion (con `cliente`) o lanza
-    ValidationError. Mismas reglas que `vincular_cotizacion` (sin el check de cliente incompatible:
-    aqui el cliente SE DERIVA de la cotizacion, nunca puede chocar)."""
-    from apps.cotizaciones.models import Cotizacion
-
-    if not cotizacion_uuid:
-        raise ValidationError({"cotizacion_uuid": "Debe seleccionar una cotizacion."})
-    cotizacion = Cotizacion.objects.select_related("cliente").filter(uuid=cotizacion_uuid).first()
-    if not cotizacion:
-        raise ValidationError({"cotizacion_uuid": "La cotizacion no existe."})
-    if cotizacion.estado != Cotizacion.Estado.APROBADA:
-        raise ValidationError(
-            {
-                "cotizacion_uuid": (
-                    f"Solo una cotizacion APROBADA puede asociarse a un proyecto "
-                    f"(estado actual: {cotizacion.estado})."
-                )
-            }
-        )
-    if Proyecto.objects.filter(cotizacion_id=cotizacion.id).exists():
-        raise ValidationError(
-            {"cotizacion_uuid": "Esta cotizacion ya es la cotizacion principal de otro proyecto."}
-        )
-    return cotizacion
-
-
 @transaction.atomic
 def orchestrate_create_proyecto(data, gobernar=False):
     """
@@ -592,27 +564,7 @@ def orchestrate_create_proyecto(data, gobernar=False):
     Gobernanza: todo proyecto guarda la plantilla de su tipo de servicio y una copia de sus reglas
     (o la plantilla pedida con `plantilla_uuid`); con `gobernar=True` (captura manual por la API)
     ademas se validan los datos contra ellas. Los que crea otro documento (cotizacion) no se validan.
-
-    Cotizacion (D4, 2026-11-15): si llega `cotizacion_uuid`, se valida (existe/APROBADA/no usada por
-    otro proyecto) y el CLIENTE se deriva de la cotizacion (SSoT), nunca se captura aparte. La
-    conversion cotizacion->proyecto no envia `cotizacion_uuid` (pasa cliente directo), asi que no
-    se ve afectada.
     """
-    cotizacion_uuid = data.pop("cotizacion_uuid", None)
-    cotizacion_obj = None
-    # D4 paso 2 (2026-11-15): al CREAR por la UI (gobernar=True) la cotizacion es obligatoria y el
-    # cliente se deriva de ella. La conversion cotizacion->proyecto (gobernar=False) no la exige.
-    if gobernar and not cotizacion_uuid:
-        raise ValidationError(
-            {"cotizacion_uuid": "Debe seleccionar una cotizacion aprobada para crear el proyecto."}
-        )
-    if cotizacion_uuid:
-        cotizacion_obj = _resolver_cotizacion_para_alta(cotizacion_uuid)
-        # Cliente derivado de la cotizacion antes de validar la plantilla (que puede exigir cliente).
-        if cotizacion_obj.cliente_id:
-            data["cliente_id"] = cotizacion_obj.cliente_id
-            data["cliente_nombre"] = cotizacion_obj.cliente.razon_social
-
     plantilla_uuid = data.pop("plantilla_uuid", None)
     plantilla, reglas = resolver(data.get("tipo_servicio") or "PROYECTO_INTEGRAL", plantilla_uuid)
     if gobernar:
@@ -651,8 +603,6 @@ def orchestrate_create_proyecto(data, gobernar=False):
     servicio_asociado = data.pop("servicio_asociado", None)
 
     proyecto = Proyecto(**data)
-    if cotizacion_obj is not None:
-        proyecto.cotizacion = cotizacion_obj
     asignar_snapshot_cliente(proyecto, cliente_id, cliente_nombre)
 
     if responsable_id or responsable_nombre:
@@ -686,10 +636,6 @@ def orchestrate_update_proyecto(proyecto, data, usuario=None):
     """
     if not proyecto:
         raise ValidationError({"proyecto": "Proyecto invalido."})
-
-    # La cotizacion no se cambia por PATCH (solo con vincular-cotizacion/desvincular-cotizacion); se
-    # ignora aqui para que un PATCH que la incluya no reviente ni la toque silenciosamente (D4).
-    data.pop("cotizacion_uuid", None)
 
     # Gobernanza: rige la copia con la que nacio el proyecto; si cambia el tipo de servicio, la
     # plantilla del tipo nuevo. Los proyectos anteriores a las plantillas (sin copia) no se validan.

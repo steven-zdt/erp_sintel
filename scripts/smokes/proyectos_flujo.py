@@ -39,38 +39,6 @@ def _json(resp):
         return {}
 
 
-def _nueva_cotizacion(cli):
-    """Cotizacion APROBADA fresca (D4, 2026-11-15): el alta de proyecto exige una y deriva de ella
-    el cliente. Cada llamada crea una nueva (unica, apta como cotizacion principal)."""
-    from apps.cotizaciones.configuracion.models import ConfiguracionCotizacion
-    from apps.cotizaciones.models import Cotizacion
-    from apps.cotizaciones.services import CotizacionService
-
-    ConfiguracionCotizacion.objects.get_or_create(
-        defaults={"dias_validez": 15, "nombre_configuracion": "Perfil General", "es_activo": True},
-    )
-    cot = CotizacionService.crear_preforma(
-        {
-            "cliente": cli.id,
-            "fecha_emision": HOY,
-            "items": [
-                {
-                    "tipo_item": "SERVICIO",
-                    "descripcion": f"{TAG} servicio",
-                    "cantidad": 1,
-                    "costo_unitario": 1000,
-                    "porcentaje_utilidad": 30,
-                    "unidad": "UND",
-                    "orden": 1,
-                }
-            ],
-        }
-    )
-    CotizacionService.cambiar_estado(cot, Cotizacion.Estado.ENVIADA)
-    CotizacionService.cambiar_estado(cot, Cotizacion.Estado.APROBADA)
-    return str(cot.uuid)
-
-
 UUIDS_CREADOS: list[str] = []  # el DELETE del smoke borra el proyecto antes de la limpieza
 
 
@@ -86,8 +54,6 @@ def _limpiar():
         ),
         lambda: _m("proyectos.Proyecto").filter(nombre__startswith=TAG),
         lambda: _m("proyectos.PlantillaProyecto").filter(nombre__startswith=TAG),
-        # Cotizaciones del alta (D4): van tras los proyectos (PROTECT); el retry ordena si hace falta.
-        lambda: _m("cotizaciones.Cotizacion").filter(cliente__razon_social__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
         # Hallazgo A7 (2026-10-30): el motor generico de aprobaciones ya no permite
@@ -139,17 +105,12 @@ def run(ctx):
     base = {
         "nombre": f"{TAG} proyecto uno",
         "tipo_servicio": "INSTALACION",
-        # D4 (2026-11-15): el alta exige una cotizacion APROBADA; el cliente se deriva de ella.
-        "cotizacion_uuid": _nueva_cotizacion(cli),
+        "cliente_id": cli.id,
         "valor_contrato_proyectado": "10000000",
         "fecha_inicio": str(HOY),
         "fecha_fin_estimada": str(HOY + dt.timedelta(days=60)),
     }
     chk("VISOR crear -> 403", api("POST", PRY, visor, json=base).status_code == 403)
-    chk(
-        "crear sin cotizacion -> 4xx",
-        400 <= api("POST", PRY, admin, json={**base, "cotizacion_uuid": None}).status_code < 500,
-    )
 
     # ---- 1. Alta y validaciones ----
     r = api("POST", PRY, admin, json=base)
@@ -167,8 +128,6 @@ def run(ctx):
         d.get("fase_actual") == "BORRADOR" and bool(d.get("codigo")),
         d.get("codigo"),
     )
-    # D4 (2026-11-15): cada negativo lleva una cotizacion fresca para fallar por SU motivo (no por
-    # "cotizacion ya usada"). Se retira "cliente_id basura": el cliente ahora deriva de la cotizacion.
     for etiqueta, parche in (
         ("sin nombre", {"nombre": ""}),
         ("tipo de servicio invalido", {"tipo_servicio": "XX"}),
@@ -179,18 +138,9 @@ def run(ctx):
         ("porcentaje_avance 150", {"porcentaje_avance": 150}),
         ("fase_actual invalida", {"fase_actual": "XX"}),
         ("codigo duplicado", {"codigo": d.get("codigo")}),
+        ("cliente_id basura", {"cliente_id": "abc"}),
     ):
-        r = api(
-            "POST",
-            PRY,
-            admin,
-            json={
-                **base,
-                "nombre": f"{TAG} {etiqueta}",
-                "cotizacion_uuid": _nueva_cotizacion(cli),
-                **parche,
-            },
-        )
+        r = api("POST", PRY, admin, json={**base, "nombre": f"{TAG} {etiqueta}", **parche})
         chk(
             f"crear {etiqueta} -> 4xx",
             400 <= r.status_code < 500,
@@ -638,12 +588,7 @@ def run(ctx):
         "eliminar borrador de plantilla -> 204",
         api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
     )
-    r = api(
-        "POST",
-        PRY,
-        admin,
-        json={**base, "nombre": f"{TAG} con copia", "cotizacion_uuid": _nueva_cotizacion(cli)},
-    )
+    r = api("POST", PRY, admin, json={**base, "nombre": f"{TAG} con copia"})
     chk(
         "proyecto nuevo guarda la copia de la plantilla de su tipo",
         r.status_code == 201 and _json(r).get("plantilla_snapshot", {}).get("ambito"),
@@ -651,12 +596,7 @@ def run(ctx):
     )
 
     # ---- 8. Borrado ----
-    r2 = api(
-        "POST",
-        PRY,
-        admin,
-        json={**base, "nombre": f"{TAG} proyecto dos", "cotizacion_uuid": _nueva_cotizacion(cli)},
-    )
+    r2 = api("POST", PRY, admin, json={**base, "nombre": f"{TAG} proyecto dos"})
     u2 = _json(r2).get("uuid")
     if u2:
         U2 = f"{PRY}{u2}/"

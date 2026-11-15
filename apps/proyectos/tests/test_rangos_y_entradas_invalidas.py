@@ -12,7 +12,6 @@ import datetime as dt
 import pytest
 
 from apps.proyectos.models import Proyecto
-from apps.proyectos.tests._helpers import nueva_cotizacion_aprobada
 
 PRY = "/api/v1/proyectos/"
 ITEMS = PRY + "items-presupuesto/"
@@ -20,17 +19,14 @@ HOY = dt.date.today()
 
 
 def _cuerpo(**extra):
-    base = {
+    return {
         "nombre": "Proyecto Reg",
         "tipo_servicio": "INSTALACION",
         "valor_contrato_proyectado": "1000000",
         "fecha_inicio": str(HOY),
         "fecha_fin_estimada": str(HOY + dt.timedelta(days=30)),
+        **extra,
     }
-    # D4 (2026-11-15): el alta exige una cotizacion APROBADA; cada create usa una nueva (unica).
-    if "cotizacion_uuid" not in extra:
-        base["cotizacion_uuid"] = str(nueva_cotizacion_aprobada().uuid)
-    return {**base, **extra}
 
 
 @pytest.fixture

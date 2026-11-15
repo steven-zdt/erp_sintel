@@ -545,9 +545,6 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
     # Estado general de cara al usuario, derivado de la fase (D3, 2026-11-15): Por iniciar / En proceso / Cerrado.
     estado_general = serializers.CharField(read_only=True)
     estado_general_display = serializers.CharField(read_only=True)
-    # D4 (2026-11-15): al CREAR un proyecto se elige su cotizacion (APROBADA); el cliente se deriva
-    # de ella en el servicio. En PATCH se ignora (la cotizacion se cambia con vincular-cotizacion).
-    cotizacion_uuid = serializers.UUIDField(write_only=True, required=False, allow_null=True)
 
     # Relaciones anidadas
     equipo_trabajo = AsignacionPersonalSerializer(many=True, read_only=True)
