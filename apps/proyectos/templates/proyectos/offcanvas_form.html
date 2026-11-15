@@ -821,7 +821,13 @@
           <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
             <i class="bi bi-pencil-square me-2"></i>Fase 2: Planeación (Diseño y Técnica)
           </h5>
-          
+
+          {% comment %}D2 (2026-11-15): aviso NO bloqueante. La Planeacion es consultable/editable siempre; la aprobacion del Inicio solo condiciona AVANZAR formalmente de fase (gate en backend).{% endcomment %}
+          <div class="alert alert-warning py-2 small d-none" id="planeacion-aviso-aprobacion" role="status">
+            <i class="bi bi-info-circle me-1"></i>
+            <span id="planeacion-aviso-aprobacion-texto">Para avanzar a Planeación, el Inicio debe estar aprobado.</span>
+          </div>
+
           <div class="row g-3">
             <!-- Cotizacion del Proyecto (PLAN_PROYECTOS_FASE_2_COTIZACION_RECURSOS_PRESUPUESTO)
                  Reemplaza "Responsable Tecnico (Nomina)" como primer bloque de esta fase

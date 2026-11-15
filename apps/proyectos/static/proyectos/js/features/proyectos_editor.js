@@ -420,32 +420,37 @@
         const currentFase = currentProyecto?.fase_actual || 'BORRADOR';
         const activeFaseIdx = phaseMap[currentFase] || 0;
 
-        // Marcar visualmente fases completadas en el header del stepper
+        // D2 (2026-11-15): en un proyecto YA EXISTENTE las 5 fases quedan siempre accesibles para
+        // ver y editar en cualquier orden; los gates (avanzar de fase, cerrar) siguen vivos en el
+        // backend. En un proyecto NUEVO (aun sin guardar) las fases 1-4 siguen bloqueadas: sus
+        // submodulos (facturas, cotizacion, tareas...) necesitan el proyecto ya creado -- primero se
+        // guarda la Oportunidad y luego se entra a las fases.
+        const esExistente = !!currentProyecto;
+
         const nodes = d.querySelectorAll('#offcanvas-proyecto .step-node');
         nodes.forEach((node, idx) => {
             node.classList.remove('locked', 'completed');
             if (idx < activeFaseIdx) {
                 node.classList.add('completed');
-            } else if (idx > activeFaseIdx) {
+            } else if (idx > activeFaseIdx && !esExistente) {
                 node.classList.add('locked');
             }
         });
 
-        // Mostrar fases alcanzadas (editable), bloquear fases futuras
         for (let idx = 1; idx <= 4; idx++) {
             const lockedContainer = d.querySelector(`#locked-step-${idx}`);
             const unlockedContent = d.querySelector(`#unlocked-step-${idx}`);
-
-            if (idx > activeFaseIdx) {
-                // Fase futura: mostrar candado
+            if (!esExistente) {
+                // Proyecto nuevo: las fases se habilitan tras guardarlo (candado = "guarda primero").
                 if (lockedContainer) lockedContainer.classList.remove('d-none');
                 if (unlockedContent) unlockedContent.classList.add('d-none');
-            } else {
-                // Fase alcanzada: siempre editable, sin restricciones
-                if (lockedContainer) lockedContainer.classList.add('d-none');
-                if (unlockedContent) unlockedContent.classList.remove('d-none');
-                applyReadOnlyToStep(idx - 1, false);
+                continue;
             }
+            // Navegacion libre: contenido editable; el candado generico de "fase futura" ya no se usa.
+            // Las reglas de datos por fase (p. ej. tareas inmutables en Cierre) las aplica cada submodulo.
+            if (lockedContainer) lockedContainer.classList.add('d-none');
+            if (unlockedContent) unlockedContent.classList.remove('d-none');
+            applyReadOnlyToStep(idx - 1, false);
         }
 
         // Sincronizar badge de fase actual en el header del offcanvas
@@ -477,26 +482,22 @@
             iconoPlaneacionBloqueada.classList.toggle('d-none', !bloqueadaPorAprobacion);
         }
 
-        // El overlay de "#locked-step-2" ya queda visible por el bucle de
-        // arriba (idx=2 > activeFaseIdx=1 mientras fase_actual=='INICIO') --
-        // aqui solo se decide CUAL de los 2 mensajes internos mostrar, para
-        // que el usuario entienda la causa real (pendiente de aprobacion)
-        // en vez de un candado generico "avance de fase" que termina en un
-        // error de sorpresa al hacer clic.
-        const overlayGenerico = d.getElementById('locked-step-2-generico');
-        const overlayPendiente = d.getElementById('locked-step-2-pendiente-aprobacion');
-        if (overlayGenerico && overlayPendiente) {
-            overlayGenerico.classList.toggle('d-none', bloqueadaPorAprobacion);
-            overlayPendiente.classList.toggle('d-none', !bloqueadaPorAprobacion);
+        // D2 (2026-11-15): la aprobacion del Inicio ya NO oculta ni bloquea Planeacion (antes el
+        // overlay "#locked-step-2" la tapaba). Se conserva como AVISO informativo, no bloqueante,
+        // dentro de la fase: el usuario puede consultar y preparar la planeacion, pero el gate real
+        // para AVANZAR a Planeacion sigue vivo en el backend (cambiar_fase_proyecto).
+        const avisoPlaneacion = d.getElementById('planeacion-aviso-aprobacion');
+        if (avisoPlaneacion) {
+            avisoPlaneacion.classList.toggle('d-none', !bloqueadaPorAprobacion);
             if (bloqueadaPorAprobacion) {
                 const textos = {
-                    'SIN_ENVIAR': 'Complete la información económica y envíela a revisión en la Fase 1.',
+                    'SIN_ENVIAR': 'Para avanzar a Planeación, complete la información económica y envíela a revisión en la Fase 1.',
                     'PENDIENTE': 'Ya fue enviado a revisión y está esperando la decisión de un administrador.',
                     'DEVUELTA_CORRECCION': 'La última solicitud fue devuelta para corrección. Revise el comentario en la Fase 1 y envíela de nuevo.',
                     'CANCELADA': 'Los datos económicos cambiaron después de la aprobación, así que quedó anulada. Envíela de nuevo desde la Fase 1.'
                 };
                 const estado = currentProyecto?.estado_aprobacion_inicio || 'SIN_ENVIAR';
-                const textoEl = d.getElementById('locked-step-2-estado-texto');
+                const textoEl = d.getElementById('planeacion-aviso-aprobacion-texto');
                 if (textoEl) textoEl.textContent = textos[estado] || textos['SIN_ENVIAR'];
             }
         }
@@ -1282,10 +1283,12 @@
         nodes.forEach(node => {
             node.addEventListener('click', () => {
                 const stepIdx = parseInt(node.getAttribute('data-step'));
-                // Validación: solo permitir navegar a fases UNLOCKED (no tienen clase 'locked')
+                // D2 (2026-11-15): en un proyecto EXISTENTE ningun nodo queda 'locked' (navegacion
+                // libre entre las 5 fases; los gates de avanzar/cerrar siguen en el backend). Solo
+                // un proyecto NUEVO sin guardar mantiene bloqueadas sus fases futuras.
                 if (node.classList.contains('locked')) {
                     if (w.SintelFeedback && typeof w.SintelFeedback.warning === 'function') {
-                        w.SintelFeedback.warning(`Fase ${stepIdx} bloqueada. Completa la fase anterior primero.`);
+                        w.SintelFeedback.warning('Guarda primero el proyecto para entrar a sus fases.');
                     }
                     return;
                 }
