@@ -198,14 +198,19 @@
 
   function filaEgreso(e, fondoAbierto) {
     const [claseBadge, textoBadge] = ESTADO[e.estado] || ['erp-badge--info', e.estado];
-    const acciones = el('div', { clase: 'd-flex justify-content-end gap-1 flex-wrap' });
-    if (esAdmin() && e.estado === 'PENDIENTE' && fondoAbierto) {
-      acciones.appendChild(boton('Aprobar', 'btn-outline-success', 'bi-check-lg', () => aprobar(e)));
-      acciones.appendChild(boton('Rechazar', 'btn-outline-danger', 'bi-x-lg', () => pedirMotivo(e, 'rechazar')));
-    }
-    if (esAdmin() && e.estado === 'APROBADO' && fondoAbierto) {
-      acciones.appendChild(boton('Anular', 'btn-outline-danger', 'bi-arrow-counterclockwise', () => pedirMotivo(e, 'anular')));
-    }
+    // Dos juegos de botones: en movil van dentro de la celda del beneficiario (la columna Acciones no cabe en 390 px).
+    const armarAcciones = (clase) => {
+      const acciones = el('div', { clase });
+      if (esAdmin() && e.estado === 'PENDIENTE' && fondoAbierto) {
+        acciones.appendChild(boton('Aprobar', 'btn-outline-success', 'bi-check-lg', () => aprobar(e)));
+        acciones.appendChild(boton('Rechazar', 'btn-outline-danger', 'bi-x-lg', () => pedirMotivo(e, 'rechazar')));
+      }
+      if (esAdmin() && e.estado === 'APROBADO' && fondoAbierto) {
+        acciones.appendChild(boton('Anular', 'btn-outline-danger', 'bi-arrow-counterclockwise', () => pedirMotivo(e, 'anular')));
+      }
+      return acciones;
+    };
+    const soporte = `${SOPORTE[e.soporte_tipo] || e.soporte_tipo} ${e.soporte_referencia}`;
     const detalle = [e.concepto];
     if (e.factura) detalle.push(`Paga la factura ${e.factura}`);
     if (e.categoria) detalle.push(e.categoria);
@@ -215,12 +220,14 @@
       el('td', {}, [
         el('div', { texto: e.beneficiario, clase: 'fw-semibold' }),
         el('div', { texto: detalle.join(' · '), clase: 'small text-muted' }),
-        el('div', { texto: `Registró ${e.registrado_por}`, clase: 'small text-muted' })
+        el('div', { texto: `Registró ${e.registrado_por}`, clase: 'small text-muted' }),
+        el('div', { texto: soporte, clase: 'small d-md-none' }),
+        armarAcciones('d-flex gap-1 flex-wrap mt-1 d-md-none')
       ]),
-      el('td', { texto: `${SOPORTE[e.soporte_tipo] || e.soporte_tipo} ${e.soporte_referencia}`, clase: 'small' }),
+      el('td', { texto: soporte, clase: 'small d-none d-md-table-cell' }),
       el('td', { texto: COP(e.valor), clase: 'text-end erp-num' }),
       el('td', {}, [el('span', { clase: 'erp-badge ' + claseBadge, texto: textoBadge })]),
-      el('td', {}, [acciones])
+      el('td', { clase: 'd-none d-md-table-cell' }, [armarAcciones('d-flex justify-content-end gap-1 flex-wrap')])
     ]);
   }
 
