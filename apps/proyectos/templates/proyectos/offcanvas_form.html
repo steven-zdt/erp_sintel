@@ -251,77 +251,6 @@
             <div class="form-text text-muted">Vincule este proyecto a un movimiento del Kardex de inventario.</div>
           </div>
 
-          <!-- Ordenes de Compra del Proyecto (PLAN_INTEGRACION_PROYECTOS_ORDENES_COMPRA_VENTA_OPCIONAL)
-               Estructura SIEMPRE presente en el DOM (igual patron que "Gastos del
-               Proyecto" en step-3) -- la visibilidad entre el aviso "guarde primero"
-               y el contenido real la decide JS (ProyectosOrdenesCompra.init()), no
-               un render condicional del arbol completo. Un proyecto NUEVO que se
-               guarda dentro de la misma apertura del offcanvas (sin recargar el
-               template) debe poder activar este bloque sin reabrir. -->
-          <div class="col-12 mt-4 pt-3 border-top">
-            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
-              <h6 class="text-dark mb-0">
-                <i class="bi bi-cart-check me-2"></i>Órdenes de Compra del Proyecto
-              </h6>
-              <button type="button" id="btn-agregar-orden-compra" class="btn btn-sm btn-outline-primary {% if not proyecto %}d-none{% endif %}">
-                <i class="bi bi-plus"></i> Agregar Orden de Compra
-              </button>
-            </div>
-
-            <div id="ordenes-compra-sin-guardar" class="alert alert-secondary py-2 mb-0 {% if proyecto %}d-none{% endif %}" style="font-size:0.85rem;">
-              <i class="bi bi-info-circle me-1"></i>Guarde el proyecto para poder asociar Órdenes de Compra aprobadas.
-            </div>
-
-            <div id="ordenes-compra-contenido" class="{% if not proyecto %}d-none{% endif %}">
-              <!-- Buscador de ordenes elegibles (oculto hasta pulsar "Agregar Orden de Compra") -->
-              <div id="orden-compra-buscador" class="d-none mb-3 p-2 bg-light border rounded position-relative">
-                <input type="text" id="orden-compra-search" class="form-control form-control-sm"
-                       placeholder="Buscar por número de orden o proveedor..." autocomplete="off">
-                <div id="orden-compra-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050; top: 100%; left: 0;"></div>
-              </div>
-
-              <div class="table-responsive border rounded mb-2">
-                <table class="table table-sm table-striped mb-0">
-                  <thead class="table-light">
-                    <tr>
-                      <th>Número</th>
-                      <th>Proveedor</th>
-                      <th>Fecha</th>
-                      <th>Estado</th>
-                      <th class="text-end">Total</th>
-                      <th class="text-end">Recibido</th>
-                      <th class="text-end">Pendiente</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tbody-ordenes-compra-proyecto">
-                    <tr><td colspan="7" class="text-center text-muted py-3">Cargando órdenes de compra...</td></tr>
-                  </tbody>
-                </table>
-              </div>
-
-              <div class="d-flex flex-wrap justify-content-end gap-2">
-                <div class="card bg-light border-0 flex-fill" style="min-width: 160px;">
-                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
-                    <small class="text-muted">Comprometido:</small>
-                    <span class="fw-bold" id="ordenes-compra-comprometido">$ 0</span>
-                  </div>
-                </div>
-                <div class="card bg-success bg-opacity-10 border-0 flex-fill" style="min-width: 160px;">
-                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
-                    <small class="text-muted">Recibido:</small>
-                    <span class="fw-bold text-success" id="ordenes-compra-recibido">$ 0</span>
-                  </div>
-                </div>
-                <div class="card bg-warning bg-opacity-10 border-0 flex-fill" style="min-width: 160px;">
-                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
-                    <small class="text-muted">Pendiente:</small>
-                    <span class="fw-bold text-warning" id="ordenes-compra-pendiente">$ 0</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
           <div class="col-12">
             <label for="proyecto-descripcion" class="form-label">Descripción General</label>
             <textarea class="form-control" id="proyecto-descripcion" name="descripcion" rows="4" 
@@ -370,86 +299,10 @@
               <input type="hidden" id="proyecto-responsable-comercial-nombre" name="responsable_comercial_nombre" value="{% if proyecto %}{{ proyecto.responsable_comercial_nombre }}{% endif %}">
             </div>
 
-            {% comment %}
-            === FACTURA DE VENTA + COTIZACION (Fase 1) -- LEGADO.
-            PLAN_AJUSTE_CICLO_PROYECTOS_FASE_1_VIABILIDAD_APROBACION
-            reemplaza este vinculo de UNA sola factura por "Facturas
-            de Venta del Proyecto" (varias, mas abajo). Se conserva
-            colapsado por compatibilidad -- nunca se muestra junto a
-            la seccion nueva para no confundir al usuario con dos
-            bloques de "factura" simultaneos.
+            {% comment %}Bloque legacy "Factura (centro de costos)" `factura_costo` retirado del
+            formulario (2026-11-15): el costo del proyecto viene de la cotizacion, no de una factura
+            marcada como centro de costos. El campo del modelo se conserva nullable por historico.
             {% endcomment %}
-            <div class="col-md-12 mt-4 pt-3 border-top">
-              <button type="button" class="btn btn-sm btn-link text-muted p-0 mb-2 text-decoration-none"
-                      data-bs-toggle="collapse" data-bs-target="#legado-factura-vinculo-unico" aria-expanded="false">
-                <i class="bi bi-clock-history me-1"></i>Vínculo anterior de una sola factura (histórico, ya reemplazado por "Facturas de Venta del Proyecto")
-              </button>
-              <div class="collapse" id="legado-factura-vinculo-unico">
-              <h6 class="text-dark fw-bold mb-3">
-                <i class="bi bi-receipt me-2 text-primary"></i>Factura de Venta Vinculada
-              </h6>
-              <div class="row g-3">
-                <div class="col-md-12">
-                  <label for="proyecto-factura-venta-select" class="form-label">Seleccionar Factura de Venta</label>
-                  <select class="form-select border-primary" id="proyecto-factura-venta-select">
-                    <option value="">-- Sin factura vinculada --</option>
-                    {% for factura in facturas %}
-                      <option value="{{ factura.id }}"
-                              data-numero="{{ factura.numero }}"
-                              data-cotizacion-uuid="{{ factura.cotizacion_uuid }}"
-                              data-cotizacion-numero="{{ factura.cotizacion_numero }}"
-                              data-cot-estado="{{ factura.cot_estado }}"
-                              data-cot-total="{{ factura.cot_total }}"
-                              data-cot-cliente="{{ factura.cot_cliente }}"
-                              data-cot-fecha-emision="{{ factura.cot_fecha_emision }}"
-                              data-cot-fecha-vencimiento="{{ factura.cot_fecha_vencimiento }}"
-                              {% if proyecto and proyecto.factura_costo_id == factura.id %}selected{% endif %}>
-                        {{ factura.numero }}{% if factura.receptor_razon_social %} — {{ factura.receptor_razon_social }}{% endif %}{% if factura.cotizacion_numero %} [{{ factura.cotizacion_numero }}]{% endif %}
-                      </option>
-                    {% endfor %}
-                  </select>
-                </div>
-                <input type="hidden" id="proyecto-factura-costo-id"     name="factura_costo"         value="{% if proyecto %}{{ proyecto.factura_costo_id }}{% endif %}">
-                <input type="hidden" id="proyecto-factura-costo-numero" name="factura_costo_numero" value="{% if proyecto %}{{ proyecto.factura_costo_numero }}{% endif %}">
-              </div>
-
-              {# Panel de Cotizacion vinculada — reactivo via JS (v3.9.6) #}
-              <div id="panel-cotizacion-vinculada" class="mt-3 p-3 rounded border border-info-subtle bg-info-subtle d-none">
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <span class="fw-bold text-info-emphasis small">
-                    <i class="bi bi-file-earmark-text me-1"></i>Cotización Vinculada
-                  </span>
-                  <span id="proy-cot-estado-badge" class="badge bg-secondary">---</span>
-                </div>
-                <div class="row g-2" style="font-size:0.82rem;">
-                  <div class="col-6">
-                    <div class="text-muted">Número</div>
-                    <div id="proy-cot-numero" class="fw-semibold">---</div>
-                  </div>
-                  <div class="col-6">
-                    <div class="text-muted">Total</div>
-                    <div id="proy-cot-total" class="fw-semibold text-success">---</div>
-                  </div>
-                  <div class="col-12">
-                    <div class="text-muted">Cliente</div>
-                    <div id="proy-cot-cliente" class="fw-semibold">---</div>
-                  </div>
-                  <div class="col-6">
-                    <div class="text-muted">Emisión</div>
-                    <div id="proy-cot-fecha-emision" class="text-body-secondary">---</div>
-                  </div>
-                  <div class="col-6">
-                    <div class="text-muted">Vencimiento</div>
-                    <div id="proy-cot-fecha-vencimiento" class="text-body-secondary">---</div>
-                  </div>
-                  <code id="cotizacion-uuid-display" class="d-none"></code>
-                </div>
-              </div>
-              <div id="panel-sin-cotizacion" class="mt-2 alert alert-secondary py-2 d-none" style="font-size:0.82rem;">
-                <i class="bi bi-info-circle me-1"></i>Esta factura no tiene cotización vinculada.
-              </div>
-              </div>
-            </div>
 
             {% comment %}
             === FASE 1: VIABILIDAD Y APROBACION
@@ -481,53 +334,15 @@
               </div>
             </div>
 
-            <div class="col-md-12 mt-4 pt-3 border-top">
-              <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="text-dark fw-bold mb-0">
-                  <i class="bi bi-receipt-cutoff me-2 text-success"></i>③ Facturas de Venta del Proyecto
-                </h6>
-                <button type="button" id="btn-mostrar-buscador-factura-venta" class="btn btn-sm btn-outline-success">
-                  <i class="bi bi-plus"></i> Vincular factura
-                </button>
-              </div>
-              <small class="text-muted d-block mb-2">El valor vendido del proyecto se calcula automáticamente sumando las facturas que vincule aquí (antes de IVA).</small>
-
-              <div id="inicio-factura-buscador" class="d-none mb-3 p-2 bg-light border rounded position-relative">
-                <input type="text" id="inicio-factura-search" class="form-control form-control-sm"
-                       placeholder="Buscar por número, cliente o NIT..." autocomplete="off">
-                <div id="inicio-factura-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index:1050; top:100%; left:0;"></div>
-              </div>
-
-              <div class="table-responsive border rounded mb-2">
-                <table class="table table-sm table-striped mb-0">
-                  <thead class="table-light">
-                    <tr>
-                      <th>Número</th>
-                      <th>Cliente</th>
-                      <th class="text-end">Subtotal</th>
-                      <th class="text-end">Total</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody id="inicio-tbody-facturas">
-                    <tr><td colspan="5" class="text-center text-muted py-3">Cargando facturas de venta...</td></tr>
-                  </tbody>
-                </table>
-              </div>
-              <div class="d-flex justify-content-end">
-                <div class="card bg-success bg-opacity-10 border-0" style="min-width:240px;">
-                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
-                    <small class="text-muted">Valor vendido (antes de IVA):</small>
-                    <span class="fw-bold text-success" id="inicio-valor-vendido">$ 0</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+            {% comment %}Facturas de Venta del Proyecto reubicadas a Fase 2 (2026-11-15): la factura
+            es el "valor final vendido" y vive en Planeacion. El backend sigue calculando el valor
+            vendido para la viabilidad/aprobacion de Fase 1 (los ids no cambian, solo el pane).
+            {% endcomment %}
 
             <div class="col-md-12 mt-4 pt-3 border-top">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="text-dark fw-bold mb-0">
-                  <i class="bi bi-file-earmark-text me-2 text-warning"></i>④ Cotizaciones de Costo
+                  <i class="bi bi-file-earmark-text me-2 text-warning"></i>③ Cotizaciones de Costo
                 </h6>
                 <button type="button" id="btn-mostrar-form-cotizacion-costo" class="btn btn-sm btn-outline-warning">
                   <i class="bi bi-plus"></i> Nueva cotización
@@ -599,7 +414,7 @@
             <div class="col-md-12 mt-4 pt-3 border-top">
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <h6 class="text-dark fw-bold mb-0">
-                  <i class="bi bi-cash-stack me-2 text-danger"></i>⑤ Inversión Real del Proyecto
+                  <i class="bi bi-cash-stack me-2 text-danger"></i>④ Inversión Real del Proyecto
                 </h6>
                 <button type="button" id="btn-mostrar-form-inversion" class="btn btn-sm btn-outline-danger">
                   <i class="bi bi-plus"></i> Nueva inversión
@@ -924,6 +739,119 @@
                        value="{% if proyecto %}{{ proyecto.valor_contrato_proyectado|unlocalize }}{% else %}0{% endif %}">
               </div>
             </div>
+
+          {% comment %}Facturas de Venta — "valor final vendido" (reubicadas desde Fase 1, 2026-11-15):
+             el ingreso real del proyecto vive en Planeacion, frente a su costo (la cotizacion). El
+             backend sigue calculando el valor vendido para la viabilidad/aprobacion de Fase 1.{% endcomment %}
+          <div class="col-md-12 mt-4 pt-3 border-top">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <h6 class="text-dark fw-bold mb-0">
+                <i class="bi bi-receipt-cutoff me-2 text-success"></i>Facturas de Venta — Valor final vendido
+              </h6>
+              <button type="button" id="btn-mostrar-buscador-factura-venta" class="btn btn-sm btn-outline-success">
+                <i class="bi bi-plus"></i> Vincular factura
+              </button>
+            </div>
+            <small class="text-muted d-block mb-2">El valor final vendido se calcula sumando las facturas de venta que vincule aquí (antes de IVA). Es el ingreso real del proyecto frente a su costo (la cotización).</small>
+
+            <div id="inicio-factura-buscador" class="d-none mb-3 p-2 bg-light border rounded position-relative">
+              <input type="text" id="inicio-factura-search" class="form-control form-control-sm"
+                     placeholder="Buscar por número, cliente o NIT..." autocomplete="off">
+              <div id="inicio-factura-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index:1050; top:100%; left:0;"></div>
+            </div>
+
+            <div class="table-responsive border rounded mb-2">
+              <table class="table table-sm table-striped mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Número</th>
+                    <th>Cliente</th>
+                    <th class="text-end">Subtotal</th>
+                    <th class="text-end">Total</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="inicio-tbody-facturas">
+                  <tr><td colspan="5" class="text-center text-muted py-3">Cargando facturas de venta...</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="d-flex justify-content-end">
+              <div class="card bg-success bg-opacity-10 border-0" style="min-width:240px;">
+                <div class="card-body p-2 d-flex justify-content-between align-items-center">
+                  <small class="text-muted">Valor final vendido (antes de IVA):</small>
+                  <span class="fw-bold text-success" id="inicio-valor-vendido">$ 0</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {% comment %}Ordenes de Compra del Proyecto (reubicadas a Fase 2, 2026-11-15): el flujo
+             comercial/compras vive en Planeacion. Su JS (ProyectosOrdenesCompra.init) se engancha
+             por id al abrir el offcanvas, no por pestana, asi que funciona en cualquier fase.{% endcomment %}
+          <div class="col-12 mt-4 pt-3 border-top">
+            <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+              <h6 class="text-dark mb-0">
+                <i class="bi bi-cart-check me-2"></i>Órdenes de Compra del Proyecto
+              </h6>
+              <button type="button" id="btn-agregar-orden-compra" class="btn btn-sm btn-outline-primary {% if not proyecto %}d-none{% endif %}">
+                <i class="bi bi-plus"></i> Agregar Orden de Compra
+              </button>
+            </div>
+
+            <div id="ordenes-compra-sin-guardar" class="alert alert-secondary py-2 mb-0 {% if proyecto %}d-none{% endif %}" style="font-size:0.85rem;">
+              <i class="bi bi-info-circle me-1"></i>Guarde el proyecto para poder asociar Órdenes de Compra aprobadas.
+            </div>
+
+            <div id="ordenes-compra-contenido" class="{% if not proyecto %}d-none{% endif %}">
+              <!-- Buscador de ordenes elegibles (oculto hasta pulsar "Agregar Orden de Compra") -->
+              <div id="orden-compra-buscador" class="d-none mb-3 p-2 bg-light border rounded position-relative">
+                <input type="text" id="orden-compra-search" class="form-control form-control-sm"
+                       placeholder="Buscar por número de orden o proveedor..." autocomplete="off">
+                <div id="orden-compra-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050; top: 100%; left: 0;"></div>
+              </div>
+
+              <div class="table-responsive border rounded mb-2">
+                <table class="table table-sm table-striped mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Número</th>
+                      <th>Proveedor</th>
+                      <th>Fecha</th>
+                      <th>Estado</th>
+                      <th class="text-end">Total</th>
+                      <th class="text-end">Recibido</th>
+                      <th class="text-end">Pendiente</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbody-ordenes-compra-proyecto">
+                    <tr><td colspan="7" class="text-center text-muted py-3">Cargando órdenes de compra...</td></tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="d-flex flex-wrap justify-content-end gap-2">
+                <div class="card bg-light border-0 flex-fill" style="min-width: 160px;">
+                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
+                    <small class="text-muted">Comprometido:</small>
+                    <span class="fw-bold" id="ordenes-compra-comprometido">$ 0</span>
+                  </div>
+                </div>
+                <div class="card bg-success bg-opacity-10 border-0 flex-fill" style="min-width: 160px;">
+                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
+                    <small class="text-muted">Recibido:</small>
+                    <span class="fw-bold text-success" id="ordenes-compra-recibido">$ 0</span>
+                  </div>
+                </div>
+                <div class="card bg-warning bg-opacity-10 border-0 flex-fill" style="min-width: 160px;">
+                  <div class="card-body p-2 d-flex justify-content-between align-items-center">
+                    <small class="text-muted">Pendiente:</small>
+                    <span class="fw-bold text-warning" id="ordenes-compra-pendiente">$ 0</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
 
             <!-- Presupuesto Manual (v3.5.2) -->
             <div class="col-md-12 mt-4">
