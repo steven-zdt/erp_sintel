@@ -9,6 +9,7 @@ from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.proyectos.models import Proyecto
+from apps.proyectos.tests._helpers import nueva_cotizacion_aprobada
 
 User = get_user_model()
 
@@ -34,6 +35,8 @@ class TestProyectoFaseValidation:
             "nombre": "Proyecto Test",
             "tipo_servicio": "PROYECTO_INTEGRAL",
             "fase_actual": "BORRADOR",
+            # D4 (2026-11-15): el alta exige una cotizacion APROBADA.
+            "cotizacion_uuid": str(nueva_cotizacion_aprobada().uuid),
             # Empty/missing responsables - should NOT fail
             "responsable_comercial_id": "",
             "responsable_tecnico_id": "",

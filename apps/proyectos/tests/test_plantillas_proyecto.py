@@ -30,6 +30,7 @@ from apps.proyectos.services.plantilla_service import (
     PlantillaProyectoService,
     resolver,
 )
+from apps.proyectos.tests._helpers import nueva_cotizacion_aprobada
 
 PROYECTOS = "/api/v1/proyectos/"
 PLANTILLAS = "/api/v1/proyectos/plantillas/"
@@ -51,7 +52,11 @@ def _nueva_plantilla(ambito, **cambios):
 
 
 def _cuerpo(**extra):
-    return {"nombre": "Proyecto gobernado", "tipo_servicio": "INSTALACION", **extra}
+    # D4 (2026-11-15): el alta exige una cotizacion APROBADA; cada create usa una nueva (unica).
+    base = {"nombre": "Proyecto gobernado", "tipo_servicio": "INSTALACION"}
+    if "cotizacion_uuid" not in extra:
+        base["cotizacion_uuid"] = str(nueva_cotizacion_aprobada().uuid)
+    return {**base, **extra}
 
 
 # ── Esquema, siembra y valores por defecto ─────────────────────────────────────────────────────
@@ -123,33 +128,31 @@ def test_duplicar_activar_y_eliminar():
 
 @pytest.mark.django_db
 def test_requisitos_al_crear_y_copia_en_el_proyecto(api_admin):
+    # D4 (2026-11-15): el cliente se deriva de la cotizacion, asi que el requisito "cliente" de la
+    # plantilla queda siempre satisfecho al crear; aqui se prueba con "sede", que no se autocompleta.
     plantilla = _nueva_plantilla("INSTALACION", requisitos={"cliente": True, "sede": True})
     r = api_admin.post(PROYECTOS, _cuerpo(), format="json")
     assert r.status_code == 400, r.content
-    errores = str(r.json())
-    assert "cliente_id" in errores and "sede" in errores
-
-    r = api_admin.post(PROYECTOS, _cuerpo(cliente_nombre="Cliente Gob"), format="json")
-    assert r.status_code == 400 and "sede" in str(r.json())
+    assert "sede" in str(r.json())
 
     from apps.empresa.models import Sede
 
     sede = Sede.objects.create(nombre="Sede gobernanza")
-    r = api_admin.post(
-        PROYECTOS, _cuerpo(cliente_nombre="Cliente Gob", sede=str(sede.uuid)), format="json"
-    )
+    r = api_admin.post(PROYECTOS, _cuerpo(sede=str(sede.uuid)), format="json")
     assert r.status_code == 201, r.content
     cuerpo = r.json()
     assert cuerpo["plantilla"] == str(plantilla.uuid)
-    assert cuerpo["plantilla_snapshot"]["parametros"]["requisitos"]["cliente"] is True
+    assert cuerpo["plantilla_snapshot"]["parametros"]["requisitos"]["sede"] is True
     assert "plantilla_uuid" not in cuerpo
+    # El cliente se tomo de la cotizacion (no se capturo a mano).
+    assert Proyecto.objects.get(uuid=cuerpo["uuid"]).cliente_id is not None
 
     # Editar la plantilla no cambia lo ya creado
     PlantillaProyectoService.actualizar(
-        plantilla, {"parametros": _parametros("INSTALACION", requisitos={"cliente": False})}
+        plantilla, {"parametros": _parametros("INSTALACION", requisitos={"sede": False})}
     )
     proyecto = Proyecto.objects.get(uuid=cuerpo["uuid"])
-    assert proyecto.plantilla_snapshot["parametros"]["requisitos"]["cliente"] is True
+    assert proyecto.plantilla_snapshot["parametros"]["requisitos"]["sede"] is True
 
 
 @pytest.mark.django_db

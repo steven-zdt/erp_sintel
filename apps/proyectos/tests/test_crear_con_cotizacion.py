@@ -117,8 +117,8 @@ def test_crear_con_cotizacion_usada_por_otro_rechaza(api_admin, empresa):
 
 
 @pytest.mark.django_db
-def test_crear_sin_cotizacion_sigue_permitido(api_admin):
-    # Paso 1 es aditivo: sin cotizacion_uuid el alta sigue funcionando como antes.
+def test_crear_sin_cotizacion_por_ui_rechaza(api_admin):
+    # D4 paso 2: por la UI (API gobernada) la cotizacion es obligatoria al crear.
     resp = api_admin.post(URL, _payload("Sin cotizacion"), format="json")
-    assert resp.status_code == status.HTTP_201_CREATED
-    assert Proyecto.objects.get(uuid=resp.data["uuid"]).cotizacion_id is None
+    assert resp.status_code == status.HTTP_400_BAD_REQUEST
+    assert not Proyecto.objects.filter(nombre="Sin cotizacion").exists()

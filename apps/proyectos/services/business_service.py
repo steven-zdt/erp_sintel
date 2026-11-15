@@ -600,6 +600,12 @@ def orchestrate_create_proyecto(data, gobernar=False):
     """
     cotizacion_uuid = data.pop("cotizacion_uuid", None)
     cotizacion_obj = None
+    # D4 paso 2 (2026-11-15): al CREAR por la UI (gobernar=True) la cotizacion es obligatoria y el
+    # cliente se deriva de ella. La conversion cotizacion->proyecto (gobernar=False) no la exige.
+    if gobernar and not cotizacion_uuid:
+        raise ValidationError(
+            {"cotizacion_uuid": "Debe seleccionar una cotizacion aprobada para crear el proyecto."}
+        )
     if cotizacion_uuid:
         cotizacion_obj = _resolver_cotizacion_para_alta(cotizacion_uuid)
         # Cliente derivado de la cotizacion antes de validar la plantilla (que puede exigir cliente).

@@ -1191,6 +1191,58 @@
         // Clientes
         setupSelectorSync('proyecto-cliente-select', 'proyecto-cliente-id', 'proyecto-cliente-nombre', /^(.+?)\s*\(/);
 
+        // D4 (2026-11-15): buscador de cotizacion para el ALTA (solo existe en un proyecto NUEVO).
+        // Al elegir una cotizacion aprobada se fija cotizacion_uuid y se muestra su cliente -- el
+        // backend deriva el cliente real de la cotizacion al crear.
+        const cotSearch = form.querySelector('#proyecto-cotizacion-search');
+        const cotUuid = form.querySelector('#proyecto-cotizacion-uuid');
+        const cotSugg = form.querySelector('#proyecto-cotizacion-suggestions');
+        const clienteDerivado = form.querySelector('#proyecto-cliente-derivado');
+        if (cotSearch && cotUuid && cotSugg) {
+            let cotTimer = null;
+            const buscarCot = async (q) => {
+                const url = w.proyectosAPI.cotizacionPlaneacion.buscarAprobadas(q);
+                const resp = await w.Sintel.Core.Http.request('GET', url);
+                const items = resp.ok ? (resp.data.results || resp.data || []) : [];
+                cotSugg.innerHTML = '';
+                if (!items.length) {
+                    const empty = d.createElement('div');
+                    empty.className = 'list-group-item small text-muted';
+                    empty.textContent = 'No se encontraron cotizaciones aprobadas';
+                    cotSugg.appendChild(empty);
+                } else {
+                    items.forEach((c) => {
+                        const label = `${c.numero_cotizacion || ''} — ${c.cliente_razon_social || 'Sin cliente'}`;
+                        const btn = d.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'list-group-item list-group-item-action small py-2';
+                        btn.textContent = label;
+                        btn.addEventListener('click', () => {
+                            cotUuid.value = c.uuid;
+                            cotSearch.value = label;
+                            if (clienteDerivado) clienteDerivado.value = c.cliente_razon_social || '';
+                            cotSugg.classList.add('d-none');
+                        });
+                        cotSugg.appendChild(btn);
+                    });
+                }
+                cotSugg.classList.remove('d-none');
+            };
+            cotSearch.addEventListener('input', () => {
+                cotUuid.value = '';
+                if (cotTimer) clearTimeout(cotTimer);
+                cotTimer = setTimeout(() => buscarCot(cotSearch.value.trim()), 300);
+            });
+            cotSearch.addEventListener('focus', () => {
+                if (!cotUuid.value) buscarCot(cotSearch.value.trim());
+            });
+            d.addEventListener('click', (e) => {
+                if (!cotSearch.contains(e.target) && !cotSugg.contains(e.target)) {
+                    cotSugg.classList.add('d-none');
+                }
+            });
+        }
+
         // Responsables por fases
         setupSelectorSync('proyecto-responsable-comercial-select', 'proyecto-responsable-comercial-id', 'proyecto-responsable-comercial-nombre');
         setupSelectorSync('proyecto-responsable-operativo-select', 'proyecto-responsable-operativo-id', 'proyecto-responsable-operativo-nombre');

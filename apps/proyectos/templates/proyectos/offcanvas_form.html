@@ -222,16 +222,36 @@
             </select>
           </div>
           
+          {% if not proyecto %}
+          {% comment %}D4 (2026-11-15): un proyecto nuevo nace de una cotizacion APROBADA; el cliente se toma de ella.{% endcomment %}
           <div class="col-md-12">
-            <label for="proyecto-cliente-select" class="form-label">Vincular Cliente</label>
+            <label for="proyecto-cotizacion-search" class="form-label">Cotización aprobada <span class="text-danger">*</span></label>
+            <div class="position-relative">
+              <input type="text" class="form-control border-primary" id="proyecto-cotizacion-search"
+                     placeholder="Buscar cotización aprobada por número o cliente..." autocomplete="off">
+              <input type="hidden" id="proyecto-cotizacion-uuid" name="cotizacion_uuid" value="">
+              <div id="proyecto-cotizacion-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060;"></div>
+            </div>
+            <div class="form-text text-muted">El proyecto se crea a partir de una cotización aprobada; el cliente se toma de ella.</div>
+          </div>
+          {% endif %}
+
+          <div class="col-md-12">
+            <label for="proyecto-cliente-select" class="form-label">Cliente</label>
+            {% if proyecto %}
             <select class="form-select" id="proyecto-cliente-select">
               <option value="">-- Seleccionar cliente existente --</option>
               {% for cliente in clientes %}
-                <option value="{{ cliente.id }}" {% if proyecto and proyecto.cliente_id == cliente.id %}selected{% endif %}>
+                <option value="{{ cliente.id }}" {% if proyecto.cliente_id == cliente.id %}selected{% endif %}>
                   {{ cliente.razon_social }} ({{ cliente.numero_documento }})
                 </option>
               {% endfor %}
             </select>
+            {% else %}
+            {% comment %}En el alta el cliente es de solo lectura: lo rellena JS al elegir la cotizacion.{% endcomment %}
+            <input type="text" class="form-control bg-light" id="proyecto-cliente-derivado"
+                   placeholder="Se toma de la cotización seleccionada" readonly>
+            {% endif %}
             <input type="hidden" id="proyecto-cliente-id"     name="cliente_id"     value="{% if proyecto %}{{ proyecto.cliente_id }}{% endif %}">
             <input type="hidden" id="proyecto-cliente-nombre" name="cliente_nombre" value="{% if proyecto %}{{ proyecto.cliente_nombre }}{% endif %}">
           </div>

@@ -20,6 +20,7 @@ Verifica:
 from rest_framework import status
 
 from apps.proyectos.models import Proyecto
+from apps.proyectos.tests._helpers import nueva_cotizacion_aprobada
 from tests.base import SintelTestCase
 
 
@@ -28,12 +29,15 @@ class ProyectoCrudWorkspaceTests(SintelTestCase):
         super().setUp()
         self.perfil.cargo = "Gerente de Proyectos"
         self.perfil.save(update_fields=["cargo"])
+        # D4 (2026-11-15): el alta por la UI exige una cotizacion APROBADA; se crea una para el test.
+        self.cotizacion = nueva_cotizacion_aprobada()
 
     def _payload_valido(self, nombre="Proyecto de prueba CRUD"):
         return {
             "nombre": nombre,
             "tipo_servicio": "PROYECTO_INTEGRAL",
             "descripcion": "Proyecto de prueba para el ciclo CRUD completo",
+            "cotizacion_uuid": str(self.cotizacion.uuid),
         }
 
     def test_proyecto_crud_completo(self):
