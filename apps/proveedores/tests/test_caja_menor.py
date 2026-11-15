@@ -104,6 +104,13 @@ class TestFondo:
     def test_visor_no_ve_la_caja(self, api_visor):
         assert api_visor.get(f"{BASE}/fondos/").status_code == 403
 
+    def test_custodios_solo_para_admin(self, api_admin, api_operador, api_visor):
+        r = api_admin.get(f"{BASE}/fondos/custodios/")
+        assert r.status_code == 200, r.content
+        assert all({"uuid", "nombre", "rol"} <= set(c) for c in r.json())
+        assert api_operador.get(f"{BASE}/fondos/custodios/").status_code == 403
+        assert api_visor.get(f"{BASE}/fondos/custodios/").status_code == 403
+
 
 class TestEgresos:
     def test_operador_registra_pendiente_y_otro_admin_aprueba(

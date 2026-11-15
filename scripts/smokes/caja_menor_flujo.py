@@ -44,6 +44,12 @@ def run(ctx):
 
     chk("anonimo fondos -> 401", api("GET", BASE + "fondos/", None).status_code == 401)
     chk("VISOR fondos -> 403", api("GET", BASE + "fondos/", visor).status_code == 403)
+    chk(
+        "OPERADOR custodios -> 403",
+        api("GET", BASE + "fondos/custodios/", operador).status_code == 403,
+    )
+    r = api("GET", BASE + "fondos/custodios/", admin)
+    chk("ADMIN custodios -> 200 lista", r.status_code == 200 and isinstance(_json(r), list))
     cuerpo = {"periodo": PERIODO, "monto_asignado": "500000", "tope_egreso": "200000"}
     chk(
         "OPERADOR abrir fondo -> 403",

@@ -15,6 +15,15 @@
     </div>
   </div>
 
+  {# Vistas del modulo: obligaciones (por defecto) y Caja Menor (ADMIN/OPERADOR) #}
+  {% if request.user.rol != 'VISOR' %}
+  <ul class="nav nav-pills mb-3" id="cxp-vistas" role="tablist" aria-label="Vistas de cuentas por pagar">
+    <li class="nav-item"><button type="button" class="nav-link active py-1 px-3" id="cxp-ver-obligaciones" aria-pressed="true">Obligaciones</button></li>
+    <li class="nav-item"><button type="button" class="nav-link py-1 px-3" id="cxp-ver-caja" aria-pressed="false"><i class="bi bi-cash-stack me-1"></i>Caja menor</button></li>
+  </ul>
+  {% endif %}
+
+  <div id="cxp-vista-obligaciones">
   {# Indicadores: se pintan desde cuentas_pagar_list.js; las tarjetas con data-filtro-cxp filtran la lista #}
   <div id="cxp-kpis-panel"></div>
 
@@ -28,7 +37,16 @@
 
   {# Tabla -- esqueleto estatico, poblado via ajax por cuentas_pagar_list.js #}
   {% include 'proveedores/partials/tabla_cuentas_pagar.html' %}
+  </div>
+
+  {% if request.user.rol != 'VISOR' %}
+  {% include 'proveedores/partials/caja_menor.html' %}
+  {% endif %}
 </div>
 
 {# OFFCANVAS CONTAINER (HTMX Injection) -- lo usa "Ver detalle" (cuentas_pagar_editor.js) #}
 <div id="offcanvas-container-cuentas-pagar"></div>
+
+{% if request.user.rol != 'VISOR' %}
+{% include 'proveedores/partials/caja_menor_offcanvas.html' %}
+{% endif %}

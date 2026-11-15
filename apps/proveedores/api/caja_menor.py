@@ -8,7 +8,7 @@ es ADMIN/OPERADOR (el VISOR no ve el efectivo); las acciones de ADMIN las vuelve
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.decorators import action
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
@@ -119,6 +119,19 @@ class FondoCajaMenorDetalleSerializer(FondoCajaMenorSerializer):
         read_only_fields = fields
 
 
+class CustodioCajaMenorSerializer(serializers.ModelSerializer):
+    nombre = serializers.SerializerMethodField()
+    rol = serializers.CharField(source="user.rol", read_only=True)
+
+    class Meta:
+        model = Perfil
+        fields = ["uuid", "nombre", "rol"]
+        read_only_fields = fields
+
+    def get_nombre(self, obj) -> str:
+        return _nombre(obj)
+
+
 class AbrirFondoCajaMenorSerializer(serializers.Serializer):
     periodo = serializers.DateField(help_text="Cualquier fecha del mes del fondo.")
     monto_asignado = serializers.DecimalField(max_digits=15, decimal_places=2)
@@ -197,6 +210,19 @@ class FondoCajaMenorViewSet(ServiceErrorMixin, BaseModelViewSet):
             custodio=custodio,
         )
         return Response(FondoCajaMenorSerializer(fondo).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={200: CustodioCajaMenorSerializer(many=True)})
+    @action(detail=False, methods=["get"], url_path="custodios", pagination_class=None)
+    def custodios(self, request):
+        """Usuarios que pueden custodiar el fondo (OPERADOR o ADMIN activos). Solo lo usa un ADMIN al abrirlo."""
+        if getattr(request.user, "rol", None) != "ADMIN":
+            raise PermissionDenied("Solo un ADMIN elige al custodio del fondo.")
+        perfiles = (
+            Perfil.objects.filter(user__rol__in=["ADMIN", "OPERADOR"], user__is_active=True)
+            .select_related("user")
+            .order_by("user__first_name", "user__email")
+        )
+        return Response(CustodioCajaMenorSerializer(perfiles, many=True).data)
 
     @extend_schema(
         request=RegistrarEgresoCajaMenorSerializer, responses={201: EgresoCajaMenorSerializer}

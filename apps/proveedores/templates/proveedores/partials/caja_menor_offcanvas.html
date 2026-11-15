@@ -1,0 +1,113 @@
+{# Formularios de Caja Menor (un solo panel; caja_menor.js muestra el formulario de cada accion) #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="cmj-offcanvas" aria-labelledby="cmj-offcanvas-titulo" style="width: min(480px, 100vw);">
+  <div class="offcanvas-header">
+    <h6 class="offcanvas-title" id="cmj-offcanvas-titulo">Caja menor</h6>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body">
+    <div id="cmj-alerta" class="alert alert-danger py-2 small d-none" role="alert"></div>
+
+    {# Abrir el fondo del mes (ADMIN) #}
+    <form id="cmj-form-abrir" class="d-none" novalidate>
+      <p class="small text-muted">El monto lo define la empresa. El sobrante del mes anterior se traslada solo.</p>
+      <div class="mb-3">
+        <label for="cmj-abrir-monto" class="form-label">Monto del fondo <span class="text-danger">*</span></label>
+        <input type="number" class="form-control erp-num" id="cmj-abrir-monto" min="1" step="1" required inputmode="numeric">
+      </div>
+      <div class="mb-3">
+        <label for="cmj-abrir-tope" class="form-label">Tope por egreso <span class="text-muted fw-normal">(opcional)</span></label>
+        <input type="number" class="form-control erp-num" id="cmj-abrir-tope" min="1" step="1" inputmode="numeric">
+        <div class="form-text">Vacío = sin tope; solo limita el saldo del fondo.</div>
+      </div>
+      <div class="mb-3">
+        <label for="cmj-abrir-custodio" class="form-label">Custodio</label>
+        <select class="form-select" id="cmj-abrir-custodio"></select>
+        <div class="form-text">Quien registra los egresos del fondo. Por defecto, tú.</div>
+      </div>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-unlock me-1"></i>Abrir fondo</button>
+    </form>
+
+    {# Registrar un egreso #}
+    <form id="cmj-form-egreso" class="d-none" novalidate>
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <label for="cmj-egr-fecha" class="form-label">Fecha <span class="text-danger">*</span></label>
+          <input type="date" class="form-control" id="cmj-egr-fecha" required>
+        </div>
+        <div class="col-6">
+          <label for="cmj-egr-valor" class="form-label">Valor <span class="text-danger">*</span></label>
+          <input type="number" class="form-control erp-num" id="cmj-egr-valor" min="1" step="1" required inputmode="numeric">
+        </div>
+      </div>
+      <div class="mb-3">
+        <label for="cmj-egr-beneficiario" class="form-label">Beneficiario <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="cmj-egr-beneficiario" maxlength="200" required>
+      </div>
+      <div class="mb-3">
+        <label for="cmj-egr-concepto" class="form-label">Concepto <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="cmj-egr-concepto" maxlength="300" required>
+      </div>
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <label for="cmj-egr-soporte-tipo" class="form-label">Soporte <span class="text-danger">*</span></label>
+          <select class="form-select" id="cmj-egr-soporte-tipo" required>
+            <option value="FACTURA">Factura</option>
+            <option value="DOCUMENTO_EQUIVALENTE">Documento equivalente</option>
+            <option value="RECIBO">Recibo o cuenta de cobro</option>
+            <option value="OTRO">Otro soporte</option>
+          </select>
+        </div>
+        <div class="col-6">
+          <label for="cmj-egr-soporte-ref" class="form-label">Nº del soporte <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="cmj-egr-soporte-ref" maxlength="80" required>
+        </div>
+      </div>
+      <div class="mb-3">
+        <label for="cmj-egr-categoria" class="form-label">Categoría <span class="text-muted fw-normal">(opcional)</span></label>
+        <input type="text" class="form-control" id="cmj-egr-categoria" maxlength="60" placeholder="Ej: papelería, transporte">
+      </div>
+      <p class="form-text" id="cmj-egr-nota"></p>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Registrar egreso</button>
+    </form>
+
+    {# Reponer #}
+    <form id="cmj-form-reponer" class="d-none" novalidate>
+      <p class="small text-muted mb-3">Solo se repone lo ya aprobado y no repuesto: <strong id="cmj-rep-max" class="erp-num"></strong>.</p>
+      <div class="mb-3">
+        <label for="cmj-rep-valor" class="form-label">Valor a reponer <span class="text-danger">*</span></label>
+        <input type="number" class="form-control erp-num" id="cmj-rep-valor" min="1" step="1" required inputmode="numeric">
+      </div>
+      <div class="mb-3">
+        <label for="cmj-rep-nota" class="form-label">Nota <span class="text-muted fw-normal">(opcional)</span></label>
+        <input type="text" class="form-control" id="cmj-rep-nota" maxlength="300">
+      </div>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Registrar reposición</button>
+    </form>
+
+    {# Cierre y arqueo #}
+    <form id="cmj-form-cerrar" class="d-none" novalidate>
+      <p class="small text-muted mb-3">Cuenta el efectivo que hay en la caja. Esperado según el sistema: <strong id="cmj-cer-esperado" class="erp-num"></strong>.</p>
+      <div class="mb-3">
+        <label for="cmj-cer-contado" class="form-label">Efectivo contado <span class="text-danger">*</span></label>
+        <input type="number" class="form-control erp-num" id="cmj-cer-contado" min="0" step="1" required inputmode="numeric">
+      </div>
+      <div id="cmj-cer-diferencia" class="small mb-3"></div>
+      <div class="mb-3">
+        <label for="cmj-cer-explicacion" class="form-label">Explicación de la diferencia</label>
+        <input type="text" class="form-control" id="cmj-cer-explicacion" maxlength="300">
+        <div class="form-text">Obligatoria si el efectivo contado no coincide con lo esperado.</div>
+      </div>
+      <button type="submit" class="btn btn-primary"><i class="bi bi-lock me-1"></i>Cerrar mes</button>
+    </form>
+
+    {# Motivo (rechazar / anular un egreso) #}
+    <form id="cmj-form-motivo" class="d-none" novalidate>
+      <p class="small" id="cmj-motivo-texto"></p>
+      <div class="mb-3">
+        <label for="cmj-motivo" class="form-label">Motivo <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="cmj-motivo" maxlength="300" required>
+      </div>
+      <button type="submit" class="btn btn-danger" id="cmj-motivo-btn">Confirmar</button>
+    </form>
+  </div>
+</div>
