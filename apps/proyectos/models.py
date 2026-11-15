@@ -398,6 +398,28 @@ class Proyecto(BaseModel):
             models.Index(fields=["proveedor_id"]),
         ]
 
+    # Estado general de cara al usuario, DERIVADO de la fase (decision del usuario 2026-11-15, D3
+    # del PLAN_ACCION_CORRECCION_APP_PROYECTOS): se mapea sobre los estados existentes, sin columna
+    # nueva. "Por iniciar" mientras es borrador/oportunidad; "En proceso" desde que arranca (INICIO)
+    # hasta Ejecucion; "Cerrado" al llegar a la fase de Cierre.
+    ESTADO_GENERAL_LABELS = {
+        "POR_INICIAR": _("Por iniciar"),
+        "EN_PROCESO": _("En proceso"),
+        "CERRADO": _("Cerrado"),
+    }
+
+    @property
+    def estado_general(self) -> str:
+        if self.fase_actual == "BORRADOR":
+            return "POR_INICIAR"
+        if self.fase_actual == "CIERRE":
+            return "CERRADO"
+        return "EN_PROCESO"
+
+    @property
+    def estado_general_display(self) -> str:
+        return str(self.ESTADO_GENERAL_LABELS.get(self.estado_general, self.estado_general))
+
     @property
     def movimiento_referencia(self):
         if not self.movimiento_inventario_uuid:
@@ -960,9 +982,7 @@ class CotizacionCostoProyecto(BaseModel):
         verbose_name=_("Proyecto"),
     )
 
-    categoria = models.CharField(
-        _("Categoria"), max_length=20, choices=Categoria.choices
-    )
+    categoria = models.CharField(_("Categoria"), max_length=20, choices=Categoria.choices)
     descripcion = models.CharField(_("Descripcion"), max_length=300, blank=True)
 
     # Proveedor (Snapshot - Zero-Coupling, mismo patron que Proyecto.proveedor_*)
@@ -1007,7 +1027,9 @@ class CotizacionCostoProyecto(BaseModel):
         ]
 
     def __str__(self):
-        return f"{self.proyecto.nombre}: {self.categoria} - {self.proveedor_nombre or 's/proveedor'}"
+        return (
+            f"{self.proyecto.nombre}: {self.categoria} - {self.proveedor_nombre or 's/proveedor'}"
+        )
 
 
 class InversionProyectoInicio(BaseModel):
@@ -1040,9 +1062,7 @@ class InversionProyectoInicio(BaseModel):
         verbose_name=_("Proyecto"),
     )
 
-    categoria = models.CharField(
-        _("Categoria"), max_length=20, choices=Categoria.choices
-    )
+    categoria = models.CharField(_("Categoria"), max_length=20, choices=Categoria.choices)
     descripcion = models.CharField(_("Descripcion"), max_length=300, blank=True)
     fecha = models.DateField(_("Fecha"), null=True, blank=True)
     valor = models.DecimalField(_("Valor"), max_digits=15, decimal_places=2, default=0)

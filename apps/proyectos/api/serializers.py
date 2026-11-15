@@ -54,6 +54,9 @@ class ProyectoListSerializer(serializers.ModelSerializer):
     )
     estado_display = serializers.CharField(source="get_estado_tarea_display", read_only=True)
     fase_actual_display = serializers.CharField(source="get_fase_actual_display", read_only=True)
+    # Estado general de cara al usuario, derivado de la fase (D3, 2026-11-15): Por iniciar / En proceso / Cerrado.
+    estado_general = serializers.CharField(read_only=True)
+    estado_general_display = serializers.CharField(read_only=True)
     fecha_fin_prevista = serializers.DateField(source="fecha_fin_estimada", read_only=True)
 
     # Snapshots (campos desacoplados)
@@ -92,6 +95,8 @@ class ProyectoListSerializer(serializers.ModelSerializer):
             "fase_actual_display",
             "estado_tarea",
             "estado_display",
+            "estado_general",
+            "estado_general_display",
             "fecha_inicio",
             "fecha_fin_estimada",
             "fecha_fin_prevista",
@@ -537,6 +542,9 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
     )
     fase_actual_display = serializers.CharField(source="get_fase_actual_display", read_only=True)
     estado_tarea_display = serializers.CharField(source="get_estado_tarea_display", read_only=True)
+    # Estado general de cara al usuario, derivado de la fase (D3, 2026-11-15): Por iniciar / En proceso / Cerrado.
+    estado_general = serializers.CharField(read_only=True)
+    estado_general_display = serializers.CharField(read_only=True)
 
     # Relaciones anidadas
     equipo_trabajo = AsignacionPersonalSerializer(many=True, read_only=True)
