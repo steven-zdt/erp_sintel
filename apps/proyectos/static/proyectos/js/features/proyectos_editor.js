@@ -65,6 +65,15 @@
             formData.delete('factura_costo');
         }
 
+        // `porcentaje_avance`/`estado_tarea` solo son editables en EJECUCION (regla de backend). En
+        // otras fases el formulario no los envia: si no, el guardado silencioso de "Continuar" (y
+        // cualquier edicion) falla con 400 "campo_fuera_de_fase" y bloquea la navegacion -- el estado
+        // del proyecto NO debe limitar el flujo (D2, 2026-11-15). Al CREAR si se permiten.
+        if (currentProyecto && currentProyecto.fase_actual !== 'EJECUCION') {
+            formData.delete('porcentaje_avance');
+            formData.delete('estado_tarea');
+        }
+
         // Phase-based field cleanup: remove responsable fields that are empty
         // (prevents "invalid integer" validation errors for unselected responsables)
         // PLAN_PROYECTOS_FASE_2_COTIZACION_RECURSOS_PRESUPUESTO Fase 22/23:

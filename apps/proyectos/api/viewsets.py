@@ -858,9 +858,12 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         try:
             if _FacturaInterAppAPI is None:
                 raise ImportError
+            # Asociar una factura al proyecto solo admite facturas de VENTA ACEPTADAS (aprobadas):
+            # nunca compras ni ventas todavia provisionales (2026-11-15). Mismo criterio que el
+            # buscador moderno de Fase 1 (ProyectoFacturaVentaService.buscar_disponibles).
             facturas_raw = list(
                 _FacturaInterAppAPI.list_all()
-                # .only('id', 'numero', 'receptor_razon_social', 'total', 'cotizacion_uuid', 'cotizacion_numero')
+                .filter(naturaleza="VENTA", estado="ACEPTADA")
                 .order_by("-fecha_emision")[:200]
             )
         except Exception:
