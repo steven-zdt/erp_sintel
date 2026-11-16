@@ -9,6 +9,7 @@ from __future__ import annotations
 import csv
 import io
 
+from apps.core.ejercicios import aplicar_ejercicio
 from apps.gastos.models import DocumentoSoporte
 
 _HEADERS = (
@@ -30,8 +31,10 @@ _HEADERS = (
 class GastoExportService:
     @staticmethod
     def generar_csv() -> str:
+        # El archivo "Exportar los gastos" descarga la lista que se ve en pantalla: respeta el
+        # periodo de trabajo (mismo filtro que `DocumentoSelector.get_list`); `todos` = sin filtro.
         documentos = (
-            DocumentoSoporte.objects.all()
+            aplicar_ejercicio(DocumentoSoporte.objects.all(), "fecha")
             .select_related("proveedor", "resolucion_dian", "sede")
             .only(
                 "consecutivo",

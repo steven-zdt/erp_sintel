@@ -219,3 +219,36 @@ class GastoImportAPIContractTests(APITestCase):
         self.assertIn("text/csv", resp["Content-Type"])
         primera_linea = resp.content.decode("utf-8").splitlines()[0]
         self.assertIn("Consecutivo", primera_linea)
+
+    def _consecutivos_exportados(self, url):
+        resp = self.tget(url)
+        self.assertEqual(resp.status_code, 200)
+        filas = resp.content.decode("utf-8").splitlines()[1:]  # sin encabezado
+        return {f.split(",")[0] for f in filas if f.strip()}
+
+    def test_exportar_respeta_el_ejercicio_activo(self):
+        """El archivo descargado = la lista en pantalla: respeta el periodo de trabajo."""
+        import datetime
+        from decimal import Decimal
+
+        from django.test import override_settings
+
+        resolucion = ResolucionDIAN.objects.first()
+        DocumentoSoporte.objects.create(
+            proveedor=self.proveedor, resolucion_dian=resolucion,
+            consecutivo=25, fecha=datetime.date(2025, 6, 10),
+            subtotal=Decimal("1000"), total=Decimal("1000"),
+        )  # fmt: skip
+        DocumentoSoporte.objects.create(
+            proveedor=self.proveedor, resolucion_dian=resolucion,
+            consecutivo=26, fecha=datetime.date(2026, 6, 10),
+            subtotal=Decimal("2000"), total=Decimal("2000"),
+        )  # fmt: skip
+
+        base = "/api/v1/gastos/exportar/"
+        with override_settings(EJERCICIO_FILTRAR_LISTADOS=True):
+            self.assertEqual(self._consecutivos_exportados(f"{base}?ejercicio=2025"), {"25"})
+            self.assertEqual(self._consecutivos_exportados(f"{base}?ejercicio=2026"), {"26"})
+            self.assertEqual(
+                self._consecutivos_exportados(f"{base}?ejercicio=todos"), {"25", "26"}
+            )
