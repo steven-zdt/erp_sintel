@@ -1,7 +1,9 @@
 {% load static %}
 {# ⚠️ v3.5: Vista de Reportes Financieros NIIF #}
 <div id="ui-contabilidad-reporte" class="ui-module ui-contabilidad">
-  
+
+  {% include 'contabilidad/partials/aviso_ejercicio_no_contabilizado.html' %}
+
   <!-- Header & Filtros Modernos -->
   <div class="card border-0 shadow-sm mb-4">
     <div class="card-body p-4">

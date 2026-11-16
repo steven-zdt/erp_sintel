@@ -1,0 +1,15 @@
+{# Aviso en los reportes contables cuando el periodo de trabajo es SOLO_CONSULTA (2024/2025):      #}
+{# no genera asientos, asi que lo que se ve son saldos de apertura + documentos cargados, no un     #}
+{# cierre contable del año. `ejercicio_actual` lo expone el context processor `apps.core...erp`.     #}
+{% if ejercicio_actual.es_solo_consulta %}
+<div class="alert alert-warning border-0 shadow-sm d-flex align-items-start gap-2 mb-3" role="alert">
+  <i class="bi bi-info-circle-fill fs-5 mt-1"></i>
+  <div>
+    <strong>Ejercicio {{ ejercicio_actual.anio }} — solo consulta (no contabilizado).</strong>
+    <p class="small mb-0">
+      Este periodo no genera asientos contables: las cifras provienen de los saldos de apertura y de
+      los documentos cargados históricamente. Son para consulta, no un cierre contable del año.
+    </p>
+  </div>
+</div>
+{% endif %}

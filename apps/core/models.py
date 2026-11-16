@@ -193,3 +193,8 @@ class Ejercicio(BaseModel):
             self.estado == self.Estado.ABIERTO
             and self.tratamiento_contable == self.Tratamiento.CONTABILIZA
         )
+
+    @property
+    def es_solo_consulta(self) -> bool:
+        """El ejercicio no genera asientos (SOLO_CONSULTA): sus reportes no son un cierre contable."""
+        return self.tratamiento_contable == self.Tratamiento.SOLO_CONSULTA

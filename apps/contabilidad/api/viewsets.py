@@ -1775,7 +1775,7 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
 
     def get_queryset(self):
         """Retorna queryset optimizado para Retencion."""
-        return Retencion.objects.select_related("configuracion", "asiento_contable").only(
+        qs = Retencion.objects.select_related("configuracion", "asiento_contable").only(
             "id",
             "uuid",
             "tipo",
@@ -1792,7 +1792,17 @@ class RetencionViewSet(ServiceErrorMixin, BaseModelViewSet):
             "configuracion__tipo_tercero",
             "asiento_contable__uuid",
             "asiento_contable__numero",
+            "asiento_contable__fecha",
         )
+        # Ejercicios anuales (H6): el listado (list/dt) se filtra por el periodo de trabajo usando
+        # la fecha del asiento -- misma fecha de negocio que el F-350 -- con respaldo a `created_at`
+        # cuando la retencion aun no se ha contabilizado. El detalle por uuid (retrieve) NO se filtra:
+        # se puede abrir una retencion de otro año.
+        if self.action != "retrieve":
+            from apps.core.ejercicios import aplicar_ejercicio
+
+            qs = aplicar_ejercicio(qs, "asiento_contable__fecha", respaldo="created_at")
+        return qs
 
     def get_serializer_class(self):
         """Selecciona serializer según acción."""
