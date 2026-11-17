@@ -20,16 +20,22 @@ un segundo parser UBL completo, fallback de `FacturaBusinessService` cuando
 dormidos en los 3 entornos reales (dev/test/Docker, el flag nunca tiene override a
 False), 0/40 equivalentes al parser primario (`services/document_parser/`) incluso
 despues de corregir su crash (DEF-001), sin ningun test que dependiera de su
-correccion, y `importar_factura_desde_ubl()` ya no tenia ningun caller real. Los
-helpers de este archivo (usados por `fast_get_cufe`/`_parse_xml`/
-`_extraer_invoice_desde_attached_document`, que SI siguen en uso real) se
-conservaron intactos.
+correccion, y `importar_factura_desde_ubl()` ya no tenia ningun caller real.
+
+Limpieza 2026-11-17: se retiraron ademas los helpers genericos de parsing que ya
+no tenian ningun caller real -- `_ns`, `_x`, `extraer_texto`, `extraer_texto_xpath`,
+`extraer_decimal`, `extraer_decimal_xpath`, `extraer_entero`, `extraer_entero_xpath`,
+`parsear_fecha_dian`, `parsear_fecha_simple`, `parsear_hora` (las coincidencias de
+esos nombres en otras apps son funciones homonimas propias, no de este modulo). Se
+conservan los realmente vivos: `fast_get_cufe`/`_parse_xml`/
+`_extraer_invoice_desde_attached_document` (pipeline real) y `_aware_issue_datetime`
+(lo usa `scripts/comparar_parsers_ubl.py`), con sus auxiliares `_validar_tamano_ubl`
+y `_limpiar_cdata_eficiente`.
 """
 
 import logging
 import re
-from datetime import date, datetime, time
-from decimal import Decimal
+from datetime import datetime
 
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -164,36 +170,6 @@ def _parse_xml(xml_input: str | bytes) -> etree._Element:
     return root
 
 
-def _ns(root: etree._Element) -> dict:
-    """
-    Mapa de namespaces dinámico desde el documento + fallbacks UBL comunes.
-    Evita fallos por prefijos no pasados al XPath.
-    """
-    ns = {k: v for k, v in (root.nsmap or {}).items() if k}  # ignora None (default NS)
-    # Fallbacks UBL (no pisan los del documento)
-    ns.setdefault("cbc", "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2")
-    ns.setdefault("cac", "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2")
-    ns.setdefault("ext", "urn:oasis:names:specification:ubl:schema:xsd:CommonExtensionComponents-2")
-    # No hardcodear 'sts'; si el XML lo aporta, vendrá en root.nsmap; si no, evita usarlo en XPath.
-    return ns
-
-
-def _x(root: etree._Element, expr: str):
-    """
-    Helper de XPath que siempre inyecta el nsmap del documento.
-
-    # WARNING: DEPRECATED: Usar apps.services.xml_parser.xpath() en su lugar.
-    Mantenido para compatibilidad con código existente.
-
-    Raises:
-        ValueError: Si hay error de evaluación XPath (mapeado desde etree.XPathEvalError)
-    """
-    try:
-        return root.xpath(expr, namespaces=_ns(root))
-    except etree.XPathEvalError as e:
-        raise ValueError(f"XPath no válido o namespaces inesperados: {e}") from e
-
-
 def _aware_issue_datetime(issue_date: str | None, issue_time: str | None) -> datetime | None:
     """
     Parsea fecha/hora de emisión con manejo timezone-aware.
@@ -244,191 +220,6 @@ def _aware_issue_datetime(issue_date: str | None, issue_time: str | None) -> dat
         dt = timezone.make_aware(dt, timezone.get_current_timezone())
 
     return dt
-
-
-def parsear_fecha_dian(fecha_str: str, hora_str: str | None = None) -> datetime | None:
-    """
-    Parsea una fecha en formato DIAN con manejo de timezone.
-
-    # WARNING: DEPRECATED: Usar _aware_issue_datetime() para mejor manejo de errores.
-    Mantenido por compatibilidad.
-
-    Args:
-        fecha_str: String de fecha en formato DIAN (ej: "2024-01-15")
-        hora_str: String de hora opcional (ej: "14:30:00")
-
-    Returns:
-        Objeto datetime timezone-aware o None si no se puede parsear
-    """
-    try:
-        return _aware_issue_datetime(fecha_str, hora_str)
-    except ValueError:
-        return None
-
-
-def parsear_fecha_simple(fecha_str: str) -> date | None:
-    """Parsea una fecha simple (sin hora)."""
-    try:
-        return datetime.strptime(fecha_str, "%Y-%m-%d").date()
-    except ValueError:
-        return None
-
-
-def parsear_hora(hora_str: str) -> time | None:
-    """Parsea una hora."""
-    try:
-        return datetime.strptime(hora_str, "%H:%M:%S").time()
-    except ValueError:
-        return None
-
-
-def extraer_texto(
-    elemento: etree._Element, ruta: str, namespaces: dict = None, default: str = ""
-) -> str:
-    """
-    Extrae texto de un elemento XML usando una ruta XPath simple (sin predicados/local-name()).
-
-    # WARNING: LIMITACIÓN: .find() no soporta XPath completo. Para rutas con predicados, local-name(),
-    o /text(), usa extraer_texto_xpath().
-
-    Args:
-        elemento: Elemento raíz o elemento padre
-        ruta: Ruta XPath relativa simple (sin predicados)
-        namespaces: Diccionario de namespaces (opcional, si no se proporciona usa _ns())
-        default: Valor por defecto si no se encuentra
-
-    Returns:
-        Texto del elemento o default
-    """
-    if namespaces is None:
-        namespaces = _ns(elemento)
-    resultado = elemento.find(ruta, namespaces) if namespaces else elemento.find(ruta)
-    if resultado is not None and resultado.text:
-        return resultado.text.strip()
-    return default
-
-
-def extraer_texto_xpath(
-    elemento: etree._Element, expr: str, namespaces: dict = None, default: str = ""
-) -> str:
-    """
-    Extrae texto usando XPath completo (soporta local-name(), //, text(), predicados).
-
-    # WARNING: FORÉNSICA: Usa .xpath() en lugar de .find() para soportar XPath completo.
-
-    Args:
-        elemento: Elemento raíz o elemento padre
-        expr: Expresión XPath completa (puede incluir local-name(), predicados, /text())
-        namespaces: Diccionario de namespaces (opcional, si no se proporciona usa _ns())
-        default: Valor por defecto si no se encuentra
-
-    Returns:
-        Texto del elemento o default
-    """
-    if namespaces is None:
-        namespaces = _ns(elemento)
-    try:
-        nodos = elemento.xpath(expr, namespaces=namespaces)
-        if not nodos:
-            return default
-        v = nodos[0]
-        if isinstance(v, str):
-            return v.strip()
-        if hasattr(v, "text") and v.text:
-            return v.text.strip()
-        return default
-    except etree.XPathEvalError:
-        return default
-
-
-def extraer_decimal(
-    elemento: etree._Element, ruta: str, namespaces: dict = None, default: Decimal = Decimal("0.00")
-) -> Decimal:
-    """
-    Extrae un valor decimal de un elemento XML usando ruta simple.
-
-    # WARNING: LIMITACIÓN: .find() no soporta XPath completo. Para rutas con predicados, usa extraer_decimal_xpath().
-
-    Args:
-        elemento: Elemento raíz o elemento padre
-        ruta: Ruta XPath relativa simple (sin predicados)
-        namespaces: Diccionario de namespaces (opcional, si no se proporciona usa _ns())
-        default: Valor por defecto si no se encuentra
-
-    Returns:
-        Decimal o default
-    """
-    if namespaces is None:
-        namespaces = _ns(elemento)
-    resultado = elemento.find(ruta, namespaces) if namespaces else elemento.find(ruta)
-    if resultado is not None and resultado.text:
-        try:
-            return Decimal(resultado.text.strip())
-        except ValueError, TypeError:
-            pass
-    return default
-
-
-def extraer_decimal_xpath(
-    elemento: etree._Element, expr: str, namespaces: dict = None, default: Decimal = Decimal("0.00")
-) -> Decimal:
-    """
-    Extrae un valor decimal usando XPath completo (soporta local-name(), //, predicados).
-
-    # WARNING: FORÉNSICA: Usa .xpath() en lugar de .find() para soportar XPath completo.
-
-    Args:
-        elemento: Elemento raíz o elemento padre
-        expr: Expresión XPath completa
-        namespaces: Diccionario de namespaces (opcional, si no se proporciona usa _ns())
-        default: Valor por defecto si no se encuentra
-
-    Returns:
-        Decimal o default
-    """
-    texto = extraer_texto_xpath(elemento, expr, namespaces, "")
-    if not texto:
-        return default
-    try:
-        return Decimal(texto)
-    except ValueError, TypeError:
-        return default
-
-
-def extraer_entero(
-    elemento: etree._Element, ruta: str, namespaces: dict = None, default: int = 0
-) -> int:
-    """
-    Extrae un valor entero de un elemento XML usando ruta simple.
-
-    # WARNING: LIMITACIÓN: .find() no soporta XPath completo. Para rutas con predicados, usa extraer_entero_xpath().
-    """
-    if namespaces is None:
-        namespaces = _ns(elemento)
-    resultado = elemento.find(ruta, namespaces) if namespaces else elemento.find(ruta)
-    if resultado is not None and resultado.text:
-        try:
-            return int(resultado.text.strip())
-        except ValueError, TypeError:
-            pass
-    return default
-
-
-def extraer_entero_xpath(
-    elemento: etree._Element, expr: str, namespaces: dict = None, default: int = 0
-) -> int:
-    """
-    Extrae un valor entero usando XPath completo (soporta local-name(), //, predicados).
-
-    # WARNING: FORÉNSICA: Usa .xpath() en lugar de .find() para soportar XPath completo.
-    """
-    texto = extraer_texto_xpath(elemento, expr, namespaces, "")
-    if not texto:
-        return default
-    try:
-        return int(texto)
-    except ValueError, TypeError:
-        return default
 
 
 def _limpiar_cdata_eficiente(texto: str) -> str:
