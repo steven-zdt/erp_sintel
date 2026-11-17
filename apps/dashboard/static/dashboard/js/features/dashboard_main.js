@@ -246,9 +246,12 @@
         if (!el) return;
         const g = _metricas?.gastos;
         if (!g) { el.outerHTML = sinDatos('gastos', 'bi-cash-stack', 'erp-area--pending', 'Gastos'); return; }
+        // En un ejercicio historico (solo consulta) no hay accion posible sobre los gastos vigentes:
+        // se omite el aviso "warn" de Pendientes, igual que los widgets de facturas/empleados.
+        const historico = !!_metricas.periodo_historico;
         el.outerHTML = areaCard('gastos', 'bi-cash-stack', 'erp-area--pending', 'Gastos', 'Gastado este mes', COP(g.total_gastos_mes), [
             ['Promedio por gasto', COP(g.gasto_promedio), ''],
-            ['Pendientes', num(g.gastos_pendientes), nivelSi(g.gastos_pendientes, 'warn')],
+            ['Pendientes', num(g.gastos_pendientes), historico ? '' : nivelSi(g.gastos_pendientes, 'warn')],
             ['Anulados', num(g.gastos_anulados), ''],
         ]);
     }

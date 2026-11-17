@@ -623,6 +623,20 @@
             const comprasSaldoEl = d.getElementById('compras-saldo-pendiente');
             if (comprasSaldoEl) comprasSaldoEl.textContent = noGest ? 'No gestionado (periodo histórico)' : formatMoney(compras.saldo_pendiente || '0.00');
 
+            // En un ejercicio historico el estado de pago no se gestiona (badge "No gestionado"):
+            // filtrar "Ver por pago" no tiene sentido -> se ocultan esas chips (se conserva
+            // "Anuladas", que no depende del pago). Misma fuente de verdad que el badge/saldo.
+            d.querySelectorAll('[data-filtros-pago] [data-chips-pago]').forEach(function (grupo) {
+                grupo.style.display = noGest ? 'none' : '';
+                if (noGest) {
+                    // Si quedo un filtro de pago activo, volver a "Todas" para no dejar la tabla
+                    // filtrada por un estado que ya no se puede alternar.
+                    var activo = grupo.querySelector('[data-estado-pago].active');
+                    var todas = grupo.querySelector('[data-estado-pago=""]');
+                    if (activo && todas && activo !== todas) todas.click();
+                }
+            });
+
             // Desglose por estado de pago: una tarjeta por naturaleza x estado (data-kpi-pago="venta:NO_PAGADA" ...).
             [['venta', ventas], ['compra', compras]].forEach(function (par) {
                 var naturaleza = par[0];
