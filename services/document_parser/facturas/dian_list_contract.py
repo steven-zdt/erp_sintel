@@ -32,6 +32,7 @@ ROW_FIELDS = (
     "receiver_nit",
     "receiver_name",
     "total",
+    "iva",
     "status",
     "events",
     "cufe",
@@ -98,6 +99,14 @@ COLUMN_ALIASES: dict[str, str] = {
     "total_factura": "total",
     "total": "total",
     "monto_total": "total",
+    # iva -- el reporte oficial "Documentos recibidos/enviados" trae el IVA por
+    # documento. Los listados mas pobres no lo traen (queda None). Ver AUDITORIA_
+    # CONTABILIDAD_DIAN_2026.md: sirve para capturar el IVA descontable de compras
+    # sin XML.
+    "iva": "iva",
+    "iva_total": "iva",
+    "total_iva": "iva",
+    "valor_iva": "iva",
     # status / events
     "estado": "status",
     "status": "status",
@@ -112,6 +121,11 @@ COLUMN_ALIASES: dict[str, str] = {
     "codigo_unico_de_facturacion_electronica": "cufe",
     "cude": "cude",
     "codigo_unico_de_documento_electronico": "cude",
+    # Reporte oficial "Documentos recibidos/enviados" de la DIAN: una sola columna
+    # combinada "CUFE/CUDE" (normalize_header -> "cufe_cude"). Se mapea a cufe por
+    # defecto; normalize_row la rutea a cude cuando el documento es una nota credito.
+    "cufe_cude": "cufe",
+    "cufe_o_cude": "cufe",
 }
 
 # Formatos de fecha a probar, en orden. El listado DIAN tipicamente usa
@@ -262,6 +276,18 @@ def serialize_row_for_storage(row: dict[str, Any]) -> dict[str, Any]:
     return {k: json_safe_value(v) for k, v in row.items()}
 
 
+def _es_nota_credito(document_type: str | None) -> bool:
+    """True si el 'Tipo de documento' del listado DIAN es una nota credito.
+
+    Reconoce las variantes del reporte oficial ("Nota de credito electronica",
+    "Nota Credito", "Credit Note", ...). Una nota debito NO es nota credito.
+    """
+    if not document_type:
+        return False
+    t = normalize_header(document_type)
+    return ("nota" in t and "credito" in t) or "credit_note" in t
+
+
 def normalize_row(
     raw_row: dict[str, Any], column_mapping: dict[str, str], row_number: int
 ) -> dict[str, Any]:
@@ -300,8 +326,18 @@ def normalize_row(
             parts = re.split(r"[;,|]", events_text)
             events = [p.strip() for p in parts if p.strip()]
 
+    document_type = _clean_or_none(by_field.get("document_type"))
+    cufe = _clean_or_none(by_field.get("cufe"))
+    cude = _clean_or_none(by_field.get("cude"))
+    # El reporte oficial "Documentos recibidos/enviados" de la DIAN trae una sola
+    # columna "CUFE/CUDE" (mapeada a cufe). Para una nota credito ese codigo es el
+    # CUDE: se concilia contra NotaCredito.cude, no contra Factura.cufe. Se rutea
+    # solo si el codigo entro por la columna combinada y no vino un CUDE propio.
+    if cufe and not cude and _es_nota_credito(document_type):
+        cufe, cude = None, cufe
+
     return {
-        "document_type": _clean_or_none(by_field.get("document_type")),
+        "document_type": document_type,
         "document_number": document_number,
         "prefix": prefix,
         "issue_date": parse_dian_date(by_field.get("issue_date")),
@@ -310,9 +346,10 @@ def normalize_row(
         "receiver_nit": _clean_or_none(by_field.get("receiver_nit")),
         "receiver_name": _clean_or_none(by_field.get("receiver_name")),
         "total": parse_dian_amount(by_field.get("total")),
+        "iva": parse_dian_amount(by_field.get("iva")),
         "status": _clean_or_none(by_field.get("status")),
         "events": events,
-        "cufe": _clean_or_none(by_field.get("cufe")),
-        "cude": _clean_or_none(by_field.get("cude")),
+        "cufe": cufe,
+        "cude": cude,
         "source_row_number": row_number,
     }

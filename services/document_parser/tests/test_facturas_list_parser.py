@@ -331,3 +331,70 @@ def test_parse_xls_uses_xlrd_not_openpyxl():
     """
     result = parse_invoice_list(_build_xls_bytes(2), filename="reporte.xls")
     assert result["row_count"] == 2
+
+
+# ──────────────────────────────────────────────────────────────────────────
+# Reporte oficial "Documentos recibidos/enviados": columna combinada CUFE/CUDE
+# (AUDITORIA_CONTABILIDAD_DIAN_2026.md H7). Antes NO se mapeaba -> la conciliacion
+# caia a numero+NIT y no detectaba bien las compras faltantes.
+# ──────────────────────────────────────────────────────────────────────────
+
+
+def test_columna_combinada_cufe_cude_se_mapea():
+    headers = ["Tipo de documento", "CUFE/CUDE", "Folio", "NIT Emisor", "Total"]
+    assert build_column_mapping(headers)["CUFE/CUDE"] == "cufe"
+
+
+def test_combinada_factura_va_a_cufe():
+    mapping = build_column_mapping(["Tipo de documento", "CUFE/CUDE", "NIT Emisor"])
+    row = normalize_row(
+        {
+            "Tipo de documento": "Factura electrónica",
+            "CUFE/CUDE": "ABC123FE",
+            "NIT Emisor": "900480569",
+        },
+        mapping,
+        row_number=1,
+    )
+    assert row["cufe"] == "ABC123FE"
+    assert row["cude"] is None
+
+
+def test_combinada_nota_credito_va_a_cude():
+    mapping = build_column_mapping(["Tipo de documento", "CUFE/CUDE", "NIT Emisor"])
+    row = normalize_row(
+        {
+            "Tipo de documento": "Nota de crédito electrónica",
+            "CUFE/CUDE": "XYZ789NC",
+            "NIT Emisor": "901349813",
+        },
+        mapping,
+        row_number=2,
+    )
+    assert row["cude"] == "XYZ789NC"
+    assert row["cufe"] is None
+
+
+def test_combinada_nota_debito_sigue_en_cufe():
+    mapping = build_column_mapping(["Tipo de documento", "CUFE/CUDE"])
+    row = normalize_row(
+        {"Tipo de documento": "Nota de débito electrónica", "CUFE/CUDE": "NDCODE"},
+        mapping,
+        row_number=3,
+    )
+    assert row["cufe"] == "NDCODE"
+    assert row["cude"] is None
+
+
+def test_columna_iva_se_captura():
+    mapping = build_column_mapping(["Folio", "IVA", "Total"])
+    assert mapping["IVA"] == "iva"
+    row = normalize_row({"Folio": "1", "IVA": "5071.23", "Total": "62502"}, mapping, row_number=1)
+    assert row["iva"] == Decimal("5071.23")
+    assert row["total"] == Decimal("62502")
+
+
+def test_sin_columna_iva_queda_none():
+    mapping = build_column_mapping(["Folio", "Total"])
+    row = normalize_row({"Folio": "1", "Total": "100"}, mapping, row_number=1)
+    assert row["iva"] is None
