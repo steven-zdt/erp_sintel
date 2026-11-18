@@ -31,6 +31,7 @@ from ..models import (
 )
 from .dtos import TransaccionEconomica
 from .excepciones import AsientoYaExisteError, DocumentoAnteriorAlCorteError, DocumentoAnuladoError
+from .plantilla_builder import construir_movimientos_desde_plantilla, plantilla_motor_para_factura
 from .resolver import ResolverCuentas
 from .validadores import (
     validar_cuadratura,
@@ -398,62 +399,17 @@ class Contabilizador:
             documento_origen_reversado=False,
         )
 
-        movimientos = []
-        debe_total = Decimal("0")
-        haber_total = Decimal("0")
-
-        for linea in transaccion.lineas:
-            # Resolve PUC account
-            cuenta_codigo = self.resolver.resolver_cuenta(
-                linea.concepto, transaccion.tipo.value, linea.cuenta_hint, lado=linea.lado
+        # Gate Fase 3 (acotado a facturas VENTA/COMPRA): si hay una PlantillaContable activa para el
+        # tipo motor de la factura, la estructura del asiento (lineas, cuentas, naturaleza) la define
+        # la plantilla; si no, se usa el camino clasico de `transaccion.lineas` del extractor. Todo lo
+        # demas (BORRADOR, idempotencia, guards, Retencion, ImpuestoDocumento, cuadratura) es identico.
+        plantilla = self._plantilla_motor_activa(transaccion)
+        if plantilla is not None:
+            movimientos, debe_total, haber_total = construir_movimientos_desde_plantilla(
+                transaccion, plantilla, self.resolver
             )
-
-            # Build movement for principal line using lado to determine DEBE/HABER
-            debe_principal = linea.monto if linea.lado == "DEBE" else Decimal("0")
-            haber_principal = linea.monto if linea.lado == "HABER" else Decimal("0")
-
-            movimiento_principal = MovimientoContable(
-                asiento=asiento,  # Will be set on save
-                cuenta_codigo=cuenta_codigo,
-                descripcion=linea.concepto,
-                debe=debe_principal,
-                haber=haber_principal,
-                tercero_nit=transaccion.tercero.nit if transaccion.tercero else None,
-                tercero_razon_social=(
-                    transaccion.tercero.razon_social if transaccion.tercero else None
-                ),
-                centro_costo_id=linea.centro_costo_id,
-                **_campos_estructurados(linea.concepto, linea.monto),
-            )
-            movimientos.append(movimiento_principal)
-            debe_total += movimiento_principal.debe
-            haber_total += movimiento_principal.haber
-
-            # Build movements for each tax/deduction line using lado to determine DEBE/HABER
-            for impuesto in linea.impuestos:
-                cuenta_impuesto = self.resolver.resolver_cuenta(
-                    impuesto.tipo, transaccion.tipo.value, lado=impuesto.lado
-                )
-
-                debe_impuesto = impuesto.valor if impuesto.lado == "DEBE" else Decimal("0")
-                haber_impuesto = impuesto.valor if impuesto.lado == "HABER" else Decimal("0")
-
-                movimiento_impuesto = MovimientoContable(
-                    asiento=asiento,
-                    cuenta_codigo=cuenta_impuesto,
-                    descripcion=f"{impuesto.tipo} ({impuesto.porcentaje}%)",
-                    debe=debe_impuesto,
-                    haber=haber_impuesto,
-                    tercero_nit=(transaccion.tercero.nit if transaccion.tercero else None),
-                    tercero_razon_social=(
-                        transaccion.tercero.razon_social if transaccion.tercero else None
-                    ),
-                    centro_costo_id=linea.centro_costo_id,
-                    **_campos_estructurados(impuesto.tipo, impuesto.valor, impuesto.base),
-                )
-                movimientos.append(movimiento_impuesto)
-                debe_total += movimiento_impuesto.debe
-                haber_total += movimiento_impuesto.haber
+        else:
+            movimientos, debe_total, haber_total = self._movimientos_desde_lineas(transaccion)
 
         asiento.debe_total = debe_total
         asiento.haber_total = haber_total
@@ -485,3 +441,84 @@ class Contabilizador:
         asiento.impuestos_documento_por_guardar = impuestos_documento
 
         return asiento
+
+    def _plantilla_motor_activa(self, transaccion):
+        """PlantillaContable activa para una FACTURA de venta/compra con lineas, o None.
+
+        Fuera de las facturas VENTA/COMPRA (gastos, notas, pagos, cobros, nomina, inventario)
+        devuelve None y el asiento se arma por el camino clasico de `transaccion.lineas`.
+        """
+        motor = plantilla_motor_para_factura(transaccion)
+        if not motor:
+            return None
+        # Import perezoso (evita ciclo integracion -> services): architecture_audit R1 solo
+        # lo trata como no-ciclo dentro de un def.
+        from apps.contabilidad.services.selectors import PlantillaContableSelector
+
+        plantilla = PlantillaContableSelector.obtener_motor_plantilla(motor)
+        if plantilla is None or not list(plantilla.lineas.all()):
+            return None
+        return plantilla
+
+    def _movimientos_desde_lineas(self, transaccion: TransaccionEconomica):
+        """Camino clasico: arma los movimientos desde `transaccion.lineas` (extractor).
+
+        El `asiento` se asigna a cada movimiento mas adelante, en `contabilizar()` (paso 7).
+        Returns: (movimientos, debe_total, haber_total).
+        """
+        movimientos = []
+        debe_total = Decimal("0")
+        haber_total = Decimal("0")
+
+        for linea in transaccion.lineas:
+            # Resolve PUC account
+            cuenta_codigo = self.resolver.resolver_cuenta(
+                linea.concepto, transaccion.tipo.value, linea.cuenta_hint, lado=linea.lado
+            )
+
+            # Build movement for principal line using lado to determine DEBE/HABER
+            debe_principal = linea.monto if linea.lado == "DEBE" else Decimal("0")
+            haber_principal = linea.monto if linea.lado == "HABER" else Decimal("0")
+
+            movimiento_principal = MovimientoContable(
+                cuenta_codigo=cuenta_codigo,
+                descripcion=linea.concepto,
+                debe=debe_principal,
+                haber=haber_principal,
+                tercero_nit=transaccion.tercero.nit if transaccion.tercero else None,
+                tercero_razon_social=(
+                    transaccion.tercero.razon_social if transaccion.tercero else None
+                ),
+                centro_costo_id=linea.centro_costo_id,
+                **_campos_estructurados(linea.concepto, linea.monto),
+            )
+            movimientos.append(movimiento_principal)
+            debe_total += movimiento_principal.debe
+            haber_total += movimiento_principal.haber
+
+            # Build movements for each tax/deduction line using lado to determine DEBE/HABER
+            for impuesto in linea.impuestos:
+                cuenta_impuesto = self.resolver.resolver_cuenta(
+                    impuesto.tipo, transaccion.tipo.value, lado=impuesto.lado
+                )
+
+                debe_impuesto = impuesto.valor if impuesto.lado == "DEBE" else Decimal("0")
+                haber_impuesto = impuesto.valor if impuesto.lado == "HABER" else Decimal("0")
+
+                movimiento_impuesto = MovimientoContable(
+                    cuenta_codigo=cuenta_impuesto,
+                    descripcion=f"{impuesto.tipo} ({impuesto.porcentaje}%)",
+                    debe=debe_impuesto,
+                    haber=haber_impuesto,
+                    tercero_nit=(transaccion.tercero.nit if transaccion.tercero else None),
+                    tercero_razon_social=(
+                        transaccion.tercero.razon_social if transaccion.tercero else None
+                    ),
+                    centro_costo_id=linea.centro_costo_id,
+                    **_campos_estructurados(impuesto.tipo, impuesto.valor, impuesto.base),
+                )
+                movimientos.append(movimiento_impuesto)
+                debe_total += movimiento_impuesto.debe
+                haber_total += movimiento_impuesto.haber
+
+        return movimientos, debe_total, haber_total
