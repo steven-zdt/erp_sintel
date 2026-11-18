@@ -86,6 +86,16 @@ class ResolverCuentas:
         if key in self._cache_reglas:
             return self._cache_reglas[key]
 
+        # Motor de Plantillas (Fase 3): si existe una PlantillaContable activa para el tipo
+        # motor, la CUENTA de cada linea la define la plantilla (no la ReglaContable). Asi
+        # "cada asiento usa su plantilla" para resolver cuentas, sin cambiar la estructura
+        # del asiento ni las columnas estructuradas. Si la plantilla no cubre el concepto,
+        # se cae a la ReglaContable (comportamiento previo intacto).
+        cuenta_plantilla = self._cuenta_desde_motor_plantilla(tipo_transaccion, concepto, lado_norm)
+        if cuenta_plantilla:
+            self._cache_reglas[key] = cuenta_plantilla
+            return cuenta_plantilla
+
         regla = ReglaContable.objects.filter(
             tipo_transaccion=tipo_transaccion,
             concepto=concepto,
@@ -111,6 +121,40 @@ class ResolverCuentas:
 
         self._cache_reglas[key] = res
         return res
+
+    # Conceptos tributarios cuyo origen_valor en la plantilla coincide con el concepto.
+    _CONCEPTOS_TRIBUTARIOS = frozenset(
+        {"IVA_GENERADO", "IVA_DESCONTABLE", "RETEFUENTE", "RETEICA", "RETEIVA"}
+    )
+
+    def _cuenta_desde_motor_plantilla(
+        self, tipo_transaccion: str, concepto: str, lado_norm: str
+    ) -> str | None:
+        """Cuenta de la PlantillaContable activa (Motor Fase 3) para este concepto, o None.
+
+        - Conceptos tributarios: se busca la linea con ese origen_valor y el mismo lado.
+        - Base / total (resto): base y total van en lados opuestos, asi que por el lado se
+          identifica una sola linea SALDO_BASE o TOTAL_DOCUMENTO; si hay ambiguedad, None
+          (cae a la ReglaContable).
+        """
+        from ..models import LineaPlantilla
+
+        tipo_motor = tipo_transaccion.split("_", 1)[0]  # VENTA_FACTURA->VENTA, COMPRA_GASTO->COMPRA
+        lineas = LineaPlantilla.objects.filter(
+            plantilla__tipo_transaccion=tipo_motor,
+            plantilla__activo=True,
+            naturaleza=lado_norm,
+        ).select_related("cuenta_contable")
+
+        if concepto in self._CONCEPTOS_TRIBUTARIOS:
+            linea = lineas.filter(origen_valor=concepto).first()
+        else:
+            candidatos = list(lineas.filter(origen_valor__in=("SALDO_BASE", "TOTAL_DOCUMENTO")))
+            linea = candidatos[0] if len(candidatos) == 1 else None
+
+        if linea and linea.cuenta_contable and linea.cuenta_contable.codigo:
+            return linea.cuenta_contable.codigo
+        return None
 
     def resolver_tarifa(
         self,

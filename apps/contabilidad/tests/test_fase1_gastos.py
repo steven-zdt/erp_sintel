@@ -194,6 +194,53 @@ class TestContabilizadorLadoHandling(APITestCase):
         self.assertIsNotNone(cuenta)
         self.assertEqual(cuenta, "510506")
 
+    def test_resolver_prefiere_plantilla_motor_fase3(self):
+        """Fase 3: el resolver prefiere la cuenta de la PlantillaContable activa (Motor
+        Fase 3); si la plantilla no cubre el concepto, cae a la ReglaContable."""
+        from apps.contabilidad.integracion.resolver import ResolverCuentas
+        from apps.contabilidad.models import CuentaContable, LineaPlantilla, PlantillaContable
+
+        ReglaContable.objects.create(
+            tipo_transaccion=TipoTransaccion.COMPRA_GASTO.value,
+            concepto="IVA_DESCONTABLE",
+            cuenta_codigo="240802",
+            activo=True,
+        )
+        ReglaContable.objects.create(
+            tipo_transaccion=TipoTransaccion.COMPRA_GASTO.value,
+            concepto="RETEFUENTE",
+            cuenta_codigo="236540",
+            activo=True,
+        )
+        cta = CuentaContable.objects.create(
+            codigo="240899", nombre="IVA desc. plantilla", tipo="PASIVO", nivel=6
+        )
+        plantilla = PlantillaContable.objects.create(
+            nombre="COMPRA test", tipo_transaccion="COMPRA", activo=True
+        )
+        LineaPlantilla.objects.create(
+            plantilla=plantilla,
+            origen_valor="IVA_DESCONTABLE",
+            naturaleza="DEBE",
+            cuenta_contable=cta,
+        )
+
+        resolver = ResolverCuentas()
+        # La plantilla gana sobre la regla para el concepto que cubre.
+        self.assertEqual(
+            resolver.resolver_cuenta(
+                "IVA_DESCONTABLE", TipoTransaccion.COMPRA_GASTO.value, lado="DEBE"
+            ),
+            "240899",
+        )
+        # Un concepto que la plantilla NO cubre cae a la ReglaContable.
+        self.assertEqual(
+            resolver.resolver_cuenta(
+                "RETEFUENTE", TipoTransaccion.COMPRA_GASTO.value, lado="HABER"
+            ),
+            "236540",
+        )
+
 
 class TestGastoTransaccionEconomicaConstruction(TestCase):
     """Test realistic DTO construction for gastos with multiple retentions."""

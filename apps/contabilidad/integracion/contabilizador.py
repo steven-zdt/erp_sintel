@@ -38,6 +38,33 @@ from .validadores import (
     validar_periodo_abierto,
 )
 
+# Mapa origen_valor (impuesto.tipo) -> columna estructurada de MovimientoContable.
+# Hace que la tabla de movimientos del editor registre los valores reales de impuestos
+# (no solo debe/haber). base_iva se setea ademas con la base del impuesto de IVA.
+_IMPUESTO_A_COLUMNA = {
+    "IVA_GENERADO": "iva_generado",
+    "IVA_DESCONTABLE": "iva_descontable",
+    "RETEFUENTE": "retefuente",
+    "RETEICA": "reteica",
+}
+
+
+def _campos_estructurados(tipo: str, valor, base=None) -> dict:
+    """Columnas estructuradas del movimiento segun el concepto/tipo (valores reales).
+
+    Los extractores emiten el IVA y las retenciones como lineas propias
+    (concepto=IVA_DESCONTABLE, RETEFUENTE, ...) y, en algunos casos, como impuestos de
+    una linea (impuesto.tipo + base). Ambos caminos usan este mapeo. base_iva solo se
+    setea cuando se conoce la base (camino de impuesto).
+    """
+    columna = _IMPUESTO_A_COLUMNA.get(tipo)
+    if not columna:
+        return {}
+    campos = {columna: valor}
+    if base is not None and tipo in ("IVA_GENERADO", "IVA_DESCONTABLE"):
+        campos["base_iva"] = base
+    return campos
+
 
 class Contabilizador:
     """
@@ -396,6 +423,7 @@ class Contabilizador:
                     transaccion.tercero.razon_social if transaccion.tercero else None
                 ),
                 centro_costo_id=linea.centro_costo_id,
+                **_campos_estructurados(linea.concepto, linea.monto),
             )
             movimientos.append(movimiento_principal)
             debe_total += movimiento_principal.debe
@@ -421,6 +449,7 @@ class Contabilizador:
                         transaccion.tercero.razon_social if transaccion.tercero else None
                     ),
                     centro_costo_id=linea.centro_costo_id,
+                    **_campos_estructurados(impuesto.tipo, impuesto.valor, impuesto.base),
                 )
                 movimientos.append(movimiento_impuesto)
                 debe_total += movimiento_impuesto.debe

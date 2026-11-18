@@ -100,6 +100,7 @@
                 {# ⚠️ NORMATIVA: Columnas de terceros #}
                 <th>NIT/CC</th>
                 <th>Razón Social</th>
+                <th>Impuestos (base · IVA · ret.)</th>
               </tr>
             </thead>
             <tbody>
@@ -133,6 +134,13 @@
                     <span class="text-muted">---</span>
                   {% endif %}
                 </td>
+                <td class="small">
+                  {% if movimiento.impuestos_detalle %}
+                    <span class="text-success-emphasis">{{ movimiento.impuestos_detalle }}</span>
+                  {% else %}
+                    <span class="text-muted">---</span>
+                  {% endif %}
+                </td>
               </tr>
               {% endfor %}
             </tbody>
@@ -141,7 +149,7 @@
                 <td colspan="3" class="text-end fw-bold">TOTALES:</td>
                 <td class="text-end fw-bold">{{ asiento.total_debe|default:'0.00' }}</td>
                 <td class="text-end fw-bold">{{ asiento.total_haber|default:'0.00' }}</td>
-                <td colspan="2"></td>
+                <td colspan="3"></td>
               </tr>
               <tr>
                 <td colspan="3" class="text-end fw-bold">
@@ -151,8 +159,8 @@
                     <span class="badge bg-danger"><i class="bi bi-x-circle"></i> No cuadra</span>
                   {% endif %}
                 </td>
-                <td colspan="2" class="text-muted small">
-                  Diferencia: 
+                <td colspan="3" class="text-muted small">
+                  Diferencia:
                   {% if asiento.total_debe != asiento.total_haber %}
                     {{ asiento.total_debe|add:asiento.total_haber|floatformat:"2g" }}
                   {% else %}

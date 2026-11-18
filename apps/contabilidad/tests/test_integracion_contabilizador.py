@@ -313,3 +313,23 @@ class TestTransaccionEconomicaExamples(TestCase):
 
         self.assertEqual(nómina_dto.lineas[0].monto, Decimal("2000000"))
         self.assertEqual(nómina_dto.lineas[1].monto, Decimal("162000"))
+
+
+class TestCamposEstructuradosMovimiento(TestCase):
+    """Fase 1: el movimiento registra los valores reales de impuestos en sus columnas."""
+
+    def test_mapeo_iva_y_retenciones(self):
+        from apps.contabilidad.integracion.contabilizador import _campos_estructurados
+
+        assert _campos_estructurados("IVA_DESCONTABLE", Decimal("190000"), Decimal("1000000")) == {
+            "iva_descontable": Decimal("190000"),
+            "base_iva": Decimal("1000000"),
+        }
+        assert _campos_estructurados("IVA_GENERADO", Decimal("190000")) == {
+            "iva_generado": Decimal("190000"),
+        }
+        assert _campos_estructurados("RETEFUENTE", Decimal("25000")) == {"retefuente": Decimal("25000")}
+        assert _campos_estructurados("RETEICA", Decimal("3000")) == {"reteica": Decimal("3000")}
+        # conceptos sin columna estructurada (base, total, parafiscales) -> vacio
+        assert _campos_estructurados("INGRESO_PRINCIPAL", Decimal("1000000")) == {}
+        assert _campos_estructurados("RETEIVA", Decimal("5000")) == {}

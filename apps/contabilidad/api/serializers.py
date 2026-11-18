@@ -167,6 +167,9 @@ class MovimientoContableDetailSerializer(serializers.ModelSerializer):
     iva_descontable = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
     retefuente = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
     reteica = serializers.DecimalField(max_digits=15, decimal_places=2, read_only=True)
+    # Resumen legible de los valores tributarios no-cero del movimiento (para la tabla
+    # de movimientos del editor/detalle: "que registre valores reales").
+    impuestos_detalle = serializers.SerializerMethodField()
 
     def get_cuenta_nombre(self, obj) -> str | None:
         # WARNING: BUGFIX: devolver cuenta_codigo (un codigo PUC) como si fuera
@@ -174,6 +177,20 @@ class MovimientoContableDetailSerializer(serializers.ModelSerializer):
         if obj.cuenta:
             return obj.cuenta.nombre
         return obj.descripcion or "Cuenta no especificada"
+
+    def get_impuestos_detalle(self, obj) -> str:
+        partes = []
+        if obj.iva_generado:
+            partes.append(f"IVA gen. ${obj.iva_generado:,.0f}")
+        if obj.iva_descontable:
+            partes.append(f"IVA desc. ${obj.iva_descontable:,.0f}")
+        if obj.retefuente:
+            partes.append(f"ReteFuente ${obj.retefuente:,.0f}")
+        if obj.reteica:
+            partes.append(f"ReteICA ${obj.reteica:,.0f}")
+        if obj.base_iva:
+            partes.append(f"base ${obj.base_iva:,.0f}")
+        return " · ".join(partes)
 
     class Meta:
         model = MovimientoContable
@@ -197,6 +214,7 @@ class MovimientoContableDetailSerializer(serializers.ModelSerializer):
             "iva_descontable",
             "retefuente",
             "reteica",
+            "impuestos_detalle",
         )
         read_only_fields = [
             "id",
@@ -205,6 +223,7 @@ class MovimientoContableDetailSerializer(serializers.ModelSerializer):
             "iva_descontable",
             "retefuente",
             "reteica",
+            "impuestos_detalle",
         ]
 
 
