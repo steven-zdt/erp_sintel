@@ -17,6 +17,52 @@
   let movimientoIndex = 0;
   let cuentasCache = null;
 
+  // Columnas tributarias estructuradas del movimiento (las puebla el Pull contable).
+  // El editor no las edita: solo las preserva (round-trip) para que una edicion no las
+  // resetee a 0. Mapea cada campo del modelo/serializer a su input oculto en la fila.
+  const CAMPOS_IMPUESTOS = {
+    base_iva: '.input-base-iva',
+    iva_generado: '.input-iva-generado',
+    iva_descontable: '.input-iva-descontable',
+    retefuente: '.input-retefuente',
+    reteica: '.input-reteica',
+  };
+
+  function _numImp(v) {
+    const n = parseFloat(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+
+  /**
+   * Carga los valores tributarios del movimiento en sus inputs ocultos y arma el
+   * texto legible de la columna "Impuestos". Prefiere `impuestos_detalle` (ya lo
+   * formatea el serializer); si no viene, no muestra nada ("—").
+   */
+  function setImpuestosOcultos(row, mov) {
+    Object.entries(CAMPOS_IMPUESTOS).forEach(([campo, selector]) => {
+      const el = row.querySelector(selector);
+      if (el) el.value = String(_numImp(mov[campo]));
+    });
+    const display = row.querySelector('.movimiento-impuestos-display');
+    if (display) {
+      const texto = (mov.impuestos_detalle || '').trim();
+      display.textContent = texto || '—';
+    }
+  }
+
+  /**
+   * Lee los valores tributarios de los inputs ocultos de una fila para reenviarlos.
+   * Devuelve un objeto con las 5 columnas (0 si la fila no las tiene, p. ej. una
+   * fila agregada a mano o el flujo de creacion manual).
+   */
+  function leerImpuestosOcultos(row) {
+    const out = {};
+    Object.entries(CAMPOS_IMPUESTOS).forEach(([campo, selector]) => {
+      out[campo] = _numImp(row.querySelector(selector)?.value);
+    });
+    return out;
+  }
+
   /**
    * Carga las cuentas contables para el select de movimientos
    */
@@ -281,7 +327,10 @@
             debe: parseFloat(debe.toFixed(2)),
             haber: parseFloat(haber.toFixed(2)),
             tercero_nit: terceroNit ? terceroNit.trim() : null,
-            tercero_razon_social: terceroRazonSocial ? terceroRazonSocial.trim() : null
+            tercero_razon_social: terceroRazonSocial ? terceroRazonSocial.trim() : null,
+            // Valores tributarios reales: se reenvian tal cual se cargaron (inputs ocultos)
+            // para no perderlos al reemplazar los movimientos en el backend.
+            ...leerImpuestosOcultos(row)
           });
         }
       });
@@ -423,6 +472,17 @@
         actualizarTotales();
       }
     });
+
+    // El offcanvas de edicion se inyecta por HTMX DESPUES de que init() ya corrio
+    // (el guard impide re-ejecutar init), por lo que loadInitialMovimientos() del
+    // init no ve el #movimientos-data recien insertado. Repoblar en cada apertura
+    // del offcanvas de edicion garantiza que las lineas (y sus valores tributarios)
+    // se carguen siempre. loadInitialMovimientos limpia el tbody antes, es idempotente.
+    d.addEventListener('show.bs.offcanvas', (ev) => {
+      if (ev.target && ev.target.id === 'offcanvas-asiento-editar') {
+        loadInitialMovimientos();
+      }
+    });
   }
 
   /**
@@ -488,6 +548,11 @@
 
             const inputRazon = row.querySelector('.input-tercero-razon-social');
             if (inputRazon) inputRazon.value = mov.tercero_razon_social || '';
+
+            // Round-trip de los valores tributarios reales del movimiento: se cargan en
+            // inputs ocultos y se reenvian al guardar, para que editar un asiento del Pull
+            // NO resetee base/IVA/retenciones a 0 (el editor no los edita, solo los preserva).
+            setImpuestosOcultos(row, mov);
           }
         }
         actualizarTotales();

@@ -88,6 +88,8 @@
                   <th>Descripción</th>
                   <th class="text-end" width="120">Débito</th>
                   <th class="text-end" width="120">Crédito</th>
+                  {# Valores tributarios reales del movimiento (solo lectura; vienen del Pull) #}
+                  <th class="text-end" width="150">Impuestos</th>
                   {# ⚠️ NORMATIVA: Columnas de terceros (opcionales, se pueden poblar automáticamente) #}
                   <th width="120" class="d-none">NIT/CC</th>
                   <th width="150" class="d-none">Razón Social</th>
@@ -102,7 +104,7 @@
                   <td colspan="3" class="text-end fw-bold">TOTALES:</td>
                   <td class="text-end fw-bold" id="total-debe-display">$0,00</td>
                   <td class="text-end fw-bold" id="total-haber-display">$0,00</td>
-                  <td colspan="3"></td>
+                  <td colspan="4"></td>
                 </tr>
                 <tr id="row-cuadratura">
                   <td colspan="3" class="text-end fw-bold">
@@ -110,7 +112,7 @@
                       <i class="bi bi-x-circle text-danger me-1"></i>No cuadra
                     </span>
                   </td>
-                  <td colspan="4" class="text-muted small" id="cuadratura-diferencia">
+                  <td colspan="5" class="text-muted small" id="cuadratura-diferencia">
                     Diferencia: $0,00
                   </td>
                 </tr>
@@ -195,6 +197,16 @@
         <span class="input-group-text">$</span>
         <input type="number" step="0.01" min="0" class="form-control text-end input-haber" value="0.00" data-movimiento-field="haber">
       </div>
+    </td>
+    {# Valores tributarios reales (base/IVA/retenciones): solo lectura en pantalla, viajan por inputs ocultos
+       para que una edicion NO los resetee a 0 (los puebla el Pull contable). #}
+    <td class="text-end small movimiento-impuestos">
+      <span class="movimiento-impuestos-display text-muted">—</span>
+      <input type="hidden" class="input-base-iva" value="0">
+      <input type="hidden" class="input-iva-generado" value="0">
+      <input type="hidden" class="input-iva-descontable" value="0">
+      <input type="hidden" class="input-retefuente" value="0">
+      <input type="hidden" class="input-reteica" value="0">
     </td>
     {# ⚠️ NORMATIVA: Campos de terceros (ocultos por defecto, se pueden mostrar si se requiere entrada manual) #}
     <td class="d-none">
