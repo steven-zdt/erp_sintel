@@ -258,6 +258,50 @@
     }
 
     /**
+     * Municipio de prestacion (2026-11-20): solo ventas. Define a que municipio va el ICA de la venta en la hoja 2
+     * del F-2593. PATCH a la factura (campo `municipio_prestacion`, codigo DANE de 5 digitos; vacio = la empresa).
+     */
+    function pintarMunicipioPrestacion(data) {
+        const form = d.getElementById('form-municipio-prestacion');
+        if (!form) return;
+        const esVenta = (data.naturaleza || '') === 'VENTA';
+        form.classList.toggle('d-none', !esVenta);
+        if (!esVenta) return;
+        form.dataset.facturaUuid = data.uuid || '';
+        const sel = d.getElementById('factura-municipio-prestacion');
+        const otro = d.getElementById('factura-municipio-otro');
+        const actual = data.municipio_prestacion || '';
+        const conocido = [...sel.options].some((o) => o.value === actual);
+        sel.value = conocido ? actual : 'otro';
+        otro.value = conocido ? '' : actual;
+        otro.classList.toggle('d-none', sel.value !== 'otro');
+        d.getElementById('municipio-prestacion-msg').textContent = '';
+        if (form.dataset.enlazado) return;
+        form.dataset.enlazado = '1';
+        sel.addEventListener('change', () => otro.classList.toggle('d-none', sel.value !== 'otro'));
+        form.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const msgEl = d.getElementById('municipio-prestacion-msg');
+            const valor = sel.value === 'otro' ? (otro.value || '').trim() : sel.value;
+            if (sel.value === 'otro' && !/^\d{5}$/.test(valor)) {
+                msgEl.className = 'small text-danger';
+                msgEl.textContent = 'El código DANE tiene 5 dígitos.';
+                return;
+            }
+            const url = `${FACTURAS_API_BASE}/${form.dataset.facturaUuid}/`;
+            const res = await w.Sintel.Core.Http.request('PATCH', url, { municipio_prestacion: valor });
+            if (!res.ok) {
+                msgEl.className = 'small text-danger';
+                const det = res.data || {};
+                msgEl.textContent = det.detail || Object.values(det).flat().join(' ') || 'No se pudo guardar.';
+                return;
+            }
+            msgEl.className = 'small text-success';
+            msgEl.textContent = 'Municipio guardado.';
+        });
+    }
+
+    /**
      * Ver detalle de factura - Solo lectura
      * ⚠️ v2.61.2: Solo hace GET y asigna datos, sin funciones de submit/update
      * @param {string} facturaId - ID de la factura
@@ -368,6 +412,7 @@
 
             // Modalidad del IVA: AIU (el IVA va solo sobre la utilidad, FST355) o REVISAR (sin certeza)
             pintarModalidadIva(data);
+            pintarMunicipioPrestacion(data);
 
             // Valor en Letras (FST-375 secc. 7/27) -- SIEMPRE generado por
             // backend (FacturaDetailSerializer.get_valor_en_letras), el

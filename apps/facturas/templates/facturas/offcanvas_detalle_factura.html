@@ -137,6 +137,22 @@
                         </div>
                     </form>
                 </div>
+                {# Municipio de prestacion (2026-11-20): a que municipio va el ICA de la venta en el F-2593 #}
+                <form class="small mt-2 d-none" id="form-municipio-prestacion" novalidate>
+                    <label class="form-label mb-1 fw-semibold" for="factura-municipio-prestacion">Municipio de prestación (ICA del Simple)</label>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <select class="form-select form-select-sm w-auto" id="factura-municipio-prestacion" name="municipio_prestacion">
+                            <option value="">Municipio de la empresa (Bogotá)</option>
+                            <option value="11001">Bogotá, D.C. (11001)</option>
+                            <option value="25175">Chía (25175)</option>
+                            <option value="25754">Soacha (25754)</option>
+                            <option value="otro">Otro código DANE…</option>
+                        </select>
+                        <input class="form-control form-control-sm w-auto d-none" id="factura-municipio-otro" maxlength="5" inputmode="numeric" placeholder="5 dígitos" aria-label="Código DANE del municipio">
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Guardar</button>
+                        <span class="small" id="municipio-prestacion-msg" role="status"></span>
+                    </div>
+                </form>
             </div>
         </div>
 
