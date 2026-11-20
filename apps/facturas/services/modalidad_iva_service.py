@@ -16,7 +16,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.facturas.models import Factura
-from apps.facturas.services.aiu import detectar_modalidad_iva
+from apps.facturas.services.aiu import ESQUEMA_IVA, detectar_modalidad_iva, impuestos_por_esquema
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +33,9 @@ class ModalidadIvaService:
     def clasificar(factura: Factura, *, guardar: bool = True, ubl_xml: str | None = None) -> dict:
         """Clasifica la factura. Devuelve {modalidad, base_gravable, motivo, cambio, omitida}.
         `ubl_xml`: el XML ya en mano (la carga lo pasa: la relacion `anexos` puede no estar aun)."""
+        # IVA (esquema 01) separado de los otros impuestos del XML: se registra siempre, aun si la modalidad
+        # se confirmo a mano (no es una decision, es lo que dice el documento).
+        _registrar_impuestos_xml(factura, ubl_xml, guardar=guardar)
         detalle = factura.modalidad_iva_detalle or {}
         if detalle.get("origen") == ORIGEN_MANUAL:
             return {
@@ -136,6 +139,31 @@ class ModalidadIvaService:
         # La venta vinculada toma la modalidad confirmada de su factura (la factura manda).
         _sincronizar_venta(factura)
         return factura
+
+
+def _xml_de(factura: Factura, ubl_xml: str | None) -> str | None:
+    if ubl_xml:
+        return ubl_xml
+    try:
+        anexos = factura.anexos
+    except Exception:
+        return None
+    return getattr(anexos, "ubl_xml", None) if anexos else None
+
+
+def _registrar_impuestos_xml(factura: Factura, ubl_xml: str | None, *, guardar: bool) -> None:
+    """Guarda `iva_xml` (esquema 01) y `otros_impuestos_xml` (los demas esquemas) segun el XML."""
+    por_esquema = impuestos_por_esquema(_xml_de(factura, ubl_xml))
+    if por_esquema is None:
+        return
+    iva = por_esquema.get(ESQUEMA_IVA, Decimal("0.00"))
+    otros = {k: str(v) for k, v in por_esquema.items() if k != ESQUEMA_IVA and v}
+    if (factura.iva_xml, factura.otros_impuestos_xml or {}) == (iva, otros):
+        return
+    factura.iva_xml = iva
+    factura.otros_impuestos_xml = otros
+    if guardar and factura.pk:
+        Factura.objects.filter(pk=factura.pk).update(iva_xml=iva, otros_impuestos_xml=otros)
 
 
 def _sincronizar_venta(factura: Factura) -> None:

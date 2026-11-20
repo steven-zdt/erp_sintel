@@ -745,7 +745,13 @@ def borrador_f2593(
             "Aportes a pensiones (casilla 45) en 0: si hubo nomina en el bimestre, ponga lo que el empleador pago "
             "segun la PILA."
         )
-    avisos.extend(a for a in liq["avisos"][2:] if a)
+    # El aviso "Sin tarifa del Simple..." de la liquidacion no aplica si el borrador ya tiene tarifa (dato o
+    # sugerida): se contradecia con la casilla 36.
+    avisos.extend(
+        a
+        for a in liq["avisos"][2:]
+        if a and not (casillas[36] is not None and a.startswith("Sin tarifa del Simple"))
+    )
 
     comparacion = None
     if ya_cargado:

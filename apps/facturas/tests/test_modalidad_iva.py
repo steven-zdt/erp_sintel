@@ -200,3 +200,46 @@ def test_montos_en_texto_como_los_trae_la_carga():
     Factura.objects.filter(pk=factura.pk).update(modalidad_iva="NORMAL", modalidad_iva_detalle={})
     factura.subtotal, factura.impuestos = "3819484.00", "36285.10"
     assert ModalidadIvaService.clasificar(factura, ubl_xml=XML_AIU)["modalidad"] == "AIU"
+
+
+# ── IVA del XML separado de otros impuestos (INC, bolsas), 2026-11-20 ─────────────────────────────
+XML_CON_BOLSA = (
+    f"<Invoice {_NS}><cbc:ID>T2</cbc:ID>"
+    "<cac:TaxTotal><cbc:TaxAmount>5071.23</cbc:TaxAmount><cac:TaxSubtotal>"
+    "<cbc:TaxableAmount>26690.68</cbc:TaxableAmount><cbc:TaxAmount>5071.23</cbc:TaxAmount>"
+    "<cac:TaxCategory><cbc:Percent>19.00</cbc:Percent><cac:TaxScheme><cbc:ID>01</cbc:ID></cac:TaxScheme>"
+    "</cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>"
+    "<cac:TaxTotal><cbc:TaxAmount>73.00</cbc:TaxAmount><cac:TaxSubtotal>"
+    "<cbc:TaxAmount>73.00</cbc:TaxAmount><cac:TaxCategory><cac:TaxScheme><cbc:ID>22</cbc:ID>"
+    "</cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal>"
+    "<cac:InvoiceLine><cbc:ID>1</cbc:ID><cbc:LineExtensionAmount>26690.68</cbc:LineExtensionAmount>"
+    "<cac:TaxTotal><cbc:TaxAmount>5071.23</cbc:TaxAmount><cac:TaxSubtotal>"
+    "<cbc:TaxableAmount>26690.68</cbc:TaxableAmount><cbc:TaxAmount>5071.23</cbc:TaxAmount>"
+    "<cac:TaxCategory><cbc:Percent>19.00</cbc:Percent><cac:TaxScheme><cbc:ID>01</cbc:ID></cac:TaxScheme>"
+    "</cac:TaxCategory></cac:TaxSubtotal></cac:TaxTotal></cac:InvoiceLine></Invoice>"
+)
+
+
+def test_impuestos_por_esquema_separa_el_iva_de_la_bolsa():
+    from apps.facturas.services.aiu import impuestos_por_esquema
+
+    assert impuestos_por_esquema(XML_CON_BOLSA) == {
+        "01": Decimal("5071.23"),
+        "22": Decimal("73.00"),
+    }
+    assert impuestos_por_esquema(None) is None
+
+
+@pytest.mark.django_db
+def test_clasificar_guarda_el_iva_del_xml_aun_confirmada_a_mano(empresa):
+    f = _factura("26690.68", "5144.23", XML_CON_BOLSA, numero="FMOD-BOLSA")
+    f.refresh_from_db()
+    assert f.iva_xml == Decimal("5071.23")
+    assert f.otros_impuestos_xml == {"22": "73.00"}
+    Factura.objects.filter(pk=f.pk).update(
+        iva_xml=None, otros_impuestos_xml={}, modalidad_iva_detalle={"origen": "MANUAL"}
+    )
+    f.refresh_from_db()
+    ModalidadIvaService.clasificar(f, ubl_xml=XML_CON_BOLSA)
+    f.refresh_from_db()
+    assert f.iva_xml == Decimal("5071.23")

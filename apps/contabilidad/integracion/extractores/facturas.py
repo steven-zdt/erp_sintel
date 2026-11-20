@@ -117,6 +117,7 @@ class ExtractorFacturas(AbstractExtractor):
                 "total",
                 "modalidad_iva",
                 "aiu_base_gravable",
+                "iva_xml",
                 "emisor_nit",
                 "emisor_razon_social",
                 "receptor_nit",
@@ -265,18 +266,22 @@ class ExtractorFacturas(AbstractExtractor):
             lineas.append(LineaTransaccion(concepto="CXC_CLIENTES", monto=neto, lado="DEBE"))
             tipo_tx = TipoTransaccion.VENTA_FACTURA
         else:
+            # Solo el IVA del XML (esquema 01) es descontable; los otros impuestos de la cabecera (INC de
+            # telefonia movil, impuesto a las bolsas) son mayor valor del gasto (2026-11-20).
+            iva_compra = fact.iva_xml if fact.iva_xml is not None else fact.impuestos
+            otros_impuestos = max(fact.impuestos - iva_compra, Decimal("0.00"))
             lineas.append(
                 LineaTransaccion(
                     concepto="GASTO_GENERAL",
-                    monto=fact.subtotal,
+                    monto=fact.subtotal + otros_impuestos,
                     lado="DEBE",
                 )
             )
-            if fact.impuestos > 0:
+            if iva_compra > 0:
                 lineas.append(
                     LineaTransaccion(
                         concepto="IVA_DESCONTABLE",
-                        monto=fact.impuestos,
+                        monto=iva_compra,
                         lado="DEBE",
                         subtotal=base_iva,
                     )

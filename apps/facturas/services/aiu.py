@@ -84,6 +84,42 @@ def _dec(valor) -> Decimal | None:
         return None
 
 
+# Esquemas de impuesto de la DIAN (tabla 13.2.6.1 del anexo tecnico): 01 IVA, 04 INC, 22 bolsas, ...
+ESQUEMA_IVA = "01"
+
+
+def impuestos_por_esquema(ubl_xml: str | bytes | None) -> dict[str, Decimal] | None:
+    """{esquema: valor} del TaxTotal de CABECERA del documento (no de las lineas). None si no hay XML legible.
+
+    La cabecera de la factura (`Factura.impuestos`) suma todos los esquemas; el IVA es solo el 01.
+    """
+    if not ubl_xml:
+        return None
+    from services.document_parser.xml_parser.core import first, parse_xml_bytes, text, xpath
+    from services.document_parser.xml_parser.parser import documento_ubl
+
+    try:
+        datos = ubl_xml.encode("utf-8") if isinstance(ubl_xml, str) else ubl_xml
+        raiz, tipo = documento_ubl(parse_xml_bytes(datos))
+    except Exception:
+        return None
+    if tipo not in ("Invoice", "CreditNote", "DebitNote"):
+        return None
+    totales: dict[str, Decimal] = {}
+    for tt in xpath(raiz, "./*[local-name()='TaxTotal']"):
+        for ts in xpath(tt, "./*[local-name()='TaxSubtotal']"):
+            esquema = text(
+                first(
+                    ts,
+                    ".//*[local-name()='TaxCategory']//*[local-name()='TaxScheme']//*[local-name()='ID']",
+                )
+            )
+            monto = _dec(text(first(ts, "./*[local-name()='TaxAmount']")))
+            if esquema and monto is not None:
+                totales[esquema] = totales.get(esquema, Decimal("0")) + monto
+    return {k: v.quantize(Decimal("0.01")) for k, v in totales.items()}
+
+
 def evidencia_xml(ubl_xml: str | bytes | None) -> dict[str, Any] | None:
     """Lo que el XML dice del AIU: {nota_aiu, texto_nota, base_gravable_reducida, base_gravable_iva,
     valor_lineas_gravadas}. None si no hay XML legible (p. ej. una factura del listado DIAN)."""

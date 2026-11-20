@@ -224,3 +224,44 @@ def test_contrato_aiu_con_iva_sobre_todo_el_valor_avisa(sede):
     r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
     assert r["ventas"]["aiu"]["base_no_gravada"] == Decimal("0.00")
     assert any("no hay A + I excluido" in a for a in r["avisos"])
+
+
+# ── Factura anulada por su nota credito (2026-11-20): la nota no se resta dos veces ────────────
+@pytest.mark.django_db
+def test_factura_anulada_por_nota_credito_cuenta_y_su_nota_resta_una_sola_vez(sede):
+    from apps.facturas.models import NotaCredito
+
+    # FST360 / NC137: la venta se anulo con una nota credito por el total
+    f = _factura(sede, 70, "VENTA", "424401.00", "80636.19", estado="ANULADA")
+    nc = _factura(sede, 71, "VENTA", "424401.00", "80636.19", tipo="NC")
+    NotaCredito.objects.create(
+        factura=f,
+        numero=nc.numero,
+        cude=nc.cufe,
+        subtotal=Decimal("424401.00"),
+        impuestos=Decimal("80636.19"),
+        total=Decimal("505037.19"),
+    )
+    _factura(sede, 72, "VENTA", "1000000.00", "190000.00")
+    # una anulada SIN nota credito sigue sin contar
+    _factura(sede, 73, "VENTA", "500000.00", "95000.00", estado="ANULADA")
+
+    v = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))["ventas"]
+    assert v["base_neta"] == Decimal("1000000.00")
+    assert v["iva_neto"] == Decimal("190000.00")
+    assert v["anuladas_por_nota_credito"] == ["LQ-70"]
+    assert v["excluidas"] == 1
+
+
+@pytest.mark.django_db
+def test_otros_impuestos_del_xml_no_cuentan_como_iva(sede):
+    # Movistar: la cabecera suma IVA 30.668 + INC de telefonia 785
+    f = _factura(sede, 80, "COMPRA", "161411.00", "31453.00")
+    Factura.objects.filter(pk=f.pk).update(iva_xml=Decimal("30668.00"))
+    _factura(
+        sede, 81, "COMPRA", "100000.00", "19000.00"
+    )  # sin XML (listado DIAN): la cabecera es el IVA
+    r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+    assert r["compras"]["iva_neto"] == Decimal("49668.00")
+    assert r["compras"]["otros_impuestos"] == Decimal("785.00")
+    assert any("otros impuestos del XML" in a for a in r["avisos"])

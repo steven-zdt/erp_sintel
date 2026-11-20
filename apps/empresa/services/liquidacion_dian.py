@@ -8,9 +8,13 @@ Prepara los valores que el contador digita en el portal MUISCA (el ERP no presen
   del rango de ingresos del anio y NO se inventa aqui: se recibe como parametro.
 
 Reglas:
-- Cuentan solo facturas ACEPTADA. Las notas credito (Factura.tipo == NC) restan; `NotaCredito` es un espejo de esas
-  mismas filas y no se suma otra vez.
-- `impuestos` de la cabecera se trata como IVA; el desglose por tarifa sale de los items. Si ambos difieren se avisa.
+- Cuentan las facturas ACEPTADA y tambien la ANULADA por su nota credito (la DIAN tiene las dos como validas: la
+  factura suma en su periodo y la nota resta en el suyo). Antes se excluia la factura y se restaba igual su nota: la
+  nota se restaba dos veces (FST360/NC137 y FST379/NC139 bajaban el IVA generado; 5 compras, el descontable).
+  Las notas credito (Factura.tipo == NC) restan; `NotaCredito` es un espejo de esas mismas filas y no se suma otra vez.
+- IVA = el del XML (esquema 01, `Factura.iva_xml`); sin XML (listado DIAN), `impuestos` de la cabecera. La cabecera
+  suma tambien otros impuestos (INC de telefonia movil, impuesto a las bolsas) que no son IVA ni descontables: se
+  informan aparte (`otros_impuestos`). El desglose por tarifa sale de los items; si difiere se avisa.
 - El IVA de compras es solo un candidato a descontable: la procedencia (proveedor responsable, bien o servicio
   gravado, relacion con la actividad) la decide el contador.
 - IVA AIU (`Factura.modalidad_iva`, detectado al cargar el XML): el IVA va solo sobre la utilidad. El IVA y los
@@ -26,7 +30,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.apps import apps as django_apps
-from django.db.models import Count, Sum
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import Coalesce
 
 CERO = Decimal("0.00")
 ESTADOS_VALIDOS = ("ACEPTADA",)
@@ -52,13 +57,23 @@ def _q(valor: Decimal) -> Decimal:
 
 def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dict[str, Any]:
     base = Factura.objects.filter(naturaleza=naturaleza, fecha_emision__date__range=(inicio, fin))
-    validas = base.filter(estado__in=ESTADOS_VALIDOS)
+    validas = base.filter(
+        Q(estado__in=ESTADOS_VALIDOS) | Q(estado="ANULADA", nota_credito__isnull=False)
+    )
 
     def total(tipo: str) -> dict[str, Any]:
         a = validas.filter(tipo=tipo).aggregate(
-            n=Count("id"), base=Sum("subtotal"), iva=Sum("impuestos")
+            n=Count("id"),
+            base=Sum("subtotal"),
+            iva=Sum(Coalesce("iva_xml", "impuestos")),
+            cabecera=Sum("impuestos"),
         )
-        return {"documentos": a["n"] or 0, "base": a["base"] or CERO, "iva": a["iva"] or CERO}
+        return {
+            "documentos": a["n"] or 0,
+            "base": a["base"] or CERO,
+            "iva": a["iva"] or CERO,
+            "otros": (a["cabecera"] or CERO) - (a["iva"] or CERO),
+        }
 
     facturas = total("FE")
     # Una nota debito suma como factura; una nota credito resta.
@@ -66,6 +81,7 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
     notas = total("NC")
     base_neta = facturas["base"] + debito["base"] - notas["base"]
     iva_neto = facturas["iva"] + debito["iva"] - notas["iva"]
+    otros_impuestos = facturas["otros"] + debito["otros"] - notas["otros"]
 
     # Contratos AIU: el IVA solo sobre la utilidad (base gravable guardada al clasificar la factura).
     aiu = {
@@ -121,18 +137,24 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "iva_facturas": _q(facturas["iva"] + debito["iva"]),
         "iva_notas_credito": _q(notas["iva"]),
         "iva_neto": _q(iva_neto),
+        "otros_impuestos": _q(otros_impuestos),
         "por_tarifa": por_tarifa,
         "aiu": aiu,
         "modalidad_por_revisar": por_revisar,
         "diferencia_items": _q(iva_neto - iva_items),
         "no_cuadran": [
             f["numero"] if f["iva_items"] is not None else f"{f['numero']} (sin items)"
-            for f in validas.annotate(iva_items=Sum("items__valor_iva"))
-            .values("numero", "impuestos", "iva_items")
+            for f in validas.annotate(
+                iva_items=Sum("items__valor_iva"), iva_doc=Coalesce(F("iva_xml"), F("impuestos"))
+            )
+            .values("numero", "iva_doc", "iva_items")
             .order_by("fecha_emision", "numero")
-            if abs(f["impuestos"] - (f["iva_items"] or CERO)) > Decimal("1")
+            if abs(f["iva_doc"] - (f["iva_items"] or CERO)) > Decimal("1")
         ],
-        "excluidas": base.exclude(estado__in=ESTADOS_VALIDOS).count(),
+        "excluidas": base.exclude(id__in=validas.values("id")).count(),
+        "anuladas_por_nota_credito": list(
+            validas.filter(estado="ANULADA").order_by("numero").values_list("numero", flat=True)
+        ),
         "sin_desglose": validas.filter(source_system="DIAN_LISTADO", subtotal=0).count(),
         "_ids": list(validas.values_list("id", flat=True)),
     }
@@ -229,6 +251,11 @@ def liquidacion_periodo(
                 f"En {nombre} el IVA de la cabecera difiere del IVA de los items en {lado['diferencia_items']}: "
                 "el valor declarado usa el de la cabecera (el que tiene la DIAN); el desglose por tarifa puede "
                 "no cuadrar." + cuales
+            )
+        if lado["otros_impuestos"]:
+            avisos.append(
+                f"En {nombre}, {lado['otros_impuestos']} de la cabecera de las facturas son otros impuestos del XML "
+                "(INC de telefonia movil, impuesto a las bolsas): no son IVA ni se descuentan; no se incluyen."
             )
         if lado["aiu"]["documentos"]:
             a = lado["aiu"]

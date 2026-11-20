@@ -308,6 +308,21 @@ class Factura(BaseModel):
     )
     # {origen: AUTOMATICA|MANUAL, motivo, evidencias, historial: [...]}
     modalidad_iva_detalle = models.JSONField(default=dict, blank=True)
+    # IVA (esquema 01) que declara el XML, separado de los demas impuestos de la cabecera (INC de telefonia,
+    # impuesto a las bolsas...): `impuestos` los suma todos y solo el IVA es descontable/generado en el F-2593.
+    # None = sin XML legible (p. ej. del listado DIAN, cuyo `impuestos` ya es solo IVA). 2026-11-20.
+    iva_xml = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name=_("IVA segun el XML (esquema 01)"),
+    )
+    otros_impuestos_xml = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Otros impuestos del XML por esquema (no IVA)"),
+    )
     # PLAN_SSOT_PAGOS_FACTURACION.md, Fase 1: SSoT real de lo abonado (antes solo vivia en
     # CuentasPagar/Cartera, que sincronizaban `estado_pago` hacia aca sin el detalle numerico).
     # `saldo` NO se persiste -- se deriva de `total - valor_pagado` (property, mas abajo) para que

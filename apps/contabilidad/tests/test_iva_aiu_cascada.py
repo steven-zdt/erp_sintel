@@ -122,3 +122,18 @@ class IvaAiuCascadaContabilidadTests(SintelTestCase):
         factura = self._factura(modalidad="REVISAR")
         Factura.objects.filter(pk=factura.pk).update(modalidad_iva="NORMAL")
         self.assertIsNotNone(self._dto(factura))
+
+    def test_compra_con_inc_solo_descuenta_el_iva_del_xml(self):
+        factura = self._factura(naturaleza="COMPRA")
+        Factura.objects.filter(pk=factura.pk).update(
+            subtotal=D("161411.00"),
+            impuestos=D("31453.00"),
+            total=D("192864.00"),
+            iva_xml=D("30668.00"),
+        )
+        dto = self._dto(factura)
+        lineas = {ln.concepto: ln.monto for ln in dto.lineas}
+        self.assertEqual(lineas["IVA_DESCONTABLE"], D("30668.00"))
+        self.assertEqual(lineas["GASTO_GENERAL"], D("162196.00"))  # 161.411 + INC 785
+        asiento = Contabilizador().contabilizar(dto)
+        self.assertEqual(asiento.movimientos.get(iva_descontable__gt=0).debe, D("30668.00"))
