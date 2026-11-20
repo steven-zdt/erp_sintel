@@ -38,6 +38,15 @@ def _parsear(argv):
             sys.exit(f"djrun: opcion desconocida {opcion}")
     if not resto:
         sys.exit(__doc__)
+    # Las opciones de djrun despues del archivo (o del codigo de -c) llegarian al script
+    # como argumentos y se ignorarian en silencio: con --revertir los cambios PERSISTIRIAN
+    # (incidente 2026-11-18). Se rechazan en vez de correr.
+    tardias = [a for a in resto[1:] if a == "--revertir" or a.startswith("--settings=")]
+    if tardias:
+        sys.exit(
+            f"djrun: {', '.join(tardias)} va ANTES del archivo o de -c "
+            f"(djrun.py {' '.join(tardias)} {resto[0]} ...). No se ejecuto nada."
+        )
     return revertir, settings, resto
 
 
