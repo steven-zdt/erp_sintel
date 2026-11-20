@@ -186,7 +186,10 @@ def _flujo(inicio: date, corte: date, comparativo: bool) -> dict:
         periodo,
         columnas,
         filas,
-        [_verificacion(r["verificacion"], "El flujo neto contra el cambio real del efectivo")],
+        [
+            _verificacion(r["verificacion"], "El flujo neto contra el cambio real del efectivo"),
+            *r.get("advertencias", []),
+        ],
     )
 
 
@@ -219,7 +222,25 @@ def _notas(corte: date, comparativo: bool) -> list[dict]:
             for t in n["terceros"]:
                 fila = [t["nit"], t["tercero"], t["valor"]]
                 filas.append((LINEA, fila + ([None] if comp else [])))
-        salida.append(_tabla(titulo, "", columnas, filas))
+        pie = []
+        if n.get("detalle_presentado"):
+            # Desglose de la nota presentada y firmada (el libro no lo tiene en ese detalle).
+            filas.append(
+                (
+                    ENCABEZADO,
+                    ["Detalle según la nota presentada", None, None] + ([None] if comp else []),
+                )
+            )
+            for d in n["detalle_presentado"]:
+                filas.append((LINEA, ["", d["descripcion"], d["valor"]] + ([None] if comp else [])))
+            pie.append("Detalle tomado de las notas presentadas y firmadas del año.")
+        salida.append(_tabla(titulo, "", columnas, filas, pie))
+    if any(v == ef.PRESENTADO for v in (r.get("fuentes") or {}).values()):
+        salida[-1]["pie"] = [
+            *salida[-1].get("pie", []),
+            "Las cifras de los años sin detalle en el libro (anteriores al corte de saldos iniciales) salen de los "
+            "estados financieros presentados y firmados.",
+        ]
     return salida
 
 

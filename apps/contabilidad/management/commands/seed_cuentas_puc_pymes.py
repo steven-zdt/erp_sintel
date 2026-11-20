@@ -283,6 +283,9 @@ CUENTAS_PATRIMONIO = [
     {"codigo": "3405", "nombre": "Ajuste por inflacion al patrimonio", "nivel": 4},
     {"codigo": "36", "nombre": "Resultados del Ejercicio", "nivel": 2},
     {"codigo": "3605", "nombre": "Utilidad del ejercicio", "nivel": 4},
+    # Auxiliar para la utilidad del ejercicio (los asientos exigen nivel 6): la reclasificacion de la apertura
+    # 2025 la usa para que el ESF a 31-dic-2025 separe la utilidad del ejercicio como el estado firmado.
+    {"codigo": "360505", "nombre": "Utilidad del ejercicio", "nivel": 6},
     {"codigo": "3610", "nombre": "Perdida del ejercicio", "nivel": 4},
     {"codigo": "37", "nombre": "Resultados de Ejercicios Anteriores", "nivel": 2},
     {"codigo": "3705", "nombre": "Utilidades acumuladas", "nivel": 4},

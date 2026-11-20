@@ -7,17 +7,48 @@ Fuente unica: los movimientos de asientos APROBADOS (Modelo Pull: este modulo so
 un rubro por el prefijo mas largo que le corresponde (`RUBROS_ESF`, `RUBROS_ER`): el mapeo es la unica regla de
 presentacion y se corrige aqui, no en las pantallas. Lo que no calce con ningun rubro cae al rubro de su clase y se
 informa en `advertencias` (nunca se pierde un saldo: el balance siempre cuadra).
+
+Anos sin libro: antes del corte de saldos iniciales (2025-12-31) el ERP solo tiene el asiento de apertura, no el
+detalle. Para esos anos (comparativo 2024, estado de resultados 2025 y sus notas) se usan los estados PRESENTADOS y
+firmados (`apps/contabilidad/data/eeff_presentados.json`), SOLO si el libro no tiene datos de ese corte o periodo, y
+cada reporte lo dice en `fuentes` (ERP / PRESENTADO) y en `advertencias`.
 """
 
 from __future__ import annotations
 
+import json
 from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
+from functools import lru_cache
+from pathlib import Path
 
 from django.db.models import Max, Sum
 
 from apps.contabilidad.models import CuentaContable, MovimientoContable
+
+RUTA_PRESENTADOS = Path(__file__).resolve().parents[1] / "data" / "eeff_presentados.json"
+ERP = "ERP"
+PRESENTADO = "PRESENTADO"
+SIN_BALANCE_INICIAL = "SIN_BALANCE_INICIAL"
+# Corte o periodo anterior al corte de saldos sin libro ni estado presentado (p. ej. oct-2025): no se inventa.
+SIN_DATOS = "SIN_DATOS"
+
+
+@lru_cache(maxsize=1)
+def _presentados() -> dict:
+    try:
+        with open(RUTA_PRESENTADOS, encoding="utf-8") as fh:
+            datos = json.load(fh)
+    except FileNotFoundError:
+        return {}
+    return {k: v for k, v in datos.items() if not k.startswith("_")}
+
+
+def estados_presentados(anio: int) -> dict | None:
+    """Estados financieros presentados (firmados) del ano, o None."""
+    return _presentados().get(str(anio))
+
 
 CERO = Decimal("0")
 CENTAVO = Decimal("0.01")
@@ -320,6 +351,23 @@ def _saldos_esf(
             por_clase.add(codigo)
         es_activo = natur[clave] in (ACTIVO_CORRIENTE, ACTIVO_NO_CORRIENTE)
         valor = (debe - haber) if es_activo else (haber - debe)
+        if clave == "ganancias_ejercicio":
+            # Cierre anual sin asiento de cierre: lo que la clase 36 traia de anos anteriores es ganancia ACUMULADA y
+            # el movimiento del ano que lo cierra (traslado a 37) tambien; solo lo nuevo del ano es del ejercicio. Asi
+            # la utilidad 2025 de la apertura no se presenta como del ejercicio 2026.
+            d_prev, h_prev = anterior.get(codigo, (CERO, CERO))
+            de_antes = h_prev - d_prev
+            del_anio = valor - de_antes
+            cierre = CERO
+            if de_antes and del_anio and (de_antes > 0) != (del_anio > 0):
+                cierre = min(abs(de_antes), abs(del_anio)) * (1 if de_antes > 0 else -1)
+            acumulado = de_antes - cierre
+            if acumulado:
+                valores["ganancias_acumuladas"] += acumulado
+                cuentas["ganancias_acumuladas"].append((codigo, acumulado))
+            valor = del_anio + cierre
+            if not valor:
+                continue
         valores[clave] += valor
         cuentas[clave].append((codigo, valor))
 
@@ -336,6 +384,81 @@ def _saldos_esf(
     return valores, cuentas, por_clase
 
 
+def _desde_presentado(valores_texto: dict) -> tuple[dict, dict]:
+    valores: dict[str, Decimal] = defaultdict(lambda: CERO)
+    cuentas: dict[str, list[tuple[str, Decimal]]] = defaultdict(list)
+    for clave, texto in (valores_texto or {}).items():
+        valor = Decimal(str(texto))
+        valores[clave] = valor
+        if valor:
+            cuentas[clave].append(("presentado", valor))
+    return valores, cuentas
+
+
+def _libro_sin_historia() -> bool:
+    """True si el libro no tiene movimientos aprobados ANTES del corte de saldos iniciales.
+
+    Es el caso real (lo anterior al corte solo esta en la apertura, fechada en el corte): entonces los anos previos se
+    toman de los estados presentados. Si el libro si tiene historia propia, nunca se mezcla con lo presentado.
+    """
+    from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+
+    return not MovimientoContable.objects.filter(
+        asiento__estado=APROBADO, asiento__fecha__lt=fecha_corte_saldos_iniciales()
+    ).exists()
+
+
+def _esf(corte: date):
+    """Como `_saldos_esf` + la fuente. Sin datos en el libro a ese corte, los del ESF presentado (si existe)."""
+    valores, cuentas, por_clase = _saldos_esf(corte)
+    # Solo ANTES del corte de saldos: en el corte mismo la verdad es la apertura del libro (si falta, se avisa).
+    if not any(valores.values()) and corte < _corte_saldos() and _libro_sin_historia():
+        p = estados_presentados(corte.year)
+        if p and p.get("corte") == corte.isoformat() and p.get("esf"):
+            v, c = _desde_presentado(p["esf"])
+            return v, c, set(), PRESENTADO
+        return valores, cuentas, por_clase, SIN_DATOS
+    return valores, cuentas, por_clase, ERP
+
+
+def _corte_saldos() -> date:
+    from apps.core.corte_saldos import fecha_corte_saldos_iniciales
+
+    return fecha_corte_saldos_iniciales()
+
+
+def _er(desde: date, hasta: date):
+    """Como `_valores_er` + la fuente. Un ano calendario sin movimientos de resultado en el libro usa el ER presentado."""
+    valores, cuentas, por_clase = _valores_er(desde, hasta)
+    ano_completo = desde == date(desde.year, 1, 1) and hasta == date(desde.year, 12, 31)
+    if ano_completo and not any(cuentas.values()) and _libro_sin_historia():
+        p = estados_presentados(desde.year)
+        if p and p.get("er"):
+            v, c = _desde_presentado(p["er"])
+            for item in ESTRUCTURA_ER:
+                if item[0] == "subtotal":
+                    v[item[1]] = sum((signo * v[clave] for signo, clave in item[3]), CERO)
+            return v, c, set(), PRESENTADO
+    if not any(cuentas.values()) and hasta < _corte_saldos() and _libro_sin_historia():
+        # Periodo anterior al corte que no es un ano presentado completo (p. ej. ene-oct 2025): no hay datos.
+        return valores, cuentas, por_clase, SIN_DATOS
+    return valores, cuentas, por_clase, ERP
+
+
+def _aviso_sin_datos(que: str) -> str:
+    return (
+        f"No hay datos de {que}: es anterior al corte de saldos iniciales y de ese periodo solo se tienen los "
+        "estados presentados de cierre de ano."
+    )
+
+
+def _aviso_presentado(columna: str, anio: int) -> str:
+    return (
+        f"La columna {columna} ({anio}) sale de los estados financieros PRESENTADOS y firmados: el libro del ERP "
+        "no tiene ese detalle (es anterior al corte de saldos iniciales)."
+    )
+
+
 def situacion_financiera(
     corte: date,
     comparar_con: date | None = None,
@@ -345,10 +468,14 @@ def situacion_financiera(
 ) -> dict:
     """Estado de Situacion Financiera al `corte`, con comparativo (por defecto el mismo dia del año anterior)."""
     comparar_con = (comparar_con or _hace_un_anio(corte)) if comparativo else None
-    actual, cuentas_actual, por_clase = _saldos_esf(corte)
-    previo, cuentas_previo, por_clase_previo = (
-        _saldos_esf(comparar_con) if comparar_con else ({}, {}, set())
+    actual, cuentas_actual, por_clase, fuente = _esf(corte)
+    previo, cuentas_previo, por_clase_previo, fuente_prev = (
+        _esf(comparar_con) if comparar_con else ({}, {}, set(), None)
     )
+    sin_comparativo = None
+    if fuente_prev == SIN_DATOS:
+        sin_comparativo, comparar_con = comparar_con, None
+        previo, por_clase_previo, fuente_prev = {}, set(), None
 
     def total(valores, seccion_tipo):
         return sum(
@@ -454,9 +581,40 @@ def situacion_financiera(
             "Cuentas sin rubro especifico, presentadas en el rubro general de su clase: "
             + ", ".join(sorted(por_clase | por_clase_previo))
         )
+    if fuente == PRESENTADO:
+        advertencias.append(_aviso_presentado("actual", corte.year))
+    if fuente == SIN_DATOS:
+        advertencias.append(_aviso_sin_datos(f"el balance al {corte:%d/%m/%Y}"))
+    if (
+        corte >= _corte_saldos()
+        and _libro_sin_historia()
+        and not MovimientoContable.objects.filter(
+            asiento__estado=APROBADO, asiento__fecha=_corte_saldos()
+        ).exists()
+    ):
+        advertencias.append(
+            f"El libro no tiene el asiento de saldos iniciales al {_corte_saldos():%d/%m/%Y}: el balance no incluye "
+            "los saldos de apertura."
+        )
+    if sin_comparativo:
+        advertencias.append(
+            _aviso_sin_datos(f"el balance al {sin_comparativo:%d/%m/%Y}")
+            + " Se omite la columna comparativa."
+        )
+    if fuente_prev == PRESENTADO:
+        advertencias.append(_aviso_presentado("comparativa", comparar_con.year))
+    if totales_previo and fuente_prev == PRESENTADO:
+        dif_prev = (
+            totales_previo["ACTIVO"] - totales_previo["PASIVO"] - totales_previo["PATRIMONIO"]
+        )
+        if abs(dif_prev) >= CENTAVO:
+            advertencias.append(
+                f"El ESF presentado de {comparar_con.year} no cuadra por {_q(dif_prev)} (diferencia del documento)."
+            )
     return {
         "corte": corte.isoformat(),
         "corte_comparativo": comparar_con.isoformat() if comparar_con else None,
+        "fuentes": {"actual": fuente, "comparativo": fuente_prev},
         "secciones": secciones,
         "totales": {
             "total_activos": total_linea(
@@ -531,10 +689,24 @@ def estado_resultados(
         comparar_fin = comparar_fin or _hace_un_anio(fecha_fin)
     else:
         comparar_inicio = comparar_fin = None
-    actual, cuentas_actual, por_clase = _valores_er(fecha_inicio, fecha_fin)
-    previo, _, por_clase_previo = (
-        _valores_er(comparar_inicio, comparar_fin) if comparar_inicio else ({}, {}, set())
+    actual, cuentas_actual, por_clase, fuente = _er(fecha_inicio, fecha_fin)
+    previo, _, por_clase_previo, fuente_prev = (
+        _er(comparar_inicio, comparar_fin) if comparar_inicio else ({}, {}, set(), None)
     )
+    avisos_sin_datos = []
+    if fuente == SIN_DATOS:
+        avisos_sin_datos.append(
+            _aviso_sin_datos(f"resultados del {fecha_inicio:%d/%m/%Y} al {fecha_fin:%d/%m/%Y}")
+        )
+    if fuente_prev == SIN_DATOS:
+        avisos_sin_datos.append(
+            _aviso_sin_datos(
+                f"resultados del {comparar_inicio:%d/%m/%Y} al {comparar_fin:%d/%m/%Y}"
+            )
+            + " Se omite la columna comparativa."
+        )
+        comparar_inicio = comparar_fin = None
+        previo, por_clase_previo, fuente_prev = {}, set(), None
     base = actual["ingresos_ordinarios"]
     base_prev = previo.get("ingresos_ordinarios", CERO) if comparar_inicio else None
     nombres = (
@@ -576,11 +748,26 @@ def estado_resultados(
             "Cuentas sin rubro especifico, presentadas en el rubro general de su clase: "
             + ", ".join(sorted(por_clase | por_clase_previo))
         )
+    advertencias.extend(avisos_sin_datos)
+    for etiqueta_col, fte, anio, valores in (
+        ("actual", fuente, fecha_inicio.year, actual),
+        ("comparativa", fuente_prev, comparar_inicio.year if comparar_inicio else None, previo),
+    ):
+        if fte != PRESENTADO:
+            continue
+        advertencias.append(_aviso_presentado(etiqueta_col, anio))
+        declarada = (estados_presentados(anio) or {}).get("utilidad_neta_presentada")
+        if declarada and abs(Decimal(declarada) - valores["utilidad_neta"]) >= CENTAVO:
+            advertencias.append(
+                f"Con los rubros presentados la utilidad {anio} da {_q(valores['utilidad_neta'])}; la presentada es "
+                f"{Decimal(declarada)} (diferencia del documento)."
+            )
     return {
         "fecha_inicio": fecha_inicio.isoformat(),
         "fecha_fin": fecha_fin.isoformat(),
         "comparar_inicio": comparar_inicio.isoformat() if comparar_inicio else None,
         "comparar_fin": comparar_fin.isoformat() if comparar_fin else None,
+        "fuentes": {"actual": fuente, "comparativo": fuente_prev},
         "lineas": lineas,
         "utilidad_neta": _q(actual["utilidad_neta"]),
         "advertencias": advertencias,
@@ -646,15 +833,24 @@ ACTIVIDADES_FLUJO = [
 ]
 
 
-def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal, Decimal]:
-    """({linea: valor}, efectivo al inicio, efectivo al final) del periodo."""
-    antes, _, _ = _saldos_esf(inicio - timedelta(days=1))
-    despues, _, _ = _saldos_esf(fin)
+def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal, Decimal, str]:
+    """({linea: valor}, efectivo al inicio, efectivo al final, fuente) del periodo.
+
+    Un ano anterior al corte (2025) se arma con el ESF presentado al inicio (2024), el del libro al final y la
+    utilidad del ER presentado: asi el flujo se puede generar aunque el libro no tenga ese detalle.
+    """
+    antes, _, _, f_antes = _esf(inicio - timedelta(days=1))
+    despues, _, _, f_despues = _esf(fin)
 
     def delta(*claves) -> Decimal:
         return sum((despues.get(c, CERO) - antes.get(c, CERO) for c in claves), CERO)
 
-    utilidad = _valores_er(inicio, fin)[0]["utilidad_neta"]
+    er_valores, _, _, f_er = _er(inicio, fin)
+    utilidad = er_valores["utilidad_neta"]
+    fuente = PRESENTADO if PRESENTADO in (f_antes, f_despues, f_er) else ERP
+    if SIN_DATOS in (f_antes, f_despues, f_er):
+        # Sin balance al inicio o al final (ni en el libro ni presentado) el flujo no es representativo.
+        fuente = SIN_BALANCE_INICIAL
     depreciacion = CERO
     for codigo, (debe, haber) in _saldos(fin, inicio).items():
         if codigo.startswith(DEPRECIACION_PREFIJOS):
@@ -684,7 +880,7 @@ def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal
         # anteriores, etc.
         "distribucion_utilidades": delta("ganancias_acumuladas", "ganancias_ejercicio") - utilidad,
     }
-    return valores, antes.get("efectivo", CERO), despues.get("efectivo", CERO)
+    return valores, antes.get("efectivo", CERO), despues.get("efectivo", CERO), fuente
 
 
 def flujo_efectivo(
@@ -705,10 +901,16 @@ def flujo_efectivo(
         comparar_fin = comparar_fin or _hace_un_anio(fecha_fin)
     else:
         comparar_inicio = comparar_fin = None
-    actual, inicial, final = _flujo_periodo(fecha_inicio, fecha_fin)
-    previo, inicial_prev, final_prev = (
-        _flujo_periodo(comparar_inicio, comparar_fin) if comparar_inicio else ({}, None, None)
+    actual, inicial, final, fuente = _flujo_periodo(fecha_inicio, fecha_fin)
+    previo, inicial_prev, final_prev, fuente_prev = (
+        _flujo_periodo(comparar_inicio, comparar_fin) if comparar_inicio else ({}, None, None, None)
     )
+    sin_comparativo = None
+    if fuente_prev == SIN_BALANCE_INICIAL:
+        # No hay balance al inicio del periodo comparativo: se omite la columna en vez de mostrar un flujo desde 0.
+        sin_comparativo = comparar_inicio.year
+        comparar_inicio = comparar_fin = None
+        previo, inicial_prev, final_prev, fuente_prev = {}, None, None, None
 
     def fila(clave, etiqueta, valor, valor_prev):
         absoluta, relativa = _variacion(valor, valor_prev)
@@ -764,6 +966,31 @@ def flujo_efectivo(
         "actividades": actividades,
         "resumen": resumen,
         "verificacion": {"cuadra": abs(diferencia) < CENTAVO, "diferencia": _q(diferencia)},
+        "fuentes": {"actual": fuente, "comparativo": fuente_prev},
+        "advertencias": [
+            _aviso_presentado(col, anio)
+            for col, fte, anio in (
+                ("actual", fuente, fecha_inicio.year),
+                ("comparativa", fuente_prev, comparar_inicio.year if comparar_inicio else None),
+            )
+            if fte == PRESENTADO
+        ]
+        + (
+            [
+                f"Sin balance al inicio de {sin_comparativo} (ni en el libro ni presentado) no se presenta el "
+                "flujo comparativo."
+            ]
+            if sin_comparativo
+            else []
+        )
+        + (
+            [
+                "Sin balance al inicio del periodo (ni en el libro ni presentado): el flujo parte de 0 y no es "
+                "representativo."
+            ]
+            if fuente == SIN_BALANCE_INICIAL
+            else []
+        ),
     }
 
 
@@ -773,6 +1000,7 @@ def flujo_efectivo(
 ETIQUETAS_SINTETICAS = {
     "resultados-anteriores": "Resultados de ejercicios anteriores sin cerrar",
     "resultado-del-ejercicio": "Resultado del ejercicio en curso (cuentas de resultado)",
+    "presentado": "Según los estados financieros presentados y firmados (año sin detalle en el libro)",
 }
 
 # Politicas contables: texto base de las notas de SINTEL; se ajusta aqui si cambia la politica de la empresa.
@@ -872,13 +1100,26 @@ def notas_estados_financieros(
 
     inicio = date(corte.year, 1, 1)
     comparar_con = (comparar_con or _hace_un_anio(corte)) if comparativo else None
-    esf, cuentas_esf, _ = _saldos_esf(corte)
-    esf_prev, cuentas_esf_prev, _ = _saldos_esf(comparar_con) if comparar_con else ({}, {}, set())
+    esf, cuentas_esf, _, f_esf = _esf(corte)
+    esf_prev, cuentas_esf_prev, _, f_esf_prev = (
+        _esf(comparar_con) if comparar_con else ({}, {}, set(), None)
+    )
     if comparar_con:
-        er_prev, cuentas_er_prev, _ = _valores_er(_hace_un_anio(inicio), comparar_con)
+        er_prev, cuentas_er_prev, _, f_er_prev = _er(_hace_un_anio(inicio), comparar_con)
     else:
-        er_prev, cuentas_er_prev = {}, {}
-    er, cuentas_er, _ = _valores_er(inicio, corte)
+        er_prev, cuentas_er_prev, f_er_prev = {}, {}, None
+    er, cuentas_er, _, f_er = _er(inicio, corte)
+    if comparar_con and f_esf_prev == SIN_DATOS and f_er_prev == SIN_DATOS:
+        # Comparativo anterior al corte sin libro ni estado presentado (p. ej. oct-2025): no se inventa.
+        comparar_con = None
+        esf_prev, cuentas_esf_prev, er_prev, cuentas_er_prev = {}, {}, {}, {}
+        f_esf_prev = f_er_prev = None
+    presentado_anio = estados_presentados(corte.year)
+    detalle_presentado = (
+        (presentado_anio or {}).get("notas", {})
+        if presentado_anio and presentado_anio.get("corte") == corte.isoformat()
+        else {}
+    )
 
     codigos = {
         c
@@ -950,6 +1191,12 @@ def notas_estados_financieros(
                 "valor_anterior": _q(total_prev) if comparar_con else None,
             },
         }
+        if str(numero) in detalle_presentado:
+            # Desglose de la nota presentada y firmada (el libro no lo tiene: apertura resumida / ano sin detalle).
+            nota["detalle_presentado"] = [
+                {"descripcion": d["descripcion"], "valor": _q(Decimal(str(d["valor"])))}
+                for d in detalle_presentado[str(numero)]
+            ]
         if numero == 4:
             nota["terceros"] = _cartera_por_tercero(corte)
         if numero == 11:
@@ -975,6 +1222,12 @@ def notas_estados_financieros(
         "corte": corte.isoformat(),
         "corte_comparativo": comparar_con.isoformat() if comparar_con else None,
         "periodo": {"inicio": inicio.isoformat(), "fin": corte.isoformat()},
+        "fuentes": {
+            "balance": f_esf,
+            "balance_comparativo": f_esf_prev,
+            "resultados": f_er,
+            "resultados_comparativo": f_er_prev,
+        },
         "notas": notas,
     }
 
