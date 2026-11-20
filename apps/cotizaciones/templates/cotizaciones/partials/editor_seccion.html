@@ -1,4 +1,5 @@
-{# editor_seccion.html - Seccion de items del editor de cotizacion. Variables: tipo, num, titulo, boton, acento (info|ok|pending). #}
+{# editor_seccion.html - Seccion de items del editor de cotizacion. Variables: tipo, num, titulo, boton, acento (info|ok|pending). Las filas .cot-solo-normal (IVA automatico y total de la seccion) y los textos .cot-solo-aiu los alterna cotizacion_editor.js::aplicarModalidad segun «Aplicar AIU»: con AIU los valores ya traen el IVA incluido. #}
+{% with oculto_aiu=cotizacion.aplica_aiu|yesno:",d-none" oculto_normal=cotizacion.aplica_aiu|yesno:"d-none," %}
 <tbody id="seccion-{{ tipo }}" class="seccion-body cot-sec cot-sec--{{ acento }}">
   <tr class="seccion-header" data-secnum="{{ num }}">
     <td class="text-center">{{ num }}.0</td>
@@ -7,17 +8,17 @@
   </tr>
   {# Las filas de items se insertan aqui por JS #}
   <tr id="subtotal-row-{{ tipo }}" class="cot-sec__sub">
-    <td colspan="8" class="text-end">Subtotal {{ num }}.0 (neto)</td>
+    <td colspan="8" class="text-end">Subtotal {{ num }}.0 <span class="cot-solo-normal {{ oculto_normal }}">(neto)</span><span class="cot-solo-aiu {{ oculto_aiu }}">(IVA incluido)</span></td>
     <td class="text-end erp-num" id="subtotal-{{ tipo }}">$0</td>
     <td></td>
   </tr>
-  <tr id="iva-row-{{ tipo }}" class="cot-sec__iva">
+  <tr id="iva-row-{{ tipo }}" class="cot-sec__iva cot-solo-normal {{ oculto_normal }}">
     <td colspan="8" class="text-end">IVA</td>
     <td class="text-end erp-num" id="iva-{{ tipo }}">$0</td>
     <td></td>
   </tr>
-  <tr id="total-row-{{ tipo }}" class="cot-sec__total">
-    <td colspan="8" class="text-end">Total sección {{ num }}.0</td>
+  <tr id="total-row-{{ tipo }}" class="cot-sec__total cot-solo-normal {{ oculto_normal }}">
+    <td colspan="8" class="text-end">Total sección {{ num }}.0 (con IVA)</td>
     <td class="text-end erp-num" id="total-{{ tipo }}">$0</td>
     <td></td>
   </tr>
@@ -29,3 +30,4 @@
     </td>
   </tr>
 </tbody>
+{% endwith %}

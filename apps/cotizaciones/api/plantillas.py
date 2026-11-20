@@ -117,7 +117,10 @@ class PlantillaCotizacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         return self._responder(PlantillaCotizacionService.activar(self.get_object()))
 
     @extend_schema(
-        parameters=[OpenApiParameter("tipo", str)],
+        parameters=[
+            OpenApiParameter("tipo", str),
+            OpenApiParameter("aiu", bool, description="true: la plantilla de la modalidad AIU"),
+        ],
         responses=inline_serializer(
             "ReglasDeUnTipoDeCotizacion",
             {
@@ -130,7 +133,8 @@ class PlantillaCotizacionViewSet(ServiceErrorMixin, BaseModelViewSet):
     def aplicable(self, request):
         """Reglas que aplican a un tipo de cotizacion (?tipo=): el formulario de crear las muestra
         antes de enviar."""
-        plantilla, reglas = resolver(request.query_params.get("tipo") or None)
+        aiu = str(request.query_params.get("aiu", "")).lower() in ("1", "true", "si")
+        plantilla, reglas = resolver(request.query_params.get("tipo") or None, aplica_aiu=aiu)
         return Response(
             {
                 "plantilla": (

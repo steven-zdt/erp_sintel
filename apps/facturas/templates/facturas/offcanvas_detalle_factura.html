@@ -114,9 +114,29 @@
                     <div><dt>Impuestos</dt><dd class="erp-num" id="view_impuestos">-</dd></div>
                     <div class="erp-sum__total erp-sum__total--ok"><dt>Total</dt><dd class="erp-num" id="view_total">-</dd></div>
                 </dl>
-                <p class="small text-muted mt-2 mb-0 d-none" id="view_iva_aiu">
-                    <span class="badge text-bg-info me-1">AIU</span><span id="view_iva_aiu_texto"></span>
-                </p>
+                {# Modalidad del IVA (2026-11-18): AIU = IVA solo sobre la utilidad; REVISAR = sin certeza #}
+                <div class="small mt-2 mb-0 d-none" id="view_iva_aiu">
+                    <p class="mb-1"><span class="badge me-1" id="view_iva_aiu_badge">AIU</span><span class="text-muted" id="view_iva_aiu_texto"></span></p>
+                    <p class="mb-1 text-muted d-none" id="view_iva_aiu_nota"></p>
+                    <form class="border rounded p-2 mt-2 d-none solo-admin" id="form-confirmar-modalidad-iva" novalidate>
+                        <p class="fw-semibold mb-1">Confirmar la modalidad del IVA</p>
+                        <div class="row g-1">
+                            <div class="col-6">
+                                <select class="form-select form-select-sm" name="modalidad" aria-label="Modalidad del IVA">
+                                    <option value="AIU">IVA AIU (solo sobre la utilidad)</option>
+                                    <option value="NORMAL">IVA normal</option>
+                                </select>
+                            </div>
+                            <div class="col-6"><input class="form-control form-control-sm" name="fuente" placeholder="Fuente (contrato, contador...)" aria-label="Fuente del soporte"></div>
+                            <div class="col-12"><input class="form-control form-control-sm" name="referencia" placeholder="Referencia verificable del soporte" aria-label="Referencia del soporte"></div>
+                            <div class="col-12"><input class="form-control form-control-sm" name="motivo" placeholder="Motivo" aria-label="Motivo"></div>
+                        </div>
+                        <div class="d-flex align-items-center gap-2 mt-2">
+                            <button type="submit" class="btn btn-sm btn-primary">Confirmar</button>
+                            <span class="small" id="confirmar-modalidad-iva-msg" role="status"></span>
+                        </div>
+                    </form>
+                </div>
             </div>
         </div>
 

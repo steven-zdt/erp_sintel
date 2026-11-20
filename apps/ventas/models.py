@@ -283,6 +283,13 @@ class Venta(BaseModel):
     impuestos = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
     total_neto = models.DecimalField(max_digits=16, decimal_places=2, default=Decimal("0.00"))
 
+    # IVA AIU (2026-11-18): el IVA va solo sobre la utilidad. Nace de la cotizacion AIU (con sus %, y los
+    # totales salen de apps/core/aiu.py) o de la factura AIU; al vincular la factura manda la factura.
+    aplica_aiu = models.BooleanField(default=False, db_index=True)
+    porcentaje_aiu_admin = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    porcentaje_aiu_imprevistos = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    porcentaje_aiu_utilidad = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+
     class Meta(BaseModel.Meta):
         verbose_name = _("Venta")
         verbose_name_plural = _("Ventas")

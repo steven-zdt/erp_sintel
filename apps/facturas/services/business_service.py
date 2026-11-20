@@ -1331,6 +1331,13 @@ class FacturaBusinessService:
                 orden=item.get("orden", 1),
             )
 
+        # Modalidad del IVA otra vez con los items ya guardados (sin XML, la proporcion los necesita)
+        from apps.facturas.services.modalidad_iva_service import ModalidadIvaService
+
+        ModalidadIvaService.clasificar_sin_bloquear(
+            factura, ubl_xml=anexos_data.get("ubl_xml") or None
+        )
+
         return {
             "id": factura.id,
             "uuid": str(factura.uuid),
@@ -1822,7 +1829,9 @@ class FacturaInterAppAPI:
         from apps.facturas.services.aiu import analisis_iva
 
         analisis = analisis_iva(factura)
-        es_aiu = bool(analisis["es_aiu"])
+        # La modalidad guardada (evidencia del XML o confirmacion soportada, 2026-11-18) manda sobre
+        # la proporcion IVA/subtotal; REVISAR no se presenta como AIU (sin certeza no se asume).
+        es_aiu = factura.modalidad_iva == Factura.ModalidadIva.AIU
 
         if es_aiu:
             clasificacion_fiscal = "IVA_AIU"
@@ -1873,7 +1882,9 @@ class FacturaInterAppAPI:
                 "subtotal": factura.subtotal,
                 "descuentos": None,
                 "cargos": None,
-                "base_gravable": analisis["base_gravable"] if es_aiu else factura.subtotal,
+                "base_gravable": (factura.aiu_base_gravable or analisis["base_gravable"])
+                if es_aiu
+                else factura.subtotal,
                 "iva_normal": (iva_row["valor_impuesto"] if (iva_row and not es_aiu) else None),
                 "iva_aiu": factura.impuestos if es_aiu else None,
                 "retenciones": {
@@ -1886,7 +1897,7 @@ class FacturaInterAppAPI:
             "aiu": (
                 {
                     "tarifa": analisis["tarifa"],
-                    "base_gravable": analisis["base_gravable"],
+                    "base_gravable": factura.aiu_base_gravable or analisis["base_gravable"],
                     "porcentaje_gravado": analisis["porcentaje_gravado"],
                     "administracion": None,
                     "imprevistos": None,

@@ -20,6 +20,7 @@ from django.db.models import ProtectedError, Q
 # # WARNING: DEPRECATED v2.40: DataTableSpec y DataTableServer eliminados - usar StandardResultsSetPagination
 from django.http import Http404, HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -53,6 +54,7 @@ from apps.facturas.services.electronic_invoice_service import (
 from apps.facturas.services.plantilla_service import GobernanzaFactura
 
 from .serializers import (
+    ConfirmarModalidadIvaSerializer,
     FacturaDetailSerializer,
     FacturaListSerializer,
     FacturaWriteSerializer,
@@ -183,6 +185,7 @@ class FacturaViewSet(
         "fecha_emision": ["date__gte", "date__lte", "date", "gte", "lte", "exact"],
         "cliente_uuid": ["exact"],
         "proveedor_uuid": ["exact"],
+        "modalidad_iva": ["exact"],  # IVA AIU: NORMAL / AIU / REVISAR (bandeja «Revisar IVA AIU»)
     }
     search_fields = ["numero", "cufe", "receptor_razon_social", "emisor_razon_social"]
     ordering_fields = ["fecha_emision", "consecutivo", "total"]
@@ -284,6 +287,8 @@ class FacturaViewSet(
                 4: ColumnFilter("estado", ColumnFilterType.EXACT),
                 5: ColumnFilter("estado_pago", ColumnFilterType.EXACT),
                 6: ColumnFilter("cotizacion_numero", ColumnFilterType.ICONTAINS),
+                # IVA AIU: chips «AIU» / «Revisar AIU» (columna de acciones, sin buscador propio)
+                7: ColumnFilter("modalidad_iva", ColumnFilterType.EXACT),
             },
         )
         return DataTableServer(spec).handle(request)
@@ -802,6 +807,28 @@ class FacturaViewSet(
         if isinstance(valor, list):
             return [FacturaViewSet._decimales_a_str(v) for v in valor]
         return valor
+
+    @extend_schema(
+        request=ConfirmarModalidadIvaSerializer,
+        responses={200: FacturaDetailSerializer},
+    )
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="confirmar-modalidad-iva",
+        permission_classes=[IsAdminOrReadOnly],
+    )
+    def confirmar_modalidad_iva(self, request: Request, uuid=None) -> Response:
+        """Confirma con soporte si la factura es de IVA AIU o normal (solo ADMIN). Saca la factura de
+        la bandeja «Revisar IVA AIU»; ningun monto cambia y queda en el historial."""
+        from apps.facturas.services.modalidad_iva_service import ModalidadIvaService
+
+        datos = ConfirmarModalidadIvaSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+        factura = ModalidadIvaService.confirmar(
+            self.get_object(), usuario=request.user, **datos.validated_data
+        )
+        return Response(FacturaDetailSerializer(factura, context={"request": request}).data)
 
     @action(detail=True, methods=["post"], url_path="abonar")
     def abonar(self, request: Request, uuid=None) -> Response:

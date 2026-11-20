@@ -14,7 +14,7 @@ from django.db import transaction
 from django.db.models import Max
 from rest_framework.exceptions import ValidationError
 
-from apps.cotizaciones.choices.ambito_plantilla import AMBITO_GENERAL
+from apps.cotizaciones.choices.ambito_plantilla import AMBITO_AIU, AMBITO_GENERAL
 from apps.cotizaciones.models import PlantillaCotizacion
 from apps.cotizaciones.services.plantilla_parametros import (
     CODIGOS_AMBITO,
@@ -39,14 +39,17 @@ class PlantillaCotizacionSelector:
             raise ValidationError({"plantilla_uuid": "La plantilla no existe."}) from None
 
 
-def resolver(tipo: str | None = None, plantilla_uuid=None):
+def resolver(tipo: str | None = None, plantilla_uuid=None, aplica_aiu: bool = False):
     """(plantilla | None, ReglasCotizacion) que aplican a una cotizacion.
 
-    Orden: la plantilla pedida explicitamente > la vigente del tipo de cotizacion > la vigente
-    general > los valores por defecto del sistema."""
+    Orden: la plantilla pedida explicitamente > con AIU, la vigente «Cotizacion con AIU» > la
+    vigente del tipo de cotizacion > la vigente general > los valores por defecto del sistema."""
     if plantilla_uuid:
         plantilla = PlantillaCotizacionSelector.por_uuid(plantilla_uuid)
         return plantilla, ReglasCotizacion(plantilla.parametros)
+    aiu = aplica_aiu and PlantillaCotizacionSelector.activa(AMBITO_AIU)
+    if aiu:
+        return aiu, ReglasCotizacion(aiu.parametros)
     propia = tipo and PlantillaCotizacionSelector.activa(tipo)
     if propia:
         return propia, ReglasCotizacion(propia.parametros)
@@ -95,6 +98,7 @@ class GobernanzaCotizacion:
                 "cliente": instancia.cliente_id,
                 "sede": instancia.sede_id,
                 "iva_porcentaje": instancia.iva_porcentaje,
+                "aplica_aiu": instancia.aplica_aiu,
                 **{c: getattr(instancia, c) for c in _CAMPOS_AIU},
             }
         return {**base, **cambios}
@@ -126,7 +130,7 @@ class GobernanzaCotizacion:
                 )
 
         maximo = reglas.dec("impuestos", "aiu_maximo_pct")
-        if maximo > 0 and aplica(*_CAMPOS_AIU):
+        if maximo > 0 and datos.get("aplica_aiu", True) and aplica(*_CAMPOS_AIU, "aplica_aiu"):
             total = sum(_dec(datos.get(c)) for c in _CAMPOS_AIU)
             if total > maximo:
                 errores["porcentaje_aiu_admin"] = (

@@ -103,12 +103,16 @@
             '<i class="bi ' + e.icono + '"></i>' + escapeHtml(e.label) + '</span>';
     }
 
-    function renderNumeroFactura(value) {
+    // IVA AIU: el IVA va solo sobre la utilidad (la venta lo toma de su cotizacion o de su factura)
+    var INSIGNIA_AIU = ' <span class="erp-badge erp-badge--info ms-1" title="IVA AIU: el IVA va solo sobre la utilidad">AIU</span>';
+
+    function renderNumeroFactura(value, type, row) {
         // numero_factura es un campo propio de Venta (referencia de texto,
         // no FK -- clave de matching de la sincronizacion Facturas/Ventas).
         // El boton de eliminar sync sigue usando row.factura_asociada_id (ver renderAcciones).
-        if (!value) return '<span class="text-muted small" title="Aun no tiene factura">Sin factura</span>';
-        return '<span class="small fw-semibold">' + escapeHtml(value) + '</span>';
+        var aiu = row && row.aplica_aiu ? INSIGNIA_AIU : '';
+        if (!value) return '<span class="text-muted small" title="Aun no tiene factura">Sin factura</span>' + aiu;
+        return '<span class="small fw-semibold">' + escapeHtml(value) + '</span>' + aiu;
     }
 
     function renderTotal(value) {
@@ -252,7 +256,11 @@
             '<input type="number" class="form-control form-control-sm" id="filtro-venta-total-max" placeholder="Max">' +
             '</div></th>' +
             '<th></th>' +
-            '<th></th>' +
+            '<th><select class="form-select form-select-sm" id="filtro-venta-iva" title="Modalidad del IVA">' +
+            '<option value="">IVA: todas</option>' +
+            '<option value="true">IVA AIU</option>' +
+            '<option value="false">IVA normal</option>' +
+            '</select></th>' +
             '</tr>';
     }
 
@@ -293,6 +301,14 @@
         if (selectEstado) {
             selectEstado.addEventListener('change', function () {
                 Factory.columnSearch(TABLA_SELECTOR, 2, selectEstado.value);
+            });
+        }
+
+        // Columna 6 (acciones): el servidor la filtra por aplica_aiu (VentaViewSet.dt)
+        var selectIva = d.getElementById('filtro-venta-iva');
+        if (selectIva) {
+            selectIva.addEventListener('change', function () {
+                Factory.columnSearch(TABLA_SELECTOR, 6, selectIva.value);
             });
         }
 

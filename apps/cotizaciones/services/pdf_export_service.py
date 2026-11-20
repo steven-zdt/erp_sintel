@@ -14,8 +14,8 @@ except ImportError:
     pisa = None
 
 from ..models import CotizacionItem
-from .crud_service import CotizacionCRUDService
 from .item_service import CotizacionItemSelector
+from .totales import valor_con_iva
 
 logger = logging.getLogger(__name__)
 
@@ -189,32 +189,36 @@ class CotizacionPDFExportService:
                     }
                 )
 
-        # Q-3: misma fuente que la SSoT (CotizacionService.calcular_totales) --
-        # el mismo Sum agregado de BD, no una suma en Python sobre el queryset.
-        subtotal = CotizacionCRUDService.get_items_subtotal(cotizacion.id)
-
-        # REGRESION (2026-09-12): "or 19" hacia que una cotizacion con
-        # iva_porcentaje=0 (exenta) se facturara al cliente con 19% de IVA
-        # en el PDF, divergiendo del total real calculado por el dominio
-        # (CotizacionService.calcular_totales usa "or 0", business_service.py:251).
+        # Q-3: misma formula y fuente que la SSoT (CotizacionService.resumen ->
+        # services/totales.py, agregado en BD): el total del PDF es el persistido.
+        # El IVA "or 0" (no "or 19"): una cotizacion exenta no lleva IVA (regresion 2026-09-12).
+        resumen = CotizacionService.resumen(cotizacion)
+        subtotal = resumen["neto"]
         iva_pct = Decimal(str(cotizacion.iva_porcentaje or 0))
         aiu_admin_pct = Decimal(str(cotizacion.porcentaje_aiu_admin or 0))
         aiu_imprevistos_pct = Decimal(str(cotizacion.porcentaje_aiu_imprevistos or 0))
         aiu_utilidad_pct = Decimal(str(cotizacion.porcentaje_aiu_utilidad or 0))
-
-        v_admin = subtotal * (aiu_admin_pct / Decimal("100.00"))
-        v_imprevistos = subtotal * (aiu_imprevistos_pct / Decimal("100.00"))
-        v_utilidad = subtotal * (aiu_utilidad_pct / Decimal("100.00"))
-        aiu_total = v_admin + v_imprevistos + v_utilidad
-
-        base_iva = subtotal + aiu_total
-        iva_valor = base_iva * (iva_pct / Decimal("100.00"))
-        # Q-3: mismo redondeo que CotizacionService._q() (ROUND_HALF_UP,
-        # MONEY_Q) -- antes el PDF no cuantizaba y podia divergir en centavos
-        # de `cotizacion.total_con_impuestos`, el valor realmente persistido.
-        total = CotizacionService._q(subtotal + aiu_total + iva_valor)
-
-        aplicar_aiu = any([aiu_admin_pct > 0, aiu_imprevistos_pct > 0, aiu_utilidad_pct > 0])
+        aplicar_aiu = resumen["aplica_aiu"]
+        # Valores que muestra el PDF por item y capitulo. Con AIU una sola columna de valores con
+        # el IVA ya incluido (el IVA de los items no se ve: solo el IVA sobre la utilidad).
+        for capitulo in capitulos:
+            capitulo["subtotal_mostrado"] = (
+                valor_con_iva(capitulo["subtotal"], iva_pct)
+                if aplicar_aiu
+                else capitulo["subtotal"]
+            )
+            for item in capitulo["items"]:
+                if aplicar_aiu:
+                    item.unitario_mostrado = valor_con_iva(item.precio_unitario_venta, iva_pct)
+                    item.total_mostrado = valor_con_iva(item.subtotal_linea, iva_pct)
+                else:
+                    item.unitario_mostrado = item.precio_unitario_venta
+                    item.total_mostrado = item.subtotal_linea
+        v_admin = resumen["admin"]
+        v_imprevistos = resumen["imprevistos"]
+        v_utilidad = resumen["utilidad"]
+        iva_valor = resumen["iva"]
+        total = resumen["total"]
 
         return {
             "cotizacion": cotizacion,
@@ -244,7 +248,12 @@ class CotizacionPDFExportService:
                 )
             ],
             "subtotal_items": subtotal,
+            "base_aiu": resumen["base"],
             "aplicar_aiu": aplicar_aiu,
+            # Por defecto la utilidad no aparece: una sola linea AIU (A + I + U).
+            "aiu_mostrar_desglose": bool(cotizacion.aiu_mostrar_desglose),
+            "aiu_total_porcentaje": aiu_admin_pct + aiu_imprevistos_pct + aiu_utilidad_pct,
+            "valor_aiu_total": v_admin + v_imprevistos + v_utilidad,
             "aiu_admin_porcentaje": aiu_admin_pct,
             "aiu_imprevistos_porcentaje": aiu_imprevistos_pct,
             "aiu_utilidad_porcentaje": aiu_utilidad_pct,

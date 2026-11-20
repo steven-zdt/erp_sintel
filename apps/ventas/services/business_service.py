@@ -1105,6 +1105,7 @@ class VentaBusinessService:
                 f"El total capturado en la venta ({total_capturado}) no coincide con el de la "
                 f"factura ({factura.total}); la venta queda con los totales de la factura."
             )
+        venta._advertencias.extend(getattr(venta, "_advertencias_modalidad", []))
 
         # Bug real encontrado en auditoria (2026-09-26): `vincular_factura()`
         # nunca propagaba `Factura.cotizacion_uuid` (soft-reference, ya

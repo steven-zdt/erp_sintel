@@ -12,7 +12,10 @@ TIPOS_COTIZACION: list[tuple[str, str]] = [
     ("PRODUCTOS", "Productos"),
     ("SERVICIOS", "Servicios"),
 ]
+# Modalidad AIU: no es un tipo de «Que vendes»; rige toda cotizacion con `aplica_aiu`.
+AMBITO_AIU = "AIU"
 AMBITOS_PLANTILLA_COTIZACION: list[tuple[str, str]] = [
     (AMBITO_GENERAL, "General (todas las cotizaciones)"),
     *TIPOS_COTIZACION,
+    (AMBITO_AIU, "Cotización con AIU"),
 ]

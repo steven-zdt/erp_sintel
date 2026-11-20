@@ -40,6 +40,8 @@ DETAIL_FIELDS = (
     "estado",
     "tipo_cotizacion",
     "iva_porcentaje",
+    "aplica_aiu",
+    "aiu_mostrar_desglose",
     "porcentaje_aiu_admin",
     "porcentaje_aiu_imprevistos",
     "porcentaje_aiu_utilidad",

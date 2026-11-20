@@ -102,6 +102,8 @@ class VentaViewSet(FechaEnEjercicioMixin, VentaServiceMixin, ServiceErrorMixin, 
                 2: ColumnFilter("estado", ColumnFilterType.EXACT),
                 3: ColumnFilter("numero_factura", ColumnFilterType.ICONTAINS),
                 4: ColumnFilter("total_neto", ColumnFilterType.NUMBER_RANGE),
+                # IVA AIU: el filtro va en la columna de acciones (true / false)
+                6: ColumnFilter("aplica_aiu", ColumnFilterType.EXACT),
             },
         )
         return DataTableServer(spec).handle(request)

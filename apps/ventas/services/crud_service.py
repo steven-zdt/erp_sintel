@@ -18,6 +18,54 @@ logger = logging.getLogger(__name__)
 class VentaCRUDService:
     """Operaciones de persistencia para Venta e ItemVenta."""
 
+    CAMPOS_AIU = ("porcentaje_aiu_admin", "porcentaje_aiu_imprevistos", "porcentaje_aiu_utilidad")
+
+    @staticmethod
+    def _totales(venta: Venta, subtotal_items, impuestos_items, items) -> tuple:
+        """(subtotal, impuestos) de la venta. Normal: suma de los items. AIU: la formula unica
+        (apps/core/aiu.py): A/I/U sobre los items con IVA e IVA solo sobre la utilidad; como en la factura
+        AIU, el subtotal es todo lo facturado antes de ese IVA."""
+        if not venta.aplica_aiu:
+            return subtotal_items, impuestos_items
+        from apps.core.aiu import calcular_resumen
+
+        tarifas = {Decimal(str(i.porcentaje_iva or 0)) for i in items}
+        tarifa = max(tarifas) if tarifas else Decimal("19")
+        r = calcular_resumen(
+            {"ITEMS": subtotal_items},
+            tarifa,
+            True,
+            venta.porcentaje_aiu_admin,
+            venta.porcentaje_aiu_imprevistos,
+            venta.porcentaje_aiu_utilidad,
+        )
+        return r["total"] - r["iva"], r["iva"]
+
+    @staticmethod
+    def aplicar_modalidad_de_factura(venta: Venta, factura) -> list[str]:
+        """La venta toma la modalidad del IVA de su factura (la factura manda). Una factura en
+        REVISAR no la cambia. Devuelve las advertencias (p. ej. cotizacion AIU con factura normal)."""
+        advertencias = []
+        modalidad = getattr(factura, "modalidad_iva", "NORMAL")
+        if modalidad == "REVISAR":
+            advertencias.append(
+                "La factura esta en revision de IVA AIU: la venta conserva su modalidad hasta que "
+                "se confirme."
+            )
+            return advertencias
+        es_aiu = modalidad == "AIU"
+        if es_aiu != bool(venta.aplica_aiu):
+            advertencias.append(
+                "La factura es "
+                + ("AIU" if es_aiu else "de IVA normal")
+                + " y la venta se habia preparado "
+                + ("de IVA normal" if es_aiu else "con AIU")
+                + ": la venta toma la modalidad de la factura."
+            )
+            venta.aplica_aiu = es_aiu
+            venta.save(update_fields=["aplica_aiu"])
+        return advertencias
+
     @staticmethod
     @transaction.atomic
     def crear_venta(cliente, data: dict, items_data: list) -> Venta:
@@ -76,10 +124,23 @@ class VentaCRUDService:
 
         ItemVenta.objects.bulk_create(items_a_crear)
 
-        venta.subtotal = subtotal
-        venta.impuestos = impuestos
-        venta.total_neto = subtotal + impuestos
-        venta.save(update_fields=["subtotal", "impuestos", "total_neto"])
+        if data.get("aplica_aiu"):
+            venta.aplica_aiu = True
+            for campo in VentaCRUDService.CAMPOS_AIU:
+                setattr(venta, campo, Decimal(str(data.get(campo) or 0)))
+        venta.subtotal, venta.impuestos = VentaCRUDService._totales(
+            venta, subtotal, impuestos, items_a_crear
+        )
+        venta.total_neto = venta.subtotal + venta.impuestos
+        venta.save(
+            update_fields=[
+                "subtotal",
+                "impuestos",
+                "total_neto",
+                "aplica_aiu",
+                *VentaCRUDService.CAMPOS_AIU,
+            ]
+        )
 
         logger.info("[VentaCRUD] Venta id=%s creada con %d items", venta.id, len(items_a_crear))
         return venta
@@ -121,9 +182,10 @@ class VentaCRUDService:
                     )
                 )
             ItemVenta.objects.bulk_create(nuevos)
-            venta.subtotal = subtotal
-            venta.impuestos = impuestos
-            venta.total_neto = subtotal + impuestos
+            venta.subtotal, venta.impuestos = VentaCRUDService._totales(
+                venta, subtotal, impuestos, nuevos
+            )
+            venta.total_neto = venta.subtotal + venta.impuestos
 
         venta.save()
         logger.info("[VentaCRUD] Venta id=%s actualizada", venta.id)
@@ -150,6 +212,10 @@ class VentaCRUDService:
         venta.factura_asociada = factura
         venta.estado = Venta.Estado.FACTURADA_DIAN
         venta.save(update_fields=["factura_asociada", "estado"])
+        # IVA AIU: la venta toma la modalidad de su factura (la factura manda)
+        venta._advertencias_modalidad = VentaCRUDService.aplicar_modalidad_de_factura(
+            venta, factura
+        )
         # Ciclo comercial: la factura hereda la cotizacion de la que nacio la venta.
         if venta.cotizacion_uuid and not factura.cotizacion_uuid:
             from apps.cotizaciones.models import Cotizacion

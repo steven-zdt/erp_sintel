@@ -46,6 +46,10 @@
 
         /* Encabezado (se repite en cada pagina) */
         .cab td { padding: 0; vertical-align: middle; }
+        /* Aire entre la linea del encabezado y el texto (antes `.cab td {padding:0}` le ganaba a
+           `.cab-doc` y la linea quedaba encima de «Cotizacion · Propuesta economica»). */
+        .cab td.cab-sup { padding-bottom: 6px; }
+        .cab td.cab-doc { padding-top: 7px; }
         .cab-linea { border-top: 2px solid #0b2a4a; }
         .marca { font-size: 20pt; font-weight: bold; color: #0b2a4a; }
         .eslogan { font-size: 7.5pt; color: #6b7280; font-style: italic; }
@@ -103,7 +107,7 @@
     <div id="header_content">
         <table class="cab">
             <tr>
-                <td width="55%">
+                <td width="55%" class="cab-sup">
                     {% if logo_data_uri %}
                         <img src="{{ logo_data_uri }}" style="height: 1.1cm;" alt="{{ empresa.razon_social }}">
                     {% else %}
@@ -111,7 +115,7 @@
                     {% endif %}
                     <div class="eslogan">{{ eslogan }}</div>
                 </td>
-                <td width="45%" class="cab-datos">
+                <td width="45%" class="cab-datos cab-sup">
                     <span class="bold azul">{{ empresa.razon_social }}</span><br>
                     NIT {{ nit_completo }}<br>
                     {{ empresa.direccion|default:"" }}{% if empresa.ciudad %}, {{ empresa.ciudad }}{% endif %}<br>
@@ -156,7 +160,7 @@
         <thead>
             <tr>
                 <th width="7%">Ítem</th>
-                <th width="{% if cap.con_referencia %}41%{% else %}49%{% endif %}">Descripción</th>
+                <th width="{% if cap.con_referencia %}41%{% else %}55%{% endif %}">Descripción</th>
                 {% if cap.con_referencia %}<th width="14%">Marca / Ref.</th>{% endif %}
                 <th width="6%" class="center">Cant.</th>
                 <th width="6%" class="center">Und.</th>
@@ -172,13 +176,13 @@
                 {% if cap.con_referencia %}<td class="ref">{{ item.marca|default:"" }}{% if item.marca and item.referencia %}<br>{% endif %}{{ item.referencia|default:"" }}</td>{% endif %}
                 <td class="center">{{ item.cantidad|floatformat:"-2" }}</td>
                 <td class="center">{{ item.unidad|default:"UND" }}</td>
-                <td class="right">${{ item.precio_unitario_venta|format_cop }}</td>
-                <td class="right bold">${{ item.subtotal_linea|format_cop }}</td>
+                <td class="right">${{ item.unitario_mostrado|format_cop }}</td>
+                <td class="right bold">${{ item.total_mostrado|format_cop }}</td>
             </tr>
             {% endfor %}
             <tr class="sub">
                 <td colspan="{% if cap.con_referencia %}6{% else %}5{% endif %}" class="right">Subtotal {{ cap.titulo }}</td>
-                <td class="right">${{ cap.subtotal|format_cop }}</td>
+                <td class="right">${{ cap.subtotal_mostrado|format_cop }}</td>
             </tr>
         </tbody>
     </table>
@@ -186,19 +190,33 @@
 
     <!-- Totales -->
     <table class="totales" style="width: 60%; margin-left: 40%;">
+        {% if aplicar_aiu %}
+        {# AIU: los items ya traen su IVA incluido; la utilidad no aparece salvo que se pida el desglose #}
+        <tr>
+            <td class="t-etq">Subtotal</td>
+            <td class="t-val" width="38%">${{ base_aiu|format_cop }}</td>
+        </tr>
+        {% if aiu_mostrar_desglose %}
+        <tr class="aiu"><td class="t-etq">Administración ({{ aiu_admin_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_administracion|format_cop }}</td></tr>
+        <tr class="aiu"><td class="t-etq">Imprevistos ({{ aiu_imprevistos_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_imprevistos|format_cop }}</td></tr>
+        <tr class="aiu"><td class="t-etq">Utilidad ({{ aiu_utilidad_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_utilidad|format_cop }}</td></tr>
+        {% else %}
+        <tr class="aiu"><td class="t-etq">AIU ({{ aiu_total_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_aiu_total|format_cop }}</td></tr>
+        {% endif %}
+        <tr>
+            <td class="t-etq">IVA ({{ iva_porcentaje|floatformat:"-2" }}%) sobre la utilidad</td>
+            <td class="t-val">${{ iva_valor|format_cop }}</td>
+        </tr>
+        {% else %}
         <tr>
             <td class="t-etq">Subtotal (antes de IVA)</td>
             <td class="t-val" width="38%">${{ subtotal_items|format_cop }}</td>
         </tr>
-        {% if aplicar_aiu %}
-        <tr class="aiu"><td class="t-etq">Administración ({{ aiu_admin_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_administracion|format_cop }}</td></tr>
-        <tr class="aiu"><td class="t-etq">Imprevistos ({{ aiu_imprevistos_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_imprevistos|format_cop }}</td></tr>
-        <tr class="aiu"><td class="t-etq">Utilidad ({{ aiu_utilidad_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_utilidad|format_cop }}</td></tr>
-        {% endif %}
         <tr>
             <td class="t-etq">IVA ({{ iva_porcentaje|floatformat:"-2" }}%)</td>
             <td class="t-val">${{ iva_valor|format_cop }}</td>
         </tr>
+        {% endif %}
         <tr class="gran">
             <td class="right">TOTAL EN PESOS (COP)</td>
             <td class="right">${{ total_neto|format_cop }}</td>

@@ -283,6 +283,31 @@ class Factura(BaseModel):
         default=Decimal("0.00"),
         validators=[MinValueValidator(Decimal("0.00"))],
     )
+
+    # Modalidad del IVA (2026-11-18): AIU = el IVA va solo sobre la utilidad. La decide quien factura;
+    # el ERP la reconoce con evidencia del XML (apps/facturas/services/aiu.py::detectar_modalidad_iva) y
+    # lo dudoso queda en REVISAR hasta que un ADMIN la confirme con soporte. No cambia ningun monto.
+    class ModalidadIva(models.TextChoices):
+        NORMAL = "NORMAL", _("IVA normal")
+        AIU = "AIU", _("IVA AIU (solo sobre la utilidad)")
+        REVISAR = "REVISAR", _("Revisar: posible AIU")
+
+    modalidad_iva = models.CharField(
+        max_length=10,
+        choices=ModalidadIva.choices,
+        default=ModalidadIva.NORMAL,
+        db_index=True,
+        verbose_name=_("Modalidad del IVA"),
+    )
+    aiu_base_gravable = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        verbose_name=_("Base gravable del IVA (AIU)"),
+    )
+    # {origen: AUTOMATICA|MANUAL, motivo, evidencias, historial: [...]}
+    modalidad_iva_detalle = models.JSONField(default=dict, blank=True)
     # PLAN_SSOT_PAGOS_FACTURACION.md, Fase 1: SSoT real de lo abonado (antes solo vivia en
     # CuentasPagar/Cartera, que sincronizaban `estado_pago` hacia aca sin el detalle numerico).
     # `saldo` NO se persiste -- se deriva de `total - valor_pagado` (property, mas abajo) para que

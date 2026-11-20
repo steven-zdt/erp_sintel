@@ -188,6 +188,76 @@
     }
 
     /**
+     * Modalidad del IVA de la factura (NORMAL / AIU / REVISAR) con su evidencia; en REVISAR un ADMIN
+     * la confirma con soporte (POST confirmar-modalidad-iva/). Todo texto del servidor va por textContent.
+     */
+    function pintarModalidadIva(data) {
+        const caja = d.getElementById('view_iva_aiu');
+        if (!caja) return;
+        const info = data.modalidad_iva_info || {};
+        const aiu = data.iva_aiu || {};
+        const modalidad = info.modalidad || data.modalidad_iva || 'NORMAL';
+        const historial = info.historial || [];
+        caja.classList.toggle('d-none', modalidad === 'NORMAL' && !historial.length);
+        const badge = d.getElementById('view_iva_aiu_badge');
+        const texto = d.getElementById('view_iva_aiu_texto');
+        const nota = d.getElementById('view_iva_aiu_nota');
+        const moneda = data.moneda || 'COP';
+        if (badge) {
+            badge.className = 'badge me-1 ' + (modalidad === 'AIU' ? 'text-bg-info' : modalidad === 'REVISAR' ? 'text-bg-warning' : 'text-bg-secondary');
+            badge.textContent = modalidad === 'AIU' ? 'IVA AIU' : modalidad === 'REVISAR' ? 'Revisar AIU' : 'IVA normal';
+        }
+        if (texto) {
+            if (modalidad === 'AIU') {
+                const base = info.base_gravable || aiu.base_gravable;
+                texto.textContent = 'El IVA va solo sobre la utilidad: base gravable ' + formatearMoneda(base, moneda) +
+                    (aiu.porcentaje_gravado ? ' (' + aiu.porcentaje_gravado + ' % del subtotal).' : '.');
+            } else {
+                texto.textContent = info.motivo || '';
+            }
+        }
+        if (nota) {
+            const xml = (info.evidencias || {}).xml || {};
+            const ultima = historial.length ? historial[historial.length - 1] : null;
+            let msg = '';
+            if (ultima) msg = 'Confirmada a mano (' + (ultima.por || '') + '): ' + (ultima.motivo || '') + ' — ' + (ultima.fuente || '') + ', ' + (ultima.referencia || '') + '.';
+            else if (xml.texto_nota) msg = 'Nota del XML: «' + xml.texto_nota + '»';
+            nota.textContent = msg;
+            nota.classList.toggle('d-none', !msg);
+        }
+        const form = d.getElementById('form-confirmar-modalidad-iva');
+        if (!form) return;
+        form.classList.toggle('d-none', modalidad !== 'REVISAR');
+        form.dataset.facturaUuid = data.uuid || '';
+        if (form.dataset.enlazado) return;
+        form.dataset.enlazado = '1';
+        form.addEventListener('submit', async function (ev) {
+            ev.preventDefault();
+            const msgEl = d.getElementById('confirmar-modalidad-iva-msg');
+            const cuerpo = {};
+            ['modalidad', 'fuente', 'referencia', 'motivo'].forEach(function (k) {
+                cuerpo[k] = (form.querySelector('[name="' + k + '"]').value || '').trim();
+            });
+            if (!cuerpo.fuente || !cuerpo.referencia || !cuerpo.motivo) {
+                msgEl.className = 'small text-danger';
+                msgEl.textContent = 'Fuente, referencia y motivo son obligatorios.';
+                return;
+            }
+            const url = `${FACTURAS_API_BASE}/${form.dataset.facturaUuid}/confirmar-modalidad-iva/`;
+            const res = await w.Sintel.Core.Http.request('POST', url, cuerpo);
+            if (!res.ok) {
+                msgEl.className = 'small text-danger';
+                const det = res.data || {};
+                msgEl.textContent = det.detail || Object.values(det).flat().join(' ') || 'No se pudo confirmar.';
+                return;
+            }
+            msgEl.className = 'small text-success';
+            msgEl.textContent = 'Modalidad confirmada.';
+            pintarModalidadIva(res.data);
+        });
+    }
+
+    /**
      * Ver detalle de factura - Solo lectura
      * ⚠️ v2.61.2: Solo hace GET y asigna datos, sin funciones de submit/update
      * @param {string} facturaId - ID de la factura
@@ -296,17 +366,8 @@
             setElement('view_total', data.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
             setElement('view_total_destacado', data.total, (val) => formatearMoneda(val, data.moneda || 'COP'));
 
-            // Factura con AIU: el IVA va solo sobre la utilidad, no sobre el subtotal (FST355)
-            const aiu = data.iva_aiu || {};
-            const aiuEl = d.getElementById('view_iva_aiu');
-            if (aiuEl) {
-                aiuEl.classList.toggle('d-none', !aiu.es_aiu);
-                if (aiu.es_aiu) {
-                    setElement('view_iva_aiu_texto', 'Factura con AIU: el IVA del ' + Number(aiu.tarifa) + ' % va sobre ' +
-                        formatearMoneda(aiu.base_gravable, data.moneda || 'COP') + ' (' + aiu.porcentaje_gravado +
-                        ' % del subtotal), no sobre todo el subtotal.');
-                }
-            }
+            // Modalidad del IVA: AIU (el IVA va solo sobre la utilidad, FST355) o REVISAR (sin certeza)
+            pintarModalidadIva(data);
 
             // Valor en Letras (FST-375 secc. 7/27) -- SIEMPRE generado por
             // backend (FacturaDetailSerializer.get_valor_en_letras), el

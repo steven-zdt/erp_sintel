@@ -171,9 +171,16 @@
         </table>
 
         <p class="erp-section"><i class="bi bi-calculator"></i>Cómo se llega al total</p>
+        {% if venta.aplica_aiu %}
+        {# IVA AIU (2026-11-18): la modalidad sale de la cotizacion AIU o de la factura (la factura manda) #}
+        <p class="small mb-2" id="venta-iva-aiu">
+          <span class="erp-badge erp-badge--info me-1">IVA AIU</span>
+          <span class="text-muted">El IVA va solo sobre la utilidad{% if venta.porcentaje_aiu_utilidad %} (A {{ venta.porcentaje_aiu_admin|floatformat:"-2" }} % · I {{ venta.porcentaje_aiu_imprevistos|floatformat:"-2" }} % · U {{ venta.porcentaje_aiu_utilidad|floatformat:"-2" }} %){% endif %}{% if venta.factura_asociada_id %}, como en su factura{% endif %}. Los ítems muestran el valor sin AIU: el subtotal ya lo incluye.</span>
+        </p>
+        {% endif %}
         <dl class="erp-sum">
           <div><dt>Subtotal</dt><dd class="erp-num">${{ venta.subtotal|format_cop }}</dd></div>
-          <div><dt>IVA</dt><dd class="erp-num">+ ${{ venta.impuestos|format_cop }}</dd></div>
+          <div><dt>IVA{% if venta.aplica_aiu %} sobre la utilidad{% endif %}</dt><dd class="erp-num">+ ${{ venta.impuestos|format_cop }}</dd></div>
           <div class="erp-sum__total"><dt>Total de la venta</dt><dd class="erp-num">${{ venta.total_neto|format_cop }}</dd></div>
           {% if retenciones and retenciones.total_retenciones %}
             {% if retenciones.retefuente %}<div><dt>ReteFuente</dt><dd class="erp-num text-danger">− ${{ retenciones.retefuente|format_cop }}</dd></div>{% endif %}

@@ -71,6 +71,20 @@ def parse_to_dto(file_bytes: bytes, filename: str | None = None) -> dict[str, An
     except Exception as e:
         raise ValueError(f"Error al parsear XML: {str(e)}") from e
 
+    xml_root, root_tag = documento_ubl(xml_root)
+
+    # Parsear según tipo
+    if root_tag == "Invoice":
+        return _parse_invoice_ubl21(xml_root)
+    elif root_tag == "CreditNote":
+        return _parse_credit_note_ubl21(xml_root)
+    else:
+        raise ValueError(f"Tipo de documento XML no soportado: {root_tag}")
+
+
+def documento_ubl(xml_root: etree._Element) -> tuple[etree._Element, str]:
+    """(raiz, tipo) del Invoice/CreditNote: el propio documento o el embebido en un AttachedDocument
+    (directo o en el CDATA de un Description). Si no hay ninguno, devuelve la raiz y su tipo."""
     # Detectar tipo de documento (Invoice o CreditNote)
     root_tag = local_name(xml_root.tag)
 
@@ -140,13 +154,7 @@ def parse_to_dto(file_bytes: bytes, filename: str | None = None) -> dict[str, An
                         except Exception:
                             continue
 
-    # Parsear según tipo
-    if root_tag == "Invoice":
-        return _parse_invoice_ubl21(xml_root)
-    elif root_tag == "CreditNote":
-        return _parse_credit_note_ubl21(xml_root)
-    else:
-        raise ValueError(f"Tipo de documento XML no soportado: {root_tag}")
+    return xml_root, root_tag
 
 
 _NS_UBL_CAC = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"

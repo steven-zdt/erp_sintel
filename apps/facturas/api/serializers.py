@@ -189,6 +189,7 @@ class FacturaListSerializer(serializers.ModelSerializer):
             "nota_credito_numero",
             "sede_nombre",  # DT-SEDE-02
             "pago_no_gestionado",
+            "modalidad_iva",  # IVA AIU (2026-11-18)
             "retefuente",
             "reteica",
             "reteiva",
@@ -352,13 +353,40 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
         )
     )
     def get_iva_aiu(self, obj):
+        """La modalidad guardada (con evidencia del XML) manda; tarifa y proporcion son informativas."""
         from apps.facturas.services.aiu import analisis_iva
 
         datos = analisis_iva(obj)
+        datos["es_aiu"] = obj.modalidad_iva == Factura.ModalidadIva.AIU
+        if obj.aiu_base_gravable is not None:
+            datos["base_gravable"] = obj.aiu_base_gravable
         return {
             k: (str(v) if v is not None and not isinstance(v, bool) else v)
             for k, v in datos.items()
         }
+
+    modalidad_iva_info = serializers.SerializerMethodField(
+        help_text="Modalidad del IVA (NORMAL/AIU/REVISAR): motivo, evidencia del XML e historial."
+    )
+
+    @extend_schema_field(
+        inline_serializer(
+            "FacturaModalidadIva",
+            {
+                "modalidad": serializers.CharField(),
+                "es_aiu": serializers.BooleanField(),
+                "base_gravable": serializers.CharField(allow_null=True),
+                "motivo": serializers.CharField(),
+                "origen": serializers.CharField(),
+                "evidencias": serializers.DictField(allow_null=True),
+                "historial": serializers.ListField(child=serializers.DictField()),
+            },
+        )
+    )
+    def get_modalidad_iva_info(self, obj):
+        from apps.facturas.services.modalidad_iva_service import resumen_modalidad
+
+        return resumen_modalidad(obj)
 
     # DT-SEDE-02: sede para KPIs por sede
     sede = UUIDOrPKRelatedField(
@@ -395,11 +423,16 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
                 "valor_en_letras",
                 "saldo",  # PLAN_SSOT_PAGOS_FACTURACION.md Fase 3: property derivada (total - valor_pagado)
                 "iva_aiu",
+                "modalidad_iva",
+                "aiu_base_gravable",
+                "modalidad_iva_info",
             )
         )
         read_only_fields = (
             "id",
             "uuid",
+            "modalidad_iva",
+            "aiu_base_gravable",
             "plantilla_snapshot",
             "created_at",
             "updated_at",
@@ -533,6 +566,26 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
             "pdf_url": pdf_url,
             "updated_at": getattr(anexos, "updated_at", None),
         }
+
+
+class ConfirmarModalidadIvaSerializer(serializers.Serializer):
+    """Confirmacion soportada de la modalidad del IVA (sale de la bandeja «Revisar IVA AIU»)."""
+
+    modalidad = serializers.ChoiceField(
+        choices=[(Factura.ModalidadIva.NORMAL, "IVA normal"), (Factura.ModalidadIva.AIU, "IVA AIU")]
+    )
+    fuente = serializers.CharField(
+        max_length=120, help_text="De donde sale: contrato, XML, contador..."
+    )
+    referencia = serializers.CharField(help_text="Referencia verificable del soporte.")
+    motivo = serializers.CharField()
+    base_gravable = serializers.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        required=False,
+        allow_null=True,
+        help_text="Solo AIU: base gravable del IVA (la utilidad) si se corrige.",
+    )
 
 
 class FacturaWriteSerializer(serializers.ModelSerializer):

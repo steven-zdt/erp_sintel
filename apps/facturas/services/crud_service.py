@@ -62,6 +62,12 @@ class FacturaCRUDService:
                 defaults=anexos_data,
             )
 
+        # Modalidad del IVA (NORMAL / AIU / REVISAR) con la evidencia del XML recien guardado.
+        from apps.facturas.services.modalidad_iva_service import ModalidadIvaService
+
+        ModalidadIvaService.clasificar_sin_bloquear(
+            factura, ubl_xml=(anexos_data or {}).get("ubl_xml") or None
+        )
         return factura
 
     @staticmethod

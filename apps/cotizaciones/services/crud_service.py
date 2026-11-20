@@ -35,6 +35,7 @@ class CotizacionCRUDService:
             .only(
                 "id",
                 "iva_porcentaje",
+                "aplica_aiu",
                 "porcentaje_aiu_admin",
                 "porcentaje_aiu_imprevistos",
                 "porcentaje_aiu_utilidad",
@@ -55,3 +56,14 @@ class CotizacionCRUDService:
             .get("total")
         )
         return Decimal("0.00") if subtotal_db is None else Decimal(str(subtotal_db))
+
+    @staticmethod
+    def get_items_subtotales_por_tipo(cotizacion_id) -> dict:
+        """{tipo_item: suma de subtotal_linea} (sin IVA), agregado en BD."""
+        filas = (
+            CotizacionItem.objects.filter(cotizacion_id=cotizacion_id)
+            .values("tipo_item")
+            .annotate(total=Sum("subtotal_linea"))
+            .order_by()
+        )
+        return {f["tipo_item"]: Decimal(str(f["total"] or 0)) for f in filas}

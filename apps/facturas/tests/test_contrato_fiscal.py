@@ -113,6 +113,9 @@ class ContratoFiscalFacturaAiuTests(SintelTestCase):
             impuestos=Decimal("36285.10"),
             total=Decimal("3855769.10"),
             cufe="fake-cufe-contrato-aiu",
+            # Desde 2026-11-18 la modalidad se guarda con la evidencia del XML (nota AIU + base
+            # gravable): aqui la factura ya viene clasificada AIU, como FST355 real.
+            modalidad_iva=Factura.ModalidadIva.AIU,
         )
         ItemFactura.objects.create(
             factura=self.factura,
@@ -137,6 +140,17 @@ class ContratoFiscalFacturaAiuTests(SintelTestCase):
         self.assertEqual(contrato["totales"]["base_gravable"], Decimal("190974.21"))
         self.assertEqual(contrato["totales"]["iva_aiu"], Decimal("36285.10"))
         self.assertIsNone(contrato["totales"]["iva_normal"])
+
+    def test_sin_evidencia_del_xml_no_se_presenta_como_aiu(self):
+        # Solo la proporcion IVA/subtotal (sin XML) no da certeza: va a revision, no a IVA_AIU.
+        from apps.facturas.services.modalidad_iva_service import ModalidadIvaService
+
+        self.factura.modalidad_iva = Factura.ModalidadIva.NORMAL
+        self.factura.save(update_fields=["modalidad_iva"])
+        self.assertEqual(ModalidadIvaService.clasificar(self.factura)["modalidad"], "REVISAR")
+        self.factura.refresh_from_db()
+        contrato = FacturaInterAppAPI.contrato_fiscal(self.factura)
+        self.assertNotEqual(contrato["clasificacion_fiscal"], "IVA_AIU")
 
     def test_no_disponible_incluye_componentes_aiu(self):
         contrato = FacturaInterAppAPI.contrato_fiscal(self.factura)

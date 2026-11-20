@@ -248,6 +248,8 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "estado_display",
             "fecha_emision",
             "fecha_vencimiento",
+            "aplica_aiu",
+            "aiu_mostrar_desglose",
             "porcentaje_aiu_admin",
             "porcentaje_aiu_imprevistos",
             "porcentaje_aiu_utilidad",

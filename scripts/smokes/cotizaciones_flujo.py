@@ -165,13 +165,36 @@ def run(ctx):
     if not uc:
         print("   sin cotizacion base: se omite el resto")
         return
-    # 2 items x (2 x 1000 x 1,5 = 3000) = 6000; AIU 15% = 900; base 6900; IVA 19% = 1311 -> 8211
+    # Sin la marca `aplica_aiu`, los % AIU deducen la modalidad AIU (regla 2026-11-18: A/I/U sobre
+    # los items CON IVA, IVA solo sobre la utilidad): 2 items x 3000 = 6000; con IVA 7140;
+    # A 10 % = 714; U 5 % = 357; IVA 19 % de 357 = 67,83 -> 8278,83
     chk("estado BORRADOR", d.get("estado") == "BORRADOR", d.get("estado"))
     chk(
-        "total con AIU e IVA = 8211.00",
-        d.get("total_con_impuestos") == "8211.00",
+        "total con AIU (IVA sobre la utilidad) = 8278.83",
+        d.get("total_con_impuestos") == "8278.83",
         d.get("total_con_impuestos"),
     )
+    chk("modalidad AIU deducida", d.get("aplica_aiu") is True, d.get("aplica_aiu"))
+
+    # Modalidad explicita: con la marca, plantilla «Cotizacion con AIU»; apagada, sin AIU
+    for marca, total, ambito in ((True, "8278.83", "AIU"), (False, "7140.00", None)):
+        r = api("POST", COT, admin, json={**cuerpo, "aplica_aiu": marca})
+        dx = _json(r)
+        chk(f"crear aplica_aiu={marca} -> 201", r.status_code == 201, r.text[:300])
+        chk(
+            f"aplica_aiu={marca}: total {total}",
+            dx.get("total_con_impuestos") == total,
+            dx.get("total_con_impuestos"),
+        )
+        amb = (dx.get("plantilla_snapshot") or {}).get("ambito")
+        chk(
+            f"aplica_aiu={marca}: plantilla {ambito or 'normal'}",
+            amb == ambito if ambito else amb != "AIU",
+            amb,
+        )
+        if dx.get("uuid"):
+            r = api("DELETE", f"{COT}{dx['uuid']}/", admin)
+            chk(f"borrar la de aplica_aiu={marca} -> 204", r.status_code == 204, r.status_code)
     chk("2 items", len(d.get("items", [])) == 2)
     cot = Cot.get(uuid=uc)
     URL = f"{COT}{uc}/"
@@ -237,8 +260,8 @@ def run(ctx):
     )
     r = api("PATCH", URL, admin, json={"iva_porcentaje": "19"})
     chk(
-        "PATCH IVA 19 -> 8211.00",
-        _json(r).get("total_con_impuestos") == "8211.00",
+        "PATCH IVA 19 -> 8278.83",
+        _json(r).get("total_con_impuestos") == "8278.83",
         _json(r).get("total_con_impuestos"),
     )
     r = api("PATCH", URL, admin, json={"estado": "APROBADA"})
@@ -266,8 +289,8 @@ def run(ctx):
     chk("crear item suelto -> 201", r.status_code == 201, r.text[:200])
     ui = _json(r).get("uuid")
     chk(
-        "total tras item suelto = 12316.50 (9000 + AIU 15 % + IVA 19 %)",
-        Cot.get(uuid=uc).total_con_impuestos == Decimal("12316.50"),
+        "total tras item suelto = 12418.25 (9000 con IVA 10710 + A/U 15 % + IVA 19 % de la U)",
+        Cot.get(uuid=uc).total_con_impuestos == Decimal("12418.25"),
         Cot.get(uuid=uc).total_con_impuestos,
     )
     if ui:
@@ -283,8 +306,8 @@ def run(ctx):
         chk("item DELETE -> 204", api("DELETE", f"{ITEMS}{ui}/", admin).status_code == 204)
     chk("quedan 2 items", Cot.get(uuid=uc).items.count() == 2)
     chk(
-        "el total vuelve a 8211.00 al borrar el item suelto",
-        Cot.get(uuid=uc).total_con_impuestos == Decimal("8211.00"),
+        "el total vuelve a 8278.83 al borrar el item suelto",
+        Cot.get(uuid=uc).total_con_impuestos == Decimal("8278.83"),
         Cot.get(uuid=uc).total_con_impuestos,
     )
 

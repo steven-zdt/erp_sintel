@@ -89,7 +89,13 @@
               escapeHtml(row.nota_credito_numero || '') + '</span>' : '';
         var fecha = formatFecha(row.fecha_emision);
         var fechaHtml = fecha ? '<div class="erp-party__meta mt-1">Emitida ' + fecha + '</div>' : '';
-        return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(row.numero || '---') + ncBadge + '</div>' + fechaHtml + '</div>';
+        // IVA AIU: el IVA va solo sobre la utilidad; REVISAR = posible AIU sin certeza
+        var ivaBadge = row.modalidad_iva === 'AIU'
+            ? ' <span class="erp-badge erp-badge--info" title="IVA AIU: el IVA va solo sobre la utilidad">AIU</span>'
+            : (row.modalidad_iva === 'REVISAR'
+                ? ' <span class="erp-badge erp-badge--pending" title="Posible AIU sin certeza: revisar y confirmar"><i class="bi bi-question-circle"></i>Revisar AIU</span>'
+                : '');
+        return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(row.numero || '---') + ncBadge + ivaBadge + '</div>' + fechaHtml + '</div>';
     }
 
     function renderContraparte(data, type, row) {
@@ -185,6 +191,15 @@
                 anuladas.classList.toggle('btn-secondary', activo);
                 anuladas.classList.toggle('btn-outline-secondary', !activo);
                 w.Sintel.Core.DataTablesFactory.columnSearch(tabla.selector, 4, activo ? 'ANULADA' : '');
+                return;
+            }
+            // IVA AIU: chips excluyentes; la columna 7 (acciones) la filtra el servidor por modalidad_iva
+            var modalidad = ev.target.closest('[data-filtro-modalidad-iva]');
+            if (modalidad) {
+                var activa = !modalidad.classList.contains('active');
+                contenedor.querySelectorAll('[data-filtro-modalidad-iva]').forEach(function (b) { b.classList.remove('active'); });
+                modalidad.classList.toggle('active', activa);
+                w.Sintel.Core.DataTablesFactory.columnSearch(tabla.selector, 7, activa ? modalidad.getAttribute('data-filtro-modalidad-iva') : '');
                 return;
             }
             var btn = ev.target.closest('[data-estado-pago]');

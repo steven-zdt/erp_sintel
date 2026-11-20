@@ -54,6 +54,7 @@ LIST_FIELDS = (
     "cufe",
     "qr_url",
     "sede_id",  # DT-SEDE-02: FK id (valido en Meta.fields y en .only())
+    "modalidad_iva",  # IVA AIU (2026-11-18): insignia y filtro del listado
 )
 
 # Traversals ORM para .only() — NO incluir en LIST_FIELDS/DETAIL_FIELDS

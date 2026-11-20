@@ -691,13 +691,17 @@ def run(ctx):
         ctx.admin,
         json={"estado_pago": "PAGADA", "fecha_pago": str(HOY)},
     )
-    if chk("gestion-pago PAGADA 200", r.status_code == 200, r.text[:200]):
-        chk(
-            "el pago se refleja en la venta y en la factura",
-            r.json()["estado_pago"] == "PAGADA"
-            and _m("facturas.Factura").get(pk=f1.pk).estado_pago == "PAGADA",
-            r.json().get("estado_pago"),
-        )
+    # Regla vigente desde 2026-11-11 (a79d141): Cartera es la unica autoridad del pago de una
+    # factura de VENTA -- gestion-pago ya no lo marca (antes esperaba 200 y PAGADA).
+    chk(
+        "gestion-pago PAGADA de una venta -> 4xx (el pago se registra en Cartera)",
+        400 <= r.status_code < 500 and "Cartera" in r.text,
+        f"{r.status_code} {r.text[:200]}",
+    )
+    chk(
+        "la factura no queda PAGADA por esa via",
+        _m("facturas.Factura").get(pk=f1.pk).estado_pago != "PAGADA",
+    )
     r = api("patch", f"{VEN}{v2['uuid']}/gestion-pago/", ctx.admin, json={"estado_pago": "PAGADA"})
     chk("gestion-pago de una venta sin factura 404", r.status_code == 404, r.status_code)
 

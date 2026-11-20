@@ -32,6 +32,10 @@ VENTA_LIST_FIELDS = (
     "factura_asociada_id",
     "created_at",
     "updated_at",
+    "aplica_aiu",
+    "porcentaje_aiu_admin",
+    "porcentaje_aiu_imprevistos",
+    "porcentaje_aiu_utilidad",
 )
 
 VENTA_DETAIL_FIELDS = (*VENTA_LIST_FIELDS, "plantilla_snapshot")

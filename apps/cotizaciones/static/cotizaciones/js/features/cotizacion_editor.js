@@ -57,10 +57,12 @@
       caja.classList.add('d-none');
       var http = w.Sintel && w.Sintel.Core && w.Sintel.Core.Http;
       if (!tipo || !http) return;
-      var res = await http.request('GET', '/api/v1/cotizaciones/plantillas/aplicable/?tipo=' + encodeURIComponent(tipo));
+      var aiu = this.aiuActivo();
+      var res = await http.request('GET', '/api/v1/cotizaciones/plantillas/aplicable/?tipo=' + encodeURIComponent(tipo) + (aiu ? '&aiu=true' : ''));
       if (!res.ok || !res.data) return;
       var p = res.data.parametros || {};
       var reglas = [];
+      if (aiu && res.data.plantilla) reglas.push('plantilla «' + res.data.plantilla.nombre + '»');
       if (p.requisitos && p.requisitos.cliente_registrado) reglas.push('exige cliente registrado');
       if (p.requisitos && p.requisitos.sede) reglas.push('exige sede');
       if (p.impuestos && p.impuestos.iva_editable === false) reglas.push('IVA fijo ' + p.impuestos.iva_defecto_pct + ' %');
@@ -72,6 +74,32 @@
       if (!reglas.length) return;
       caja.textContent = 'Reglas: ' + reglas.join(' · ') + '.';
       caja.classList.remove('d-none');
+    },
+
+    aiuActivo: function () {
+      var sw = d.getElementById('cot-aplicar-aiu');
+      return sw ? sw.checked : false;
+    },
+
+    ivaPct: function () {
+      var ivaRaw = d.getElementById('cot-iva').value;
+      return (ivaRaw === "") ? 19 : (parseFloat(ivaRaw) || 0);
+    },
+
+    /**
+     * Modalidad AIU: muestra la columna «Total + IVA», oculta el IVA automatico por seccion y
+     * cambia el resumen al desglose A/I/U con el IVA solo sobre la utilidad.
+     */
+    aplicarModalidad: function (aiu) {
+      d.querySelectorAll('#cot-editor-body .cot-col-aiu').forEach(function (el) {
+        el.classList.toggle('d-none', !aiu);
+      });
+      d.querySelectorAll('#cot-editor-body .cot-solo-normal').forEach(function (el) {
+        el.classList.toggle('d-none', aiu);
+      });
+      d.querySelectorAll('#cot-editor-body .cot-solo-aiu').forEach(function (el) {
+        el.classList.toggle('d-none', !aiu);
+      });
     },
 
     clearAllItems: function () {
@@ -150,16 +178,11 @@
       if (swAiu) {
         swAiu.addEventListener('change', function () {
           var fields = d.getElementById('cot-aiu-fields');
-          if (this.checked) {
-            fields.classList.remove('d-none');
-          } else {
-            fields.classList.add('d-none');
-            // Opcional: Limpiar valores al apagar? 
-            // d.getElementById('cot-aiu-admin').value = 0;
-            // d.getElementById('cot-aiu-imprevistos').value = 0;
-            // d.getElementById('cot-aiu-utilidad').value = 0;
-          }
-          self.calculateTotals();
+          fields.classList.toggle('d-none', !this.checked);
+          // La modalidad AIU tiene su propia plantilla: se muestran sus reglas.
+          var selTipoAiu = d.getElementById('cot-tipo');
+          self.mostrarReglasDelTipo(selTipoAiu ? selTipoAiu.value : 'MIXTO');
+          self.recalculateAllRows();
         });
       }
 
@@ -288,8 +311,7 @@
       var costoBase = utils ? utils.parseFloatSafe(row.querySelector('.item-costo').value) : (parseFloat(row.querySelector('.item-costo').value) || 0);
       
       var utilGlobal = utils ? utils.parseFloatSafe(d.getElementById('cot-utilidad-global').value) : (parseFloat(d.getElementById('cot-utilidad-global').value) || 0);
-      var ivaRaw = d.getElementById('cot-iva').value;
-      var ivaGlobal = (ivaRaw === "") ? 19 : (parseFloat(ivaRaw) || 0);
+      var ivaGlobal = this.ivaPct();
 
       // NUEVA FÓRMULA SOLICITADA (Transparente para el cliente):
       // 1. Aplicar utilidad: Valor Unitario (Costo Ajustado) = Costo Base * (1 + %Utilidad)
@@ -299,9 +321,12 @@
       var subtotalLinea = precioVenta * cant;
 
       // Actualizar UI de la fila
-      row.querySelector('.item-v-unitario').innerText = self.format(precioVenta);
-      row.querySelector('.item-valor-total').innerText = self.format(subtotalLinea);
-      
+      // Con AIU una sola columna de valores con el IVA ya incluido (services/totales.py::valor_con_iva);
+      // los datos de la fila (valorTotal) siguen sin IVA: son la base del calculo.
+      var factorIva = this.aiuActivo() ? (1 + ivaGlobal / 100) : 1;
+      row.querySelector('.item-v-unitario').innerText = self.format(precioVenta * factorIva);
+      row.querySelector('.item-valor-total').innerText = self.format(subtotalLinea * factorIva);
+
       row.dataset.vUnitario = precioVenta;
       row.dataset.valorTotal = subtotalLinea;
       row.dataset.utilidad = utilGlobal;
@@ -326,73 +351,69 @@
         subtotalGlobal += subtotales[tipo];
       });
 
+      // Misma regla que el servidor (services/totales.py::calcular_resumen) y el PDF:
+      // - normal: IVA = neto x IVA %; total = neto + IVA.
+      // - AIU: cada item con su IVA; base = suma con IVA; A/I/U = base x %; IVA solo sobre la
+      //   utilidad; total = base + A + I + U + IVA.
+      var ivaPct = this.ivaPct();
+      var aiuActivo = this.aiuActivo();
+      var tasa = ivaPct / 100;
       var totalNetoGeneral = 0;
-      var totalIvaGeneral = 0;
-      
-      var ivaRaw = d.getElementById('cot-iva').value;
-      var ivaPct = (ivaRaw === "") ? 19 : (parseFloat(ivaRaw) || 0);
+      var baseConIva = 0;
+      var valorRubro = {};
 
       ['PRODUCTO', 'MATERIAL', 'SERVICIO'].forEach(function (tipo) {
         var netoSeccion = subtotales[tipo];
-        var ivaSeccion = netoSeccion * (ivaPct / 100);
-        var totalSeccion = netoSeccion + ivaSeccion;
-
-        // Actualizar UI de la sección en la tabla
+        var conIva = netoSeccion * (1 + tasa);
         var elSub = d.getElementById('subtotal-' + tipo);
         var elIva = d.getElementById('iva-' + tipo);
         var elTot = d.getElementById('total-' + tipo);
-
-        if (elSub) elSub.innerText = self.format(netoSeccion);
-        if (elIva) elIva.innerText = self.format(ivaSeccion);
-        if (elTot) elTot.innerText = self.format(totalSeccion);
-
+        if (elSub) elSub.innerText = self.format(aiuActivo ? conIva : netoSeccion);
+        if (elIva) elIva.innerText = self.format(netoSeccion * tasa);
+        if (elTot) elTot.innerText = self.format(conIva);
         totalNetoGeneral += netoSeccion;
-        totalIvaGeneral += ivaSeccion;
+        baseConIva += conIva;
+        valorRubro[tipo] = aiuActivo ? conIva : netoSeccion;
       });
 
-      // Misma regla que el servidor (CotizacionService.calcular_totales) y el PDF:
-      // el AIU se calcula sobre el neto y el IVA sobre neto + AIU.
-      var swAiu = d.getElementById('cot-aplicar-aiu');
-      var aiuActivo = swAiu ? swAiu.checked : false;
-      var valorAiu = 0;
-
+      var admin = 0, imprevistos = 0, utilidad = 0, iva, totalFinal;
       if (aiuActivo) {
-        var adminPct = parseFloat(d.getElementById('cot-aiu-admin').value) || 0;
-        var imprPct = parseFloat(d.getElementById('cot-aiu-imprevistos').value) || 0;
-        var utilPct = parseFloat(d.getElementById('cot-aiu-utilidad').value) || 0;
-        valorAiu = totalNetoGeneral * ((adminPct + imprPct + utilPct) / 100);
+        admin = baseConIva * ((parseFloat(d.getElementById('cot-aiu-admin').value) || 0) / 100);
+        imprevistos = baseConIva * ((parseFloat(d.getElementById('cot-aiu-imprevistos').value) || 0) / 100);
+        utilidad = baseConIva * ((parseFloat(d.getElementById('cot-aiu-utilidad').value) || 0) / 100);
+        iva = utilidad * tasa;
+        totalFinal = baseConIva + admin + imprevistos + utilidad + iva;
+      } else {
+        iva = totalNetoGeneral * tasa;
+        totalFinal = totalNetoGeneral + iva;
       }
 
-      var ivaConsolidado = (totalNetoGeneral + valorAiu) * (ivaPct / 100);
-      var totalFinal = totalNetoGeneral + valorAiu + ivaConsolidado;
-
-      // Participación de cada rubro sobre el subtotal neto
+      // Participación por rubro: sobre el neto o, con AIU, sobre la base con IVA
+      var baseRubros = aiuActivo ? baseConIva : totalNetoGeneral;
       ['PRODUCTO', 'MATERIAL', 'SERVICIO'].forEach(function (tipo) {
-        var valSeccion = subtotales[tipo] || 0;
-        var pct = totalNetoGeneral > 0 ? (valSeccion / totalNetoGeneral) * 100 : 0;
-
+        var val = valorRubro[tipo] || 0;
+        var pct = baseRubros > 0 ? (val / baseRubros) * 100 : 0;
         var elVal = d.getElementById('indicador-valor-' + tipo);
         var elPct = d.getElementById('indicador-pct-' + tipo);
-        
-        if (elVal) elVal.innerText = self.format(valSeccion);
+        if (elVal) elVal.innerText = self.format(val);
         if (elPct) elPct.innerText = pct.toFixed(1) + '%';
       });
 
-      // Actualizar Resumen de Costos Simplificado
-      var elSumNeto = d.getElementById('summary-subtotal-neto');
-      if (elSumNeto) elSumNeto.innerText = self.format(totalNetoGeneral);
+      var poner = function (id, valor) {
+        var el = d.getElementById(id);
+        if (el) el.innerText = self.format(valor);
+      };
+      poner('summary-subtotal-neto', totalNetoGeneral);
+      poner('summary-base-aiu', baseConIva);
+      poner('summary-aiu-admin', admin);
+      poner('summary-aiu-imprevistos', imprevistos);
+      poner('summary-aiu-utilidad', utilidad);
+      poner('summary-iva-consolidado', iva);
+      poner('summary-total-general', totalFinal);
+      var etqIva = d.getElementById('summary-iva-etiqueta');
+      if (etqIva) etqIva.textContent = aiuActivo ? 'IVA ' + ivaPct + ' % sobre la utilidad' : 'IVA';
 
-      var elAiuFila = d.getElementById('summary-aiu-fila');
-      var elAiu = d.getElementById('summary-aiu');
-      if (elAiuFila) elAiuFila.classList.toggle('d-none', valorAiu <= 0);
-      if (elAiu) elAiu.innerText = self.format(valorAiu);
-
-      // Actualizar Resumen Final
-      var elIvaCons = d.getElementById('summary-iva-consolidado');
-      if (elIvaCons) elIvaCons.innerText = self.format(ivaConsolidado);
-
-      var elTotalGen = d.getElementById('summary-total-general');
-      if (elTotalGen) elTotalGen.innerText = self.format(totalFinal);
+      this.aplicarModalidad(aiuActivo);
     },
 
     calculateSchedule: function () {
@@ -486,9 +507,12 @@
         configuracion: d.getElementById('cot-config-id')?.value || '',
         fecha_emision: d.getElementById('cot-fecha-emision')?.value || undefined,
         iva_porcentaje: parseFloat(d.getElementById('cot-iva')?.value || 19),
-        porcentaje_aiu_admin: parseFloat(d.getElementById('cot-aiu-admin')?.value || 0),
-        porcentaje_aiu_imprevistos: parseFloat(d.getElementById('cot-aiu-imprevistos')?.value || 0),
-        porcentaje_aiu_utilidad: parseFloat(d.getElementById('cot-aiu-utilidad')?.value || 0),
+        // Modalidad explicita: sin AIU los % se envian en 0 (no quedan cobrandose ocultos).
+        aplica_aiu: self.aiuActivo(),
+        aiu_mostrar_desglose: self.aiuActivo() && !!d.getElementById('cot-aiu-desglose')?.checked,
+        porcentaje_aiu_admin: self.aiuActivo() ? parseFloat(d.getElementById('cot-aiu-admin')?.value || 0) : 0,
+        porcentaje_aiu_imprevistos: self.aiuActivo() ? parseFloat(d.getElementById('cot-aiu-imprevistos')?.value || 0) : 0,
+        porcentaje_aiu_utilidad: self.aiuActivo() ? parseFloat(d.getElementById('cot-aiu-utilidad')?.value || 0) : 0,
         tipo_cotizacion: d.getElementById('cot-tipo')?.value || 'MIXTO',
         dias_totales: parseInt(d.getElementById('cot-dias-totales')?.value || 1),
         dias_infraestructura: parseInt(d.getElementById('tiempo-infra')?.dataset.valor || 0),

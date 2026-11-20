@@ -14,6 +14,7 @@ from .crud_service import CotizacionCRUDService
 from .item_service import CotizacionItemBusinessService
 from .pdf_export_service import CotizacionPDFExportService
 from .plantilla_service import GobernanzaCotizacion, reglas_de_snapshot, resolver, snapshot
+from .totales import calcular_resumen
 
 logger = logging.getLogger(__name__)
 
@@ -118,6 +119,22 @@ class CotizacionService:
             raise ValueError("cliente not found")
         return cliente
 
+    CAMPOS_AIU = ("porcentaje_aiu_admin", "porcentaje_aiu_imprevistos", "porcentaje_aiu_utilidad")
+
+    @classmethod
+    def modalidad_aiu(cls, datos, instancia=None) -> bool:
+        """`aplica_aiu` enviado; si no viene (clientes de la API previos a la marca) se deduce como
+        siempre: algun % AIU final mayor que 0 (los de `datos` sobre los de la instancia). Sin % AIU
+        en `datos`, editar conserva la modalidad de la instancia."""
+        if datos.get("aplica_aiu") is not None:
+            return bool(datos["aplica_aiu"])
+        if instancia is not None and not any(c in datos for c in cls.CAMPOS_AIU):
+            return bool(instancia.aplica_aiu)
+        return any(
+            Decimal(str((datos[c] if c in datos else getattr(instancia, c, 0)) or 0)) > 0
+            for c in cls.CAMPOS_AIU
+        )
+
     @classmethod
     def _build_header_fields(cls, configuracion, datos, reglas=None):
         dias_validez = int(getattr(configuracion, "dias_validez", 15) or 15)
@@ -132,7 +149,7 @@ class CotizacionService:
             for clave in aiu_defecto:
                 aiu_defecto[clave] = reglas.dec("impuestos", f"aiu_{clave}_defecto_pct")
 
-        return {
+        campos = {
             "tipo_cotizacion": cls._get_payload_value(datos, "tipo_cotizacion", tipo_default),
             "fecha_emision": fecha_emision,
             "fecha_vencimiento": fecha_vencimiento,
@@ -157,12 +174,18 @@ class CotizacionService:
                     getattr(configuracion, "aiu_utilidad_default", aiu_defecto["utilidad"]),
                 )
             ),
+            "aiu_mostrar_desglose": bool(datos.get("aiu_mostrar_desglose") or False),
             "dias_totales": int(datos.get("dias_totales") or 1),
             "dias_infraestructura": int(datos.get("dias_infraestructura") or 0),
             "dias_instalacion": int(datos.get("dias_instalacion") or 0),
             "dias_configuracion": int(datos.get("dias_configuracion") or 0),
             "dias_pruebas": int(datos.get("dias_pruebas") or 0),
         }
+        # Modalidad: la enviada; si no, la deducida de los % finales (incluidos los por defecto).
+        campos["aplica_aiu"] = cls.modalidad_aiu(
+            {"aplica_aiu": datos.get("aplica_aiu"), **{c: campos[c] for c in cls.CAMPOS_AIU}}
+        )
+        return campos
 
     @classmethod
     @transaction.atomic
@@ -228,8 +251,13 @@ class CotizacionService:
         cliente = cls.get_cliente(datos.get("cliente"))
 
         plantilla_uuid = datos.pop("plantilla_uuid", None)
-        plantilla, reglas = resolver(datos.get("tipo_cotizacion") or "MIXTO", plantilla_uuid)
+        # Solo la marca explicita elige la plantilla «Cotizacion con AIU»; sin ella rige la de
+        # siempre (los % AIU de un cliente de la API previo se gobiernan por la plantilla del tipo).
+        plantilla, reglas = resolver(
+            datos.get("tipo_cotizacion") or "MIXTO", plantilla_uuid, bool(datos.get("aplica_aiu"))
+        )
         header_fields = cls._build_header_fields(configuracion, datos, reglas)
+        datos.pop("aplica_aiu", None)
         items_data = datos.pop("items", [])
         if gobernar:
             GobernanzaCotizacion.validar_datos(
@@ -238,6 +266,7 @@ class CotizacionService:
                     "cliente": cliente,
                     "sede": datos.get("sede"),
                     "iva_porcentaje": header_fields["iva_porcentaje"],
+                    "aplica_aiu": header_fields["aplica_aiu"],
                     **{
                         c: header_fields[c]
                         for c in (
@@ -303,25 +332,21 @@ class CotizacionService:
         return siguiente, f"{prefijo}{siguiente:04d}{sufijo}"
 
     @staticmethod
+    def resumen(cotizacion) -> dict:
+        """Desglose de totales de la cotizacion con la unica formula (services/totales.py)."""
+        return calcular_resumen(
+            CotizacionCRUDService.get_items_subtotales_por_tipo(cotizacion.id),
+            cotizacion.iva_porcentaje,
+            cotizacion.aplica_aiu,
+            cotizacion.porcentaje_aiu_admin,
+            cotizacion.porcentaje_aiu_imprevistos,
+            cotizacion.porcentaje_aiu_utilidad,
+        )
+
+    @staticmethod
     def calcular_totales(cotizacion_id):
         cotizacion = CotizacionCRUDService.get_cotizacion_for_totals(cotizacion_id)
-        subtotal = CotizacionCRUDService.get_items_subtotal(cotizacion.id)
-
-        aiu_admin = subtotal * (
-            Decimal(str(cotizacion.porcentaje_aiu_admin or 0)) / CotizacionService.HUNDRED
-        )
-        aiu_imprevistos = subtotal * (
-            Decimal(str(cotizacion.porcentaje_aiu_imprevistos or 0)) / CotizacionService.HUNDRED
-        )
-        aiu_utilidad = subtotal * (
-            Decimal(str(cotizacion.porcentaje_aiu_utilidad or 0)) / CotizacionService.HUNDRED
-        )
-        aiu_total = aiu_admin + aiu_imprevistos + aiu_utilidad
-
-        base_iva = subtotal + aiu_total
-        iva = base_iva * (Decimal(str(cotizacion.iva_porcentaje or 0)) / CotizacionService.HUNDRED)
-
-        total_q = CotizacionService._q(subtotal + aiu_total + iva)
+        total_q = CotizacionService.resumen(cotizacion)["total"]
         cotizacion.total_con_impuestos = total_q
         cotizacion.save(update_fields=["total_con_impuestos"])
 
@@ -378,13 +403,21 @@ class CotizacionService:
         # Gobernanza: rige la copia con la que nacio la cotizacion; si cambia el tipo, la plantilla
         # del tipo nuevo (y se evalua completa). Las anteriores a las plantillas no se validan.
         datos.pop("plantilla_uuid", None)
+        enviada_aiu = datos.get("aplica_aiu") is not None
         enviados = set(datos)
         cambia_tipo = bool(datos.get("tipo_cotizacion")) and (
             datos["tipo_cotizacion"] != instance.tipo_cotizacion
         )
-        if cambia_tipo:
+        # Cambiar la modalidad (normal <-> AIU) re-vincula la plantilla de la modalidad nueva.
+        # La deducida (sin la marca) se guarda pero no cambia de plantilla, igual que al crear.
+        aplica_aiu = cls.modalidad_aiu(datos, instance)
+        datos["aplica_aiu"] = aplica_aiu
+        cambia_modalidad = enviada_aiu and aplica_aiu != bool(instance.aplica_aiu)
+        if cambia_tipo or cambia_modalidad:
             enviados = None
-            plantilla, reglas = resolver(datos["tipo_cotizacion"])
+            plantilla, reglas = resolver(
+                datos.get("tipo_cotizacion") or instance.tipo_cotizacion, aplica_aiu=aplica_aiu
+            )
         else:
             plantilla, reglas = None, reglas_de_snapshot(instance.plantilla_snapshot)
         if reglas is not None:
@@ -411,6 +444,8 @@ class CotizacionService:
             "tipo_cotizacion",
             "fecha_emision",
             "iva_porcentaje",
+            "aplica_aiu",
+            "aiu_mostrar_desglose",
             "porcentaje_aiu_admin",
             "porcentaje_aiu_imprevistos",
             "porcentaje_aiu_utilidad",
@@ -439,7 +474,7 @@ class CotizacionService:
             dias_validez = int(getattr(config, "dias_validez", 15) or 15)
             update_data["fecha_vencimiento"] = emision + timedelta(days=dias_validez)
 
-        if cambia_tipo:
+        if cambia_tipo or cambia_modalidad:
             update_data["plantilla"] = plantilla
             update_data["plantilla_snapshot"] = snapshot(plantilla, reglas)
 
@@ -837,6 +872,9 @@ class CotizacionService:
                     f"Generada desde Cotizacion "
                     f"{cotizacion.codigo_unico or cotizacion.numero_cotizacion}."
                 ),
+                # IVA AIU: la venta nace AIU con los mismos % y totales de la cotizacion
+                "aplica_aiu": bool(cotizacion.aplica_aiu),
+                **{c: getattr(cotizacion, c) for c in cls.CAMPOS_AIU},
             },
             items_data=items_data,
         )
