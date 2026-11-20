@@ -607,3 +607,22 @@ def test_hoja2_reparte_el_ica_por_municipio_y_usa_la_pension_del_contador(empres
     )  # Bogota solo con lo de Bogota
     hoja2 = next(s for s in b["secciones"] if s["titulo"].startswith("Hoja 2"))
     assert any("Chia" in x["concepto"] and x["valor"] == "71000" for x in hoja2["casillas"])
+
+
+# ── Bloqueos y trazabilidad (plan DIAN 1.1-1.3, 2026-11-20) ────────────────────────────────────
+@pytest.mark.django_db
+def test_bloqueos_por_hueco_de_numeracion_revisar_y_arrastre_distinto(empresa, sede):
+    v1 = _venta(sede, 394, "1000000", "190000", fecha="2026-10-15T10:00:00Z")
+    Factura.objects.filter(pk=v1.pk).update(numero="FST394")
+    v2 = _venta(sede, 397, "1000000", "190000", fecha="2026-11-03T10:00:00Z")
+    Factura.objects.filter(pk=v2.pk).update(numero="FST397", modalidad_iva="REVISAR")
+    # el B4 presentado dice 9.000.000 de exceso de pension; el ERP (sin nomina) recalcula 0
+    _declaracion(empresa, 2026, 4, {"exceso_aportes_pension": "9000000.00"})
+    b = borrador_f2593(2026, 5, Decimal("1.6"))
+    texto = " ".join(b["bloqueos"])
+    assert "FST395" in texto and "FST396" in texto
+    assert "casilla 48" in texto
+    assert b["avisos"][0].startswith("BLOQUEO:")
+    assert "FST394 (FE)" in b["fuentes"]["ventas"]
+    b6 = borrador_f2593(2026, 6, Decimal("1.6"))
+    assert any("FST397" in x for x in b6["bloqueos"])  # REVISAR

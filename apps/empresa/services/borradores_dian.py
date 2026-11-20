@@ -14,6 +14,7 @@ concepto (renta) y por retencion de IVA, con base y valor retenido, y se avisa.
 
 from __future__ import annotations
 
+import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -302,6 +303,26 @@ def tarifa_ica_presentada() -> tuple[Decimal | None, Any]:
         if tarifa:
             return Decimal(str(tarifa)), d
     return None, None
+
+
+def huecos_numeracion_ventas(inicio: date, fin: date) -> list[str]:
+    """Consecutivos de venta (por prefijo) que faltan en el ERP entre una factura emitida hasta `fin` y la siguiente
+    emitida desde `inicio`: pueden pertenecer al bimestre. Solo FE de venta."""
+    Factura = django_apps.get_model("facturas", "Factura")
+    por_pref: dict[str, list[tuple[int, date]]] = {}
+    for numero, fecha in Factura.objects.filter(
+        naturaleza="VENTA", tipo="FE", fecha_emision__year=inicio.year
+    ).values_list("numero", "fecha_emision"):
+        m = re.fullmatch(r"([A-Za-z]+)(\d+)", numero or "")
+        if m:
+            por_pref.setdefault(m.group(1).upper(), []).append((int(m.group(2)), fecha.date()))
+    faltan = []
+    for pref, items in por_pref.items():
+        items.sort()
+        for (n1, f1), (n2, f2) in zip(items, items[1:], strict=False):
+            if n2 - n1 > 1 and f1 <= fin and f2 >= inicio:
+                faltan += [f"{pref}{x}" for x in range(n1 + 1, n2)]
+    return faltan
 
 
 def _dato_contador(anio: int, bimestre: int):
@@ -940,6 +961,48 @@ def borrador_f2593(
         )
     )
 
+    # Bloqueos (plan DIAN 1.2/1.3): lo que impide presentar el recibo sin antes resolverlo.
+    bloqueos = []
+    if liq["ventas"].get("modalidad_por_revisar"):
+        bloqueos.append(
+            "Facturas de venta con la modalidad del IVA por confirmar (AIU o normal): "
+            + ", ".join(liq["ventas"]["modalidad_por_revisar"])
+        )
+    for nombre_lado in ("ventas", "compras"):
+        if liq[nombre_lado].get("sin_desglose"):
+            bloqueos.append(
+                f"{liq[nombre_lado]['sin_desglose']} facturas de {nombre_lado} vienen de un listado DIAN sin base ni IVA"
+            )
+    huecos = huecos_numeracion_ventas(inicio, fin)
+    if huecos:
+        bloqueos.append(
+            "Consecutivos de venta que faltan en el ERP y pueden ser de este bimestre: "
+            + ", ".join(huecos)
+            + " (verificarlos en «Documentos emitidos» de la DIAN)"
+        )
+    if hoja2 and any(h["tarifa"] is None for h in hoja2):
+        bloqueos.append(
+            "Falta la tarifa ICA de: "
+            + ", ".join(h["municipio"] for h in hoja2 if h["tarifa"] is None)
+        )
+    if previo and not _profundidad:
+        recalculo = borrador_f2593(p_anio, p_bim, _profundidad=_profundidad + 1)[
+            "_arrastres_valores"
+        ]
+        for cas, clave in (
+            (48, "exceso_aportes_pension"),
+            (57, "excedente_anticipo"),
+            (75, "excedente_iva"),
+        ):
+            presentado = Decimal(str((previo.valores or {}).get(clave) or 0))
+            erp = recalculo.get(clave)
+            if erp is not None and abs(presentado - erp) > Decimal("1000"):
+                bloqueos.append(
+                    f"Arrastre: el F-2593 {p_anio}-B{p_bim} presentado dice {_pesos(presentado)} en la casilla {cas} y el "
+                    f"ERP recalcula {_pesos(erp)}; revise el bimestre anterior (posible correccion) antes de presentar"
+                )
+    avisos = [f"BLOQUEO: {b}" for b in bloqueos] + avisos
+
     resultado = {
         "_arrastres_valores": {
             "exceso_aportes_pension": casillas.get(48),
@@ -991,6 +1054,12 @@ def borrador_f2593(
             else None
         ),
         "avisos": avisos,
+        "bloqueos": bloqueos,
+        "fuentes": {
+            "ventas": liq["ventas"].get("documentos", []),
+            "compras": len(liq["compras"].get("documentos", [])),
+            "municipios": {h["municipio"]: _texto(h["ingresos"]) for h in (hoja2 or [])},
+        },
     }
     if not _profundidad:
         resultado.pop("_arrastres_valores")  # solo lo usa el encadenado de arrastres

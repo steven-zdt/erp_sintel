@@ -179,6 +179,11 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         ),
         "sin_desglose": validas.filter(source_system="DIAN_LISTADO", subtotal=0).count(),
         "_ids": list(validas.values_list("id", flat=True)),
+        # Trazabilidad (plan DIAN 1.1): los documentos que suman en este lado del bimestre
+        "documentos": [
+            f"{d['numero']} ({d['tipo']})"
+            for d in validas.order_by("fecha_emision", "numero").values("numero", "tipo")
+        ],
     }
 
 
