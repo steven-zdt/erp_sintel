@@ -212,3 +212,15 @@ def test_contrato_aiu_se_separa_del_desglose_por_tarifa(sede):
     assert v["modalidad_por_revisar"] == ["LQ-52"]
     avisos = " ".join(r["avisos"])
     assert "contratos AIU" in avisos and "LQ-52" in avisos
+
+
+@pytest.mark.django_db
+def test_contrato_aiu_con_iva_sobre_todo_el_valor_avisa(sede):
+    # FST369: nota AIU confirmada, pero el XML declara la base gravable = todo el subtotal
+    f = _factura(sede, 60, "VENTA", "13687320.00", "2600590.80")
+    Factura.objects.filter(pk=f.pk).update(
+        modalidad_iva="AIU", aiu_base_gravable=Decimal("13687320.00")
+    )
+    r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+    assert r["ventas"]["aiu"]["base_no_gravada"] == Decimal("0.00")
+    assert any("no hay A + I excluido" in a for a in r["avisos"])

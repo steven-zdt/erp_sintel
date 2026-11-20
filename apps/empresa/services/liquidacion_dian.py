@@ -239,6 +239,12 @@ def liquidacion_periodo(
                 "base del IVA. Los ingresos brutos del Simple son el contrato completo. Como se reporta A + I en el "
                 "formulario lo define el contador."
             )
+            if a["base_no_gravada"] == CERO:
+                avisos.append(
+                    f"En {nombre}, los contratos AIU del periodo cobran el IVA sobre todo el valor (su XML declara "
+                    "esa base): no hay A + I excluido. Si el IVA debia ir solo sobre la utilidad, la factura se "
+                    "corrige con una nota credito; el ERP no lo cambia."
+                )
         if lado["modalidad_por_revisar"]:
             p = lado["modalidad_por_revisar"]
             avisos.append(
