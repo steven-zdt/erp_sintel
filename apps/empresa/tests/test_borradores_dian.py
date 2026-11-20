@@ -557,3 +557,42 @@ def test_ica_2026_usa_la_tarifa_reportada_por_bogota(empresa, sede):
     # el contador sigue mandando sobre la tarifa del ano
     c2 = _casillas(borrador_f2593(2026, 1, tarifa_ica_por_mil=Decimal("12")))
     assert c2[43]["valor"] == "190000"
+
+
+# ── ICA por municipio de prestacion + datos del contador (2026-11-20) ──────────────────────────
+@pytest.mark.django_db
+def test_hoja2_reparte_el_ica_por_municipio_y_usa_la_pension_del_contador(empresa, sede):
+    from apps.empresa.models import DatoContadorF2593
+
+    _venta(sede, 21, "16431000", "0", fecha="2026-05-10T10:00:00Z")  # Bogota (sin municipio)
+    chia = _venta(sede, 22, "10090000", "0", fecha="2026-05-11T10:00:00Z")
+    Factura.objects.filter(pk=chia.pk).update(municipio_prestacion="25175")
+    DatoContadorF2593.objects.create(
+        empresa=empresa, anio=2026, periodo=3, aportes_pension=Decimal("1260654"), fuente="PILA"
+    )
+    # sin la tarifa de Chia el ICA no se calcula (no se adivina) y se avisa
+    b = borrador_f2593(2026, 3, Decimal("1.6"))
+    c = _casillas(b)
+    assert c[43]["valor"] is None and b["total_a_pagar"] is None
+    assert any("Falta la tarifa ICA de Chia" in a for a in b["avisos"])
+    assert c[45]["valor"] == "1261000" and "PILA" in c[45]["origen"]
+    # con la tarifa de Chia (dato del contador) se reparte: Bogota 16 por mil + Chia 7 por mil
+    DatoContadorF2593.objects.filter(anio=2026, periodo=3).update(tarifas_ica={"25175": "7"})
+    b = borrador_f2593(2026, 3, Decimal("1.6"))
+    c = {
+        x["casilla"]: x
+        for sec in b["secciones"]
+        if not sec["titulo"].startswith("Hoja 2")
+        for x in sec["casillas"]
+    }
+    assert c[42]["valor"] == "424000"  # 26.521.000 x 1,6 %
+    assert (
+        c[43]["valor"] == "334000"
+    )  # 16.431.000 x 16 por mil (263.000) + 10.090.000 x 7 por mil (71.000)
+    assert c[44]["valor"] == "90000"  # componente nacional...
+    assert c[56]["valor"] == "0"  # ...cubierto por la pension
+    assert (
+        c[84]["valor"] == "16431000" and c[90]["valor"] == "16431000"
+    )  # Bogota solo con lo de Bogota
+    hoja2 = next(s for s in b["secciones"] if s["titulo"].startswith("Hoja 2"))
+    assert any("Chia" in x["concepto"] and x["valor"] == "71000" for x in hoja2["casillas"])

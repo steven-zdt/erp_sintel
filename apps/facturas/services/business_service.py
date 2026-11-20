@@ -1597,6 +1597,15 @@ class FacturaBusinessService:
             # pero era codigo muerto (ese serializer nunca se usa para
             # escritura aqui, ver auditoria de F8). Resuelve UUID o PK
             # (mismo patron que UUIDOrPKRelatedField).
+            elif field == "municipio_prestacion":
+                val = str(val).strip() if val else ""
+                if val and not (len(val) == 5 and val.isdigit()):
+                    raise ValidationError(
+                        {
+                            "municipio_prestacion": "Codigo DANE del municipio: 5 digitos (p. ej. 25175 Chia)."
+                        }
+                    )
+
             elif field == "sede":
                 if val:
                     from apps.empresa.models import Sede

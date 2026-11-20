@@ -323,6 +323,15 @@ class Factura(BaseModel):
         blank=True,
         verbose_name=_("Otros impuestos del XML por esquema (no IVA)"),
     )
+    # Municipio donde se presto el servicio (codigo DANE/DIVIPOLA, p. ej. 25175 Chia, 25754 Soacha). Define a que
+    # municipio va el ICA de la venta en la hoja 2 del F-2593. Vacio = municipio de la empresa (comportamiento
+    # previo). Solo con soporte de quien conoce la prestacion: el ERP no lo deduce. 2026-11-20.
+    municipio_prestacion = models.CharField(
+        max_length=5,
+        blank=True,
+        default="",
+        verbose_name=_("Municipio de prestacion (codigo DANE)"),
+    )
     # PLAN_SSOT_PAGOS_FACTURACION.md, Fase 1: SSoT real de lo abonado (antes solo vivia en
     # CuentasPagar/Cartera, que sincronizaban `estado_pago` hacia aca sin el detalle numerico).
     # `saldo` NO se persiste -- se deriva de `total - valor_pagado` (property, mas abajo) para que
@@ -1313,6 +1322,7 @@ MANUAL_EDITABLE_FIELDS = [
     "cotizacion_uuid",
     "cotizacion_numero",
     "sede",  # [OSF Fase F11] antes solo informativa/reporting (DT-SEDE-02)
+    "municipio_prestacion",  # ICA por municipio en el F-2593 (2026-11-20)
 ]
 
 XML_IMMUTABLE_FIELDS = {

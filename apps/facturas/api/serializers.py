@@ -426,6 +426,7 @@ class FacturaDetailSerializer(serializers.ModelSerializer):
                 "modalidad_iva",
                 "aiu_base_gravable",
                 "modalidad_iva_info",
+                "municipio_prestacion",
             )
         )
         read_only_fields = (
@@ -632,6 +633,7 @@ class FacturaWriteSerializer(serializers.ModelSerializer):
             "payment_due_date",
             "cotizacion_uuid",
             "sede_nombre",
+            "municipio_prestacion",
         )
         read_only_fields = ("subtotal", "impuestos", "total")
 

@@ -55,6 +55,20 @@ def _q(valor: Decimal) -> Decimal:
     return Decimal(valor).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+# Municipios conocidos (codigo DANE -> nombre) para la hoja 2 del F-2593.
+MUNICIPIOS = {"11001": "Bogota, D.C.", "25175": "Chia", "25754": "Soacha"}
+
+
+def municipio_empresa() -> str:
+    """Codigo DANE del domicilio de la empresa segun el RUT cargado (por defecto Bogota, 11001)."""
+    Empresa = django_apps.get_model("empresa", "Empresa")
+    emp = Empresa.objects.only("datos_rut").first()
+    ubic = ((emp.datos_rut or {}) if emp else {}).get("ubicacion") or {}
+    depto = ((ubic.get("departamento") or {}).get("codigo") or "").strip()
+    mun = (ubic.get("codigo_municipio") or "").strip()
+    return f"{depto}{mun}" if len(depto) == 2 and len(mun) == 3 else "11001"
+
+
 def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dict[str, Any]:
     base = Factura.objects.filter(naturaleza=naturaleza, fecha_emision__date__range=(inicio, fin))
     validas = base.filter(
@@ -105,6 +119,13 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
     aiu["base_no_gravada"] = _q(aiu["base_contrato"] - aiu["base_gravable"])
     for k in ("base_contrato", "base_gravable", "iva"):
         aiu[k] = _q(aiu[k])
+    # Ingresos por municipio de prestacion (hoja 2 del F-2593): vacio = municipio de la empresa.
+    propio = municipio_empresa()
+    por_municipio: dict[str, Decimal] = {}
+    for f in validas.values("tipo", "subtotal", "municipio_prestacion"):
+        signo = Decimal("-1") if f["tipo"] == "NC" else Decimal("1")
+        cod = f["municipio_prestacion"] or propio
+        por_municipio[cod] = por_municipio.get(cod, CERO) + signo * (f["subtotal"] or CERO)
     por_revisar = list(
         validas.filter(modalidad_iva="REVISAR")
         .order_by("fecha_emision", "numero")
@@ -140,6 +161,7 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "otros_impuestos": _q(otros_impuestos),
         "por_tarifa": por_tarifa,
         "aiu": aiu,
+        "por_municipio": {k: _q(v) for k, v in sorted(por_municipio.items())},
         "modalidad_por_revisar": por_revisar,
         "diferencia_items": _q(iva_neto - iva_items),
         "no_cuadran": [

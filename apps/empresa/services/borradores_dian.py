@@ -21,7 +21,11 @@ from typing import Any
 from django.apps import apps as django_apps
 from django.db.models import Count, Sum
 
-from apps.empresa.services.liquidacion_dian import liquidacion_periodo
+from apps.empresa.services.liquidacion_dian import (
+    MUNICIPIOS,
+    liquidacion_periodo,
+    municipio_empresa,
+)
 
 CERO = Decimal("0")
 MIL = Decimal("1000")
@@ -300,6 +304,12 @@ def tarifa_ica_presentada() -> tuple[Decimal | None, Any]:
     return None, None
 
 
+def _dato_contador(anio: int, bimestre: int):
+    """Datos del contador registrados para el bimestre (DatoContadorF2593) o None."""
+    Dato = django_apps.get_model("empresa", "DatoContadorF2593")
+    return Dato.objects.filter(anio=anio, periodo=bimestre).order_by("-updated_at").first()
+
+
 def aportes_pension_sugeridos(anio: int, bimestre: int) -> dict[str, Any] | None:
     """Casilla 45 sugerida: % patronal de pension (plantilla de nomina activa) x salario basico del bimestre.
 
@@ -529,6 +539,7 @@ def borrador_f2593(
     saldo_favor_simple_anio_anterior: Decimal = CERO,
     saldo_favor_iva_anio_anterior: Decimal = CERO,
     iva_descontable: Decimal | None = None,
+    tarifas_ica: dict[str, Decimal] | None = None,
     _profundidad: int = 0,
 ) -> dict[str, Any]:
     """Borrador del F-2593 del bimestre, alineado con los seis F-2593 que SINTEL presento en 2025.
@@ -558,12 +569,65 @@ def borrador_f2593(
         if tarifa_ica_por_mil is not None
         else (ica_reportada if ica_reportada is not None else ica_presentada)
     )
+    # Datos del contador registrados para el bimestre (PILA, tarifas ICA por municipio): mandan sobre las
+    # sugerencias, pero no sobre lo que llega como parametro.
+    dato = _dato_contador(anio, bimestre)
+    pension_dato = dato.aportes_pension if dato and aportes_pension is None else None
+    if pension_dato is not None:
+        aportes_pension = pension_dato
     sug_pension = aportes_pension_sugeridos(anio, bimestre) if aportes_pension is None else None
     pension = (
         aportes_pension
         if aportes_pension is not None
         else (sug_pension["valor"] if sug_pension else CERO)
     )
+
+    # Hoja 2 por municipio: el ICA de cada venta va al municipio donde se presto el servicio.
+    tarifas = {**((dato.tarifas_ica if dato else {}) or {}), **(tarifas_ica or {})}
+    propio = municipio_empresa()
+    por_muni = liq["ventas"].get("por_municipio") or {}
+    hoja2 = None
+    if any(cod != propio for cod in por_muni):
+        hoja2 = []
+        completo = True
+        for cod, ing in por_muni.items():
+            ing_m = _mil(ing)
+            if cod == propio:
+                excl = _mil(
+                    ingresos_excluidos_ica
+                    if ingresos_excluidos_ica is not None
+                    else ingresos_no_constitutivos
+                )
+            else:
+                excl = CERO
+            grav = max(ing_m - excl, CERO)
+            t = tarifas.get(cod)
+            if t not in (None, ""):
+                t, fuente_t = Decimal(str(t)), "dato del contador"
+            elif cod == propio and tarifa_ica is not None:
+                t, fuente_t = Decimal(str(tarifa_ica)), "tarifa del ano"
+            else:
+                t, fuente_t = None, "FALTA: verla en MUISCA al agregar el municipio"
+            imp = _mil(grav * t / MIL) if t is not None else None
+            completo = completo and imp is not None
+            hoja2.append(
+                {
+                    "codigo": cod,
+                    "municipio": MUNICIPIOS.get(cod, cod),
+                    "ingresos": ing_m,
+                    "excluidos": excl,
+                    "gravables": grav,
+                    "tarifa": t,
+                    "fuente_tarifa": fuente_t,
+                    "impuesto": imp,
+                }
+            )
+        if componente_ica is None:
+            componente_ica = sum((h["impuesto"] for h in hoja2), CERO) if completo else None
+        # sin todas las tarifas no se calcula el ICA (ni lo que depende de el): no se adivina
+        tarifa_ica_entrada = None
+    else:
+        tarifa_ica_entrada = tarifa_ica
 
     p_anio, p_bim = (anio, bimestre - 1) if bimestre > 1 else (anio - 1, 6)
     previo = _f2593_cargado(p_anio, p_bim)
@@ -586,7 +650,7 @@ def borrador_f2593(
         "ingresos_no_constitutivos": ingresos_no_constitutivos,
         "ingresos_excluidos_ica": ingresos_excluidos_ica,
         "tarifa": tarifa,
-        "tarifa_ica_por_mil": tarifa_ica,
+        "tarifa_ica_por_mil": tarifa_ica_entrada,
         "componente_ica": componente_ica,
         "aportes_pension": pension,
         "excedente_aportes_anterior": vp.get("exceso_aportes_pension"),
@@ -604,6 +668,11 @@ def borrador_f2593(
         "pagos_anteriores_iva": CERO,
     }
     casillas = calcular_f2593(entradas)
+    if hoja2:
+        fila_propia = next((h for h in hoja2 if h["codigo"] == propio), None)
+        casillas[84] = fila_propia["ingresos"] if fila_propia else CERO
+        casillas[88] = fila_propia["excluidos"] if fila_propia else CERO
+        casillas[90] = fila_propia["gravables"] if fila_propia else CERO
 
     sin_anterior = "Sin F-2593 del bimestre anterior (ni presentado ni calculable): 0"
     if tarifa_simple is not None:
@@ -619,7 +688,13 @@ def borrador_f2593(
             "Falta: los ingresos caen en un tramo no visto en un F-2593 presentado (o el ano no tiene UVT "
             "registrada); la tarifa la define el contador"
         )
-    if componente_ica is not None:
+    if hoja2:
+        origen_43 = (
+            "Suma del ICA de la hoja 2 por municipio (cada venta en el municipio donde se presto el servicio)"
+            if casillas[43] is not None
+            else "Falta la tarifa ICA de algun municipio de la hoja 2: verla en MUISCA al agregarlo"
+        )
+    elif componente_ica is not None:
         origen_43 = "Dato del contador"
     elif tarifa_ica_por_mil is not None:
         origen_43 = f"90 x {tarifa_ica_por_mil} por mil (dato del contador)"
@@ -635,7 +710,11 @@ def borrador_f2593(
         )
     else:
         origen_43 = "Falta la tarifa ICA (por mil): la define el contador"
-    if aportes_pension is not None:
+    if pension_dato is not None:
+        origen_45 = (
+            f"Dato del contador registrado para el bimestre (PILA del empleador): {dato.fuente}"
+        )
+    elif aportes_pension is not None:
         origen_45 = (
             "Dato del contador (aportes del empleador pagados en el bimestre, segun la PILA)"
         )
@@ -693,6 +772,13 @@ def borrador_f2593(
         ),
         90: "84 - 88",
     }
+    if hoja2:
+        origen[84] = (
+            f"Ingresos prestados en {MUNICIPIOS.get(propio, propio)} (municipio de la empresa)"
+        )
+        origen[90] = (
+            "84 - 88 del municipio de la empresa (los demas municipios van en su propia hoja 2)"
+        )
     secciones = [
         {
             "titulo": titulo,
@@ -717,7 +803,53 @@ def borrador_f2593(
     if all(casillas[n] is not None for n in (76, 77, 78, 79)):
         total = casillas[76] + casillas[77] + casillas[78] + casillas[79]
 
+    if hoja2:
+        filas_h2 = []
+        for h in hoja2:
+            nombre = h["municipio"]
+            filas_h2 += [
+                {
+                    "casilla": 84,
+                    "concepto": f"{nombre}: ingresos brutos bimestrales en este municipio",
+                    "valor": _texto(h["ingresos"]),
+                    "origen": "ERP: ventas con municipio de prestacion "
+                    + h["codigo"]
+                    + (" (vacio = municipio de la empresa)" if h["codigo"] == propio else ""),
+                },
+                {
+                    "casilla": 90,
+                    "concepto": f"{nombre}: total ingresos gravables en este municipio",
+                    "valor": _texto(h["gravables"]),
+                    "origen": "84 - exclusiones (85 a 89)",
+                },
+                {
+                    "casilla": 93,
+                    "concepto": f"{nombre}: tarifa (por mil)",
+                    "valor": None if h["tarifa"] is None else f"{h['tarifa']}",
+                    "origen": h["fuente_tarifa"],
+                },
+                {
+                    "casilla": 94,
+                    "concepto": f"{nombre}: impuesto",
+                    "valor": _texto(h["impuesto"]),
+                    "origen": "90 x 93 / 1000",
+                },
+            ]
+        secciones.append({"titulo": "Hoja 2: ICA por municipio o distrito", "casillas": filas_h2})
+
     avisos = [AVISO_NO_PRESENTA, AVISO_REDONDEO]
+    if hoja2:
+        faltan = [h["municipio"] for h in hoja2 if h["tarifa"] is None]
+        avisos.append(
+            "El ICA se reparte por municipio de prestacion: "
+            + ", ".join(f"{h['municipio']} {_pesos(h['ingresos'])}" for h in hoja2)
+            + ". En MUISCA, agregue cada municipio en la hoja 2 («Agregue Municipio») con sus ingresos."
+        )
+        if faltan:
+            avisos.append(
+                f"Falta la tarifa ICA de {', '.join(faltan)}: MUISCA la muestra al agregar el municipio (casilla 93); "
+                "registrela en los datos del contador del bimestre para completar el borrador."
+            )
     if casillas[36] is None:
         avisos.append(
             "Sin tarifa SIMPLE no se calculan el anticipo ni las casillas que dependen de el: los ingresos del "

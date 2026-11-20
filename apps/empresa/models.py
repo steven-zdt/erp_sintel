@@ -433,7 +433,9 @@ class DeclaracionDian(BaseModel):
     FORMULARIO_CHOICES = [(FORMULARIO_F2593, _("F-2593 Anticipo bimestral del Regimen Simple"))]
 
     uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
-    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="declaraciones_dian")
+    empresa = models.ForeignKey(
+        Empresa, on_delete=models.CASCADE, related_name="declaraciones_dian"
+    )
     formulario = models.CharField(max_length=10, choices=FORMULARIO_CHOICES, db_index=True)
     anio = models.PositiveSmallIntegerField(db_index=True)
     periodo = models.PositiveSmallIntegerField(help_text=_("Bimestre (1 a 6) para el F-2593"))
@@ -441,7 +443,11 @@ class DeclaracionDian(BaseModel):
     recibo_490 = models.CharField(max_length=20, blank=True, default="")
     fecha_pago = models.DateField(null=True, blank=True)
     tarifa = models.DecimalField(
-        max_digits=5, decimal_places=2, null=True, blank=True, help_text=_("Tarifa SIMPLE consolidada (%)")
+        max_digits=5,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Tarifa SIMPLE consolidada (%)"),
     )
     ingresos_brutos = models.DecimalField(max_digits=16, decimal_places=2, default=0)
     anticipo_simple = models.DecimalField(max_digits=16, decimal_places=2, default=0)
@@ -476,3 +482,34 @@ class DeclaracionDian(BaseModel):
 
     def __str__(self):
         return f"{self.formulario} {self.anio}-P{self.periodo} ({self.numero_formulario})"
+
+
+class DatoContadorF2593(BaseModel):
+    """Datos que el ERP no puede deducir para el borrador del F-2593 de un bimestre, con su fuente (2026-11-20).
+
+    - `aportes_pension`: casilla 45, aportes a pension A CARGO DEL EMPLEADOR pagados en el bimestre segun la PILA
+      (la nomina del ERP no sabe quien cotiza).
+    - `tarifas_ica`: {codigo DANE del municipio: tarifa consolidada por mil} para la hoja 2 (la que MUISCA trae o
+      la que informa el contribuyente). Bogota se toma de la tarifa del ano si no se informa.
+    El borrador los usa cuando no llegan como parametro; nunca se rellenan solos.
+    """
+
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="datos_f2593")
+    anio = models.PositiveSmallIntegerField()
+    periodo = models.PositiveSmallIntegerField(help_text=_("Bimestre (1 a 6)"))
+    aportes_pension = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    tarifas_ica = models.JSONField(default=dict, blank=True)
+    fuente = models.CharField(max_length=200)
+    nota = models.TextField(blank=True, default="")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Dato del contador para el F-2593")
+        verbose_name_plural = _("Datos del contador para el F-2593")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["empresa", "anio", "periodo"], name="unique_dato_contador_f2593"
+            )
+        ]
+
+    def __str__(self):
+        return f"F-2593 {self.anio}-B{self.periodo}: datos del contador"

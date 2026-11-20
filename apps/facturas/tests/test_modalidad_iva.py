@@ -243,3 +243,15 @@ def test_clasificar_guarda_el_iva_del_xml_aun_confirmada_a_mano(empresa):
     ModalidadIvaService.clasificar(f, ubl_xml=XML_CON_BOLSA)
     f.refresh_from_db()
     assert f.iva_xml == Decimal("5071.23")
+
+
+@pytest.mark.django_db
+def test_municipio_prestacion_se_edita_por_api_con_codigo_dane(api_admin, empresa):
+    f = _factura("1000000", "190000", numero="FMOD-MUN")
+    url = f"{FACTURAS}{f.uuid}/"
+    r = api_admin.patch(url, {"municipio_prestacion": "25175"}, format="json")
+    assert r.status_code == 200, r.content
+    f.refresh_from_db()
+    assert f.municipio_prestacion == "25175"
+    r = api_admin.patch(url, {"municipio_prestacion": "Chia"}, format="json")
+    assert 400 <= r.status_code < 500

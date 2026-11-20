@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Area, Empresa, MailInboxConfig, Sede
+from .models import Area, DatoContadorF2593, Empresa, MailInboxConfig, Sede
 
 
 @admin.register(Empresa)
@@ -57,3 +57,10 @@ class MailInboxConfigAdmin(admin.ModelAdmin):
     search_fields = ["nombre", "email_address", "imap_host"]
     exclude = ["imap_password", "smtp_password"]
     readonly_fields = ["uuid", "created_at", "updated_at"]
+
+
+@admin.register(DatoContadorF2593)
+class DatoContadorF2593Admin(admin.ModelAdmin):
+    list_display = ("anio", "periodo", "aportes_pension", "tarifas_ica", "fuente", "updated_at")
+    list_filter = ("anio",)
+    ordering = ("-anio", "-periodo")
