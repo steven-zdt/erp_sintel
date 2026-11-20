@@ -156,6 +156,42 @@ def run(ctx):
         r.text[:200],
     )
 
+    # ---- 3b. Cascada (2026-11-20): Contabilidad y DIAN ven la modalidad ----
+    hoy = dt.date.today()
+    if f_rev is not None and f_rev.estado == "ACEPTADA":
+        r = api("GET", "/api/v1/contabilidad/pendientes/", admin)
+        datos = _json(r)
+        filas = datos.get("results", datos) if isinstance(datos, dict) else datos
+        por_num = {x.get("numero"): x for x in (filas or []) if isinstance(x, dict)}
+        fila_rev = por_num.get(num_rev) or {}
+        chk(
+            "Por contabilizar: la REVISAR aparece bloqueada por la modalidad",
+            r.status_code == 200 and "modalidad del IVA" in (fila_rev.get("bloqueo") or ""),
+            str(fila_rev)[:200],
+        )
+        chk(
+            "Por contabilizar: la AIU no esta bloqueada",
+            (por_num.get(num_aiu) or {}).get("bloqueo", "") == "",
+            str(por_num.get(num_aiu))[:200],
+        )
+        r = api(
+            "GET",
+            f"/api/v1/empresas/liquidacion-periodo/?fecha_inicio={hoy.replace(day=1)}&fecha_fin={hoy}",
+            admin,
+        )
+        ventas = _json(r).get("ventas") or {}
+        chk(
+            "Liquidacion DIAN: separa el contrato AIU y lista la REVISAR",
+            r.status_code == 200
+            and num_aiu in ((ventas.get("aiu") or {}).get("numeros") or [])
+            and num_rev in (ventas.get("modalidad_por_revisar") or []),
+            str({k: ventas.get(k) for k in ("aiu", "modalidad_por_revisar")})[:300],
+        )
+    else:
+        print(
+            f"   la factura subida no quedo ACEPTADA ({getattr(f_rev, 'estado', None)}): se omite la cascada"
+        )
+
     # ---- 4. Confirmar con soporte ----
     if f_rev is not None:
         url = f"{FAC}{f_rev.uuid}/confirmar-modalidad-iva/"
