@@ -94,6 +94,11 @@ TRAMOS_SIMPLE_BIMESTRAL = (
 )
 # UVT por ano gravable: Res. DIAN 000193 de 2024 (2025) y 000238 de 2025 (2026).
 UVT_POR_ANIO = {2025: Decimal("49799"), 2026: Decimal("52374")}
+# Tarifa ICA consolidada (por mil) que el municipio reporto a la DIAN para el ano, por actividad: MUISCA la aplica
+# en la hoja 2 del F-2593 (casilla 93) y NO deja cambiarla ("107. Aplicacion de tarifa reportada por el municipio").
+# 2026: CIIU 8020 en Bogota = 16 por mil, leida del F-2593 v6 de SINTEL 2026 B1 (2026-11-20). En 2025 se
+# declararon 12 por mil (tarifa del F-2593 presentado). Se actualiza CADA ANO, como la UVT.
+TARIFA_ICA_REPORTADA_POR_ANIO = {2026: Decimal("16")}
 # Los arrastres (46, 51, 69) se calculan hacia atras hasta el ultimo F-2593 presentado, como maximo un ano.
 MAX_ENCADENADO = 6
 ANIO_MIN_ENCADENADO = min(UVT_POR_ANIO)
@@ -542,10 +547,17 @@ def borrador_f2593(
         if tarifa_simple is not None
         else (sug_tarifa["tarifa"] if sug_tarifa else None)
     )
+    ica_reportada = TARIFA_ICA_REPORTADA_POR_ANIO.get(anio) if tarifa_ica_por_mil is None else None
     ica_presentada, dec_ica = (
-        tarifa_ica_presentada() if tarifa_ica_por_mil is None else (None, None)
+        tarifa_ica_presentada()
+        if tarifa_ica_por_mil is None and ica_reportada is None
+        else (None, None)
     )
-    tarifa_ica = tarifa_ica_por_mil if tarifa_ica_por_mil is not None else ica_presentada
+    tarifa_ica = (
+        tarifa_ica_por_mil
+        if tarifa_ica_por_mil is not None
+        else (ica_reportada if ica_reportada is not None else ica_presentada)
+    )
     sug_pension = aportes_pension_sugeridos(anio, bimestre) if aportes_pension is None else None
     pension = (
         aportes_pension
@@ -611,6 +623,11 @@ def borrador_f2593(
         origen_43 = "Dato del contador"
     elif tarifa_ica_por_mil is not None:
         origen_43 = f"90 x {tarifa_ica_por_mil} por mil (dato del contador)"
+    elif ica_reportada is not None:
+        origen_43 = (
+            f"90 x {ica_reportada} por mil: la tarifa que el municipio reporto a la DIAN para {anio} (CIIU 8020, "
+            "Bogota); MUISCA la aplica en la hoja 2 y no deja cambiarla"
+        )
     elif ica_presentada is not None:
         origen_43 = (
             f"90 x {ica_presentada} por mil: la tarifa del F-2593 {dec_ica.anio} bimestre {dec_ica.periodo} "
@@ -714,7 +731,8 @@ def borrador_f2593(
     if casillas[43] is None:
         avisos.append(
             "Sin tarifa ICA (por mil) no se calculan el componente ICA ni las casillas que dependen de el "
-            "(44, 47 a 49, 53, 56, 57, 76, 77). En los seis F-2593 de 2025 se declaro 12 por mil (CIIU 8020, Bogota)."
+            "(44, 47 a 49, 53, 56, 57, 76, 77). En los seis F-2593 de 2025 se declaro 12 por mil y en 2026 MUISCA "
+            "aplica 16 por mil (CIIU 8020, Bogota)."
         )
     elif casillas[42] is not None and casillas[43] > casillas[42]:
         avisos.append(
@@ -804,7 +822,11 @@ def borrador_f2593(
                 if sug_tarifa
                 else None
             ),
-            "tarifa_ica_por_mil": f"{ica_presentada}" if ica_presentada is not None else None,
+            "tarifa_ica_por_mil": (
+                f"{ica_reportada}"
+                if ica_reportada is not None
+                else (f"{ica_presentada}" if ica_presentada is not None else None)
+            ),
             "aportes_pension": _texto(sug_pension["valor"]) if sug_pension else None,
         },
         "palancas": palancas,

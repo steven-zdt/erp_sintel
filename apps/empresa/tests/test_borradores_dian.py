@@ -212,7 +212,9 @@ def test_bimestre_1_toma_el_bimestre_6_del_anio_anterior(empresa):
 
 
 @pytest.mark.django_db
-def test_sin_formulario_anterior_avisa_y_deja_arrastres_en_cero(empresa):
+def test_sin_formulario_anterior_avisa_y_deja_arrastres_en_cero(empresa, monkeypatch):
+    # sin tarifa ICA del ano ni F-2593 presentado: el ICA no se adivina
+    monkeypatch.setattr(borradores_dian, "TARIFA_ICA_REPORTADA_POR_ANIO", {})
     b = borrador_f2593(2026, 4, Decimal("2"))
     c = _casillas(b)
     assert c[46]["valor"] == "0" and c[69]["valor"] == "0"
@@ -472,7 +474,8 @@ def test_arrastre_calculado_si_falta_el_bimestre_anterior(empresa):
     c = _casillas(b)
     assert b["arrastres"]["fuente"] == "CALCULADO"
     assert c[46]["valor"] == "7136000" and "CALCULADO" in c[46]["origen"]
-    assert c[36]["valor"] == "1.6" and c[43]["origen"].startswith("90 x 12 por mil")
+    # 2026: la tarifa ICA es la que Bogota reporto a la DIAN (16 por mil), no la del ultimo F-2593 de 2025 (12)
+    assert c[36]["valor"] == "1.6" and c[43]["origen"].startswith("90 x 16 por mil")
     assert "_arrastres_valores" not in b
 
 
@@ -538,3 +541,19 @@ def test_api_liquidacion_periodo_trae_el_f2593_del_bimestre(api_admin, api_visor
         api_visor.get(url, {"fecha_inicio": "2026-05-01", "fecha_fin": "2026-06-30"}).status_code
         == 403
     )
+
+
+@pytest.mark.django_db
+def test_ica_2026_usa_la_tarifa_reportada_por_bogota(empresa, sede):
+    """2026 B1 de SINTEL en MUISCA: CIIU 8020 en Bogota = 16 por mil -> ICA 254.000 sobre 15.870.000."""
+    d = _declaracion(empresa, 2025, 6, {"exceso_aportes_pension": "0.00", "excedente_iva": "0.00"})
+    d.detalle = {"ica": {"tarifa_por_mil": "12"}}
+    d.save()
+    _venta(sede, 9, "15870000", "2326000", fecha="2026-01-20T10:00:00Z")
+    c = _casillas(borrador_f2593(2026, 1))
+    assert c[43]["valor"] == "254000"  # = MUISCA casilla 95/43
+    assert c[44]["valor"] == "0"  # el ICA es todo el anticipo al 1,6 %
+    assert "reporto a la DIAN para 2026" in c[43]["origen"]
+    # el contador sigue mandando sobre la tarifa del ano
+    c2 = _casillas(borrador_f2593(2026, 1, tarifa_ica_por_mil=Decimal("12")))
+    assert c2[43]["valor"] == "190000"

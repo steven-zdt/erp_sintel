@@ -93,8 +93,10 @@ w(
 )
 n += 1
 w(
-    f"{n}. **ICA (43/76) a 12 por mil** (CIIU 8020, Bogota, la tarifa del ultimo F-2593 presentado): confirmar; excluir "
-    "en la casilla 88 con soporte los ingresos no gravados en Bogota."
+    f"{n}. **ICA (43/76) a 16 por mil** (CIIU 8020, Bogota): es la tarifa que Bogota reporto a la DIAN para {anio}; "
+    "MUISCA la aplica en la hoja 2 y no deja cambiarla (en 2025 se declararon 12 por mil). Con ella el ICA es todo "
+    "el anticipo al 1,6 %: el componente nacional queda en 0. Excluir en la casilla 88 con soporte los ingresos no "
+    "gravados en Bogota."
 )
 n += 1
 w(
@@ -142,6 +144,11 @@ w(
     "- Corregido hoy en el modulo DIAN: una factura anulada por su nota credito ahora cuenta en su periodo (antes se "
     "excluia y su nota se restaba igual, dos veces). Subio el IVA a pagar de B2 y B4 (FST360/NC137 y FST379/NC139) "
     "y el descontable de B2-B4 (5 compras anuladas)."
+)
+w(
+    "- Verificado en MUISCA (B1 guardado como borrador, formulario 25936616636374): la tarifa ICA de 2026 es 16 por "
+    "mil y la casilla 46 (excedente de pension del ano anterior) viene bloqueada en 0. MUISCA no deja crear el B2 "
+    "hasta presentar el B1, ni el B3 sin el B2: se presentan en cadena."
 )
 w(
     "- Corregido hoy: la casilla 67 tomaba como IVA todos los impuestos de la cabecera de la factura de compra, "
