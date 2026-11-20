@@ -151,7 +151,8 @@
         i.setAttribute('aria-hidden', 'true');
         btn.append(i, d.createTextNode('Calcular'));
         btn.setAttribute('aria-label', 'Calcular el borrador del F-2593 ' + b.etiqueta);
-        btn.addEventListener('click', () => w.Sintel.Empresa.DianBorradores.calcularF2593(b.anio, b.bimestre, h.ultima_tarifa));
+        // Sin tarifa: el ERP la sugiere por los ingresos reales del bimestre (nunca la heredada de otro formulario).
+        btn.addEventListener('click', () => w.Sintel.Empresa.DianBorradores.calcularF2593(b.anio, b.bimestre));
         acc.appendChild(btn);
       }
       tr.appendChild(acc);
@@ -162,9 +163,8 @@
     caja.appendChild(wrap);
     if (pendientes) {
       caja.appendChild(el('p', 'erp-dian__hint mb-0',
-        '«Calcular» arma el borrador casilla por casilla' +
-        (h.ultima_tarifa ? ' con la última tarifa declarada (' + h.ultima_tarifa + ' %; confírmela con el contador)' : '') +
-        '. Se presenta en MUISCA y después se carga el PDF en «Declaraciones presentadas» para que quede como presentado.'));
+        '«Calcular» arma el borrador casilla por casilla con los datos del ERP del bimestre (la tarifa Simple ' +
+        'la sugiere el ERP por los ingresos reales; confírmela con el contador). Se presenta en MUISCA y después se carga el PDF en «Declaraciones presentadas» para que quede como presentado.'));
     }
     tarjeta.appendChild(caja);
   }

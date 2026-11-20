@@ -494,6 +494,7 @@ class DatoContadorF2593(BaseModel):
     El borrador los usa cuando no llegan como parametro; nunca se rellenan solos.
     """
 
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
     empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="datos_f2593")
     anio = models.PositiveSmallIntegerField()
     periodo = models.PositiveSmallIntegerField(help_text=_("Bimestre (1 a 6)"))

@@ -145,7 +145,7 @@
             <option value="4">4 (jul-ago)</option><option value="5">5 (sep-oct)</option><option value="6">6 (nov-dic)</option>
           </select>
           <label class="form-label mb-0" for="dian-bor-tarifa">Tarifa Simple %</label>
-          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-tarifa" min="0" max="100" step="0.01" placeholder="del contador" data-dian-bor-tarifa>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-tarifa" min="0" max="100" step="0.01" placeholder="sugerida" data-dian-bor-tarifa>
           <label class="form-label mb-0" for="dian-bor-ica">Tarifa ICA (por mil)</label>
           <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-ica" min="0" max="100" step="0.001" placeholder="del contador" data-dian-bor-ica>
         </div>
@@ -158,6 +158,16 @@
           <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-descontable" min="0" step="1" placeholder="el del ERP" data-dian-bor-descontable>
           <button type="button" class="btn btn-sm btn-primary" data-dian-bor-generar><i class="bi bi-file-earmark-text me-1"></i>Generar borrador</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-dian-bor-copiar disabled><i class="bi bi-clipboard me-1"></i>Copiar</button>
+        </div>
+        <div class="erp-dian__filtros flex-wrap border-top pt-2 mt-1" data-dian-bor-datos>
+          <span class="form-label mb-0 small text-muted">Datos del contador del bimestre (se guardan y el borrador los usa):</span>
+          <label class="form-label mb-0" for="dian-bor-dato-pila">Pensión del empleador (PILA)</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-bor-dato-pila" min="0" step="1" placeholder="sin registrar" data-dian-bor-dato-pila>
+          <label class="form-label mb-0" for="dian-bor-dato-tarifas">Tarifas ICA por municipio</label>
+          <input type="text" class="form-control form-control-sm w-auto" id="dian-bor-dato-tarifas" placeholder="25175=7, 25754=9.5" data-dian-bor-dato-tarifas>
+          <label class="form-label mb-0" for="dian-bor-dato-fuente">Fuente</label>
+          <input type="text" class="form-control form-control-sm w-auto" id="dian-bor-dato-fuente" maxlength="200" placeholder="PILA de mayo, MUISCA…" data-dian-bor-dato-fuente>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-dian-bor-dato-guardar><i class="bi bi-save me-1"></i>Guardar datos</button>
         </div>
         <div class="erp-dian__estado d-none" data-dian-bor-estado role="status" aria-live="polite"></div>
         <div data-dian-bor-resultado></div>

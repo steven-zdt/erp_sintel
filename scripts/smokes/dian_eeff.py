@@ -105,3 +105,40 @@ def run(ctx):
                 r.status_code == 200 and len(r.content) > 1000,
                 f"{r.status_code}",
             )
+
+    # ------------------------------------------- datos del contador F-2593 (2026-11-20)
+    DATOS = "/api/v1/empresas/datos-f2593/"
+
+    def _limpiar_datos():
+        from django.apps import apps as django_apps
+
+        django_apps.get_model("empresa", "DatoContadorF2593").objects.filter(anio=2099).delete()
+
+    ctx.cleanup(_limpiar_datos)
+    _limpiar_datos()
+    cuerpo = {
+        "anio": 2099,
+        "periodo": 2,
+        "aportes_pension": "1260654",
+        "tarifas_ica": {"25175": "7"},
+        "fuente": "smoke",
+    }
+    r = api("POST", DATOS, ctx.admin, json=cuerpo)
+    chk("datos-f2593 ADMIN crea -> 201", r.status_code == 201, r.text[:200])
+    uid = _json(r).get("uuid")
+    chk(
+        "datos-f2593 OPERADOR lista -> 200",
+        api("GET", DATOS + "?anio=2099", ctx.operador).status_code == 200,
+    )
+    chk(
+        "datos-f2593 OPERADOR crea -> 403",
+        api("POST", DATOS, ctx.operador, json=cuerpo).status_code == 403,
+    )
+    chk("datos-f2593 VISOR -> 403", api("GET", DATOS, ctx.visor).status_code == 403)
+    if uid:
+        r = api("PATCH", f"{DATOS}{uid}/", ctx.admin, json={"tarifas_ica": {"25175": "Chia"}})
+        chk("datos-f2593 tarifa invalida -> 4xx", 400 <= r.status_code < 500, str(r.status_code))
+        chk(
+            "datos-f2593 ADMIN borra -> 204",
+            api("DELETE", f"{DATOS}{uid}/", ctx.admin).status_code == 204,
+        )

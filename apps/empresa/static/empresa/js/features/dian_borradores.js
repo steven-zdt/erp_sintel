@@ -10,6 +10,7 @@
 
   const API_F2593 = '/api/v1/empresas/borrador-f2593/';
   const API_F350 = '/api/v1/empresas/borrador-f350/';
+  const API_DATOS = '/api/v1/empresas/datos-f2593/';
 
   function el(tag, clase, texto) {
     const n = d.createElement(tag);
@@ -62,7 +63,8 @@
 
   function avisos(lista) {
     const ul = el('ul', 'erp-dian__lista-simple');
-    (lista || []).forEach((a) => ul.appendChild(el('li', null, a)));
+    // Los bloqueos (lo que impide presentar) van primero y resaltados.
+    (lista || []).forEach((a) => ul.appendChild(el('li', a.startsWith('BLOQUEO:') ? 'text-danger fw-semibold' : null, a)));
     return ul;
   }
 
@@ -118,8 +120,8 @@
     const anio = q(raiz, 'bor-anio').value;
     const tarifa = q(raiz, 'bor-tarifa').value;
     if (!/^\d{4}$/.test(anio)) { estado(raiz, 'bor-estado', 'error', 'Indica el año (AAAA).'); return; }
-    if (tarifa === '') { estado(raiz, 'bor-estado', 'error', 'Indica la tarifa del Simple: la define el contador.'); return; }
-    const p = new URLSearchParams({ anio, bimestre: q(raiz, 'bor-bimestre').value, tarifa_simple: tarifa });
+    const p = new URLSearchParams({ anio, bimestre: q(raiz, 'bor-bimestre').value });
+    if (tarifa !== '') p.set('tarifa_simple', tarifa);
     [['bor-ica', 'tarifa_ica_por_mil'], ['bor-noconst', 'ingresos_no_constitutivos'],
       ['bor-pension', 'aportes_pension'], ['bor-descontable', 'iva_descontable']].forEach(([rol, param]) => {
       const v = q(raiz, rol).value;
@@ -133,6 +135,56 @@
     raiz._borradorF2593 = r.data;
     pintarF2593(raiz, r.data);
     q(raiz, 'bor-copiar').disabled = false;
+  }
+
+  // ------------------------------------------------------------- datos del contador
+  const tarifasATexto = (t) => Object.entries(t || {}).map(([k, v]) => k + '=' + v).join(', ');
+  function textoATarifas(texto) {
+    const t = {};
+    (texto || '').split(',').map((s) => s.trim()).filter(Boolean).forEach((par) => {
+      const [k, v] = par.split('=').map((s) => (s || '').trim());
+      if (k) t[k] = v;
+    });
+    return t;
+  }
+
+  async function cargarDatos(raiz) {
+    const anio = q(raiz, 'bor-anio').value;
+    const bim = Number(q(raiz, 'bor-bimestre').value);
+    raiz._datoF2593 = null;
+    q(raiz, 'bor-dato-pila').value = '';
+    q(raiz, 'bor-dato-tarifas').value = '';
+    q(raiz, 'bor-dato-fuente').value = '';
+    if (!/^\d{4}$/.test(anio)) return;
+    const r = await w.Sintel.Core.Http.request('GET', API_DATOS + '?anio=' + anio);
+    if (!r.ok) return;
+    const lista = Array.isArray(r.data) ? r.data : (r.data.results || []);
+    const dato = lista.find((x) => Number(x.periodo) === bim);
+    if (!dato) return;
+    raiz._datoF2593 = dato;
+    q(raiz, 'bor-dato-pila').value = dato.aportes_pension === null ? '' : String(Math.round(Number(dato.aportes_pension)));
+    q(raiz, 'bor-dato-tarifas').value = tarifasATexto(dato.tarifas_ica);
+    q(raiz, 'bor-dato-fuente').value = dato.fuente || '';
+  }
+
+  async function guardarDatos(raiz) {
+    const fuente = q(raiz, 'bor-dato-fuente').value.trim();
+    if (!fuente) { estado(raiz, 'bor-estado', 'error', 'Indica la fuente de los datos (PILA, MUISCA…).'); return; }
+    const pila = q(raiz, 'bor-dato-pila').value;
+    const cuerpo = {
+      anio: Number(q(raiz, 'bor-anio').value),
+      periodo: Number(q(raiz, 'bor-bimestre').value),
+      aportes_pension: pila === '' ? null : pila,
+      tarifas_ica: textoATarifas(q(raiz, 'bor-dato-tarifas').value),
+      fuente,
+    };
+    const dato = raiz._datoF2593;
+    const r = dato
+      ? await w.Sintel.Core.Http.request('PATCH', API_DATOS + dato.uuid + '/', cuerpo)
+      : await w.Sintel.Core.Http.request('POST', API_DATOS, cuerpo);
+    if (!r.ok) { estado(raiz, 'bor-estado', 'error', mensajeError(r)); return; }
+    raiz._datoF2593 = r.data;
+    estado(raiz, 'bor-estado', 'ok', 'Datos del contador guardados. Genera el borrador para verlos aplicados.');
   }
 
   // ------------------------------------------------------------------ F-350
@@ -192,6 +244,10 @@
     q(raiz, 'bor-bimestre').value = String(u.numero);
     q(raiz, 'b350-periodo').value = mesAnterior();
     q(raiz, 'bor-generar').addEventListener('click', () => generarF2593(raiz));
+    q(raiz, 'bor-dato-guardar').addEventListener('click', () => guardarDatos(raiz));
+    q(raiz, 'bor-anio').addEventListener('change', () => cargarDatos(raiz));
+    q(raiz, 'bor-bimestre').addEventListener('change', () => cargarDatos(raiz));
+    cargarDatos(raiz);
     q(raiz, 'bor-copiar').addEventListener('click', () => copiar(raiz, 'bor-estado', textoF2593(raiz._borradorF2593)));
     q(raiz, 'b350-generar').addEventListener('click', () => generarF350(raiz));
     q(raiz, 'b350-copiar').addEventListener('click', () => copiar(raiz, 'b350-estado', textoF350(raiz._borradorF350)));
@@ -209,7 +265,8 @@
     iniciar();
     q(raiz, 'bor-anio').value = String(anio);
     q(raiz, 'bor-bimestre').value = String(bimestre);
-    if (tarifa && q(raiz, 'bor-tarifa').value === '') q(raiz, 'bor-tarifa').value = tarifa;
+    q(raiz, 'bor-tarifa').value = tarifa ? String(tarifa) : '';  // vacio = la sugiere el ERP por los ingresos reales
+    cargarDatos(raiz);
     w.bootstrap.Tab.getOrCreateInstance(pestana).show();
     raiz.scrollIntoView({ behavior: 'smooth', block: 'start' });
     generarF2593(raiz);
