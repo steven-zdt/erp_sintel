@@ -37,3 +37,6 @@ RUT*.pdf
 respaldos_bd/
 
 .ui_intercambio/
+
+# F-2593 reales presentados (insumo local de apps/empresa/tests/test_borradores_dian.py; no versionar)
+For_simple/

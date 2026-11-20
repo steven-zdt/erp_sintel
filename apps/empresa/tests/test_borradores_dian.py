@@ -13,12 +13,14 @@ import pytest
 
 from apps.contabilidad.services.selectors import persona_por_nit, retenciones_declaracion_selector
 from apps.empresa.models import DeclaracionDian, Sede
+from apps.empresa.services import borradores_dian
 from apps.empresa.services.borradores_dian import (
     _mil,
     borrador_f350,
     borrador_f2593,
     calcular_f2593,
     rango_bimestre,
+    tarifa_sugerida,
 )
 from apps.facturas.models import Factura
 from services.declaraciones_dian import leer_f2593
@@ -344,10 +346,195 @@ def test_api_permisos_y_validacion(api_admin, api_operador, api_visor):
     params = {"anio": 2026, "bimestre": 3, "tarifa_simple": "2"}
     assert api_visor.get(URL_F2593, params).status_code == 403
     assert api_operador.get(URL_F2593, params).status_code == 200
+    # Sin tarifa ya no se rechaza: se sugiere la del tramo de ingresos en UVT (rotulada, la confirma el contador).
     sin_tarifa = api_admin.get(URL_F2593, {"anio": 2026, "bimestre": 3})
-    assert sin_tarifa.status_code in (400, 422)
-    assert "tarifa del Simple" in str(sin_tarifa.data)
+    assert sin_tarifa.status_code == 200
+    c36 = _casillas(sin_tarifa.data)[36]
+    assert c36["valor"] == "1.6" and c36["origen"].startswith("Sugerida")
     assert api_admin.get(URL_F2593, {**params, "bimestre": 7}).status_code in (400, 422)
     assert api_visor.get(URL_F350, {"periodo": "2026-01"}).status_code == 403
     assert api_operador.get(URL_F350, {"periodo": "2026-01"}).status_code == 200
     assert api_admin.get(URL_F350, {"periodo": "2026-13"}).status_code in (400, 422)
+
+
+# ------------------------------------------------------------------ alineacion con los F-2593 de 2025 (2026-11-18)
+# (anio, ingresos brutos, tarifa que liquido MUISCA) de los seis F-2593 de 2025.
+DECLARADOS_2025 = [
+    (37724000, "1.6"),
+    (98434000, "2.0"),
+    (4366000, "1.6"),
+    (71969000, "2.0"),
+    (86014000, "2.0"),
+    (51818000, "2.0"),
+]
+
+
+@pytest.mark.parametrize("ingresos,tarifa", DECLARADOS_2025)
+def test_tarifa_sugerida_coincide_con_la_declarada_en_2025(ingresos, tarifa):
+    assert tarifa_sugerida(2025, Decimal(ingresos))["tarifa"] == Decimal(tarifa)
+
+
+def test_tarifa_sugerida_no_adivina_fuera_de_lo_observado():
+    assert tarifa_sugerida(2026, Decimal("140000000")) is None  # > 2.500 UVT: tramo no visto
+    assert tarifa_sugerida(2024, Decimal("10000000")) is None  # ano sin UVT registrada
+    s = tarifa_sugerida(2026, Decimal("52374000"))  # justo 1.000 UVT 2026: tramo de 2,0 %
+    assert s["tarifa"] == Decimal("2.0") and s["hasta_pesos"] == Decimal("130935000")
+
+
+def test_bimestre_6_se_reproduce_con_la_exclusion_de_ica_de_la_hoja_2():
+    """B6 2025: casilla 40 en 0 pero 22.671.000 excluidos solo del ICA (casilla 88): ICA 350.000, no 622.000."""
+    c = calcular_f2593(
+        {
+            "ingresos_brutos": "51818000",
+            "ingresos_excluidos_ica": "22671000",
+            "tarifa": "2",
+            "tarifa_ica_por_mil": "12",
+            "aportes_pension": "912000",
+            "excedente_aportes_anterior": "6910000",
+            "iva_generado": "5538000",
+            "iva_descontable": "3889000",
+            "reteiva_sufrida": "903000",
+        }
+    )
+    assert (c[84], c[88], c[90]) == (Decimal("51818000"), Decimal("22671000"), Decimal("29147000"))
+    assert (c[42], c[43], c[44]) == (Decimal("1036000"), Decimal("350000"), Decimal("686000"))
+    assert (c[47], c[48], c[49]) == (Decimal("686000"), Decimal("7136000"), Decimal("0"))
+    assert (c[71], c[74], c[76], c[79]) == (
+        Decimal("746000"),
+        Decimal("746000"),
+        Decimal("350000"),
+        Decimal("746000"),
+    )
+
+
+def test_sin_exclusion_de_ica_la_base_es_la_casilla_40():
+    c = calcular_f2593(
+        {
+            "ingresos_brutos": "37724000",
+            "ingresos_no_constitutivos": "10100000",
+            "tarifa": "1.6",
+            "tarifa_ica_por_mil": "12",
+        }
+    )
+    assert c[88] == Decimal("10100000") and c[43] == Decimal("331000")  # B1 2025
+
+
+def test_sin_tarifa_no_calcula_el_anticipo_pero_si_el_iva():
+    c = calcular_f2593(
+        {"ingresos_brutos": "1000000", "tarifa_ica_por_mil": "12", "iva_generado": "190000"}
+    )
+    assert c[36] is None and c[42] is None and c[44] is None
+    assert c[43] == Decimal("12000") and c[74] == Decimal("190000")
+
+
+@requiere_pdfs
+def test_lector_lee_la_hoja_2_y_las_casillas_77_a_79():
+    for r in _leidos():
+        ica, v = r["ica"], r["valores"]
+        assert Decimal(ica["ingresos_brutos_municipio"]) == Decimal(v["ingresos_brutos"])
+        assert Decimal(ica["componente_ica"]) == Decimal(v["anticipo_componente_ica"])
+        assert v["valor_a_pagar_iva"] == v["total_pagar_iva"]
+        assert v["valor_a_pagar_anticipo"] == v["total_pagar_anticipo"]
+        assert not r["filas_sin_nombre"] and not r["advertencias"], r["periodo"]
+    b6 = next(r for r in _leidos() if r["periodo"] == 6)
+    assert b6["ica"]["excluidos_no_gravados"] == "22671000.00"
+
+
+@requiere_pdfs
+@pytest.mark.parametrize("indice", range(6))
+def test_seis_f2593_reproducen_con_tarifa_ica_y_hoja_2(indice):
+    """Con la tarifa ICA (no el componente digitado) y la exclusion de la hoja 2, TODAS las casillas cuadran."""
+    r = sorted(_leidos(), key=lambda x: x["periodo"])[indice]
+    v, ica = r["valores"], r["ica"]
+    entradas = {k: v.get(clave) for k, clave in ENTRADA_DESDE_PDF.items() if k != "componente_ica"}
+    entradas.update(
+        {
+            "tarifa": r["tarifa"],
+            "tarifa_ica_por_mil": ica["tarifa_por_mil"],
+            "ingresos_excluidos_ica": ica["excluidos_no_gravados"],
+        }
+    )
+    c = calcular_f2593(entradas)
+    assert c[90] == Decimal(ica["ingresos_gravables"])
+    for n, clave in borradores_dian.CLAVE_PRESENTADO.items():
+        assert c[n] == Decimal(v[clave]), f"B{r['periodo']} casilla {n}"
+
+
+@pytest.mark.django_db
+def test_arrastre_calculado_si_falta_el_bimestre_anterior(empresa):
+    """2026 B2 sin el B1 presentado: se calcula el B1 (arrastra el exceso de pension del 2025 B6 presentado)."""
+    d = _declaracion(
+        empresa, 2025, 6, {"exceso_aportes_pension": "7136000.00", "excedente_iva": "0.00"}
+    )
+    d.detalle = {"ica": {"tarifa_por_mil": "12"}}
+    d.save()
+    b = borrador_f2593(2026, 2)
+    c = _casillas(b)
+    assert b["arrastres"]["fuente"] == "CALCULADO"
+    assert c[46]["valor"] == "7136000" and "CALCULADO" in c[46]["origen"]
+    assert c[36]["valor"] == "1.6" and c[43]["origen"].startswith("90 x 12 por mil")
+    assert "_arrastres_valores" not in b
+
+
+@pytest.mark.django_db
+def test_pension_sugerida_desde_nomina_y_palancas(empresa, monkeypatch):
+    _declaracion(empresa, 2026, 2, {"exceso_aportes_pension": "0.00"})
+    monkeypatch.setattr(
+        borradores_dian,
+        "aportes_pension_sugeridos",
+        lambda anio, bim: {
+            "valor": Decimal("2400000"),
+            "porcentaje": Decimal("12"),
+            "base": Decimal("20000000"),
+            "nominas": 4,
+        },
+    )
+    b = borrador_f2593(2026, 3, tarifa_ica_por_mil=Decimal("12"))
+    c = _casillas(b)
+    assert c[45]["valor"] == "2400000" and c[45]["origen"].startswith("Sugerido desde nomina")
+    temas = [p["tema"] for p in b["palancas"]]
+    assert "Pension del empleador" in temas and "Tarifa SIMPLE" in temas
+    # Si el contador informa la casilla 45, se respeta y no se sugiere.
+    b2 = borrador_f2593(
+        2026, 3, tarifa_ica_por_mil=Decimal("12"), aportes_pension=Decimal("100000")
+    )
+    assert _casillas(b2)[45]["valor"] == "100000" and b2["sugerencias"]["aportes_pension"] is None
+
+
+@pytest.mark.django_db
+def test_comparacion_con_lo_presentado(empresa, sede):
+    _venta(sede, 7, "10000000", "1900000", fecha="2026-05-10T10:00:00Z")
+    _declaracion(empresa, 2026, 3, {"ingresos_brutos": "12000000.00", "iva_generado": "1900000.00"})
+    b = borrador_f2593(2026, 3, Decimal("1.6"), tarifa_ica_por_mil=Decimal("12"))
+    filas = {f["casilla"]: f for f in b["comparacion_presentado"]}
+    assert filas[39]["erp"] == "10000000" and filas[39]["diferencia"] == "-2000000"
+    assert filas[66]["diferencia"] == "0"
+
+
+def test_api_liquidacion_periodo_trae_el_f2593_del_bimestre(api_admin, api_visor, empresa):
+    url = "/api/v1/empresas/liquidacion-periodo/"
+    bim = api_admin.get(url, {"fecha_inicio": "2026-05-01", "fecha_fin": "2026-06-30"})
+    assert bim.status_code == 200
+    sb = bim.data["simple_bimestral"]
+    assert sb["formulario"] == "F-2593" and sb["periodo"] == 3 and "palancas" in sb
+    assert bim.data["simple"]["tarifa_sugerida"] == "1.6"
+    mes = api_admin.get(url, {"fecha_inicio": "2026-05-01", "fecha_fin": "2026-05-31"})
+    assert mes.status_code == 200 and mes.data["simple_bimestral"] is None
+    con_datos = api_admin.get(
+        url,
+        {
+            "fecha_inicio": "2026-05-01",
+            "fecha_fin": "2026-06-30",
+            "ingresos_excluidos_ica": "1000",
+            "aportes_pension": "5000",
+        },
+    )
+    c = _casillas(con_datos.data["simple_bimestral"])
+    assert c[88]["origen"].startswith("Dato del contador") and c[45]["valor"] == "5000"
+    assert api_admin.get(
+        url, {"fecha_inicio": "2026-05-01", "fecha_fin": "2026-06-30", "aportes_pension": "-1"}
+    ).status_code in (400, 422)
+    assert (
+        api_visor.get(url, {"fecha_inicio": "2026-05-01", "fecha_fin": "2026-06-30"}).status_code
+        == 403
+    )

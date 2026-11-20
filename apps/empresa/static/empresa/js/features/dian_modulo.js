@@ -330,7 +330,10 @@
       'Retefuente practicada: ' + cop(pr.RETEFUENTE) + ' · ReteIVA practicada: ' + cop(pr.RETEIVA) + ' · ReteICA practicada: ' + cop(pr.RETEICA),
       'Simple: ingresos brutos ' + cop(r.simple.ingresos_brutos) +
         (r.simple.anticipo !== null ? ' · tarifa ' + r.simple.tarifa + ' % · anticipo ' + cop(r.simple.anticipo) : ' · sin tarifa'),
-    ].join('\n');
+    ].concat(r.simple_bimestral ? [
+      'F-2593 bimestre ' + r.simple_bimestral.periodo + ': total a pagar ' +
+        (r.simple_bimestral.total_a_pagar === null ? 'pendiente de datos del contador' : cop(r.simple_bimestral.total_a_pagar)),
+    ] : []).join('\n');
   }
 
   function bloqueDatos(titulo, filas) {
@@ -365,8 +368,11 @@
       ]),
       bloqueDatos('Régimen Simple (F-2593)', [
         ['Ingresos brutos del periodo', cop(r.simple.ingresos_brutos)],
-        ['Tarifa aplicada', r.simple.tarifa === null ? 'Sin tarifa' : r.simple.tarifa + ' %'],
-        ['Anticipo', r.simple.anticipo === null ? 'Indique la tarifa' : cop(r.simple.anticipo), 'fw-semibold'],
+        ['Tarifa aplicada', r.simple.tarifa === null
+          ? (r.simple.tarifa_sugerida ? 'Sugerida ' + r.simple.tarifa_sugerida + ' % (ver F-2593 abajo)' : 'Sin tarifa')
+          : r.simple.tarifa + ' %'],
+        ['Anticipo bruto (ingresos x tarifa)', r.simple.anticipo === null
+          ? (r.simple_bimestral ? 'Ver F-2593 abajo' : 'Indique la tarifa') : cop(r.simple.anticipo), 'fw-semibold'],
       ]),
     );
     caja.appendChild(rejilla);
@@ -394,7 +400,74 @@
     const avisos = el('ul', 'erp-dian__lista-simple');
     (r.avisos || []).forEach((a) => avisos.appendChild(el('li', null, a)));
     caja.appendChild(avisos);
+
+    if (r.simple_bimestral) pintarF2593Alineado(caja, r.simple_bimestral);
   }
+
+  /** F-2593 del bimestre con el mismo cálculo del borrador: total, casillas con su origen, palancas y comparación. */
+  function pintarF2593Alineado(caja, b) {
+    const sec = el('section', 'erp-dian__item mt-3');
+    sec.setAttribute('aria-label', 'F-2593 alineado con lo presentado');
+    sec.appendChild(el('div', 'erp-dian__sub', 'Recibo SIMPLE F-2593 · bimestre ' + b.periodo + ' de ' + b.anio +
+      ' (mismo cálculo y porcentajes de los F-2593 presentados)'));
+    const total = el('p', 'fw-semibold mb-2', 'Total a pagar (ICA + anticipo SIMPLE + IVA): ' +
+      (b.total_a_pagar === null ? 'falta un dato del contador' : cop(b.total_a_pagar)));
+    sec.appendChild(total);
+    if (b.arrastres) {
+      sec.appendChild(el('p', 'small text-muted mb-2', 'Arrastres (46, 51, 69): ' +
+        (b.arrastres.desde || 'sin bimestre anterior') + ' · fuente ' + b.arrastres.fuente));
+    }
+
+    if ((b.palancas || []).length) {
+      const pal = el('div', 'erp-dian__nota erp-dian__nota--aviso');
+      pal.appendChild(el('div', 'fw-semibold mb-1', 'Cómo pagar menos (legal; lo decide el contador)'));
+      const ul = el('ul', 'erp-dian__lista-simple mb-0');
+      b.palancas.forEach((p) => ul.appendChild(el('li', null, p.tema + ': ' + p.detalle)));
+      pal.appendChild(ul);
+      sec.appendChild(pal);
+    }
+
+    (b.secciones || []).forEach((s) => {
+      sec.appendChild(el('div', 'erp-dian__sub mt-2', s.titulo));
+      const t = tabla(['Casilla', 'Concepto', 'Valor', 'De dónde sale'], [2]);
+      s.casillas.forEach((c) => {
+        const tr = el('tr');
+        celda(tr, String(c.casilla), 'text-tabular');
+        celda(tr, c.concepto);
+        celda(tr, c.valor === null ? '—' : (c.casilla === 36 ? c.valor + ' %' : cop(c.valor)), 'text-end text-tabular');
+        celda(tr, c.origen, 'small text-muted');
+        t.cuerpo.appendChild(tr);
+      });
+      sec.appendChild(t.wrap);
+    });
+
+    if (b.comparacion_presentado) {
+      sec.appendChild(el('div', 'erp-dian__sub mt-2', 'Comparación con el F-2593 presentado de este bimestre'));
+      const t = tabla(['Casilla', 'Concepto', 'ERP', 'Presentado', 'Diferencia'], [2, 3, 4]);
+      b.comparacion_presentado.forEach((f) => {
+        const tr = el('tr', f.diferencia && Number(f.diferencia) !== 0 ? 'table-warning' : '');
+        celda(tr, String(f.casilla), 'text-tabular');
+        celda(tr, f.concepto);
+        celda(tr, f.erp === null ? '—' : cop(f.erp), 'text-end text-tabular');
+        celda(tr, cop(f.presentado), 'text-end text-tabular');
+        celda(tr, f.diferencia === null ? '—' : cop(f.diferencia), 'text-end text-tabular');
+        t.cuerpo.appendChild(tr);
+      });
+      sec.appendChild(t.wrap);
+    }
+
+    const avisos = el('ul', 'erp-dian__lista-simple');
+    (b.avisos || []).forEach((a) => avisos.appendChild(el('li', null, a)));
+    sec.appendChild(avisos);
+    caja.appendChild(sec);
+  }
+
+  const OPCIONALES_LIQ = [
+    ['liq-tarifa-ica', 'tarifa_ica_por_mil'],
+    ['liq-no-constitutivos', 'ingresos_no_constitutivos'],
+    ['liq-excluidos-ica', 'ingresos_excluidos_ica'],
+    ['liq-pension', 'aportes_pension'],
+  ];
 
   async function calcularLiquidacion(raiz) {
     const tipo = q(raiz, 'liq-tipo').value;
@@ -405,12 +478,20 @@
     const tarifa = q(raiz, 'liq-tarifa').value;
     let url = API_LIQ + '?fecha_inicio=' + inicio + '&fecha_fin=' + fin;
     if (tarifa !== '') url += '&tarifa_simple=' + encodeURIComponent(tarifa);
+    if (tipo === 'BIMESTRE') {
+      OPCIONALES_LIQ.forEach(([rol, param]) => {
+        const campo = q(raiz, rol);
+        if (campo && campo.value !== '') url += '&' + param + '=' + encodeURIComponent(campo.value);
+      });
+    }
     estado(raiz, 'liq-estado', 'progreso', 'Calculando con las facturas del periodo…');
     q(raiz, 'liq-copiar').disabled = true;
     const r = await w.Sintel.Core.Http.request('GET', url);
     if (!r.ok) { estado(raiz, 'liq-estado', 'error', mensajeError(r)); return; }
     estado(raiz, 'liq-estado', null);
     raiz._liquidacion = r.data;
+    const sugerida = r.data.simple && r.data.simple.tarifa_sugerida;
+    q(raiz, 'liq-tarifa').placeholder = sugerida ? 'sugerida ' + sugerida + ' %' : 'la define el contador';
     pintarLiquidacion(raiz, r.data);
     q(raiz, 'liq-copiar').disabled = false;
   }
@@ -503,6 +584,8 @@
       const u = ultimoTerminado(q(raiz, 'liq-tipo').value);
       llenarNumeros(raiz, u.numero);
       q(raiz, 'liq-anio').value = String(u.anio);
+      // Los datos del F-2593 solo aplican a un bimestre.
+      q(raiz, 'liq-opcionales').classList.toggle('d-none', q(raiz, 'liq-tipo').value !== 'BIMESTRE');
     });
     q(raiz, 'liq-calcular').addEventListener('click', () => calcularLiquidacion(raiz));
     q(raiz, 'liq-copiar').addEventListener('click', () => copiarLiquidacion(raiz));

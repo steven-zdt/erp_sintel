@@ -489,12 +489,28 @@ class MailInboxConfigTestConnectionSerializer(serializers.Serializer):
 
 
 class LiquidacionPeriodoParamsSerializer(serializers.Serializer):
-    """Parametros de `liquidacion-periodo/`: rango del periodo y tarifa opcional del Simple."""
+    """Parametros de `liquidacion-periodo/`: rango del periodo y datos opcionales del contador.
+
+    Si el rango es un bimestre, la respuesta trae `simple_bimestral` (F-2593 alineado); lo que no se informe se
+    sugiere con su fuente (tarifa por tramo en UVT, tarifa ICA del ultimo F-2593, pension desde la nomina).
+    """
 
     fecha_inicio = serializers.DateField()
     fecha_fin = serializers.DateField()
     tarifa_simple = serializers.DecimalField(
         max_digits=5, decimal_places=2, required=False, min_value=0, max_value=100
+    )
+    tarifa_ica_por_mil = serializers.DecimalField(
+        max_digits=6, decimal_places=3, required=False, min_value=0, max_value=100
+    )
+    ingresos_no_constitutivos = serializers.DecimalField(
+        max_digits=16, decimal_places=2, required=False, min_value=0
+    )
+    ingresos_excluidos_ica = serializers.DecimalField(
+        max_digits=16, decimal_places=2, required=False, min_value=0
+    )
+    aportes_pension = serializers.DecimalField(
+        max_digits=16, decimal_places=2, required=False, min_value=0
     )
 
     def validate(self, data):
@@ -512,24 +528,20 @@ def _pesos(requerido: bool = False) -> serializers.DecimalField:
 
 
 class BorradorF2593ParamsSerializer(serializers.Serializer):
-    """Parametros de `borrador-f2593/`. Las tarifas las define el contador: la del Simple es obligatoria."""
+    """Parametros de `borrador-f2593/`. Lo que no se informa se sugiere con su fuente (la tarifa del Simple por el
+    tramo de ingresos en UVT, observado en los F-2593 presentados) y lo confirma el contador."""
 
     anio = serializers.IntegerField(min_value=2019, max_value=2100)
     bimestre = serializers.IntegerField(min_value=1, max_value=6)
     tarifa_simple = serializers.DecimalField(
-        max_digits=5,
-        decimal_places=2,
-        min_value=0,
-        max_value=100,
-        error_messages={
-            "required": "La tarifa del Simple la define el contador; sin ella no hay borrador."
-        },
+        max_digits=5, decimal_places=2, required=False, min_value=0, max_value=100
     )
     tarifa_ica_por_mil = serializers.DecimalField(
         max_digits=6, decimal_places=3, required=False, min_value=0, max_value=100
     )
     componente_ica = _pesos()
     ingresos_no_constitutivos = _pesos()
+    ingresos_excluidos_ica = _pesos()
     aportes_pension = _pesos()
     saldo_favor_simple_anio_anterior = _pesos()
     saldo_favor_iva_anio_anterior = _pesos()

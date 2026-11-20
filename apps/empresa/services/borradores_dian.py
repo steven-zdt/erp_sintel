@@ -19,6 +19,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from django.apps import apps as django_apps
+from django.db.models import Count, Sum
 
 from apps.empresa.services.liquidacion_dian import liquidacion_periodo
 
@@ -63,10 +64,14 @@ CONCEPTOS_F2593: dict[int, str] = {
     73: "Pagos anteriores impuesto sobre las ventas por este periodo",
     74: "Total a pagar IVA bimestral",
     75: "Excedente IVA bimestral",
-    76: "Valor a pagar ICA",
-    77: "Valor a pagar anticipo SIMPLE (etiqueta por confirmar en el formulario)",
-    78: "Valor a pagar impuesto nacional al consumo (etiqueta por confirmar en el formulario)",
-    79: "Valor a pagar IVA (etiqueta por confirmar en el formulario)",
+    76: "Valor a pagar ICA municipios o distritos",
+    77: "Valor a pagar anticipo SIMPLE",
+    78: "Valor a pagar impuesto nacional al consumo de comidas y bebidas",
+    79: "Valor a pagar impuesto sobre las ventas",
+    # Hoja 2: liquidacion del componente ICA consolidado (Bogota, CIIU 8020 en 2025).
+    84: "Ingresos brutos bimestrales en este municipio o distrito",
+    88: "Por actividades excluidas o no sujetas y otros ingresos no gravados (y demas exclusiones 85-89)",
+    90: "Total ingresos gravables bimestrales en este municipio o distrito",
 }
 
 SECCIONES_F2593 = (
@@ -74,14 +79,54 @@ SECCIONES_F2593 = (
         "Anticipo del impuesto unificado SIMPLE",
         (36, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57),
     ),
+    ("Componente ICA consolidado (hoja 2)", (84, 88, 90)),
     ("Liquidacion del impuesto sobre las ventas", (66, 67, 68, 69, 70, 71, 72, 73, 74, 75)),
     ("Valores a pagar", (76, 77, 78, 79)),
 )
+
+# Tarifa SIMPLE consolidada BIMESTRAL del grupo 2 (art. 908 par. 4 E.T.) segun los ingresos brutos del bimestre
+# (casilla 39) en UVT. Fuente: la casilla 36 que MUISCA liquido en los seis F-2593 de 2025 de SINTEL (1,6 % hasta
+# 1.000 UVT y 2,0 % de 1.000 a 2.500: los cortes cuadran exactos con la UVT de 2025). Los tramos superiores no se
+# han visto en un formulario presentado: no se sugieren y la tarifa la pone el contador.
+TRAMOS_SIMPLE_BIMESTRAL = (
+    (Decimal("0"), Decimal("1000"), Decimal("1.6")),
+    (Decimal("1000"), Decimal("2500"), Decimal("2.0")),
+)
+# UVT por ano gravable: Res. DIAN 000193 de 2024 (2025) y 000238 de 2025 (2026).
+UVT_POR_ANIO = {2025: Decimal("49799"), 2026: Decimal("52374")}
+# Los arrastres (46, 51, 69) se calculan hacia atras hasta el ultimo F-2593 presentado, como maximo un ano.
+MAX_ENCADENADO = 6
+ANIO_MIN_ENCADENADO = min(UVT_POR_ANIO)
+
+# casilla -> clave de `DeclaracionDian.valores` (lector f2593), para comparar con lo presentado.
+CLAVE_PRESENTADO = {
+    39: "ingresos_brutos",
+    40: "ingresos_no_constitutivos",
+    41: "ingresos_netos",
+    42: "anticipo_simple",
+    43: "anticipo_componente_ica",
+    44: "anticipo_componente_nacional",
+    45: "aportes_pension_pagados",
+    46: "excedente_aportes_bimestre_anterior",
+    47: "aportes_pension_limitados",
+    48: "exceso_aportes_pension",
+    49: "anticipo_neto",
+    56: "total_pagar_anticipo",
+    66: "iva_generado",
+    67: "iva_descontable",
+    69: "excedente_iva_bimestre_anterior",
+    70: "reteiva_practicada_a_la_empresa",
+    71: "saldo_iva",
+    74: "total_pagar_iva",
+    75: "excedente_iva",
+    76: "valor_a_pagar_ica",
+}
 
 # Lo que necesita el calculo y que el contador puede aportar; lo demas sale del ERP o del F-2593 anterior.
 ENTRADAS_F2593 = (
     "ingresos_brutos",
     "ingresos_no_constitutivos",
+    "ingresos_excluidos_ica",
     "tarifa",
     "tarifa_ica_por_mil",
     "componente_ica",
@@ -118,15 +163,21 @@ def calcular_f2593(e: dict[str, Any]) -> dict[int, Decimal | None]:
         return _mil(e.get(k))
 
     c: dict[int, Decimal | None] = {}
-    c[36] = Decimal(e["tarifa"])
+    c[36] = None if e.get("tarifa") is None else Decimal(e["tarifa"])
     c[39] = v("ingresos_brutos")
     c[40] = v("ingresos_no_constitutivos")
     c[41] = c[39] - c[40]
-    c[42] = _mil(c[41] * c[36] / Decimal(100))
+    c[42] = None if c[36] is None else _mil(c[41] * c[36] / Decimal(100))
+    # Hoja 2 (ICA): la base es la casilla 90 = 84 - exclusiones (88 y 85-89), no la 41. En 2025 la exclusion de ICA
+    # coincidio con la casilla 40 en los bimestres 1 y 2, pero en el 6 se excluyeron 22.671.000 solo del ICA. Si no
+    # se informa una exclusion propia del ICA se usa la 40 (asi se reproducen los bimestres 1 a 5).
+    c[84] = c[39]
+    c[88] = v("ingresos_excluidos_ica") if e.get("ingresos_excluidos_ica") is not None else c[40]
+    c[90] = max(c[84] - c[88], CERO)
     if e.get("componente_ica") is not None:
         c[43] = v("componente_ica")
     elif e.get("tarifa_ica_por_mil") is not None:
-        c[43] = _mil(c[41] * Decimal(e["tarifa_ica_por_mil"]) / MIL)
+        c[43] = _mil(c[90] * Decimal(e["tarifa_ica_por_mil"]) / MIL)
     else:
         c[43] = None
     c[45] = v("aportes_pension")
@@ -136,9 +187,10 @@ def calcular_f2593(e: dict[str, Any]) -> dict[int, Decimal | None]:
     c[52] = v("saldo_favor_simple_anterior")
     c[54] = v("intereses_anticipo")
     c[55] = v("pagos_anteriores_anticipo")
-    if c[43] is None:
-        for k in (44, 47, 48, 49, 53, 56, 57, 76, 77):
+    if c[43] is None or c[42] is None:
+        for k in (44, 47, 48, 49, 53, 56, 57, 77):
             c[k] = None
+        c[76] = c[43]
     else:
         c[44] = max(c[42] - c[43], CERO)
         c[47] = min(c[45] + c[46], c[44])
@@ -203,32 +255,328 @@ def _texto(valor: Decimal | None) -> str | None:
     return None if valor is None else f"{valor:.0f}"
 
 
+def _pesos(valor: Decimal | None) -> str:
+    """$ 1.234.000 (formato colombiano) para los textos de origen y palancas."""
+    return "$ " + f"{Decimal(valor or 0):,.0f}".replace(",", ".")
+
+
+def tarifa_sugerida(anio: int, ingresos_brutos: Decimal) -> dict[str, Any] | None:
+    """Tarifa SIMPLE bimestral del tramo en que caen los ingresos brutos del bimestre (casilla 39), o None.
+
+    None si el ano no tiene UVT registrada o los ingresos caen en un tramo que ningun F-2593 presentado ha
+    mostrado: en ese caso la tarifa la pone el contador (no se adivina).
+    """
+    uvt = UVT_POR_ANIO.get(anio)
+    if uvt is None:
+        return None
+    en_uvt = Decimal(ingresos_brutos or 0) / uvt
+    for desde, hasta, tarifa in TRAMOS_SIMPLE_BIMESTRAL:
+        if desde <= en_uvt < hasta:
+            return {
+                "tarifa": tarifa,
+                "uvt": uvt,
+                "ingresos_uvt": en_uvt.quantize(Decimal("0.1")),
+                "desde_uvt": desde,
+                "hasta_uvt": hasta,
+                "hasta_pesos": _mil(hasta * uvt),
+            }
+    return None
+
+
+def tarifa_ica_presentada() -> tuple[Decimal | None, Any]:
+    """Ultima tarifa ICA (por mil) leida de un F-2593 presentado, con la declaracion de donde sale."""
+    DeclaracionDian = django_apps.get_model("empresa", "DeclaracionDian")
+    for d in DeclaracionDian.objects.filter(formulario="F-2593").order_by(
+        "-anio", "-periodo", "-fecha_pago"
+    ):
+        tarifa = ((d.detalle or {}).get("ica") or {}).get("tarifa_por_mil")
+        if tarifa:
+            return Decimal(str(tarifa)), d
+    return None, None
+
+
+def aportes_pension_sugeridos(anio: int, bimestre: int) -> dict[str, Any] | None:
+    """Casilla 45 sugerida: % patronal de pension (plantilla de nomina activa) x salario basico del bimestre.
+
+    None si no hay nominas en el bimestre o la plantilla no define el porcentaje. Es una sugerencia: la casilla
+    lleva lo que el empleador pago por PILA en el bimestre, que la persona confirma.
+    """
+    Devengo = django_apps.get_model("empleados", "Devengo")
+    Plantilla = django_apps.get_model("empleados", "PlantillaLiquidacion")
+    inicio, fin = rango_bimestre(anio, bimestre)
+    agg = Devengo.objects.filter(anulado=False, fecha_pago__range=(inicio, fin)).aggregate(
+        n=Count("id"), base=Sum("salario_base")
+    )
+    if not agg["n"]:
+        return None
+    plantilla = Plantilla.objects.filter(activa=True, ambito="GENERAL").first()
+    pct = (
+        (((plantilla.parametros or {}).get("pila") or {}).get("pension_patronal_pct"))
+        if plantilla
+        else None
+    )
+    if pct is None:
+        return None
+    pct = Decimal(str(pct))
+    return {
+        "valor": _mil((agg["base"] or CERO) * pct / Decimal(100)),
+        "porcentaje": pct,
+        "base": agg["base"] or CERO,
+        "nominas": agg["n"],
+    }
+
+
+def _declarados(anio: int) -> list:
+    """F-2593 presentados del ano (el vigente de cada bimestre), en orden."""
+    return [d for d in (_f2593_cargado(anio, b) for b in range(1, 7)) if d is not None]
+
+
+def _palancas(
+    c: dict[int, Decimal | None],
+    anio: int,
+    liq: dict[str, Any],
+    sug_tarifa: dict[str, Any] | None,
+    sug_pension: dict[str, Any] | None,
+    pension_informada: bool,
+    tarifa_ica: Decimal | None,
+) -> list[dict[str, Any]]:
+    """Formas LEGALES de reducir lo que se paga en el bimestre, con su cifra. Son informativas: decide el contador."""
+    p: list[dict[str, Any]] = []
+    previos = _declarados(anio - 1)
+
+    if c.get(44) is not None:
+        disponible = (c[45] or CERO) + (c[46] or CERO)
+        if c[44] == CERO:
+            pass
+        elif c[47] >= c[44]:
+            p.append(
+                {
+                    "tema": "Pension del empleador",
+                    "detalle": (
+                        f"Los aportes a pension (45 + 46 = {_pesos(disponible)}) cubren todo el componente nacional "
+                        f"(44 = {_pesos(c[44])}): el anticipo SIMPLE a pagar queda en 0. Sobran {_pesos(c[48])} "
+                        "(casilla 48) para descontar en el siguiente bimestre."
+                    ),
+                    "valor": _texto(c[48]),
+                }
+            )
+        else:
+            p.append(
+                {
+                    "tema": "Pension del empleador",
+                    "detalle": (
+                        f"Faltan {_pesos(c[44] - c[47])} de aportes a pension para dejar en 0 el anticipo SIMPLE: "
+                        "revise que la casilla 45 tenga toda la PILA del empleador pagada en el bimestre."
+                    ),
+                    "valor": _texto(c[44] - c[47]),
+                }
+            )
+    if sug_pension and not pension_informada:
+        p.append(
+            {
+                "tema": "Pension del empleador",
+                "detalle": (
+                    f"La casilla 45 se sugirio desde la nomina ({sug_pension['porcentaje']} % del salario basico de "
+                    f"{sug_pension['nominas']} nominas). Confirmela con la PILA pagada en el bimestre: cada peso de "
+                    "aporte real que falte aqui se paga de mas en el anticipo cuando la pension no alcanza."
+                ),
+                "valor": _texto(sug_pension["valor"]),
+            }
+        )
+
+    if c.get(43):
+        ahorro_millon = (
+            _mil(Decimal("1000000") * (tarifa_ica or CERO) / MIL) if tarifa_ica else None
+        )
+        excluido_antes = sum(
+            (
+                Decimal(
+                    str(
+                        ((d.detalle or {}).get("ica") or {}).get("excluidos_no_gravados")
+                        or (d.valores or {}).get("ingresos_no_constitutivos")
+                        or 0
+                    )
+                )
+                for d in previos
+            ),
+            CERO,
+        )
+        texto = (
+            f"El ICA consolidado (casilla 76 = {_pesos(c[76])}) es lo que se paga del SIMPLE mientras la pension "
+            "cubra el componente nacional. Solo se liquida sobre los ingresos gravables en Bogota (casilla 90): "
+            "excluir con soporte los ingresos no gravados o de servicios prestados en otro municipio, devoluciones, "
+            "exportaciones o venta de activos fijos (casillas 85-89) baja ese pago."
+        )
+        if ahorro_millon:
+            texto += f" Cada $ 1.000.000 excluido ahorra {_pesos(ahorro_millon)}."
+        if excluido_antes:
+            texto += f" En {anio - 1} se excluyeron {_pesos(excluido_antes)} de la base."
+        p.append({"tema": "ICA", "detalle": texto, "valor": _texto(c[43])})
+
+    reteiva_antes = sum(
+        (
+            Decimal(str((d.valores or {}).get("reteiva_practicada_a_la_empresa") or 0))
+            for d in previos
+        ),
+        CERO,
+    )
+    if c.get(70):
+        p.append(
+            {
+                "tema": "IVA",
+                "detalle": f"La ReteIVA que los clientes le practicaron (casilla 70 = {_pesos(c[70])}) se resta del IVA.",
+                "valor": _texto(c[70]),
+            }
+        )
+    elif (c.get(66) or CERO) > CERO:
+        p.append(
+            {
+                "tema": "IVA",
+                "detalle": (
+                    "No hay ReteIVA registrada en las ventas del bimestre (casilla 70 en 0). Si un cliente le practico "
+                    "ReteIVA, registrela en la factura (Retenciones practicadas por el cliente) para descontarla"
+                    + (
+                        f": en {anio - 1} se descontaron {_pesos(reteiva_antes)} por este concepto."
+                        if reteiva_antes
+                        else "."
+                    )
+                ),
+                "valor": None,
+            }
+        )
+    sin_xml = liq["compras"].get("sin_desglose") or 0
+    if sin_xml:
+        p.append(
+            {
+                "tema": "IVA",
+                "detalle": (
+                    f"{sin_xml} compras del bimestre vienen del listado DIAN sin XML: su IVA no esta en la casilla 67 "
+                    "hasta cargar el XML (mas IVA descontable = menos IVA a pagar)."
+                ),
+                "valor": None,
+            }
+        )
+    ConciliacionDian = django_apps.get_model("facturas", "ConciliacionDian")
+    inicio, fin = liq["fecha_inicio"], liq["fecha_fin"]
+    if not ConciliacionDian.objects.filter(
+        periodo_inicio__lte=inicio, periodo_fin__gte=fin
+    ).exists():
+        p.append(
+            {
+                "tema": "IVA",
+                "detalle": (
+                    "El bimestre no esta conciliado con el listado 'Documentos recibidos' de la DIAN: importelo "
+                    "(Facturas > Importar listado DIAN) para encontrar compras con IVA descontable que el ERP no "
+                    "tenga."
+                ),
+                "valor": None,
+            }
+        )
+
+    if sug_tarifa:
+        p.append(
+            {
+                "tema": "Tarifa SIMPLE",
+                "detalle": (
+                    f"Ingresos del bimestre = {sug_tarifa['ingresos_uvt']} UVT: tramo de {sug_tarifa['tarifa']} %. "
+                    f"Desde {sug_tarifa['hasta_uvt']:.0f} UVT ({_pesos(sug_tarifa['hasta_pesos'])}) la tarifa sube. "
+                    "Mientras la pension cubra el componente nacional, la tarifa no cambia lo que se paga en el "
+                    "bimestre, pero si el impuesto del ano (F-260)."
+                ),
+                "valor": None,
+            }
+        )
+
+    tarde = []
+    for d in previos:
+        if not d.fecha_pago:
+            continue
+        _, fin_b = rango_bimestre(d.anio, d.periodo)
+        meses = (d.fecha_pago.year - fin_b.year) * 12 + (d.fecha_pago.month - fin_b.month)
+        # 4 meses o mas despues del cierre ya supera el plazo del bimestre siguiente; 3 puede estar en plazo.
+        if meses >= 4:
+            tarde.append(f"B{d.periodo} ({meses} meses)")
+    if tarde:
+        p.append(
+            {
+                "tema": "Oportunidad",
+                "detalle": (
+                    f"En {anio - 1} estos bimestres se pagaron mucho despues de su cierre: {', '.join(tarde)}, con "
+                    "intereses en 0 (casillas 54 y 72). Confirme con el contador los vencimientos del calendario "
+                    "tributario: un pago fuera de plazo causa intereses de mora (art. 634 E.T.) que se evitan "
+                    "pagando a tiempo."
+                ),
+                "valor": None,
+            }
+        )
+    return p
+
+
 def borrador_f2593(
     anio: int,
     bimestre: int,
-    tarifa_simple: Decimal,
+    tarifa_simple: Decimal | None = None,
     tarifa_ica_por_mil: Decimal | None = None,
     componente_ica: Decimal | None = None,
     ingresos_no_constitutivos: Decimal = CERO,
-    aportes_pension: Decimal = CERO,
+    ingresos_excluidos_ica: Decimal | None = None,
+    aportes_pension: Decimal | None = None,
     saldo_favor_simple_anio_anterior: Decimal = CERO,
     saldo_favor_iva_anio_anterior: Decimal = CERO,
     iva_descontable: Decimal | None = None,
+    _profundidad: int = 0,
 ) -> dict[str, Any]:
+    """Borrador del F-2593 del bimestre, alineado con los seis F-2593 que SINTEL presento en 2025.
+
+    Lo que no informa el contador se SUGIERE con su fuente (nunca se inventa): tarifa SIMPLE del tramo en UVT,
+    tarifa ICA del ultimo F-2593 presentado y aportes a pension desde la nomina. Los arrastres (46, 51, 69) salen
+    del F-2593 anterior presentado; si no esta cargado, se calcula ese bimestre (encadenado, rotulado "calculado").
+    """
     inicio, fin = rango_bimestre(anio, bimestre)
     liq = liquidacion_periodo(inicio, fin, tarifa_simple)
-    previo = _f2593_cargado(anio, bimestre - 1) if bimestre > 1 else _f2593_cargado(anio - 1, 6)
+    ingresos = liq["ventas"]["base_neta"]
+
+    sug_tarifa = tarifa_sugerida(anio, _mil(ingresos))
+    tarifa = (
+        tarifa_simple
+        if tarifa_simple is not None
+        else (sug_tarifa["tarifa"] if sug_tarifa else None)
+    )
+    ica_presentada, dec_ica = (
+        tarifa_ica_presentada() if tarifa_ica_por_mil is None else (None, None)
+    )
+    tarifa_ica = tarifa_ica_por_mil if tarifa_ica_por_mil is not None else ica_presentada
+    sug_pension = aportes_pension_sugeridos(anio, bimestre) if aportes_pension is None else None
+    pension = (
+        aportes_pension
+        if aportes_pension is not None
+        else (sug_pension["valor"] if sug_pension else CERO)
+    )
+
+    p_anio, p_bim = (anio, bimestre - 1) if bimestre > 1 else (anio - 1, 6)
+    previo = _f2593_cargado(p_anio, p_bim)
     ya_cargado = _f2593_cargado(anio, bimestre)
-    vp = (previo.valores or {}) if previo else {}
+    if previo:
+        vp = previo.valores or {}
+        anterior = f"F-2593 {previo.anio} bimestre {previo.periodo} presentado"
+        fuente_arrastre = "PRESENTADO"
+    elif _profundidad < MAX_ENCADENADO and p_anio >= ANIO_MIN_ENCADENADO:
+        calculado = borrador_f2593(p_anio, p_bim, _profundidad=_profundidad + 1)
+        vp = calculado["_arrastres_valores"]
+        anterior = f"F-2593 {p_anio} bimestre {p_bim} CALCULADO por el ERP (no presentado)"
+        fuente_arrastre = "CALCULADO"
+    else:
+        vp, anterior, fuente_arrastre = {}, None, "NINGUNO"
 
     descontable = liq["compras"]["iva_neto"] if iva_descontable is None else iva_descontable
     entradas = {
-        "ingresos_brutos": liq["ventas"]["base_neta"],
+        "ingresos_brutos": ingresos,
         "ingresos_no_constitutivos": ingresos_no_constitutivos,
-        "tarifa": tarifa_simple,
-        "tarifa_ica_por_mil": tarifa_ica_por_mil,
+        "ingresos_excluidos_ica": ingresos_excluidos_ica,
+        "tarifa": tarifa,
+        "tarifa_ica_por_mil": tarifa_ica,
         "componente_ica": componente_ica,
-        "aportes_pension": aportes_pension,
+        "aportes_pension": pension,
         "excedente_aportes_anterior": vp.get("exceso_aportes_pension"),
         "retenciones_previas": CERO,
         "excedente_anticipo_anterior": vp.get("excedente_anticipo"),
@@ -245,31 +593,57 @@ def borrador_f2593(
     }
     casillas = calcular_f2593(entradas)
 
-    anterior = f"F-2593 {previo.anio} bimestre {previo.periodo}" if previo else None
-    sin_anterior = "Sin F-2593 del bimestre anterior cargado en el ERP: 0"
+    sin_anterior = "Sin F-2593 del bimestre anterior (ni presentado ni calculable): 0"
+    if tarifa_simple is not None:
+        origen_36 = "Dato del contador"
+    elif sug_tarifa:
+        origen_36 = (
+            f"Sugerida: ingresos del bimestre = {sug_tarifa['ingresos_uvt']} UVT (UVT {anio} = "
+            f"{_pesos(sug_tarifa['uvt'])}), tramo {sug_tarifa['desde_uvt']:.0f}-{sug_tarifa['hasta_uvt']:.0f} UVT del "
+            f"grupo 2 = {sug_tarifa['tarifa']} %, la que liquido MUISCA en los F-2593 de 2025. Confirmar con el contador"
+        )
+    else:
+        origen_36 = (
+            "Falta: los ingresos caen en un tramo no visto en un F-2593 presentado (o el ano no tiene UVT "
+            "registrada); la tarifa la define el contador"
+        )
+    if componente_ica is not None:
+        origen_43 = "Dato del contador"
+    elif tarifa_ica_por_mil is not None:
+        origen_43 = f"90 x {tarifa_ica_por_mil} por mil (dato del contador)"
+    elif ica_presentada is not None:
+        origen_43 = (
+            f"90 x {ica_presentada} por mil: la tarifa del F-2593 {dec_ica.anio} bimestre {dec_ica.periodo} "
+            "presentado (CIIU y municipio en la hoja 2). Confirmar con el contador"
+        )
+    else:
+        origen_43 = "Falta la tarifa ICA (por mil): la define el contador"
+    if aportes_pension is not None:
+        origen_45 = (
+            "Dato del contador (aportes del empleador pagados en el bimestre, segun la PILA)"
+        )
+    elif sug_pension:
+        origen_45 = (
+            f"Sugerido desde nomina: {sug_pension['porcentaje']} % (plantilla de nomina activa) x salario basico de "
+            f"{sug_pension['nominas']} nominas del bimestre ({_pesos(sug_pension['base'])}). Confirmar con la PILA"
+        )
+    else:
+        origen_45 = "Sin nomina en el ERP para el bimestre: 0 (ponga lo que el empleador pago segun la PILA)"
     origen = {
-        36: "Dato del contador",
+        36: origen_36,
         39: "ERP: base de las ventas aceptadas del bimestre (las notas credito restan)",
         40: "Dato del contador",
         41: "39 - 40",
         42: "41 x tarifa (36)",
-        43: (
-            "Dato del contador"
-            if componente_ica is not None
-            else (
-                "41 x tarifa ICA por mil (dato del contador)"
-                if tarifa_ica_por_mil is not None
-                else "Falta la tarifa ICA (por mil): la define el contador"
-            )
-        ),
+        43: origen_43,
         44: "42 - 43",
-        45: "Dato del contador (aportes del empleador pagados en el bimestre, segun la PILA)",
-        46: f"Casilla 48 del {anterior}" if previo else sin_anterior,
+        45: origen_45,
+        46: f"Casilla 48 del {anterior}" if anterior else sin_anterior,
         47: "El menor entre 45 + 46 y 44",
         48: "45 + 46 - 47",
         49: "44 - 47",
         50: "0: SINTEL ya pertenece al SIMPLE",
-        51: f"Casilla 57 del {anterior}" if previo else sin_anterior,
+        51: f"Casilla 57 del {anterior}" if anterior else sin_anterior,
         52: "Dato del contador",
         53: "49 - 50 - 51 - 52 (si es positivo)",
         54: "0: si se presenta tarde, el contador calcula los intereses",
@@ -283,7 +657,7 @@ def borrador_f2593(
             else "Dato del contador"
         ),
         68: "Dato del contador",
-        69: f"Casilla 75 del {anterior}" if previo else sin_anterior,
+        69: f"Casilla 75 del {anterior}" if anterior else sin_anterior,
         70: "ERP: ReteIVA que los clientes le practicaron a SINTEL",
         71: "66 - 67 - 68 - 69 - 70 (si es positivo)",
         72: "0: si se presenta tarde, el contador calcula los intereses",
@@ -294,6 +668,13 @@ def borrador_f2593(
         77: "= 56",
         78: "0: el impuesto al consumo no aplica a SINTEL (confirmar con el contador)",
         79: "= 74",
+        84: "= 39 (ingresos brutos del bimestre en Bogota)",
+        88: (
+            "Dato del contador (ingresos no gravados en Bogota, de otro municipio, devoluciones, exportaciones, activos fijos)"
+            if ingresos_excluidos_ica is not None
+            else "= 40 (no se informo una exclusion de ICA distinta)"
+        ),
+        90: "84 - 88",
     }
     secciones = [
         {
@@ -302,7 +683,11 @@ def borrador_f2593(
                 {
                     "casilla": n,
                     "concepto": CONCEPTOS_F2593[n],
-                    "valor": (f"{casillas[n]}" if n == 36 else _texto(casillas[n])),
+                    "valor": (
+                        (None if casillas[n] is None else f"{casillas[n]}")
+                        if n == 36
+                        else _texto(casillas[n])
+                    ),
                     "origen": origen[n],
                 }
                 for n in numeros
@@ -312,37 +697,112 @@ def borrador_f2593(
     ]
 
     total = None
-    if casillas[76] is not None:
+    if all(casillas[n] is not None for n in (76, 77, 78, 79)):
         total = casillas[76] + casillas[77] + casillas[78] + casillas[79]
 
     avisos = [AVISO_NO_PRESENTA, AVISO_REDONDEO]
+    if casillas[36] is None:
+        avisos.append(
+            "Sin tarifa SIMPLE no se calculan el anticipo ni las casillas que dependen de el: los ingresos del "
+            "bimestre caen en un tramo que ningun F-2593 presentado ha mostrado. La tarifa la define el contador."
+        )
+    elif tarifa_simple is None:
+        avisos.append(
+            f"La tarifa SIMPLE ({casillas[36]} %) es sugerida por el tramo de ingresos en UVT: confirmela con el "
+            "contador antes de digitarla."
+        )
     if casillas[43] is None:
         avisos.append(
             "Sin tarifa ICA (por mil) no se calculan el componente ICA ni las casillas que dependen de el "
-            "(44, 47 a 49, 53, 56, 57, 76, 77). En 2025 se declaro 12 por mil en cinco de los seis bimestres."
+            "(44, 47 a 49, 53, 56, 57, 76, 77). En los seis F-2593 de 2025 se declaro 12 por mil (CIIU 8020, Bogota)."
         )
-    elif casillas[43] > casillas[42]:
+    elif casillas[42] is not None and casillas[43] > casillas[42]:
         avisos.append(
             "El componente ICA supera el anticipo SIMPLE: revise la tarifa ICA con el contador."
         )
-    if not previo:
+    if fuente_arrastre == "CALCULADO":
         avisos.append(
-            "No hay F-2593 del bimestre anterior cargado en el ERP: los arrastres (casillas 46, 51 y 69) quedan "
-            "en 0. Cargue ese formulario en 'Declaraciones presentadas' para que se tomen solos."
+            f"Los arrastres (casillas 46, 51 y 69) salen del {anterior}: cargue los F-2593 presentados en "
+            "'Declaraciones presentadas' para que se tomen de lo realmente declarado."
+        )
+    elif fuente_arrastre == "NINGUNO":
+        avisos.append(
+            "No hay F-2593 del bimestre anterior (ni presentado ni calculable): los arrastres (casillas 46, 51 y "
+            "69) quedan en 0. Cargue ese formulario en 'Declaraciones presentadas' para que se tomen solos."
+        )
+    if p_anio < anio and fuente_arrastre != "NINGUNO":
+        avisos.append(
+            "El bimestre 1 toma el exceso de pension (46) y los excedentes (51, 69) del bimestre 6 del ano "
+            "anterior: confirme con el contador que el arrastre entre anos procede."
         )
     if ya_cargado:
         avisos.append(
             f"Ya hay un F-2593 cargado para este bimestre (formulario {ya_cargado.numero_formulario}): este "
             "borrador sirve solo para comparar."
         )
-    if aportes_pension == CERO:
+    if aportes_pension is None and not sug_pension:
         avisos.append(
             "Aportes a pensiones (casilla 45) en 0: si hubo nomina en el bimestre, ponga lo que el empleador pago "
             "segun la PILA."
         )
     avisos.extend(a for a in liq["avisos"][2:] if a)
 
-    return {
+    comparacion = None
+    if ya_cargado:
+        vd = ya_cargado.valores or {}
+        comparacion = []
+        for n, clave in CLAVE_PRESENTADO.items():
+            if clave not in vd:
+                continue
+            erp = casillas.get(n)
+            dian = Decimal(str(vd[clave]))
+            comparacion.append(
+                {
+                    "casilla": n,
+                    "concepto": CONCEPTOS_F2593[n],
+                    "erp": _texto(erp),
+                    "presentado": _texto(dian),
+                    "diferencia": None if erp is None else _texto(erp - dian),
+                }
+            )
+
+    palancas = (
+        []
+        if _profundidad
+        else _palancas(
+            casillas, anio, liq, sug_tarifa, sug_pension, aportes_pension is not None, tarifa_ica
+        )
+    )
+
+    resultado = {
+        "_arrastres_valores": {
+            "exceso_aportes_pension": casillas.get(48),
+            "excedente_anticipo": casillas.get(57),
+            "excedente_iva": casillas.get(75),
+        },
+        "arrastres": {
+            "fuente": fuente_arrastre,
+            "desde": anterior,
+            "casilla_46": _texto(casillas.get(46)),
+            "casilla_51": _texto(casillas.get(51)),
+            "casilla_69": _texto(casillas.get(69)),
+        },
+        "sugerencias": {
+            "tarifa_simple": (
+                {
+                    "tarifa": f"{sug_tarifa['tarifa']}",
+                    "ingresos_uvt": f"{sug_tarifa['ingresos_uvt']}",
+                    "uvt": _texto(sug_tarifa["uvt"]),
+                    "tramo_hasta_pesos": _texto(sug_tarifa["hasta_pesos"]),
+                }
+                if sug_tarifa
+                else None
+            ),
+            "tarifa_ica_por_mil": f"{ica_presentada}" if ica_presentada is not None else None,
+            "aportes_pension": _texto(sug_pension["valor"]) if sug_pension else None,
+        },
+        "palancas": palancas,
+        "comparacion_presentado": comparacion,
         "formulario": "F-2593",
         "anio": anio,
         "periodo": bimestre,
@@ -362,6 +822,42 @@ def borrador_f2593(
         ),
         "avisos": avisos,
     }
+    if not _profundidad:
+        resultado.pop("_arrastres_valores")  # solo lo usa el encadenado de arrastres
+    return resultado
+
+
+def _bimestre_exacto(fecha_inicio: date, fecha_fin: date) -> tuple[int, int] | None:
+    """(anio, bimestre) si el rango es exactamente un bimestre calendario; si no, None."""
+    if fecha_inicio.day != 1 or fecha_inicio.month % 2 == 0:
+        return None
+    bimestre = (fecha_inicio.month + 1) // 2
+    if rango_bimestre(fecha_inicio.year, bimestre) != (fecha_inicio, fecha_fin):
+        return None
+    return fecha_inicio.year, bimestre
+
+
+def liquidacion_alineada(
+    fecha_inicio: date, fecha_fin: date, tarifa_simple: Decimal | None = None, **parametros: Any
+) -> dict[str, Any]:
+    """Liquidacion del periodo y, si el rango es un bimestre, el F-2593 alineado con lo presentado.
+
+    El bloque `simple_bimestral` usa el mismo calculo que el borrador (`borrador_f2593`): una sola formula para
+    las dos pestanas del modulo DIAN.
+    """
+    resultado = liquidacion_periodo(fecha_inicio, fecha_fin, tarifa_simple)
+    bimestre = _bimestre_exacto(fecha_inicio, fecha_fin)
+    resultado["simple_bimestral"] = None
+    if bimestre:
+        resultado["simple_bimestral"] = borrador_f2593(
+            bimestre[0],
+            bimestre[1],
+            tarifa_simple=tarifa_simple,
+            **{k: v for k, v in parametros.items() if v is not None},
+        )
+        sugerida = resultado["simple_bimestral"]["sugerencias"]["tarifa_simple"]
+        resultado["simple"]["tarifa_sugerida"] = sugerida["tarifa"] if sugerida else None
+    return resultado
 
 
 def _casilla(numero: int, concepto: str, valor: Decimal, origen: str) -> dict[str, Any]:

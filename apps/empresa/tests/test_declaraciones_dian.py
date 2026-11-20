@@ -54,8 +54,21 @@ def test_lee_el_bimestre_1_de_2025():
     assert v["iva_generado"] == "5248000.00"
     assert v["iva_descontable"] == "5800000.00"
     assert v["excedente_iva"] == "552000.00"
-    assert r["ica"] == {"municipio_codigo": "11001", "ciiu": "8020", "tarifa_por_mil": "12"}
-    assert r["advertencias"] == []
+    ica = r["ica"]
+    assert (ica["municipio_codigo"], ica["ciiu"], ica["tarifa_por_mil"]) == ("11001", "8020", "12")
+    # Hoja 2 (desde 2026-11-18): base del ICA y valores a pagar 77-79.
+    assert (
+        ica["ingresos_brutos_municipio"],
+        ica["excluidos_no_gravados"],
+        ica["ingresos_gravables"],
+    ) == (
+        "37724000.00",
+        "10100000.00",
+        "27624000.00",
+    )
+    assert ica["componente_ica"] == ica["saldo_a_pagar_ica"] == "331000.00"
+    assert (v["valor_a_pagar_anticipo"], v["valor_a_pagar_iva"]) == ("0.00", "0.00")
+    assert r["filas_sin_nombre"] == {} and r["advertencias"] == []
 
 
 @requiere_pdf

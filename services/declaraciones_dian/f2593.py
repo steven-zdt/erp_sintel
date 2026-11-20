@@ -56,8 +56,41 @@ FILAS: dict[int, str] = {
     35: "total_pagar_iva",
     36: "excedente_iva",
     37: "valor_a_pagar_ica",
+    # Valores a pagar 77-79 (casilla = 39 + fila), comprobado contra las etiquetas del PDF y la aritmetica:
+    # 77 = total a pagar anticipo (56), 79 = total a pagar IVA (74). Antes iban a `filas_sin_nombre`.
+    38: "valor_a_pagar_anticipo",
+    39: "valor_a_pagar_consumo",
+    40: "valor_a_pagar_iva",
 }
-FILA_MAX = 41  # las filas 38 a 41 (valores a pagar sin etiqueta) van a `filas_sin_nombre`
+FILA_MAX = 41  # la fila 41 (sin etiqueta) va a `filas_sin_nombre`
+
+# Hoja 2 (componente ICA consolidado por municipio): rejilla de 12 pt en la columna derecha (x >= X_VALORES).
+# Casillas 84-90 desde y=555.8 y 95-105 desde y=279.8; verificado con los seis F-2593 de 2025 (B6: 88 = 22.671.000,
+# 90 = 29.147.000, 99 = 350.000).
+ICA_BASE_Y = 555.8
+ICA_BASE: dict[int, str] = {
+    0: "ingresos_brutos_municipio",  # 84
+    1: "devoluciones",  # 85
+    2: "exportaciones",  # 86
+    3: "venta_activos_fijos",  # 87
+    4: "excluidos_no_gravados",  # 88
+    5: "exentos",  # 89
+    6: "ingresos_gravables",  # 90
+}
+ICA_PAGO_Y = 279.8
+ICA_PAGO: dict[int, str] = {
+    0: "impuesto_ica",  # 95
+    1: "exencion",  # 96
+    2: "saldo_a_cargo",  # 97
+    3: "otros_beneficios",  # 98
+    4: "componente_ica",  # 99
+    5: "retenciones_ica_previas",  # 100
+    6: "saldo_componente_ica",  # 101
+    7: "intereses_ica",  # 102
+    8: "pagos_anteriores_ica",  # 103
+    9: "saldo_a_pagar_ica",  # 104
+    10: "saldo_a_favor_ica",  # 105
+}
 
 
 def _numero(texto: str) -> Decimal | None:
@@ -169,7 +202,7 @@ def leer_f2593(contenido: bytes) -> dict[str, Any]:
             continue
         if fila in FILAS:
             valores[FILAS[fila]] = _cadena(numero)
-        elif fila > 37:
+        elif fila > 40:
             sin_nombre[f"fila_{fila}"] = _cadena(numero)
 
     ica: dict[str, Any] = {}
@@ -189,8 +222,30 @@ def leer_f2593(contenido: bytes) -> dict[str, Any]:
                 "",
             ),
         }
+        ica.update(_hoja_ica(p1))
 
     advertencias = _verificar(valores, tarifa)
+    if ica.get("componente_ica") and valores.get("anticipo_componente_ica"):
+        if Decimal(ica["componente_ica"]) != Decimal(valores["anticipo_componente_ica"]):
+            advertencias.append("Casilla 99 (hoja 2) distinta de la casilla 43 (hoja 1).")
+    if ica.get("ingresos_gravables") and ica.get("ingresos_brutos_municipio"):
+        excluido = sum(
+            (
+                Decimal(ica.get(k, "0"))
+                for k in (
+                    "devoluciones",
+                    "exportaciones",
+                    "venta_activos_fijos",
+                    "excluidos_no_gravados",
+                    "exentos",
+                )
+            ),
+            Decimal("0"),
+        )
+        if Decimal(ica["ingresos_brutos_municipio"]) - excluido != Decimal(
+            ica["ingresos_gravables"]
+        ):
+            advertencias.append("Hoja 2: la casilla 90 no es 84 menos 85 a 89.")
     if not (anio and periodo and nit and valores.get("ingresos_brutos")):
         advertencias.append("No se pudieron leer todos los datos de cabecera del formulario.")
     return {
@@ -208,6 +263,23 @@ def leer_f2593(contenido: bytes) -> dict[str, Any]:
         "ica": ica,
         "advertencias": advertencias,
     }
+
+
+def _hoja_ica(p1: list[tuple[float, float, str]]) -> dict[str, str]:
+    """Casillas 84-90 y 95-105 de la hoja 2 (columna derecha), por su fila en la rejilla de 12 pt."""
+    salida: dict[str, str] = {}
+    for x, y, texto in p1:
+        if x < X_VALORES:
+            continue
+        numero = _numero(texto)
+        if numero is None:
+            continue
+        for y0, mapa in ((ICA_BASE_Y, ICA_BASE), (ICA_PAGO_Y, ICA_PAGO)):
+            fila = round((y0 - y) / PASO)
+            if fila in mapa and abs((y0 - y) - fila * PASO) <= 2.5:
+                salida[mapa[fila]] = _cadena(numero)
+                break
+    return salida
 
 
 def _verificar(v: dict[str, str], tarifa: str) -> list[str]:

@@ -58,7 +58,11 @@ from apps.empresa.choices.responsabilidad_rut import get_responsabilidad_rut_cho
 from apps.empresa.choices.segmento_dian import get_segmento_dian_choices
 from apps.empresa.models import Area, Empresa, MailInboxConfig, Sede
 from apps.empresa.services import sincronizacion
-from apps.empresa.services.borradores_dian import borrador_f350, borrador_f2593
+from apps.empresa.services.borradores_dian import (
+    borrador_f350,
+    borrador_f2593,
+    liquidacion_alineada,
+)
 from apps.empresa.services.business_service import (
     AreaService,
     EmpresaExistenteError,
@@ -66,7 +70,7 @@ from apps.empresa.services.business_service import (
     MailInboxConfigService,
     SedeService,
 )
-from apps.empresa.services.liquidacion_dian import como_json, liquidacion_periodo
+from apps.empresa.services.liquidacion_dian import como_json
 from apps.empresa.services.obligaciones_dian import obligaciones_dian
 from apps.empresa.services.selectors import (
     DETAIL_FIELDS,
@@ -174,10 +178,12 @@ class EmpresaViewSet(viewsets.ModelViewSet):
         """
         params = LiquidacionPeriodoParamsSerializer(data=request.query_params)
         params.is_valid(raise_exception=True)
-        d = params.validated_data
+        d = dict(params.validated_data)
         return Response(
             como_json(
-                liquidacion_periodo(d["fecha_inicio"], d["fecha_fin"], d.get("tarifa_simple"))
+                liquidacion_alineada(
+                    d.pop("fecha_inicio"), d.pop("fecha_fin"), d.pop("tarifa_simple", None), **d
+                )
             )
         )
 
@@ -201,7 +207,7 @@ class EmpresaViewSet(viewsets.ModelViewSet):
             borrador_f2593(
                 d.pop("anio"),
                 d.pop("bimestre"),
-                d.pop("tarifa_simple"),
+                d.pop("tarifa_simple", None),
                 **{k: v for k, v in d.items() if v is not None},
             )
         )

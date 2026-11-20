@@ -106,9 +106,20 @@
           <select class="form-select form-select-sm w-auto" id="dian-liq-numero" data-dian-liq-numero aria-label="Número del periodo"></select>
           <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-anio" min="2000" max="2100" step="1" data-dian-liq-anio aria-label="Año">
           <label class="form-label mb-0" for="dian-liq-tarifa">Tarifa Simple %</label>
-          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-tarifa" min="0" max="100" step="0.01" placeholder="la define el contador" data-dian-liq-tarifa>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-tarifa" min="0" max="100" step="0.01" placeholder="sugerida por tramo" data-dian-liq-tarifa>
           <button type="button" class="btn btn-sm btn-primary" data-dian-liq-calcular><i class="bi bi-calculator me-1"></i>Calcular</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-dian-liq-copiar disabled><i class="bi bi-clipboard me-1"></i>Copiar resumen</button>
+        </div>
+        <div class="erp-dian__filtros" data-dian-liq-opcionales>
+          <span class="form-label mb-0 text-muted small">Datos del contador para el F-2593 (vacíos = sugeridos):</span>
+          <label class="form-label mb-0 small" for="dian-liq-tarifa-ica">ICA ‰</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-tarifa-ica" min="0" max="100" step="0.001" placeholder="último presentado" data-dian-liq-tarifa-ica>
+          <label class="form-label mb-0 small" for="dian-liq-no-constitutivos">No constitutivos (40)</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-no-constitutivos" min="0" step="1000" placeholder="0" data-dian-liq-no-constitutivos>
+          <label class="form-label mb-0 small" for="dian-liq-excluidos-ica">Excluidos ICA (88)</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-excluidos-ica" min="0" step="1000" placeholder="= casilla 40" data-dian-liq-excluidos-ica>
+          <label class="form-label mb-0 small" for="dian-liq-pension">Pensión empleador (45)</label>
+          <input type="number" class="form-control form-control-sm w-auto" id="dian-liq-pension" min="0" step="1000" placeholder="desde nómina" data-dian-liq-pension>
         </div>
         <div class="erp-dian__estado d-none" data-dian-liq-estado role="status" aria-live="polite"></div>
         <div data-dian-liq-resultado></div>
