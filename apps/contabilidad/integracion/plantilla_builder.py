@@ -83,6 +83,17 @@ def plantilla_motor_para_factura(transaccion) -> str | None:
     return _FACTURA_TIPO_A_MOTOR.get(tipo)
 
 
+def bases_iva_por_origen(transaccion) -> dict:
+    """Base gravable del IVA por origen_valor, si el extractor la trae (linea.subtotal: factura AIU)."""
+    bases: dict = defaultdict(lambda: Decimal("0"))
+    for linea in transaccion.lineas:
+        origen = _CONCEPTO_A_ORIGEN.get(linea.concepto)
+        base = getattr(linea, "subtotal", None)
+        if origen in ("IVA_GENERADO", "IVA_DESCONTABLE") and base:
+            bases[origen] += Decimal(str(base))
+    return bases
+
+
 def montos_por_origen(transaccion) -> dict:
     """Suma el monto de las lineas del DTO por origen_valor (SALDO_BASE, IVA_*, RETE*, TOTAL_DOCUMENTO)."""
     montos: dict = defaultdict(lambda: Decimal("0"))
@@ -131,6 +142,7 @@ def construir_movimientos_desde_plantilla(transaccion, plantilla, resolver):
     """
     _verificar_cobertura(transaccion, plantilla)
     montos = montos_por_origen(transaccion)
+    bases_iva = bases_iva_por_origen(transaccion)
     tercero = getattr(transaccion, "tercero", None)
     nit = tercero.nit if tercero else None
     razon = tercero.razon_social if tercero else None
@@ -163,6 +175,11 @@ def construir_movimientos_desde_plantilla(transaccion, plantilla, resolver):
                 tercero_nit=nit,
                 tercero_razon_social=razon,
                 **campos_estructurados(linea.origen_valor, valor),
+                **(
+                    {"base_iva": bases_iva[linea.origen_valor]}
+                    if bases_iva.get(linea.origen_valor)
+                    else {}
+                ),
             )
         )
         debe_total += debe

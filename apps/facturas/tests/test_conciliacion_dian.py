@@ -290,3 +290,24 @@ def test_api_no_admite_modificar_ni_borrar(sintel, sede, api_admin):
     url = f"/api/v1/facturas/conciliacion-dian/{c.uuid}/"
     assert api_admin.delete(url).status_code == 405
     assert api_admin.patch(url, {"cobertura": "COMPLETA"}, format="json").status_code == 405
+
+
+# ------------------------------------------------------------------ IVA AIU (R7, 2026-11-20)
+@pytest.mark.django_db
+def test_modalidad_iva_por_confirmar_queda_por_revisar_aunque_el_total_cuadre(sintel, sede):
+    f = _factura(sede, 70, CUFE_A, modalidad_iva="REVISAR")
+    c = ConciliacionDianService.ejecutar(_lote([{"numero": "CP-70", "cufe": CUFE_A}]))
+    linea = c.lineas.get()
+    assert linea.factura_id == f.id
+    assert linea.estado == E.POR_REVISAR
+    assert linea.regla == "R7"
+    assert [d["campo"] for d in linea.diferencias] == ["modalidad_iva"]
+    assert "Revisar AIU" in linea.mensaje
+    assert linea.valores_erp["modalidad_iva"] == "REVISAR"
+
+
+@pytest.mark.django_db
+def test_factura_aiu_confirmada_concilia(sintel, sede):
+    _factura(sede, 71, CUFE_B, modalidad_iva="AIU")
+    c = ConciliacionDianService.ejecutar(_lote([{"numero": "CP-71", "cufe": CUFE_B}]))
+    assert c.lineas.get().estado == E.CONCILIADO

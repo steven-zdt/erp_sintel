@@ -13,6 +13,10 @@ Reglas:
 - `impuestos` de la cabecera se trata como IVA; el desglose por tarifa sale de los items. Si ambos difieren se avisa.
 - El IVA de compras es solo un candidato a descontable: la procedencia (proveedor responsable, bien o servicio
   gravado, relacion con la actividad) la decide el contador.
+- IVA AIU (`Factura.modalidad_iva`, detectado al cargar el XML): el IVA va solo sobre la utilidad. El IVA y los
+  ingresos brutos no cambian (cabecera del XML), pero el desglose por tarifa no toma los items de esas facturas (su
+  base de linea es el contrato completo): se informa aparte la base gravada (utilidad) y el resto (A + I). Las
+  facturas con la modalidad por confirmar (REVISAR) se listan para que el contador las confirme en Facturas.
 """
 
 from __future__ import annotations
@@ -63,9 +67,38 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
     base_neta = facturas["base"] + debito["base"] - notas["base"]
     iva_neto = facturas["iva"] + debito["iva"] - notas["iva"]
 
+    # Contratos AIU: el IVA solo sobre la utilidad (base gravable guardada al clasificar la factura).
+    aiu = {
+        "documentos": 0,
+        "base_contrato": CERO,
+        "base_gravable": CERO,
+        "iva": CERO,
+        "numeros": [],
+    }
+    for f in (
+        validas.filter(modalidad_iva="AIU")
+        .values("numero", "tipo", "subtotal", "impuestos", "aiu_base_gravable")
+        .order_by("fecha_emision", "numero")
+    ):
+        signo = Decimal("-1") if f["tipo"] == "NC" else Decimal("1")
+        aiu["documentos"] += 1
+        aiu["base_contrato"] += signo * (f["subtotal"] or CERO)
+        aiu["base_gravable"] += signo * (f["aiu_base_gravable"] or CERO)
+        aiu["iva"] += signo * (f["impuestos"] or CERO)
+        aiu["numeros"].append(f["numero"])
+    aiu["base_no_gravada"] = _q(aiu["base_contrato"] - aiu["base_gravable"])
+    for k in ("base_contrato", "base_gravable", "iva"):
+        aiu[k] = _q(aiu[k])
+    por_revisar = list(
+        validas.filter(modalidad_iva="REVISAR")
+        .order_by("fecha_emision", "numero")
+        .values_list("numero", flat=True)
+    )
+
     tarifas: dict[Decimal, dict[str, Decimal]] = {}
     items = (
         ItemFactura.objects.filter(factura__in=validas)
+        .exclude(factura__modalidad_iva="AIU")
         .values("factura__tipo", "porcentaje_iva")
         .annotate(base=Sum("subtotal"), iva=Sum("valor_iva"))
     )
@@ -78,7 +111,7 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         {"porcentaje": p, "base": _q(v["base"]), "iva": _q(v["iva"])}
         for p, v in sorted(tarifas.items())
     ]
-    iva_items = sum((t["iva"] for t in por_tarifa), CERO)
+    iva_items = sum((t["iva"] for t in por_tarifa), CERO) + aiu["iva"]
     return {
         "facturas": facturas["documentos"] + debito["documentos"],
         "notas_credito": notas["documentos"],
@@ -89,6 +122,8 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "iva_notas_credito": _q(notas["iva"]),
         "iva_neto": _q(iva_neto),
         "por_tarifa": por_tarifa,
+        "aiu": aiu,
+        "modalidad_por_revisar": por_revisar,
         "diferencia_items": _q(iva_neto - iva_items),
         "no_cuadran": [
             f["numero"] if f["iva_items"] is not None else f"{f['numero']} (sin items)"
@@ -194,6 +229,22 @@ def liquidacion_periodo(
                 f"En {nombre} el IVA de la cabecera difiere del IVA de los items en {lado['diferencia_items']}: "
                 "el valor declarado usa el de la cabecera (el que tiene la DIAN); el desglose por tarifa puede "
                 "no cuadrar." + cuales
+            )
+        if lado["aiu"]["documentos"]:
+            a = lado["aiu"]
+            avisos.append(
+                f"{a['documentos']} facturas de {nombre} son contratos AIU ({', '.join(a['numeros'][:8])}"
+                f"{' y otras' if len(a['numeros']) > 8 else ''}): el IVA ({a['iva']}) va solo sobre la utilidad "
+                f"(base gravada {a['base_gravable']}); el resto del contrato (A + I, {a['base_no_gravada']}) no es "
+                "base del IVA. Los ingresos brutos del Simple son el contrato completo. Como se reporta A + I en el "
+                "formulario lo define el contador."
+            )
+        if lado["modalidad_por_revisar"]:
+            p = lado["modalidad_por_revisar"]
+            avisos.append(
+                f"{len(p)} facturas de {nombre} tienen la modalidad del IVA (AIU o normal) por confirmar: "
+                f"{', '.join(p[:8])}{' y otras' if len(p) > 8 else ''}. Su IVA se toma de la cabecera del XML; "
+                "no se contabilizan hasta confirmarlas en Facturas (filtro «Revisar AIU»)."
             )
         if lado["sin_desglose"]:
             avisos.append(

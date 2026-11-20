@@ -394,6 +394,25 @@
         celda(tr, cop(x.iva), 'text-end text-tabular');
         t.cuerpo.appendChild(tr);
       });
+      // Contratos AIU: el IVA va solo sobre la utilidad (sus items no entran al desglose por tarifa).
+      const aiu = lado.aiu || { documentos: 0 };
+      if (aiu.documentos) {
+        [['Contratos AIU (' + aiu.documentos + '): base gravada (utilidad)', aiu.base_gravable, aiu.iva],
+         ['Contratos AIU: A + I (no es base del IVA)', aiu.base_no_gravada, null]].forEach(([c, b, i]) => {
+          const tr = el('tr', 'text-muted');
+          celda(tr, c);
+          celda(tr, cop(b), 'text-end text-tabular');
+          celda(tr, i === null ? '' : cop(i), 'text-end text-tabular');
+          t.cuerpo.appendChild(tr);
+        });
+      }
+      if ((lado.modalidad_por_revisar || []).length) {
+        const tr = el('tr', 'text-warning-emphasis');
+        celda(tr, 'Modalidad del IVA por confirmar: ' + lado.modalidad_por_revisar.join(', '));
+        celda(tr, '');
+        celda(tr, '');
+        t.cuerpo.appendChild(tr);
+      }
       caja.appendChild(t.wrap);
     });
 

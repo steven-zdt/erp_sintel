@@ -62,6 +62,7 @@ from apps.contabilidad.api.serializers import (
     TipoComprobanteListSerializer,
 )
 from apps.contabilidad.integracion.dtos import ComprobanteManualDTO, LineaManual
+from apps.contabilidad.integracion.extractores.facturas import motivo_bloqueo_modalidad_iva
 from apps.contabilidad.models import (
     AsientoContable,
     CatalogoMaestroNIIF,
@@ -1312,6 +1313,8 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
                     "impuestos": str(f.impuestos),
                     "total": str(f.total),
                     "estado": f.estado,
+                    "modalidad_iva": f.modalidad_iva,
+                    "bloqueo": motivo_bloqueo_modalidad_iva(f) or "",
                 }
             )
 

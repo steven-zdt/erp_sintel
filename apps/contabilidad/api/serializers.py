@@ -527,6 +527,12 @@ class DocumentoPendienteSerializer(serializers.Serializer):
     impuestos = serializers.DecimalField(max_digits=15, decimal_places=2)
     total = serializers.DecimalField(max_digits=15, decimal_places=2)
     estado = serializers.CharField()
+    modalidad_iva = serializers.CharField(required=False, allow_blank=True)
+    bloqueo = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        help_text="Por que no se contabiliza todavia (p. ej. modalidad del IVA AIU por confirmar).",
+    )
 
 
 class LineaManualInputSerializer(serializers.Serializer):

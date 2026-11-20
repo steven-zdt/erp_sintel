@@ -537,6 +537,7 @@ PENDIENTE_FACTURA_FIELDS = (
     "total",
     "naturaleza",
     "estado",
+    "modalidad_iva",
 )
 
 PENDIENTE_GASTO_FIELDS = (

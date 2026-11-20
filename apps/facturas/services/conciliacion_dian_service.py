@@ -10,6 +10,7 @@ resultado (`ConciliacionDian` y sus lineas). Las reglas y los estados estan en `
 - R3  identidad: CUFE -> CUDE -> numero + NIT (como `match_row`, pero por lotes)
 - R4  importes (hoy solo el total: los listados no traen base ni IVA) dentro de la tolerancia, en `Decimal`
 - R6  fecha y terceros distintos
+- R7  modalidad del IVA (AIU o normal) por confirmar en Facturas -> POR_REVISAR aunque el total cuadre
 - R8  estado contable del documento (informativo; no cambia el estado de la linea)
 - R9  la fuente ya se rechaza en el importador si es de otro NIT
 - R10 una factura que salio de un listado sin XML no es contraparte independiente de ese mismo listado
@@ -283,6 +284,7 @@ class ConciliacionDianService:
             "receptor_nit": factura.receptor_nit,
             "cufe": factura.cufe,
             "origen": factura.source_system,
+            "modalidad_iva": factura.modalidad_iva,
         }
         conflicto = False
 
@@ -331,6 +333,18 @@ class ConciliacionDianService:
                         "regla": "R4",
                     }
                 )
+        # modalidad del IVA (R7): una factura con nota AIU sin la base reducida (o al reves) queda por
+        # revisar aunque el total cuadre; se corrige confirmando la modalidad en Facturas (no por propuesta).
+        if factura.modalidad_iva == Factura.ModalidadIva.REVISAR:
+            diferencias.append(
+                {
+                    "campo": "modalidad_iva",
+                    "fuente": None,
+                    "erp": factura.modalidad_iva,
+                    "regla": "R7",
+                    "detalle": "Modalidad del IVA (AIU o normal) por confirmar en Facturas.",
+                }
+            )
         erp["no_comparado"] = NO_COMPARADO
 
         if conflicto:
@@ -338,6 +352,12 @@ class ConciliacionDianService:
         elif factura.source_system == Factura.SourceSystem.DIAN_LISTADO:
             estado = E.POR_REVISAR
             mensaje = "La factura del ERP salio de un listado DIAN sin XML: no es una contraparte independiente."
+        elif diferencias and all(d["regla"] == "R7" for d in diferencias):
+            estado = E.POR_REVISAR
+            mensaje = (
+                "La modalidad del IVA (AIU o normal) esta por confirmar: confirmela en Facturas "
+                "(filtro «Revisar AIU»)."
+            )
         elif diferencias:
             estado, mensaje = E.POR_REVISAR, "Hay diferencias con el ERP."
         else:
@@ -345,7 +365,11 @@ class ConciliacionDianService:
         return ConciliacionDianLinea(
             **base,
             factura=factura,
-            regla="R4" if diferencias and not conflicto else "R3",
+            regla=(
+                "R3"
+                if conflicto or not diferencias
+                else ("R7" if all(d["regla"] == "R7" for d in diferencias) else "R4")
+            ),
             estado=estado,
             valores_erp=erp,
             diferencias=diferencias,

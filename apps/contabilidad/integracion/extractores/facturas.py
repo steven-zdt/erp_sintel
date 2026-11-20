@@ -24,6 +24,32 @@ logger = logging.getLogger(__name__)
 # (redondeos del emisor). Un descuadre mayor sigue fallando en el Contabilizador.
 TOLERANCIA_REDONDEO = Decimal("50")
 
+# Modalidad del IVA (facturas.Factura.modalidad_iva). Una factura en REVISAR (nota AIU sin la base
+# reducida, o al reves) NO se contabiliza sola (regla "sin certeza = revision manual"): un ADMIN la
+# confirma con soporte en Facturas (confirmar-modalidad-iva/) y entonces el Pull la toma.
+MODALIDAD_REVISAR = "REVISAR"
+MODALIDAD_AIU = "AIU"
+
+
+def motivo_bloqueo_modalidad_iva(factura) -> str | None:
+    """Texto del bloqueo si la modalidad del IVA de la factura esta sin confirmar; si no, None."""
+    if getattr(factura, "modalidad_iva", None) == MODALIDAD_REVISAR:
+        return (
+            f"{factura.numero}: la modalidad del IVA (AIU o normal) esta por confirmar; "
+            "confirmela en Facturas (filtro «Revisar AIU») antes de contabilizar."
+        )
+    return None
+
+
+def base_gravable_iva(factura) -> Decimal | None:
+    """Base gravable del IVA cuando se conoce con certeza: la utilidad en una factura AIU.
+
+    En una factura NORMAL no se infiere (el subtotal puede traer items excluidos): None.
+    """
+    if getattr(factura, "modalidad_iva", None) == MODALIDAD_AIU and factura.aiu_base_gravable:
+        return Decimal(str(factura.aiu_base_gravable))
+    return None
+
 
 def facturas_contabilizables():
     """Facturas que el Pull contable puede contabilizar (sin excluir las que ya tienen asiento).
@@ -79,6 +105,8 @@ class ExtractorFacturas(AbstractExtractor):
             .exclude(
                 id__in=facturas_contabilizadas,
             )
+            # Sin certeza de la modalidad del IVA no se contabiliza (sigue en "Por contabilizar").
+            .exclude(modalidad_iva=MODALIDAD_REVISAR)
             .only(
                 "id",
                 "numero",
@@ -87,6 +115,8 @@ class ExtractorFacturas(AbstractExtractor):
                 "subtotal",
                 "impuestos",
                 "total",
+                "modalidad_iva",
+                "aiu_base_gravable",
                 "emisor_nit",
                 "emisor_razon_social",
                 "receptor_nit",
@@ -201,6 +231,10 @@ class ExtractorFacturas(AbstractExtractor):
         reteiva = fact.total_reteiva
 
         lineas = []
+        # En una factura AIU el IVA va solo sobre la utilidad: la linea de IVA lleva esa base
+        # (MovimientoContable.base_iva); los montos no cambian (salen de la cabecera del XML).
+        base_iva = base_gravable_iva(fact) or Decimal("0.00")
+        es_aiu = base_gravable_iva(fact) is not None
 
         if es_venta:
             lineas.append(
@@ -212,7 +246,12 @@ class ExtractorFacturas(AbstractExtractor):
             )
             if fact.impuestos > 0:
                 lineas.append(
-                    LineaTransaccion(concepto="IVA_GENERADO", monto=fact.impuestos, lado="HABER")
+                    LineaTransaccion(
+                        concepto="IVA_GENERADO",
+                        monto=fact.impuestos,
+                        lado="HABER",
+                        subtotal=base_iva,
+                    )
                 )
             if retefuente > 0:
                 lineas.append(
@@ -235,7 +274,12 @@ class ExtractorFacturas(AbstractExtractor):
             )
             if fact.impuestos > 0:
                 lineas.append(
-                    LineaTransaccion(concepto="IVA_DESCONTABLE", monto=fact.impuestos, lado="DEBE")
+                    LineaTransaccion(
+                        concepto="IVA_DESCONTABLE",
+                        monto=fact.impuestos,
+                        lado="DEBE",
+                        subtotal=base_iva,
+                    )
                 )
             if retefuente > 0:
                 lineas.append(
@@ -256,7 +300,10 @@ class ExtractorFacturas(AbstractExtractor):
         return TransaccionEconomica(
             tipo=tipo_tx,
             fecha=fecha_local(fact.fecha_emision),
-            descripcion=f"{'Factura Venta' if es_venta else 'Compra Electronica'} {fact.numero}",
+            descripcion=(
+                f"{'Factura Venta' if es_venta else 'Compra Electronica'} {fact.numero}"
+                + (" (IVA AIU)" if es_aiu else "")
+            ),
             tercero=tercero,
             lineas=lineas,
             documento_origen=DocumentoOrigen(

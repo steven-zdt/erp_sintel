@@ -178,3 +178,37 @@ class TestEndpointLiquidacion:
             == 400
         )
         assert api_admin.get(URL, {**BIMESTRE, "tarifa_simple": "150"}).status_code == 400
+
+
+# ── IVA AIU en cascada hasta DIAN (2026-11-20) ──────────────────────────────────────────────────
+@pytest.mark.django_db
+def test_contrato_aiu_se_separa_del_desglose_por_tarifa(sede):
+    # FST355: contrato 3.819.484, IVA 19 % solo sobre la utilidad (190.974,20)
+    aiu = _factura(sede, 50, "VENTA", "3819484.00", "36285.10")
+    Factura.objects.filter(pk=aiu.pk).update(
+        modalidad_iva="AIU", aiu_base_gravable=Decimal("190974.20")
+    )
+    _item(aiu, Decimal("19"), Decimal("3819484.00"), Decimal("36285.10"))
+    normal = _factura(sede, 51, "VENTA", "1000000.00", "190000.00")
+    _item(normal, Decimal("19"), Decimal("1000000.00"), Decimal("190000.00"))
+    revisar = _factura(sede, 52, "VENTA", "100000.00", "19000.00")
+    Factura.objects.filter(pk=revisar.pk).update(modalidad_iva="REVISAR")
+    _item(revisar, Decimal("19"), Decimal("100000.00"), Decimal("19000.00"))
+
+    r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
+    v = r["ventas"]
+    # ingresos brutos e IVA: los de la cabecera, sin cambio
+    assert v["base_neta"] == Decimal("4919484.00")
+    assert v["iva_neto"] == Decimal("245285.10")
+    # el desglose por items ya no toma el contrato AIU como gravado al 19 %
+    assert v["por_tarifa"] == [
+        {"porcentaje": Decimal("19.00"), "base": Decimal("1100000.00"), "iva": Decimal("209000.00")}
+    ]
+    assert v["aiu"]["documentos"] == 1
+    assert v["aiu"]["base_gravable"] == Decimal("190974.20")
+    assert v["aiu"]["base_no_gravada"] == Decimal("3628509.80")
+    assert v["aiu"]["iva"] == Decimal("36285.10")
+    assert v["diferencia_items"] == Decimal("0.00")
+    assert v["modalidad_por_revisar"] == ["LQ-52"]
+    avisos = " ".join(r["avisos"])
+    assert "contratos AIU" in avisos and "LQ-52" in avisos

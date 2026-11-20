@@ -490,7 +490,10 @@ class Contabilizador:
                     transaccion.tercero.razon_social if transaccion.tercero else None
                 ),
                 centro_costo_id=linea.centro_costo_id,
-                **_campos_estructurados(linea.concepto, linea.monto),
+                # La base del IVA viaja en linea.subtotal cuando el extractor la conoce (factura AIU).
+                **_campos_estructurados(
+                    linea.concepto, linea.monto, getattr(linea, "subtotal", None) or None
+                ),
             )
             movimientos.append(movimiento_principal)
             debe_total += movimiento_principal.debe

@@ -891,6 +891,19 @@ class ContabilidadBusinessService:
                 {"documento": f"No existe el documento {dto.modelo} con id {dto.documento_id}."}
             )
 
+        # 1c. Factura con la modalidad del IVA (AIU o normal) por confirmar: ni a mano se
+        # contabiliza (regla "sin certeza = revision manual"); primero se confirma en Facturas.
+        if (dto.app_label, dto.modelo) == ("facturas", "Factura"):
+            from apps.contabilidad.integracion.extractores.facturas import (
+                motivo_bloqueo_modalidad_iva,
+            )
+
+            motivo = motivo_bloqueo_modalidad_iva(
+                modelo_origen.objects.only("numero", "modalidad_iva").get(pk=dto.documento_id)
+            )
+            if motivo:
+                raise ValidationError({"documento": motivo})
+
         # 2. Periodo abierto y correspondencia de fecha
         periodo = PeriodoContable.objects.filter(uuid=dto.periodo_uuid).first()
 
