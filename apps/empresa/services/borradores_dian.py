@@ -630,9 +630,13 @@ def borrador_f2593(
         tarifa_ica_entrada = tarifa_ica
 
     p_anio, p_bim = (anio, bimestre - 1) if bimestre > 1 else (anio - 1, 6)
-    previo = _f2593_cargado(p_anio, p_bim)
     ya_cargado = _f2593_cargado(anio, bimestre)
-    if previo:
+    # Instructivo oficial del 2593 (casillas 46, 51 y 69): los excedentes vienen del bimestre anterior DEL MISMO
+    # ANO GRAVABLE. En el bimestre 1 no se arrastra nada del ano anterior (MUISCA bloquea la 46 en 0).
+    previo = _f2593_cargado(p_anio, p_bim) if p_anio == anio else None
+    if p_anio < anio:
+        vp, anterior, fuente_arrastre = {}, None, "PRIMER_BIMESTRE"
+    elif previo:
         vp = previo.valores or {}
         anterior = f"F-2593 {previo.anio} bimestre {previo.periodo} presentado"
         fuente_arrastre = "PRESENTADO"
@@ -674,7 +678,11 @@ def borrador_f2593(
         casillas[88] = fila_propia["excluidos"] if fila_propia else CERO
         casillas[90] = fila_propia["gravables"] if fila_propia else CERO
 
-    sin_anterior = "Sin F-2593 del bimestre anterior (ni presentado ni calculable): 0"
+    sin_anterior = (
+        "0: bimestre 1, la casilla solo toma el bimestre anterior del mismo ano (instructivo oficial)"
+        if fuente_arrastre == "PRIMER_BIMESTRE"
+        else "Sin F-2593 del bimestre anterior (ni presentado ni calculable): 0"
+    )
     if tarifa_simple is not None:
         origen_36 = "Dato del contador"
     elif sug_tarifa:
@@ -880,10 +888,12 @@ def borrador_f2593(
             "No hay F-2593 del bimestre anterior (ni presentado ni calculable): los arrastres (casillas 46, 51 y "
             "69) quedan en 0. Cargue ese formulario en 'Declaraciones presentadas' para que se tomen solos."
         )
-    if p_anio < anio and fuente_arrastre != "NINGUNO":
+    if fuente_arrastre == "PRIMER_BIMESTRE":
         avisos.append(
-            "El bimestre 1 toma el exceso de pension (46) y los excedentes (51, 69) del bimestre 6 del ano "
-            "anterior: confirme con el contador que el arrastre entre anos procede."
+            "Bimestre 1: por el instructivo del 2593 las casillas 46, 51 y 69 solo toman el bimestre anterior del mismo "
+            "ano, asi que van en 0. Lo que si aplica solo en el bimestre 1: la 50 (retenciones anteriores a entrar al "
+            "SIMPLE) y la 68 (saldo a favor del F-300 del ano anterior no devuelto ni compensado). Revise con el "
+            "contador si hay saldo a favor del F-300 o del F-260 (casilla 52) para descontar."
         )
     if ya_cargado:
         avisos.append(

@@ -204,11 +204,17 @@ def test_borrador_toma_ventas_y_arrastres_del_bimestre_anterior(empresa, sede):
 
 
 @pytest.mark.django_db
-def test_bimestre_1_toma_el_bimestre_6_del_anio_anterior(empresa):
-    _declaracion(empresa, 2025, 6, {"exceso_aportes_pension": "7136000.00"})
+def test_bimestre_1_no_arrastra_el_bimestre_6_del_anio_anterior(empresa):
+    """Instructivo oficial del 2593: 46, 51 y 69 vienen del bimestre anterior DEL MISMO ANO (MUISCA bloquea la 46 en
+    0 en el B1 de 2026). Antes el ERP traia el exceso de pension del B6 del ano anterior."""
+    _declaracion(
+        empresa, 2025, 6, {"exceso_aportes_pension": "7136000.00", "excedente_iva": "500000.00"}
+    )
     b = borrador_f2593(2026, 1, Decimal("2"), tarifa_ica_por_mil=Decimal("12"))
-    assert _casillas(b)[46]["valor"] == "7136000"
-    assert b["f2593_anterior"] == {"anio": 2025, "periodo": 6, "numero_formulario": "2593-2025-6"}
+    c = _casillas(b)
+    assert c[46]["valor"] == "0" and c[51]["valor"] == "0" and c[69]["valor"] == "0"
+    assert b["f2593_anterior"] is None
+    assert any("Bimestre 1" in a and "68" in a for a in b["avisos"])
 
 
 @pytest.mark.django_db
@@ -464,7 +470,8 @@ def test_seis_f2593_reproducen_con_tarifa_ica_y_hoja_2(indice):
 
 @pytest.mark.django_db
 def test_arrastre_calculado_si_falta_el_bimestre_anterior(empresa):
-    """2026 B2 sin el B1 presentado: se calcula el B1 (arrastra el exceso de pension del 2025 B6 presentado)."""
+    """2026 B2 sin el B1 presentado: se calcula el B1. Por el instructivo oficial, el B1 NO arrastra nada del 2025 B6
+    (casillas 46, 51 y 69 solo del mismo ano), aunque el B6 diga 7.136.000 de exceso de pension."""
     d = _declaracion(
         empresa, 2025, 6, {"exceso_aportes_pension": "7136000.00", "excedente_iva": "0.00"}
     )
@@ -473,7 +480,11 @@ def test_arrastre_calculado_si_falta_el_bimestre_anterior(empresa):
     b = borrador_f2593(2026, 2)
     c = _casillas(b)
     assert b["arrastres"]["fuente"] == "CALCULADO"
-    assert c[46]["valor"] == "7136000" and "CALCULADO" in c[46]["origen"]
+    assert c[46]["valor"] == "0" and "CALCULADO" in c[46]["origen"]
+    b1 = borrador_f2593(2026, 1)
+    c1 = _casillas(b1)
+    assert b1["arrastres"]["fuente"] == "PRIMER_BIMESTRE"
+    assert c1[46]["valor"] == "0" and "mismo ano" in c1[46]["origen"]
     # 2026: la tarifa ICA es la que Bogota reporto a la DIAN (16 por mil), no la del ultimo F-2593 de 2025 (12)
     assert c[36]["valor"] == "1.6" and c[43]["origen"].startswith("90 x 16 por mil")
     assert "_arrastres_valores" not in b
