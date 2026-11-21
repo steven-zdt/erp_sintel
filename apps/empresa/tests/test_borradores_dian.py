@@ -697,6 +697,35 @@ def test_listado_de_emitidos_reemplaza_el_bloqueo_por_hueco_de_numeracion(empres
 
 
 @pytest.mark.django_db
+def test_palanca_retenciones_indebidas_a_un_simple(empresa, sede):
+    from apps.contabilidad.models import Retencion
+
+    v = _venta(sede, 362, "10000000", "1900000", fecha="2026-03-12T10:00:00Z")
+    Factura.objects.filter(pk=v.pk).update(numero="FST362", receptor_razon_social="FOCUS")
+    comunes = {
+        "naturaleza": "VENTA",
+        "documento_origen_app": "facturas",
+        "documento_origen_modelo": "Factura",
+        "documento_origen_id": v.pk,
+    }
+    Retencion.objects.create(tipo="RETEFUENTE", monto=Decimal("353120"), **comunes)
+    Retencion.objects.create(tipo="RETEICA", monto=Decimal("121826"), **comunes)
+    Retencion.objects.create(tipo="RETEIVA", monto=Decimal("50000"), **comunes)  # esta si aplica
+    Retencion.objects.create(tipo="RETEICA", monto=Decimal("999"), reversada=True, **comunes)
+
+    b = borrador_f2593(2026, 2, Decimal("1.6"))
+    palanca = next(x for x in b["palancas"] if x["tema"] == "Retenciones indebidas")
+    assert palanca["valor"] == "474946"
+    assert {d["tipo"] for d in palanca["documentos"]} == {"RETEFUENTE", "RETEICA"}
+    assert "911" in palanca["detalle"] and "FOCUS FST362" in palanca["detalle"]
+    # otro bimestre: no aparece
+    assert not any(
+        x["tema"] == "Retenciones indebidas"
+        for x in borrador_f2593(2026, 3, Decimal("1.6"))["palancas"]
+    )
+
+
+@pytest.mark.django_db
 def test_tarifa_ica_del_municipio_se_toma_de_otro_bimestre_del_mismo_anio(empresa, sede):
     from apps.empresa.models import DatoContadorF2593
 

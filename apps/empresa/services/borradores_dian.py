@@ -392,6 +392,47 @@ def huecos_numeracion_ventas(inicio: date, fin: date) -> list[str]:
     return faltan
 
 
+def retenciones_indebidas(inicio: date, fin: date) -> dict[str, Any]:
+    """ReteFuente y ReteICA que los clientes practicaron en las facturas de venta del bimestre (plan DIAN 3.1).
+
+    Un contribuyente del SIMPLE no es sujeto de esas retenciones (art. 911 E.T.): son plata a reclamar al cliente.
+    La ReteIVA si aplica (casilla 70) y no entra aqui. Solo lectura.
+    """
+    Retencion = django_apps.get_model("contabilidad", "Retencion")
+    Factura = django_apps.get_model("facturas", "Factura")
+    facturas = {
+        f.id: f
+        for f in Factura.objects.filter(
+            naturaleza="VENTA", fecha_emision__date__range=(inicio, fin)
+        ).only("id", "numero", "receptor_razon_social")
+    }
+    documentos = []
+    total = CERO
+    for r in (
+        Retencion.objects.filter(
+            naturaleza="VENTA",
+            tipo__in=("RETEFUENTE", "RETEICA"),
+            reversada=False,
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id__in=list(facturas),
+        )
+        .exclude(monto=CERO)
+        .order_by("documento_origen_id", "tipo")
+    ):
+        f = facturas[r.documento_origen_id]
+        documentos.append(
+            {
+                "factura": f.numero,
+                "cliente": f.receptor_razon_social,
+                "tipo": r.tipo,
+                "monto": _texto(r.monto),
+            }
+        )
+        total += r.monto
+    return {"documentos": documentos, "total": total}
+
+
 def _numero_listado(normalizado: dict[str, Any], respaldo: str = "") -> str:
     """Numero completo de una fila de listado DIAN: el reporte oficial trae «Prefijo» y «Folio» por separado."""
     numero = str(normalizado.get("document_number") or respaldo or "").strip()
@@ -606,6 +647,26 @@ def _palancas(
                     )
                 ),
                 "valor": None,
+            }
+        )
+    indebidas = retenciones_indebidas(liq["fecha_inicio"], liq["fecha_fin"])
+    if indebidas["documentos"]:
+        p.append(
+            {
+                "tema": "Retenciones indebidas",
+                "detalle": (
+                    "Los clientes practicaron ReteFuente/ReteICA a SINTEL, que es del Regimen SIMPLE y no es sujeto "
+                    "de esas retenciones (art. 911 E.T.): "
+                    + "; ".join(
+                        f"{d['cliente']} {d['factura']} {d['tipo']} {_pesos(Decimal(d['monto']))}"
+                        for d in indebidas["documentos"]
+                    )
+                    + f". Total {_pesos(indebidas['total'])}. No se descuentan en el recibo 2593 (la casilla 50 "
+                    "solo admite retenciones previas a entrar al SIMPLE, en el B1): pida al cliente el reintegro o "
+                    "que reverse la retencion con su certificado. Decide el contador."
+                ),
+                "valor": _texto(indebidas["total"]),
+                "documentos": indebidas["documentos"],
             }
         )
     sin_xml = liq["compras"].get("sin_desglose") or 0
