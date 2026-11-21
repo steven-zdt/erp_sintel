@@ -10,6 +10,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.exceptions import ValidationError
 
 from apps.empresa.models import Sede
 from apps.facturas.models import Factura, NotaCredito
@@ -57,6 +58,11 @@ def parser(monkeypatch, empresa):
 
     def falso(contenido, filename="x.xml", preview=False, **kw):
         assert preview, "el servicio solo debe usar el pipeline para LEER"
+        if b"<CreditNote" in contenido:  # como el pipeline real ante una nota sin BillingReference
+            return {
+                "error": "validation_failed",
+                "message": "Referencia debe incluir numero o CUFE",
+            }, 422
         if b"ajena" in contenido:
             return {"dto": _dto(empresa, emisor="800999111")}, 200
         if b"factura" in contenido:
@@ -100,7 +106,7 @@ def test_nota_sin_su_factura_queda_pendiente_y_se_vincula_al_sincronizar(parser,
     assert c.ref_factura_numero == "FST360" and c.total == Decimal("505037.19")
     assert not NotaCredito.objects.exists()  # sin certeza no se crea nada
     lista = NotasCreditoVentaService.listado()
-    assert lista["kpis"]["pendientes_factura"] == 1 and lista["kpis"]["notas"] == 0
+    assert lista["kpis"]["pendientes"] == 1 and lista["kpis"]["vinculadas"] == 0
 
     factura = _factura_venta(empresa, sede)
     assert NotasCreditoVentaService.sincronizar() == {"revisadas": 1, "vinculadas": 1}
@@ -110,7 +116,7 @@ def test_nota_sin_su_factura_queda_pendiente_y_se_vincula_al_sincronizar(parser,
     assert nota.factura == factura
 
     lista = NotasCreditoVentaService.listado()
-    assert lista["kpis"]["notas"] == 1 and lista["kpis"]["pendientes_factura"] == 0
+    assert lista["kpis"]["vinculadas"] == 1 and lista["kpis"]["pendientes"] == 0
     fila = next(f for f in lista["filas"] if f["numero"] == "NC137")
     assert fila["factura"]["numero"] == "FST360" and fila["factura"]["anulada_por_completo"]
     assert fila["origen"] == "VENTAS"
@@ -171,3 +177,176 @@ def test_api_carga_zip_y_permisos(parser, api_operador, api_visor, empresa, sede
     assert api_operador.post(
         URL + "cargar/", {"archivos": [otro]}, format="multipart"
     ).status_code in (400, 422)
+
+
+NC_SIN_REFERENCIA = """<?xml version="1.0" encoding="utf-8"?>
+<CreditNote xmlns="urn:oasis:names:specification:ubl:schema:xsd:CreditNote-2"
+ xmlns:cac="urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2"
+ xmlns:cbc="urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2">
+ <cbc:CustomizationID>22</cbc:CustomizationID>
+ <cbc:ID>NC138</cbc:ID>
+ <cbc:UUID>CUDE-NC-138-{cola}</cbc:UUID>
+ <cbc:IssueDate>2026-03-24</cbc:IssueDate>
+ <cbc:IssueTime>13:11:00-05:00</cbc:IssueTime>
+ <cbc:Note>Nota credito a factura 316 ya que se devuelve el dinero al cliente</cbc:Note>
+ <cac:DiscrepancyResponse><cbc:ReferenceID></cbc:ReferenceID><cbc:ResponseCode>4</cbc:ResponseCode></cac:DiscrepancyResponse>
+ <cac:BillingReference><cac:InvoiceDocumentReference><cbc:ID></cbc:ID></cac:InvoiceDocumentReference></cac:BillingReference>
+ <cac:AccountingSupplierParty><cac:Party><cac:PartyTaxScheme><cbc:RegistrationName>SINTEL</cbc:RegistrationName>
+  <cbc:CompanyID>{nit}</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingSupplierParty>
+ <cac:AccountingCustomerParty><cac:Party><cac:PartyTaxScheme><cbc:RegistrationName>ANTARES LTDA</cbc:RegistrationName>
+  <cbc:CompanyID>830034499</cbc:CompanyID></cac:PartyTaxScheme></cac:Party></cac:AccountingCustomerParty>
+ <cac:TaxTotal><cbc:TaxAmount currencyID="COP">2019699.24</cbc:TaxAmount></cac:TaxTotal>
+ <cac:LegalMonetaryTotal><cbc:LineExtensionAmount currencyID="COP">10629996.00</cbc:LineExtensionAmount>
+  <cbc:PayableAmount currencyID="COP">12649695.24</cbc:PayableAmount></cac:LegalMonetaryTotal>
+</CreditNote>"""
+
+
+def _factura_316(empresa, sede):
+    return Factura.objects.create(
+        sede=sede,
+        numero="FST316",
+        prefijo="FST",
+        consecutivo=316,
+        tipo="FE",
+        estado="ACEPTADA",
+        naturaleza="VENTA",
+        fecha_emision="2025-11-10T10:00:00Z",
+        emisor_nit=empresa.nit,
+        emisor_razon_social="SINTEL",
+        receptor_nit="830034499",
+        receptor_razon_social="ANTARES LTDA",
+        subtotal=Decimal("10629996.00"),
+        impuestos=Decimal("2019699.24"),
+        total=Decimal("12649695.24"),
+        cufe="CUFE-FV-316-" + "D" * 40,
+    )
+
+
+@pytest.mark.django_db
+def test_nota_sin_referencia_se_lista_y_un_admin_la_asocia(parser, empresa, sede):
+    xml = NC_SIN_REFERENCIA.format(nit=empresa.nit, cola="E" * 40).encode()
+    [c] = NotasCreditoVentaService.cargar([("NC-1-38.xml", xml)])
+    E = CargaNotaCredito.Estado
+    assert c.estado == E.SIN_REFERENCIA
+    assert c.numero == "NC138" and c.total == Decimal("12649695.24") and "factura 316" in c.motivo
+    assert "tipo DIAN 22" in c.mensaje
+    fila = next(f for f in NotasCreditoVentaService.listado()["filas"] if f["numero"] == "NC138")
+    assert fila["puede_asociar"] and fila["tercero"] == "ANTARES LTDA"
+
+    with pytest.raises(ValidationError):
+        NotasCreditoVentaService.asociar(c, "FST316", "corto")  # el motivo es obligatorio
+
+    # asociada a una factura que aun no esta en el ERP: queda pendiente, con la referencia manual
+    c = NotasCreditoVentaService.asociar(
+        c, "fst316", "La nota dice: nota credito a factura 316 (Siigo)."
+    )
+    assert c.estado == E.PENDIENTE_FACTURA and c.ref_manual and c.ref_factura_numero == "FST316"
+
+    factura = _factura_316(empresa, sede)
+    assert NotasCreditoVentaService.sincronizar()["vinculadas"] == 1
+    c.refresh_from_db()
+    assert c.estado == E.VINCULADA
+    nota = NotaCredito.objects.get(numero="NC138")
+    assert nota.factura == factura and nota.total == Decimal("12649695.24")
+
+
+@pytest.mark.django_db
+def test_reporte_dian_lista_las_notas_sin_xml_y_el_xml_las_reemplaza(parser, empresa, sede):
+    import openpyxl
+
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    hoja.append(
+        [
+            "Tipo de documento",
+            "CUFE/CUDE",
+            "Folio",
+            "Prefijo",
+            "Fecha Emisión",
+            "NIT Emisor",
+            "Nombre Emisor",
+            "NIT Receptor",
+            "Nombre Receptor",
+            "IVA",
+            "Total",
+        ]
+    )
+    hoja.append(
+        [
+            "Nota de crédito electrónica",
+            CUDE_NC,
+            "137",
+            "NC",
+            "20-03-2026",
+            empresa.nit,
+            "SINTEL",
+            "901167267",
+            "JM TRACKING",
+            80636.19,
+            505037.19,
+        ]
+    )
+    hoja.append(
+        [
+            "Nota de crédito electrónica",
+            "CUDE-PROV-" + "F" * 40,
+            "6437",
+            "4NEP",
+            "21-01-2026",
+            "901349813",
+            "M SIERRA",
+            empresa.nit,
+            "SINTEL",
+            9166,
+            57410,
+        ]
+    )
+    hoja.append(
+        [
+            "Factura electrónica",
+            "CUFE-X",
+            "1",
+            "FE",
+            "21-01-2026",
+            "1",
+            "X",
+            empresa.nit,
+            "SINTEL",
+            0,
+            1,
+        ]
+    )
+    buf = io.BytesIO()
+    libro.save(buf)
+
+    r = NotasCreditoVentaService.importar_reporte_dian(buf.getvalue(), "reporte.xlsx")
+    assert r == {"notas_en_reporte": 2, "ya_en_erp": 0, "agregadas": 2, "ya_listadas": 0}
+    assert (
+        NotasCreditoVentaService.importar_reporte_dian(buf.getvalue())["ya_listadas"] == 2
+    )  # idempotente
+    ventas = NotasCreditoVentaService.listado(naturaleza="VENTA")
+    compras = NotasCreditoVentaService.listado(naturaleza="COMPRA")
+    assert [f["estado"] for f in ventas["filas"]] == ["SIN_XML"]
+    assert (
+        compras["filas"][0]["numero"] == "4NEP6437" and compras["filas"][0]["tercero"] == "M SIERRA"
+    )
+    assert ventas["conteo"] == {"VENTA": 1, "COMPRA": 1}
+    assert not NotaCredito.objects.exists()  # el reporte no crea documentos fiscales
+
+    # llega el XML de la nota de venta: se vincula y el registro SIN_XML desaparece
+    _factura_venta(empresa, sede)
+    [c] = NotasCreditoVentaService.cargar([("nc137.xml", b"<nc/>")])
+    assert c.estado == CargaNotaCredito.Estado.VINCULADA
+    assert not CargaNotaCredito.objects.filter(estado="SIN_XML", naturaleza="VENTA").exists()
+
+
+@pytest.mark.django_db
+def test_api_asociar_solo_admin(parser, api_admin, api_operador, empresa, sede):
+    xml = NC_SIN_REFERENCIA.format(nit=empresa.nit, cola="G" * 40).encode()
+    [c] = NotasCreditoVentaService.cargar([("NC-1-38.xml", xml)])
+    cuerpo = {"factura_numero": "FST316", "motivo": "La nota dice: factura 316 (soporte Siigo)."}
+    assert api_operador.post(f"{URL}{c.uuid}/asociar/", cuerpo, format="json").status_code == 403
+    r = api_admin.post(f"{URL}{c.uuid}/asociar/", cuerpo, format="json")
+    assert r.status_code == 200, r.content
+    assert r.json()["estado"] == "PENDIENTE_FACTURA"
+    assert api_admin.get(URL + "?naturaleza=COMPRA").json()["naturaleza"] == "COMPRA"

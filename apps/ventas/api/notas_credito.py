@@ -18,7 +18,7 @@ from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
-from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
+from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdminOrReadOnly
 from apps.ventas.models import CargaNotaCredito
 from apps.ventas.services.notas_credito_service import NotasCreditoVentaService
 
@@ -53,6 +53,11 @@ class CargarNotasSerializer(serializers.Serializer):
     )
 
 
+class AsociarNotaSerializer(serializers.Serializer):
+    factura_numero = serializers.CharField(max_length=200)
+    motivo = serializers.CharField(min_length=10)
+
+
 class LeerNotaSerializer(serializers.Serializer):
     archivo = serializers.FileField(help_text="XML de la nota credito")
 
@@ -74,12 +79,18 @@ class NotaCreditoVentaViewSet(ServiceErrorMixin, BaseModelViewSet):
 
     @extend_schema(
         operation_id="ventas_notas_credito_list",
-        parameters=[OpenApiParameter("buscar", str, required=False)],
+        parameters=[
+            OpenApiParameter("buscar", str, required=False),
+            OpenApiParameter("naturaleza", str, required=False, enum=["VENTA", "COMPRA"]),
+        ],
         responses={200: OpenApiTypes.OBJECT},
     )
     def list(self, request: Request, *args, **kwargs) -> Response:
         return Response(
-            NotasCreditoVentaService.listado(request.query_params.get("buscar", "").strip())
+            NotasCreditoVentaService.listado(
+                request.query_params.get("buscar", "").strip(),
+                request.query_params.get("naturaleza", "VENTA").strip().upper(),
+            )
         )
 
     @extend_schema(exclude=True)
@@ -133,3 +144,36 @@ class NotaCreditoVentaViewSet(ServiceErrorMixin, BaseModelViewSet):
     @action(detail=False, methods=["post"], url_path="sincronizar")
     def sincronizar(self, request: Request) -> Response:
         return Response(NotasCreditoVentaService.sincronizar())
+
+    def get_permissions(self):
+        if self.action == "asociar":
+            return [IsAdminRole()]
+        return super().get_permissions()
+
+    @extend_schema(request=AsociarNotaSerializer, responses={200: CargaNotaCreditoSerializer})
+    @action(detail=True, methods=["post"], url_path="asociar")
+    def asociar(self, request: Request, uuid=None) -> Response:
+        entrada = AsociarNotaSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        carga = self.get_object()
+        carga = NotasCreditoVentaService.asociar(
+            carga,
+            entrada.validated_data["factura_numero"],
+            entrada.validated_data["motivo"],
+            perfil=self._perfil(),
+        )
+        return Response(CargaNotaCreditoSerializer(carga).data)
+
+    @extend_schema(
+        request={"multipart/form-data": LeerNotaSerializer}, responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(detail=False, methods=["post"], url_path="importar-reporte-dian")
+    def importar_reporte_dian(self, request: Request) -> Response:
+        archivo = request.FILES.get("archivo")
+        if not archivo or not archivo.name.lower().endswith((".xlsx", ".xlsm")):
+            return Response(
+                {"archivo": ["Adjunte el reporte de documentos de la DIAN (.xlsx)."]}, status=422
+            )
+        return Response(
+            NotasCreditoVentaService.importar_reporte_dian(archivo.read(), archivo.name)
+        )

@@ -131,6 +131,11 @@
                 title="Vuelve a buscar la factura de las notas pendientes">
           <i class="bi bi-arrow-repeat me-1"></i>Sincronizar
         </button>
+        <label class="btn btn-outline-secondary btn-sm mb-0 solo-escritura" for="vta-nc-reporte"
+               title="Reporte de documentos descargado de la DIAN (xlsx): lista las notas que el ERP no tiene">
+          <i class="bi bi-file-earmark-spreadsheet me-1"></i>Importar reporte DIAN
+        </label>
+        <input type="file" id="vta-nc-reporte" class="d-none" accept=".xlsx,.xlsm" data-vta-nc-reporte>
         <label class="btn btn-primary btn-sm mb-0 solo-escritura" for="vta-nc-archivos">
           <i class="bi bi-upload me-1"></i>Cargar notas (XML o ZIP)
         </label>
@@ -141,8 +146,17 @@
     <div class="alert d-none mb-2" role="status" aria-live="polite" data-vta-nc-estado></div>
     <div class="erp-kpi-grid mb-3" data-vta-nc-kpis></div>
 
+    <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Emitidas o recibidas">
+      <button type="button" class="btn btn-outline-primary active" data-vta-nc-naturaleza="VENTA">
+        Emitidas (ventas) <span class="badge text-bg-light ms-1" data-vta-nc-conteo="VENTA">0</span>
+      </button>
+      <button type="button" class="btn btn-outline-primary" data-vta-nc-naturaleza="COMPRA">
+        Recibidas (proveedores) <span class="badge text-bg-light ms-1" data-vta-nc-conteo="COMPRA">0</span>
+      </button>
+    </div>
+
     <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-      <input type="search" class="form-control form-control-sm" style="max-width: 22rem" placeholder="Buscar por nota, factura o cliente"
+      <input type="search" class="form-control form-control-sm" style="max-width: 22rem" placeholder="Buscar por nota, factura o tercero"
              aria-label="Buscar notas crédito" data-vta-nc-buscar>
       <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por estado">
         <button type="button" class="btn btn-outline-secondary active" data-vta-nc-filtro="">Todas</button>
@@ -157,7 +171,7 @@
           <tr>
             <th>Nota crédito</th>
             <th>Fecha</th>
-            <th>Cliente</th>
+            <th data-vta-nc-col-tercero>Cliente</th>
             <th class="text-end">Valor</th>
             <th>Factura que afecta</th>
             <th>Estado</th>

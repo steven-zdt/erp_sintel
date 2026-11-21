@@ -370,6 +370,8 @@ class CargaNotaCredito(BaseModel):
       aqui con sus datos y se vincula sola al sincronizar cuando la factura se cargue.
     - CONFLICTO: la factura ya tiene otra nota credito (el modelo admite una por factura) u otro rechazo de negocio.
     - NO_ES_NOTA / AJENA / ERROR: no es una nota credito, no la emitio la empresa, o no se pudo leer.
+    - SIN_REFERENCIA: nota sin factura referenciada (tipo DIAN 22). Un ADMIN la asocia con motivo.
+    - SIN_XML: la reporta la DIAN (reporte de documentos) pero el ERP no tiene su XML: solo se lista.
     """
 
     class Estado(models.TextChoices):
@@ -379,8 +381,20 @@ class CargaNotaCredito(BaseModel):
         NO_ES_NOTA = "NO_ES_NOTA", _("No es una nota crédito")
         AJENA = "AJENA", _("No la emitió la empresa")
         ERROR = "ERROR", _("No se pudo leer")
+        SIN_REFERENCIA = "SIN_REFERENCIA", _("Sin factura referenciada")
+        SIN_XML = "SIN_XML", _("Reportada por la DIAN, sin XML")
+
+    class Naturaleza(models.TextChoices):
+        VENTA = "VENTA", _("Emitida (venta)")
+        COMPRA = "COMPRA", _("Recibida (compra)")
+
+    class Origen(models.TextChoices):
+        XML = "XML", _("Archivo XML")
+        DIAN_LISTADO = "DIAN_LISTADO", _("Reporte de la DIAN")
 
     uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    naturaleza = models.CharField(max_length=10, choices=Naturaleza.choices, default=Naturaleza.VENTA)
+    origen = models.CharField(max_length=15, choices=Origen.choices, default=Origen.XML)
     nombre_archivo = models.CharField(max_length=255)
     sha256 = models.CharField(max_length=64, unique=True)
     xml_content = models.TextField(blank=True, default="")
@@ -398,6 +412,12 @@ class CargaNotaCredito(BaseModel):
     motivo = models.TextField(blank=True, default="")
     ref_factura_numero = models.CharField(max_length=200, blank=True, default="")
     ref_factura_cufe = models.CharField(max_length=200, blank=True, default="")
+    # Asociacion manual (nota sin BillingReference, tipo DIAN 22): la decide un ADMIN con su motivo; nunca el sistema.
+    ref_manual = models.BooleanField(default=False)
+    asociacion_motivo = models.TextField(blank=True, default="")
+    asociado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
 
     nota_credito = models.ForeignKey(
         "facturas.NotaCredito",
