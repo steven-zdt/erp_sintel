@@ -18,8 +18,9 @@ from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
-from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdminOrReadOnly
+from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdmin, IsOperadorOrAdminOrReadOnly
 from apps.ventas.models import CargaNotaCredito
+from apps.ventas.services.notas_credito_correo_service import NotasCreditoCorreoService
 from apps.ventas.services.notas_credito_service import NotasCreditoVentaService
 
 
@@ -51,6 +52,16 @@ class CargarNotasSerializer(serializers.Serializer):
     archivos = serializers.ListField(
         child=serializers.FileField(), allow_empty=False, help_text="XML o ZIP de notas credito"
     )
+
+
+class BuscarCorreoSerializer(serializers.Serializer):
+    desde = serializers.DateField()
+    hasta = serializers.DateField()
+    buzones = serializers.ListField(child=serializers.UUIDField(), required=False, allow_empty=True)
+
+
+class ImportarCorreoSerializer(serializers.Serializer):
+    candidatos = serializers.ListField(child=serializers.UUIDField(), allow_empty=False)
 
 
 class AsociarNotaSerializer(serializers.Serializer):
@@ -148,6 +159,8 @@ class NotaCreditoVentaViewSet(ServiceErrorMixin, BaseModelViewSet):
     def get_permissions(self):
         if self.action == "asociar":
             return [IsAdminRole()]
+        if self.action and self.action.startswith("correo_"):
+            return [IsOperadorOrAdmin()]
         return super().get_permissions()
 
     @extend_schema(request=AsociarNotaSerializer, responses={200: CargaNotaCreditoSerializer})
@@ -176,4 +189,58 @@ class NotaCreditoVentaViewSet(ServiceErrorMixin, BaseModelViewSet):
             )
         return Response(
             NotasCreditoVentaService.importar_reporte_dian(archivo.read(), archivo.name)
+        )
+
+    # ------------------------------------------------------------------ correo (mail digester)
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @action(detail=False, methods=["get"], url_path="correo/buzones")
+    def correo_buzones(self, request: Request) -> Response:
+        return Response({"buzones": NotasCreditoCorreoService.buzones()})
+
+    @extend_schema(request=BuscarCorreoSerializer, responses={202: OpenApiTypes.OBJECT})
+    @action(detail=False, methods=["post"], url_path="correo/buscar")
+    def correo_buscar(self, request: Request) -> Response:
+        entrada = BuscarCorreoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        d = entrada.validated_data
+        escaneos = NotasCreditoCorreoService.buscar(
+            d["desde"], d["hasta"], [str(u) for u in d.get("buzones") or []], perfil=self._perfil()
+        )
+        return Response({"escaneos": escaneos}, status=status.HTTP_202_ACCEPTED)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "scan_ids", str, required=True, description="scan_id separados por coma"
+            )
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(detail=False, methods=["get"], url_path="correo/progreso")
+    def correo_progreso(self, request: Request) -> Response:
+        ids = [x.strip() for x in request.query_params.get("scan_ids", "").split(",") if x.strip()]
+        return Response({"escaneos": NotasCreditoCorreoService.progreso(ids)})
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "todas", bool, required=False, description="incluir las que ya estan en el ERP"
+            )
+        ],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(detail=False, methods=["get"], url_path="correo/candidatos")
+    def correo_candidatos(self, request: Request) -> Response:
+        todas = request.query_params.get("todas", "").lower() in ("1", "true", "si")
+        return Response(NotasCreditoCorreoService.candidatos(solo_pendientes=not todas))
+
+    @extend_schema(request=ImportarCorreoSerializer, responses={200: OpenApiTypes.OBJECT})
+    @action(detail=False, methods=["post"], url_path="correo/importar")
+    def correo_importar(self, request: Request) -> Response:
+        entrada = ImportarCorreoSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        return Response(
+            NotasCreditoCorreoService.importar(
+                [str(u) for u in entrada.validated_data["candidatos"]], perfil=self._perfil()
+            )
         )

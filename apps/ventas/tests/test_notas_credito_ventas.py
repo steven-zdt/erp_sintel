@@ -350,3 +350,82 @@ def test_api_asociar_solo_admin(parser, api_admin, api_operador, empresa, sede):
     assert r.status_code == 200, r.content
     assert r.json()["estado"] == "PENDIENTE_FACTURA"
     assert api_admin.get(URL + "?naturaleza=COMPRA").json()["naturaleza"] == "COMPRA"
+
+
+# ── Buscar notas credito en el correo (mail digester) ──────────────────────────────────────────
+@pytest.fixture
+def buzon(empresa):
+    from apps.empresa.services.business_service import MailInboxConfigService
+
+    return MailInboxConfigService.crear(
+        {"nombre": "Buzon", "imap_host": "imap.test", "imap_username": "u", "imap_password": "x"}
+    )
+
+
+def _candidato(buzon, contenido, numero, emisor, cufe, **extra):
+    from apps.facturas.models import MailIngestionCandidate, MailIngestionRun
+
+    run = MailIngestionRun.objects.create(task_id=f"t-{numero}", mailbox_config=buzon)
+    return MailIngestionCandidate.objects.create(
+        run=run,
+        sha256=f"sha-{numero}",
+        xml_text=contenido,
+        source_filename=f"{numero}.xml",
+        numero=numero,
+        emisor_nit=emisor,
+        cufe=cufe,
+        status="READY",
+        **extra,
+    )
+
+
+@pytest.mark.django_db
+def test_correo_lista_las_notas_de_la_bandeja_y_carga_las_emitidas(parser, buzon, empresa, sede):
+    from apps.facturas.models import MailIngestionCandidate
+    from apps.ventas.services.notas_credito_correo_service import NotasCreditoCorreoService as C
+
+    _factura_venta(empresa, sede)
+    emitida = _candidato(buzon, "<nc/>", "NC137", empresa.nit, CUDE_NC)
+    _candidato(buzon, "<CreditNote>prov</CreditNote>", "NC9", "800999111", "CUDE-PROV-" + "H" * 40)
+    _candidato(
+        buzon, "<Invoice>fv</Invoice>", "FV1", empresa.nit, "CUFE-OTRA"
+    )  # no es nota: no se lista
+
+    lista = C.candidatos()
+    assert lista["total"] == 2 and lista["emitidas"] == 1 and lista["recibidas"] == 1
+
+    r = C.importar([str(emitida.uuid)])
+    assert r["resumen"] == {"VINCULADA": 1}
+    emitida.refresh_from_db()
+    assert emitida.status == MailIngestionCandidate.Status.IMPORTED
+    assert C.candidatos()["total"] == 1  # la emitida ya esta en el ERP
+    assert C.candidatos(solo_pendientes=False)["total"] == 2
+
+    proveedor = MailIngestionCandidate.objects.get(numero="NC9")
+    assert C.importar([str(proveedor.uuid)])["resumen"] == {"RECIBIDA": 1}
+
+
+@pytest.mark.django_db
+def test_correo_buscar_lanza_un_escaneo_por_buzon_y_permisos(
+    buzon, api_operador, api_visor, monkeypatch
+):
+    from apps.facturas.services import mail_ingestion_service
+
+    llamadas = []
+
+    def falso(**kw):
+        llamadas.append(kw)
+        return "scan-1", None
+
+    monkeypatch.setattr(mail_ingestion_service, "iniciar_escaneo", falso)
+    assert api_visor.get(URL + "correo/buzones/").status_code == 403
+    r = api_operador.post(
+        URL + "correo/buscar/", {"desde": "2025-01-01", "hasta": "2025-12-31"}, format="json"
+    )
+    assert r.status_code == 202, r.content
+    assert r.json()["escaneos"][0]["scan_id"] == "scan-1"
+    assert llamadas[0]["date_from"].isoformat() == "2025-01-01" and llamadas[0]["tipo"] == "mes"
+    malo = api_operador.post(
+        URL + "correo/buscar/", {"desde": "2025-12-31", "hasta": "2025-01-01"}, format="json"
+    )
+    assert malo.status_code in (400, 422)

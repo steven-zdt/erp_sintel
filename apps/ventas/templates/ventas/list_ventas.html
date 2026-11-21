@@ -131,6 +131,10 @@
                 title="Vuelve a buscar la factura de las notas pendientes">
           <i class="bi bi-arrow-repeat me-1"></i>Sincronizar
         </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm solo-escritura" data-bs-toggle="collapse"
+                data-bs-target="#vta-nc-correo" aria-expanded="false" aria-controls="vta-nc-correo">
+          <i class="bi bi-envelope-paper me-1"></i>Buscar en correo
+        </button>
         <label class="btn btn-outline-secondary btn-sm mb-0 solo-escritura" for="vta-nc-reporte"
                title="Reporte de documentos descargado de la DIAN (xlsx): lista las notas que el ERP no tiene">
           <i class="bi bi-file-earmark-spreadsheet me-1"></i>Importar reporte DIAN
@@ -140,6 +144,41 @@
           <i class="bi bi-upload me-1"></i>Cargar notas (XML o ZIP)
         </label>
         <input type="file" id="vta-nc-archivos" class="d-none" accept=".xml,.zip,application/xml,text/xml,application/zip" multiple data-vta-nc-archivos>
+      </div>
+    </div>
+
+    <div class="collapse mb-3 solo-escritura" id="vta-nc-correo" data-vta-ncc>
+      <div class="card card-body">
+        <h6 class="mb-1"><i class="bi bi-envelope-paper me-2 text-primary"></i>Notas crédito en los buzones de correo</h6>
+        <p class="small text-muted mb-2">Recorre los buzones por meses (solo lectura: no marca ni mueve correos) y lista los XML de notas crédito que encuentre. Las emitidas por la empresa se cargan aquí; las de proveedores, desde la bandeja de Facturas.</p>
+        <div class="d-flex flex-wrap gap-2 align-items-end mb-2">
+          <div>
+            <label class="form-label small mb-0" for="vta-ncc-desde">Desde</label>
+            <input type="date" class="form-control form-control-sm" id="vta-ncc-desde" data-vta-ncc-desde>
+          </div>
+          <div>
+            <label class="form-label small mb-0" for="vta-ncc-hasta">Hasta</label>
+            <input type="date" class="form-control form-control-sm" id="vta-ncc-hasta" data-vta-ncc-hasta>
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-center" data-vta-ncc-buzones aria-label="Buzones"></div>
+          <button type="button" class="btn btn-primary btn-sm" data-vta-ncc-buscar><i class="bi bi-search me-1"></i>Buscar</button>
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-vta-ncc-ver><i class="bi bi-list-check me-1"></i>Ver lo encontrado</button>
+        </div>
+        <div class="small mb-2" data-vta-ncc-progreso aria-live="polite"></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-1">
+          <span class="small text-muted" data-vta-ncc-resumen></span>
+          <div class="form-check form-check-inline small mb-0 ms-auto">
+            <input class="form-check-input" type="checkbox" id="vta-ncc-todas" data-vta-ncc-todas>
+            <label class="form-check-label" for="vta-ncc-todas">Incluir las que ya están en el ERP</label>
+          </div>
+          <button type="button" class="btn btn-success btn-sm" data-vta-ncc-importar disabled><i class="bi bi-download me-1"></i>Cargar seleccionadas</button>
+        </div>
+        <div class="table-responsive" style="max-height: 22rem">
+          <table class="table table-sm align-middle mb-0">
+            <thead><tr><th style="width:2rem"><input type="checkbox" class="form-check-input" aria-label="Seleccionar todas" data-vta-ncc-sel-todas></th><th>Nota</th><th>Fecha</th><th>Tercero</th><th class="text-end">Valor</th><th>Estado</th></tr></thead>
+            <tbody data-vta-ncc-filas><tr><td colspan="6" class="small text-muted">Pulse «Ver lo encontrado» o haga una búsqueda.</td></tr></tbody>
+          </table>
+        </div>
       </div>
     </div>
 
