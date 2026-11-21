@@ -5,6 +5,8 @@ En crm_sintel cada metodo recibia `empresa_id` para el DSV anti-IDOR; en
 single-tenant se conserva la validacion de existencia del objeto.
 """
 
+import re
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -154,6 +156,109 @@ class EmpresaService:
         if empresa:
             return actualizar_empresa_db(empresa, payload), False
         return crear_empresa_db(payload), True
+
+    @staticmethod
+    def avisos_tributarios_rut(datos: dict, *, ajustes: dict | None = None) -> list[dict]:
+        """Que implica para los recibos de la DIAN (F-2593, F-350) que el RUT nuevo cambie el regimen, la actividad o
+        las responsabilidades (plan DIAN 2.5). Solo informa: no deduce el grupo del SIMPLE desde el CIIU (eso lo
+        confirma el contador). [{codigo, titulo, detalle}]; vacio sin empresa o sin cambios con efecto tributario."""
+        from services.rut_digest import a_empresa
+
+        empresa = Empresa.get_solo()
+        if empresa is None:
+            return []
+        nuevo = a_empresa(datos)
+        for campo, valor in (ajustes or {}).items():
+            if campo in AJUSTES_DESDE_RUT:
+                nuevo[campo] = valor
+
+        def antes(campo):
+            return getattr(empresa, campo, None) or ""
+
+        def despues(campo):
+            return nuevo.get(campo) or ""
+
+        def ciiu_set(fuente):
+            return {
+                c
+                for c in [
+                    fuente("ciiu_secundario"),
+                    *re.split(r"[,\s]+", fuente("otras_actividades_ciiu")),
+                ]
+                if c
+            }
+
+        avisos: list[dict] = []
+        reg_a, reg_d = antes("regimen_tributario"), despues("regimen_tributario")
+        if reg_a == "SIMPLE" and reg_d and reg_d != "SIMPLE":
+            avisos.append(
+                {
+                    "codigo": "sale_del_simple",
+                    "titulo": "El RUT ya no tiene la responsabilidad 47 (Régimen SIMPLE)",
+                    "detalle": (
+                        f"Régimen {reg_a} → {reg_d}. Desde la fecha del cambio no se presentan más recibos F-2593: "
+                        "el impuesto se liquida en el régimen ordinario (renta, IVA y retenciones). Confirmar con el "
+                        "contador el último bimestre a presentar."
+                    ),
+                }
+            )
+        elif reg_d == "SIMPLE" and reg_a and reg_a != "SIMPLE":
+            avisos.append(
+                {
+                    "codigo": "entra_al_simple",
+                    "titulo": "El RUT agrega la responsabilidad 47 (Régimen SIMPLE)",
+                    "detalle": (
+                        f"Régimen {reg_a} → SIMPLE: desde el año de la inscripción se presentan los anticipos "
+                        "bimestrales F-2593. El contador confirma el grupo (art. 908 E.T.) y la tarifa."
+                    ),
+                }
+            )
+        ciiu_a, ciiu_d = antes("ciiu_principal"), despues("ciiu_principal")
+        if ciiu_d and ciiu_a != ciiu_d:
+            avisos.append(
+                {
+                    "codigo": "ciiu_principal",
+                    "titulo": "Cambia la actividad principal (CIIU)",
+                    "detalle": (
+                        f"CIIU {ciiu_a or '(vacío)'} → {ciiu_d}. Puede cambiar el grupo del SIMPLE (art. 908 E.T.) y "
+                        "con él la tarifa de la casilla 36, la actividad del ICA (casilla 91) y la tarifa ICA que "
+                        "reporta cada municipio. El contador confirma el grupo antes del siguiente F-2593."
+                    ),
+                }
+            )
+        sec_a, sec_d = ciiu_set(antes), ciiu_set(despues)
+        if sec_d and sec_a != sec_d:
+            avisos.append(
+                {
+                    "codigo": "ciiu_secundarias",
+                    "titulo": "Cambian las actividades secundarias (CIIU)",
+                    "detalle": (
+                        f"{', '.join(sorted(sec_a)) or '(ninguna)'} → {', '.join(sorted(sec_d))}. Revisar que la "
+                        "hoja 2 del F-2593 (ICA por actividad y municipio) use las actividades vigentes."
+                    ),
+                }
+            )
+        for campo, codigo, efecto in (
+            (
+                "responsable_iva",
+                "responsable_iva",
+                "el IVA del F-2593 (casillas 66-79) y la facturación con IVA",
+            ),
+            ("es_retenedor", "agente_retenedor", "la obligación de declarar retenciones (F-350)"),
+            ("autoretenedor", "autorretenedor", "las autorretenciones del F-350"),
+        ):
+            if campo not in nuevo:
+                continue
+            a, d = bool(getattr(empresa, campo, False)), bool(nuevo[campo])
+            if a != d:
+                avisos.append(
+                    {
+                        "codigo": codigo,
+                        "titulo": f"{ETIQUETAS_RUT[campo]}: {'Sí' if a else 'No'} → {'Sí' if d else 'No'}",
+                        "detalle": f"Cambia {efecto}. Confirmar con el contador desde qué periodo aplica.",
+                    }
+                )
+        return avisos
 
     @staticmethod
     def cambios_desde_rut(datos: dict, *, ajustes: dict | None = None) -> list[dict]:

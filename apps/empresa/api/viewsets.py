@@ -267,13 +267,22 @@ class EmpresaViewSet(viewsets.ModelViewSet):
             cambios = EmpresaService.cambios_desde_rut(
                 entrada.validated_data["datos"], ajustes=entrada.validated_data.get("ajustes")
             )
+            avisos = EmpresaService.avisos_tributarios_rut(
+                entrada.validated_data["datos"], ajustes=entrada.validated_data.get("ajustes")
+            )
         except (DRFValidationError, DjangoValidationError) as exc:
             detalle = exc.detail if isinstance(exc, DRFValidationError) else exc.message_dict
             return Response(
                 {"codigo": "datos_invalidos", "mensaje": "El RUT no es valido", "detalle": detalle},
                 status=status.HTTP_422_UNPROCESSABLE_ENTITY,
             )
-        return Response({"existe": Empresa.get_solo() is not None, "cambios": cambios})
+        return Response(
+            {
+                "existe": Empresa.get_solo() is not None,
+                "cambios": cambios,
+                "avisos_tributarios": avisos,
+            }
+        )
 
     @extend_schema(
         request=DesdeRutEmpresaSerializer,

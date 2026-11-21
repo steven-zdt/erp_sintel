@@ -124,6 +124,13 @@
       const ul = d.querySelector(OFFCANVAS + ' #rut-avisos');
       if (!r.ok || !ul) return;
       const cambios = (r.data && r.data.cambios) || [];
+      // Efecto en los recibos DIAN (F-2593/F-350): primero, porque cambia lo que se declara.
+      ((r.data && r.data.avisos_tributarios) || []).forEach((a) => {
+        const li = d.createElement('li');
+        li.className = 'text-danger';
+        li.textContent = 'DIAN · ' + a.titulo + '. ' + a.detalle;
+        ul.appendChild(li);
+      });
       const cab = d.createElement('li');
       cab.className = 'fw-semibold';
       cab.textContent = cambios.length

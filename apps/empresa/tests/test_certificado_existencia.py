@@ -522,3 +522,37 @@ def test_sin_cambios_cuando_la_empresa_ya_tiene_ese_rut(api_admin, sintel):
     )
     r = api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json")
     assert r.status_code == 200 and r.json()["cambios"] == []
+
+
+@pytest.mark.django_db
+def test_rut_nuevo_avisa_el_efecto_en_los_recibos_dian(api_admin, sintel):
+    """Plan DIAN 2.5: si el RUT cambia el regimen, el CIIU o las responsabilidades, la vista previa lo explica."""
+    datos = json.loads(POC.read_text(encoding="utf-8"))
+    api_admin.post(
+        "/api/v1/empresas/desde-rut/",
+        {"datos": datos, "sobrescribir": True, "sincronizar": False},
+        format="json",
+    )
+    # mismo RUT: sin avisos
+    r = api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json")
+    assert r.json()["avisos_tributarios"] == []
+
+    # RUT nuevo: sin la responsabilidad 47, otro CIIU principal, otra secundaria y deja de ser retenedor
+    datos["responsabilidades"] = [
+        x for x in datos["responsabilidades"] if x["codigo"] not in ("47", "07", "09")
+    ]
+    datos["actividades_economicas"]["principal"]["ciiu"] = "6201"
+    datos["actividades_economicas"]["secundaria"]["ciiu"] = "6202"
+    r = api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json")
+    assert r.status_code == 200, r.content
+    avisos = {a["codigo"]: a for a in r.json()["avisos_tributarios"]}
+    assert set(avisos) == {
+        "sale_del_simple",
+        "ciiu_principal",
+        "ciiu_secundarias",
+        "agente_retenedor",
+    }
+    assert "8020 → 6201" in avisos["ciiu_principal"]["detalle"]
+    assert "F-2593" in avisos["sale_del_simple"]["detalle"]
+    sintel.refresh_from_db()
+    assert sintel.regimen_tributario == "SIMPLE"  # la vista previa no guarda
