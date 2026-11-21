@@ -11,6 +11,7 @@ from rest_framework.routers import DefaultRouter
 from apps.empresa.api.certificado_views import CertificadoExistenciaViewSet
 from apps.empresa.api.datos_f2593_views import DatoContadorF2593ViewSet
 from apps.empresa.api.declaraciones_views import DeclaracionDianViewSet
+from apps.empresa.api.obligaciones_muisca_views import ObligacionDianViewSet
 from apps.empresa.api.viewsets import (
     AreaViewSet,
     EmpresaViewSet,
@@ -29,6 +30,7 @@ router.register(
 )
 router.register(r"declaraciones-dian", DeclaracionDianViewSet, basename="declaraciones-dian")
 router.register(r"datos-f2593", DatoContadorF2593ViewSet, basename="datos-f2593")
+router.register(r"obligaciones-muisca", ObligacionDianViewSet, basename="obligaciones-muisca")
 router.register(r"", EmpresaViewSet, basename="empresas")
 
 urlpatterns = [

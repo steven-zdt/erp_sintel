@@ -514,3 +514,61 @@ class DatoContadorF2593(BaseModel):
 
     def __str__(self):
         return f"F-2593 {self.anio}-B{self.periodo}: datos del contador"
+
+
+class ObligacionDian(BaseModel):
+    """Estado de una obligacion de la empresa ante la DIAN segun MUISCA «Consulta Obligacion Financiera» (2026-11-21).
+
+    Es una COPIA de lo que dice el portal en la fecha `consultado_en`, no un calculo del ERP: se sincroniza leyendo el
+    portal (ver `ObligacionesDianService.sincronizar`). `vigente=False` = no aparecio en la ultima consulta. Los
+    saldos de deuda vencida no incluyen intereses ni sanciones (asi lo advierte MUISCA).
+    """
+
+    class EstadoSaldo(models.TextChoices):
+        DEUDA_VENCIDA = "DEUDA_VENCIDA", _("Deuda vencida")
+        AL_DIA = "AL_DIA", _("Al día")
+        CON_EXCEDENTE = "CON_EXCEDENTE", _("Con excedente")
+        SALDO_A_FAVOR = "SALDO_A_FAVOR", _("Saldo a favor")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    empresa = models.ForeignKey(Empresa, on_delete=models.CASCADE, related_name="obligaciones_dian")
+    obligacion = models.CharField(
+        max_length=30, unique=True, help_text=_("Numero de obligacion en MUISCA")
+    )
+    impuesto = models.CharField(max_length=150)
+    anio = models.PositiveSmallIntegerField()
+    periodo = models.PositiveSmallIntegerField()
+    estado_saldo = models.CharField(max_length=15, choices=EstadoSaldo.choices)
+    valor = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    vigente = models.BooleanField(default=True)
+    consultado_en = models.DateTimeField()
+    fuente = models.CharField(max_length=250)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Obligacion DIAN (MUISCA)")
+        verbose_name_plural = _("Obligaciones DIAN (MUISCA)")
+        ordering = ("-anio", "-periodo")
+
+    def __str__(self):
+        return f"{self.obligacion} {self.impuesto} {self.anio}-{self.periodo}: {self.estado_saldo}"
+
+
+class SincronizacionObligacionesDian(BaseModel):
+    """Bitacora de cada lectura de «Consulta Obligacion Financiera» cargada en el ERP (totales por estado)."""
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False)
+    consultado_en = models.DateTimeField()
+    fuente = models.CharField(max_length=250)
+    nota = models.TextField(blank=True, default="")
+    resumen = models.JSONField(default=dict, blank=True)
+    registrado_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Sincronizacion de obligaciones DIAN")
+        verbose_name_plural = _("Sincronizaciones de obligaciones DIAN")
+        ordering = ("-consultado_en",)
+
+    def __str__(self):
+        return f"Obligaciones DIAN al {self.consultado_en:%Y-%m-%d %H:%M}"

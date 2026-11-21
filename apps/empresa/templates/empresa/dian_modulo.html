@@ -15,6 +15,14 @@
         <i class="bi bi-file-earmark-check me-2"></i>Declaraciones presentadas
       </button>
     </li>
+    {% if request.user.rol != 'VISOR' %}
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="dian-estadocuenta-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-estadocuenta"
+              type="button" role="tab" aria-controls="dian-pane-estadocuenta" aria-selected="false">
+        <i class="bi bi-bank me-2"></i>Estado de cuenta DIAN
+      </button>
+    </li>
+    {% endif %}
     <li class="nav-item" role="presentation">
       <button class="nav-link" id="dian-liquidacion-tab" data-bs-toggle="tab" data-bs-target="#dian-pane-liquidacion"
               type="button" role="tab" aria-controls="dian-pane-liquidacion" aria-selected="false">
@@ -86,6 +94,32 @@
         <div data-dian-dec-contraste></div>
       </section>
     </div>
+
+    {% if request.user.rol != 'VISOR' %}
+    <div class="tab-pane fade" id="dian-pane-estadocuenta" role="tabpanel" aria-labelledby="dian-estadocuenta-tab">
+      <section class="erp-dian" aria-label="Estado de cuenta DIAN" data-dian-ec>
+        <div class="erp-dian__head">
+          <i class="bi bi-bank erp-dian__icon" aria-hidden="true"></i>
+          <div>
+            <h6 class="erp-dian__title">Deudas, excedentes y saldos a favor ante la DIAN</h6>
+            <p class="erp-dian__hint">Copia de MUISCA «Consulta Obligación Financiera» en la fecha indicada: no es un cálculo del ERP. Los valores de deuda vencida no incluyen intereses ni sanciones. Las decisiones (pagar, compensar, pedir prescripción o devolución) son del contador.</p>
+          </div>
+        </div>
+        <p class="small text-muted mb-2" data-dian-ec-consulta></p>
+        <div class="erp-dian__estado d-none" data-dian-ec-estado role="status"></div>
+        <div class="row g-2 mb-3" data-dian-ec-totales></div>
+        <div data-dian-ec-avisos></div>
+        <div data-dian-ec-detalle></div>
+        {% if request.user.rol == 'ADMIN' %}
+        <details class="mt-3">
+          <summary class="small">Cargar una nueva lectura de MUISCA (archivo JSON)</summary>
+          <p class="erp-dian__hint mt-2">Archivo con <code>consultado_en</code>, <code>fuente</code>, <code>nota</code> y <code>filas</code> [{obligacion, impuesto, anio, periodo, estado_saldo, valor}]. Reemplaza la foto anterior: lo que no venga queda como «no vigente».</p>
+          <input type="file" accept="application/json,.json" class="form-control form-control-sm w-auto" data-dian-ec-archivo aria-label="Archivo JSON de la consulta de MUISCA">
+        </details>
+        {% endif %}
+      </section>
+    </div>
+    {% endif %}
 
     <div class="tab-pane fade" id="dian-pane-liquidacion" role="tabpanel" aria-labelledby="dian-liquidacion-tab">
       <section class="erp-dian" aria-label="Liquidación del periodo">
