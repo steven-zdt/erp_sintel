@@ -184,6 +184,8 @@ ACTIVO_DETAIL_FIELDS = (
     "fecha_adquisicion",
     "costo_adquisicion",
     "estado",
+    "fecha_venta",
+    "valor_venta",
     "created_at",
     "updated_at",
 )

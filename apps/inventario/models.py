@@ -96,6 +96,10 @@ class ActivoFijo(TimeStampedModel):
     fecha_adquisicion = models.DateField(null=True, blank=True)
     costo_adquisicion = models.DecimalField(max_digits=14, decimal_places=2, default=0)
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.ACTIVO)
+    # Venta del activo (plan DIAN 1.5, 2026-11-20): el borrador del F-2593 la lee para las casillas 87 (activo
+    # poseido menos de 2 anos) y 37/106 (ganancia ocasional, 2 anos o mas). Sin fecha o valor no se asume nada.
+    fecha_venta = models.DateField(null=True, blank=True)
+    valor_venta = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
 
     class Meta:
         ordering = ["nombre"]

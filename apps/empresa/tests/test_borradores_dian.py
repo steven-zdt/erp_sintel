@@ -665,3 +665,66 @@ def test_api_simula_tarifas_ica_sin_guardar(api_admin, empresa, sede):
         {"anio": 2026, "bimestre": 3, "tarifas_ica": "Chia:7"},
     )
     assert 400 <= r.status_code < 500
+
+
+@pytest.mark.django_db
+def test_venta_de_activos_fijos_casilla_87_ganancia_ocasional_y_bloqueo(empresa, sede):
+    """Plan DIAN 1.5: el borrador lee los activos vendidos del bimestre; no aplica nada solo."""
+    from apps.inventario.models import ActivoFijo
+
+    vendido = ActivoFijo.Estado.VENDIDO
+    ActivoFijo.objects.create(
+        codigo="ACT-87",
+        nombre="Portatil",
+        estado=vendido,
+        fecha_adquisicion=date(2025, 6, 1),
+        fecha_venta=date(2026, 3, 10),
+        valor_venta=Decimal("2500000"),
+    )
+    ActivoFijo.objects.create(
+        codigo="ACT-GO",
+        nombre="Camioneta",
+        estado=vendido,
+        fecha_adquisicion=date(2024, 3, 10),
+        fecha_venta=date(2026, 3, 10),
+        valor_venta=Decimal("40000000"),
+    )
+    ActivoFijo.objects.create(codigo="ACT-SIN", nombre="Taladro", estado=vendido)
+    ActivoFijo.objects.create(
+        codigo="ACT-OTRO",
+        nombre="Impresora",
+        estado=vendido,
+        fecha_adquisicion=date(2025, 1, 1),
+        fecha_venta=date(2026, 7, 1),
+        valor_venta=Decimal("900000"),
+    )
+
+    b = borrador_f2593(2026, 2, Decimal("1.6"))
+    activos = b["fuentes"]["activos_vendidos"]
+    assert [a["codigo"] for a in activos["casilla_87"]] == ["ACT-87"]
+    assert [a["codigo"] for a in activos["ganancia_ocasional"]] == ["ACT-GO"]  # justo 2 anos
+    assert [a["codigo"] for a in activos["incompletos"]] == ["ACT-SIN"]  # ACT-OTRO es del B4
+    texto = " ".join(b["bloqueos"])
+    assert "ACT-SIN" in texto and "ACT-GO" in texto and "ACT-87" not in texto
+    assert any("ACT-87" in p["detalle"] and p["valor"] == "2500000" for p in b["palancas"])
+    # informativo: la casilla 88 (exclusion del ICA) no cambia sola
+    c88 = _casillas(b).get(88)
+    assert c88 is None or c88["valor"] in (None, "0")
+
+
+@pytest.mark.django_db
+def test_activo_vendido_admite_registrar_los_datos_de_la_venta(api_admin):
+    from apps.inventario.models import ActivoFijo
+
+    a = ActivoFijo.objects.create(
+        codigo="ACT-API", nombre="Servidor", estado=ActivoFijo.Estado.VENDIDO
+    )
+    url = f"/api/v1/inventario/activos/{a.uuid}/"
+    r = api_admin.patch(url, {"fecha_venta": "2026-04-02", "valor_venta": "1200000"}, format="json")
+    assert r.status_code == 200, r.content
+    a.refresh_from_db()
+    assert a.fecha_venta == date(2026, 4, 2) and a.valor_venta == Decimal("1200000")
+    r = api_admin.patch(url, {"valor_venta": "-1"}, format="json")
+    assert 400 <= r.status_code < 500
+    r = api_admin.patch(url, {"nombre": "Otro"}, format="json")
+    assert 400 <= r.status_code < 500  # el resto sigue cerrado en estado final

@@ -451,13 +451,16 @@ class ActivoFijoDetailSerializer(NormalizationMixin, serializers.ModelSerializer
             "costo_adquisicion",
             "estado",
             "estado_display",
+            "fecha_venta",
+            "valor_venta",
             "created_at",
             "updated_at",
         ]
         read_only_fields = ["id", "pk", "created_at", "updated_at"]
 
-    # I-01: BAJA/VENDIDO son estados finales; solo se admite ajustar la descripcion.
-    CAMPOS_EDITABLES_EN_ESTADO_FINAL = {"descripcion"}
+    # I-01: BAJA/VENDIDO son estados finales; solo se admite ajustar la descripcion y registrar los datos de la
+    # venta, que el F-2593 necesita (plan DIAN 1.5).
+    CAMPOS_EDITABLES_EN_ESTADO_FINAL = {"descripcion", "fecha_venta", "valor_venta"}
 
     def validate(self, attrs):
         """WARNING: Zero Trust: Normalización estricta antes de persistir."""
@@ -482,6 +485,11 @@ class ActivoFijoDetailSerializer(NormalizationMixin, serializers.ModelSerializer
                     }
                 )
         return attrs
+
+    def validate_valor_venta(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError("El valor de venta no puede ser negativo.")
+        return value
 
     def validate_costo_adquisicion(self, value):
         if value is not None and value < 0:

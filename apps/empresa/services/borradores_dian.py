@@ -305,6 +305,48 @@ def tarifa_ica_presentada() -> tuple[Decimal | None, Any]:
     return None, None
 
 
+def _cumple_dos_anios(adquirido: date, vendido: date) -> bool:
+    """El activo se poseyo 2 anos o mas (art. 300 E.T.: la utilidad de su venta es ganancia ocasional)."""
+    try:
+        aniversario = adquirido.replace(year=adquirido.year + 2)
+    except ValueError:  # 29 de febrero
+        aniversario = date(adquirido.year + 2, 3, 1)
+    return vendido >= aniversario
+
+
+def activos_vendidos(inicio: date, fin: date) -> dict[str, list[dict[str, Any]]]:
+    """Ventas de activos fijos para el F-2593 (plan DIAN 1.5): casilla 87 (menos de 2 anos) o 37/106 (ganancia
+    ocasional). Sin fecha de venta, valor o fecha de adquisicion no se clasifica: queda como bloqueo."""
+    ActivoFijo = django_apps.get_model("inventario", "ActivoFijo")
+    vendidos = ActivoFijo.objects.filter(estado=ActivoFijo.Estado.VENDIDO).only(
+        "codigo", "nombre", "fecha_adquisicion", "fecha_venta", "valor_venta"
+    )
+    r: dict[str, list[dict[str, Any]]] = {
+        "casilla_87": [],
+        "ganancia_ocasional": [],
+        "incompletos": [],
+    }
+    for a in vendidos.order_by("codigo"):
+        fila = {
+            "codigo": a.codigo,
+            "nombre": a.nombre,
+            "fecha_adquisicion": a.fecha_adquisicion.isoformat() if a.fecha_adquisicion else None,
+            "fecha_venta": a.fecha_venta.isoformat() if a.fecha_venta else None,
+            "valor_venta": _texto(a.valor_venta) if a.valor_venta is not None else None,
+        }
+        if a.fecha_venta is None or a.valor_venta is None:
+            r["incompletos"].append(fila)
+        elif not inicio <= a.fecha_venta <= fin:
+            continue
+        elif a.fecha_adquisicion is None:
+            r["incompletos"].append(fila)
+        elif _cumple_dos_anios(a.fecha_adquisicion, a.fecha_venta):
+            r["ganancia_ocasional"].append(fila)
+        else:
+            r["casilla_87"].append(fila)
+    return r
+
+
 def huecos_numeracion_ventas(inicio: date, fin: date) -> list[str]:
     """Consecutivos de venta (por prefijo) que faltan en el ERP entre una factura emitida hasta `fin` y la siguiente
     emitida desde `inicio`: pueden pertenecer al bimestre. Solo FE de venta."""
@@ -991,6 +1033,36 @@ def borrador_f2593(
             + ", ".join(huecos)
             + " (verificarlos en «Documentos emitidos» de la DIAN)"
         )
+    activos = activos_vendidos(inicio, fin)
+    if activos["incompletos"]:
+        bloqueos.append(
+            "Activos fijos marcados como vendidos sin fecha de venta, valor o fecha de adquisicion: "
+            + ", ".join(a["codigo"] for a in activos["incompletos"])
+            + " (completarlos en Inventario para saber si van en la casilla 87 o 37)"
+        )
+    if activos["ganancia_ocasional"]:
+        bloqueos.append(
+            "Venta de activos fijos poseidos 2 anos o mas (ganancia ocasional, casillas 37 y 106 de la hoja 2): "
+            + ", ".join(
+                f"{a['codigo']} {_pesos(Decimal(a['valor_venta']))}"
+                for a in activos["ganancia_ocasional"]
+            )
+            + "; el contador define el valor y si sale de los ingresos de la casilla 39"
+        )
+    if activos["casilla_87"] and not _profundidad:
+        total_87 = sum((Decimal(a["valor_venta"]) for a in activos["casilla_87"]), CERO)
+        palancas.append(
+            {
+                "tema": "ICA",
+                "detalle": (
+                    f"Venta de activos fijos poseidos menos de 2 anos en el bimestre ({_pesos(total_87)}: "
+                    + ", ".join(a["codigo"] for a in activos["casilla_87"])
+                    + "). Si esa venta esta facturada (va en los ingresos de la casilla 84), se excluye de la base "
+                    "del ICA en la casilla 87: informela como exclusion del ICA con su soporte."
+                ),
+                "valor": _texto(total_87),
+            }
+        )
     if hoja2 and any(h["tarifa"] is None for h in hoja2):
         bloqueos.append(
             "Falta la tarifa ICA de: "
@@ -1070,6 +1142,7 @@ def borrador_f2593(
             "ventas": liq["ventas"].get("documentos", []),
             "compras": len(liq["compras"].get("documentos", [])),
             "municipios": {h["municipio"]: _texto(h["ingresos"]) for h in (hoja2 or [])},
+            "activos_vendidos": activos,
         },
     }
     if not _profundidad:
