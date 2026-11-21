@@ -1,0 +1,135 @@
+"""API de Ventas > Notas credito (2026-11-21). Montada en /api/v1/ventas/notas-credito/:
+
+GET  /              notas credito de venta del ejercicio + cargas sin vincular, con KPIs (?buscar=)
+POST /cargar/       sube XML o ZIP (multipart `archivos`), los lee y vincula a su factura (ADMIN/OPERADOR)
+POST /leer/         solo lee un XML y muestra lo que trae, sin guardar (ADMIN/OPERADOR)
+POST /sincronizar/  reintenta las pendientes de factura (ADMIN/OPERADOR)
+"""
+
+from __future__ import annotations
+
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiParameter, extend_schema
+from rest_framework import serializers, status
+from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from apps.core.api.base import BaseModelViewSet
+from apps.core.api.mixins import ServiceErrorMixin
+from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
+from apps.ventas.models import CargaNotaCredito
+from apps.ventas.services.notas_credito_service import NotasCreditoVentaService
+
+
+class CargaNotaCreditoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CargaNotaCredito
+        fields = (
+            "uuid",
+            "nombre_archivo",
+            "estado",
+            "mensaje",
+            "numero",
+            "cude",
+            "fecha_emision",
+            "cliente_nit",
+            "cliente_nombre",
+            "subtotal",
+            "impuestos",
+            "total",
+            "motivo",
+            "ref_factura_numero",
+            "ref_factura_cufe",
+            "procesado_en",
+        )
+        read_only_fields = fields
+
+
+class CargarNotasSerializer(serializers.Serializer):
+    archivos = serializers.ListField(
+        child=serializers.FileField(), allow_empty=False, help_text="XML o ZIP de notas credito"
+    )
+
+
+class LeerNotaSerializer(serializers.Serializer):
+    archivo = serializers.FileField(help_text="XML de la nota credito")
+
+
+class NotaCreditoVentaViewSet(ServiceErrorMixin, BaseModelViewSet):
+    serializer_class = CargaNotaCreditoSerializer
+    queryset = CargaNotaCredito.objects.all()
+    permission_classes = [IsOperadorOrAdminOrReadOnly]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    http_method_names = ["get", "post", "head", "options"]
+
+    def get_queryset(self):
+        return CargaNotaCredito.objects.order_by("-created_at")
+
+    def _perfil(self):
+        from apps.perfil.services.crud_service import PerfilCRUDService
+
+        return PerfilCRUDService.perfil_de(self.request.user)
+
+    @extend_schema(
+        operation_id="ventas_notas_credito_list",
+        parameters=[OpenApiParameter("buscar", str, required=False)],
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    def list(self, request: Request, *args, **kwargs) -> Response:
+        return Response(
+            NotasCreditoVentaService.listado(request.query_params.get("buscar", "").strip())
+        )
+
+    @extend_schema(exclude=True)
+    def create(self, request, *args, **kwargs):
+        return Response(
+            {"detail": "Use /cargar/ con el XML o ZIP de la nota credito."},
+            status=status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    @extend_schema(
+        request={"multipart/form-data": CargarNotasSerializer}, responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(detail=False, methods=["post"], url_path="cargar")
+    def cargar(self, request: Request) -> Response:
+        archivos = request.FILES.getlist("archivos") or request.FILES.getlist("archivos[]")
+        if not archivos:
+            return Response({"archivos": ["Adjunte al menos un XML o ZIP."]}, status=422)
+        cargas = NotasCreditoVentaService.cargar(
+            [(f.name, f.read()) for f in archivos], perfil=self._perfil()
+        )
+        resumen: dict[str, int] = {}
+        for c in cargas:
+            resumen[c.estado] = resumen.get(c.estado, 0) + 1
+        return Response(
+            {"resumen": resumen, "resultados": CargaNotaCreditoSerializer(cargas, many=True).data}
+        )
+
+    @extend_schema(
+        request={"multipart/form-data": LeerNotaSerializer}, responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(detail=False, methods=["post"], url_path="leer")
+    def leer(self, request: Request) -> Response:
+        archivo = request.FILES.get("archivo")
+        if not archivo:
+            return Response({"archivo": ["Adjunte el XML."]}, status=422)
+        leido = NotasCreditoVentaService.parsear(archivo.read(), archivo.name)
+        datos = {
+            k: (v.isoformat() if hasattr(v, "isoformat") else str(v) if v is not None else None)
+            for k, v in leido.get("datos", {}).items()
+        }
+        return Response(
+            {
+                "ok": leido["ok"],
+                "estado": leido.get("estado"),
+                "mensaje": leido.get("mensaje"),
+                "datos": datos,
+            }
+        )
+
+    @extend_schema(request=None, responses={200: OpenApiTypes.OBJECT})
+    @action(detail=False, methods=["post"], url_path="sincronizar")
+    def sincronizar(self, request: Request) -> Response:
+        return Response(NotasCreditoVentaService.sincronizar())

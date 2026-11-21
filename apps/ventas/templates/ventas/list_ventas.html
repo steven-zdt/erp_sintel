@@ -15,6 +15,25 @@
 
 <div id="tab-ventas-content" class="ui-module ui-ventas" data-rol="{{ request.user.rol }}">
 
+  <ul class="nav nav-pills mb-3" id="vta-subnav" role="tablist">
+    <li class="nav-item" role="presentation">
+      <button class="nav-link active" id="vta-tab-ventas" data-bs-toggle="tab" data-bs-target="#vta-pane-ventas"
+              type="button" role="tab" aria-controls="vta-pane-ventas" aria-selected="true">
+        <i class="bi bi-receipt me-2"></i>Ventas
+      </button>
+    </li>
+    <li class="nav-item" role="presentation">
+      <button class="nav-link" id="vta-tab-notas" data-bs-toggle="tab" data-bs-target="#vta-pane-notas"
+              type="button" role="tab" aria-controls="vta-pane-notas" aria-selected="false">
+        <i class="bi bi-arrow-counterclockwise me-2"></i>Notas crédito
+        <span class="badge rounded-pill text-bg-light ms-1 d-none" id="vta-nc-badge"></span>
+      </button>
+    </li>
+  </ul>
+
+  <div class="tab-content">
+  <div class="tab-pane fade show active" id="vta-pane-ventas" role="tabpanel" aria-labelledby="vta-tab-ventas">
+
   <div class="erp-page-header">
     <div class="erp-page-header__text">
       <p class="erp-page-header__hint">
@@ -94,6 +113,63 @@
 
   {# Tabla -- esqueleto estatico, poblado via ajax por datatables.factory.js #}
   {% include 'ventas/partials/tabla_ventas.html' %}
+
+  </div>{# /vta-pane-ventas #}
+
+  <div class="tab-pane fade" id="vta-pane-notas" role="tabpanel" aria-labelledby="vta-tab-notas" data-vta-nc>
+    <div class="erp-page-header">
+      <div class="erp-page-header__text">
+        <p class="erp-page-header__hint">
+          Notas crédito que anulan o corrigen facturas de venta. Sube el XML (o el ZIP de la DIAN o Siigo): el ERP lo lee, lo vincula a su factura y, si la factura aún no está cargada, lo deja pendiente hasta que llegue.
+        </p>
+      </div>
+      <div class="erp-page-header__actions">
+        <button type="button" class="btn btn-outline-secondary btn-sm" data-vta-nc-refrescar title="Actualizar" aria-label="Actualizar">
+          <i class="bi bi-arrow-clockwise"></i>
+        </button>
+        <button type="button" class="btn btn-outline-secondary btn-sm solo-escritura" data-vta-nc-sincronizar
+                title="Vuelve a buscar la factura de las notas pendientes">
+          <i class="bi bi-arrow-repeat me-1"></i>Sincronizar
+        </button>
+        <label class="btn btn-primary btn-sm mb-0 solo-escritura" for="vta-nc-archivos">
+          <i class="bi bi-upload me-1"></i>Cargar notas (XML o ZIP)
+        </label>
+        <input type="file" id="vta-nc-archivos" class="d-none" accept=".xml,.zip,application/xml,text/xml,application/zip" multiple data-vta-nc-archivos>
+      </div>
+    </div>
+
+    <div class="alert d-none mb-2" role="status" aria-live="polite" data-vta-nc-estado></div>
+    <div class="erp-kpi-grid mb-3" data-vta-nc-kpis></div>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+      <input type="search" class="form-control form-control-sm" style="max-width: 22rem" placeholder="Buscar por nota, factura o cliente"
+             aria-label="Buscar notas crédito" data-vta-nc-buscar>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Filtrar por estado">
+        <button type="button" class="btn btn-outline-secondary active" data-vta-nc-filtro="">Todas</button>
+        <button type="button" class="btn btn-outline-secondary" data-vta-nc-filtro="VINCULADA">Vinculadas</button>
+        <button type="button" class="btn btn-outline-secondary" data-vta-nc-filtro="PENDIENTE">Pendientes</button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-sm align-middle" id="vta-nc-tabla">
+        <thead>
+          <tr>
+            <th>Nota crédito</th>
+            <th>Fecha</th>
+            <th>Cliente</th>
+            <th class="text-end">Valor</th>
+            <th>Factura que afecta</th>
+            <th>Estado</th>
+          </tr>
+        </thead>
+        <tbody data-vta-nc-filas>
+          <tr><td colspan="6" class="text-muted small">Abre esta pestaña para cargar las notas crédito.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>{# /vta-pane-notas #}
+  </div>{# /tab-content #}
 
 </div>{# /tab-ventas-content #}
 

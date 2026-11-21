@@ -359,3 +359,62 @@ class ItemVenta(BaseModel):
 
     def __str__(self):
         return f"{self.descripcion} x {self.cantidad}"
+
+
+class CargaNotaCredito(BaseModel):
+    """Cada archivo de nota credito de VENTA cargado desde Ventas > Notas credito (2026-11-21).
+
+    Es el registro de lo que se subio y en que quedo, para que ninguna nota se pierda:
+    - VINCULADA: se creo la `facturas.NotaCredito` contra su factura de venta (o ya existia con ese CUDE).
+    - PENDIENTE_FACTURA: el XML es valido pero la factura que anula no esta en el ERP. No se asume nada: queda
+      aqui con sus datos y se vincula sola al sincronizar cuando la factura se cargue.
+    - CONFLICTO: la factura ya tiene otra nota credito (el modelo admite una por factura) u otro rechazo de negocio.
+    - NO_ES_NOTA / AJENA / ERROR: no es una nota credito, no la emitio la empresa, o no se pudo leer.
+    """
+
+    class Estado(models.TextChoices):
+        VINCULADA = "VINCULADA", _("Vinculada a su factura")
+        PENDIENTE_FACTURA = "PENDIENTE_FACTURA", _("Pendiente: la factura no está en el ERP")
+        CONFLICTO = "CONFLICTO", _("Conflicto")
+        NO_ES_NOTA = "NO_ES_NOTA", _("No es una nota crédito")
+        AJENA = "AJENA", _("No la emitió la empresa")
+        ERROR = "ERROR", _("No se pudo leer")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    nombre_archivo = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64, unique=True)
+    xml_content = models.TextField(blank=True, default="")
+    estado = models.CharField(max_length=20, choices=Estado.choices, db_index=True)
+    mensaje = models.CharField(max_length=500, blank=True, default="")
+
+    numero = models.CharField(max_length=200, blank=True, default="")
+    cude = models.CharField(max_length=200, blank=True, default="", db_index=True)
+    fecha_emision = models.DateTimeField(null=True, blank=True)
+    cliente_nit = models.CharField(max_length=40, blank=True, default="")
+    cliente_nombre = models.CharField(max_length=255, blank=True, default="")
+    subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    impuestos = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    motivo = models.TextField(blank=True, default="")
+    ref_factura_numero = models.CharField(max_length=200, blank=True, default="")
+    ref_factura_cufe = models.CharField(max_length=200, blank=True, default="")
+
+    nota_credito = models.ForeignKey(
+        "facturas.NotaCredito",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="cargas_ventas",
+    )
+    subido_por = models.ForeignKey(
+        "perfil.Perfil", null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    procesado_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Carga de nota crédito de venta")
+        verbose_name_plural = _("Cargas de notas crédito de venta")
+        ordering = ("-created_at",)
+
+    def __str__(self):
+        return f"{self.numero or self.nombre_archivo}: {self.estado}"
