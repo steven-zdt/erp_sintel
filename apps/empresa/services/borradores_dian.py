@@ -604,7 +604,18 @@ def borrador_f2593(
     )
 
     # Hoja 2 por municipio: el ICA de cada venta va al municipio donde se presto el servicio.
-    tarifas = {**((dato.tarifas_ica if dato else {}) or {}), **(tarifas_ica or {})}
+    # La tarifa ICA consolidada de un municipio es anual: si no esta en el dato de este bimestre, se toma de otro
+    # bimestre del mismo ano donde el contador ya la registro (plan DIAN 2.3).
+    tarifas = {}
+    for otro in (
+        django_apps.get_model("empresa", "DatoContadorF2593")
+        .objects.filter(anio=anio)
+        .exclude(periodo=bimestre)
+        .order_by("periodo")
+    ):
+        tarifas.update(otro.tarifas_ica or {})
+    tarifas.update((dato.tarifas_ica if dato else {}) or {})
+    tarifas.update(tarifas_ica or {})
     propio = municipio_empresa()
     por_muni = liq["ventas"].get("por_municipio") or {}
     hoja2 = None

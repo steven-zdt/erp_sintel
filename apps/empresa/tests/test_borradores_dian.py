@@ -626,3 +626,21 @@ def test_bloqueos_por_hueco_de_numeracion_revisar_y_arrastre_distinto(empresa, s
     assert "FST394 (FE)" in b["fuentes"]["ventas"]
     b6 = borrador_f2593(2026, 6, Decimal("1.6"))
     assert any("FST397" in x for x in b6["bloqueos"])  # REVISAR
+
+
+@pytest.mark.django_db
+def test_tarifa_ica_del_municipio_se_toma_de_otro_bimestre_del_mismo_anio(empresa, sede):
+    from apps.empresa.models import DatoContadorF2593
+
+    chia = _venta(sede, 31, "12103000", "0", fecha="2026-08-06T10:00:00Z")
+    Factura.objects.filter(pk=chia.pk).update(municipio_prestacion="25175")
+    # registrada en el B3; el B4 no tiene dato propio de tarifas
+    DatoContadorF2593.objects.create(
+        empresa=empresa, anio=2026, periodo=3, tarifas_ica={"25175": "7"}, fuente="MUISCA"
+    )
+    b = borrador_f2593(2026, 4, Decimal("1.6"))
+    assert b["bloqueos"] == [] or not any("tarifa ICA" in x for x in b["bloqueos"])
+    hoja2 = next(s for s in b["secciones"] if s["titulo"].startswith("Hoja 2"))
+    assert any(
+        "Chia" in x["concepto"] and x["valor"] == "85000" for x in hoja2["casillas"]
+    )  # 12.103.000 x 7 por mil
