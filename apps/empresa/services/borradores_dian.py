@@ -21,6 +21,7 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db.models import Count, Sum
+from django.utils import timezone
 
 from apps.empresa.services.liquidacion_dian import (
     MUNICIPIOS,
@@ -104,6 +105,19 @@ UVT_POR_ANIO = {2025: Decimal("49799"), 2026: Decimal("52374")}
 # 2026: CIIU 8020 en Bogota = 16 por mil, leida del F-2593 v6 de SINTEL 2026 B1 (2026-11-20). En 2025 se
 # declararon 12 por mil (tarifa del F-2593 presentado). Se actualiza CADA ANO, como la UVT.
 TARIFA_ICA_REPORTADA_POR_ANIO = {2026: Decimal("16")}
+# Vencimiento del anticipo bimestral SIMPLE (recibo 2593) por ultimo digito del NIT (sin DV), plan DIAN 2.4.
+# Fuente: calendario tributario DIAN 2026 (Decreto 2229 de 2023); tabla por digito tomada de Gerencie y cotejada
+# con el PDF oficial (fila nov-dic) y los rangos mensuales de la DIAN. Se actualiza CADA ANO; sin tabla, no se avisa.
+# Orden de cada tupla: digitos 1, 2, 3, 4, 5, 6, 7, 8, 9, 0 -> (mes, dia); el bimestre 6 vence el ano siguiente.
+_VENC_2026 = {
+    1: (5, (12, 13, 14, 15, 19, 20, 21, 22, 25, 26)),
+    2: (6, (10, 11, 12, 16, 17, 18, 19, 22, 23, 24)),
+    3: (7, (9, 10, 14, 15, 16, 17, 21, 22, 23, 24)),
+    4: (9, (9, 10, 11, 14, 15, 16, 17, 18, 21, 22)),
+    5: (11, (11, 12, 13, 17, 18, 19, 20, 23, 24, 25)),
+    6: (1, (13, 14, 15, 18, 19, 20, 21, 22, 25, 26)),
+}
+VENCIMIENTOS_F2593_POR_ANIO = {2026: _VENC_2026}
 # Los arrastres (46, 51, 69) se calculan hacia atras hasta el ultimo F-2593 presentado, como maximo un ano.
 MAX_ENCADENADO = 6
 ANIO_MIN_ENCADENADO = min(UVT_POR_ANIO)
@@ -250,6 +264,17 @@ def _cabecera() -> dict[str, Any]:
         "dv": empresa.dv or "",
         "razon_social": empresa.razon_social or "",
     }
+
+
+def vencimiento_f2593(anio: int, bimestre: int, nit: str) -> date | None:
+    """Fecha limite del recibo 2593 del bimestre segun el ultimo digito del NIT; None sin tabla del ano o sin NIT."""
+    tabla = VENCIMIENTOS_F2593_POR_ANIO.get(anio)
+    digitos = re.sub(r"\D", "", nit or "")
+    if not tabla or not digitos or bimestre not in tabla:
+        return None
+    mes, dias = tabla[bimestre]
+    dia = dias[(int(digitos[-1]) - 1) % 10]  # el 0 es el ultimo de la tupla
+    return date(anio + 1 if bimestre == 6 else anio, mes, dia)
 
 
 def _f2593_cargado(anio: int, bimestre: int):
@@ -1086,6 +1111,23 @@ def borrador_f2593(
                 )
     avisos = [f"BLOQUEO: {b}" for b in bloqueos] + avisos
 
+    # Vencimiento y mora (plan DIAN 2.4): la mora real corre con la fecha de hoy, no con la del ejercicio.
+    cabecera = _cabecera()
+    vence = vencimiento_f2593(anio, bimestre, cabecera["nit"])
+    hoy = timezone.localdate()
+    dias_mora = (hoy - vence).days if vence and hoy > vence and not ya_cargado else 0
+    if dias_mora:
+        avisos.insert(
+            len(bloqueos),
+            f"Vencido el {vence.isoformat()} ({dias_mora} dias de mora): MUISCA liquida los intereses al presentar "
+            "(casillas 54 y 72). Confirme con el contador la sancion por extemporaneidad y el riesgo de exclusion del "
+            "SIMPLE por mora; presentar y pagar cuanto antes reduce ambos.",
+        )
+    elif vence is None and not _profundidad:
+        avisos.append(
+            f"Sin calendario de vencimientos {anio} en el ERP: confirme la fecha limite con el contador."
+        )
+
     resultado = {
         "_arrastres_valores": {
             "exceso_aportes_pension": casillas.get(48),
@@ -1124,7 +1166,12 @@ def borrador_f2593(
         "periodo": bimestre,
         "fecha_inicio": inicio.isoformat(),
         "fecha_fin": fin.isoformat(),
-        "cabecera": _cabecera(),
+        "cabecera": cabecera,
+        "vencimiento": {
+            "fecha": vence.isoformat() if vence else None,
+            "dias_mora": dias_mora,
+            "presentado": bool(ya_cargado),
+        },
         "secciones": secciones,
         "total_a_pagar": _texto(total),
         "f2593_anterior": (

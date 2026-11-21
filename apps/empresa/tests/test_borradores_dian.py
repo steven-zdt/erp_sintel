@@ -728,3 +728,28 @@ def test_activo_vendido_admite_registrar_los_datos_de_la_venta(api_admin):
     assert 400 <= r.status_code < 500
     r = api_admin.patch(url, {"nombre": "Otro"}, format="json")
     assert 400 <= r.status_code < 500  # el resto sigue cerrado en estado final
+
+
+def test_vencimiento_f2593_por_ultimo_digito_del_nit():
+    v = borradores_dian.vencimiento_f2593
+    assert v(2026, 2, "901123299") == date(2026, 6, 23)
+    assert v(2026, 5, "901.123.299") == date(2026, 11, 24)
+    assert v(2026, 6, "901123299") == date(2027, 1, 25)  # el B6 vence el ano siguiente
+    assert v(2026, 1, "800000001") == date(2026, 5, 12)
+    assert v(2026, 1, "800000000") == date(2026, 5, 26)  # el 0 es el ultimo
+    assert v(2025, 1, "901123299") is None  # sin tabla del ano no se adivina
+    assert v(2026, 1, "") is None
+
+
+@pytest.mark.django_db
+def test_borrador_avisa_vencimiento_y_dias_de_mora(empresa, monkeypatch):
+    from apps.empresa.models import Empresa
+
+    Empresa.objects.filter(pk=empresa.pk).update(nit="901123299")
+    monkeypatch.setattr(borradores_dian.timezone, "localdate", lambda: date(2026, 11, 20))
+    b = borrador_f2593(2026, 2, Decimal("1.6"))
+    assert b["vencimiento"] == {"fecha": "2026-06-23", "dias_mora": 150, "presentado": False}
+    assert any("150 dias de mora" in a for a in b["avisos"])
+    b5 = borrador_f2593(2026, 5, Decimal("1.6"))
+    assert b5["vencimiento"]["dias_mora"] == 0  # vence el 24 de noviembre
+    assert not any("dias de mora" in a for a in b5["avisos"])
