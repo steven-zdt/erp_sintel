@@ -644,3 +644,24 @@ def test_tarifa_ica_del_municipio_se_toma_de_otro_bimestre_del_mismo_anio(empres
     assert any(
         "Chia" in x["concepto"] and x["valor"] == "85000" for x in hoja2["casillas"]
     )  # 12.103.000 x 7 por mil
+
+
+@pytest.mark.django_db
+def test_api_simula_tarifas_ica_sin_guardar(api_admin, empresa, sede):
+    from apps.empresa.models import DatoContadorF2593
+
+    chia = _venta(sede, 41, "10090000", "0", fecha="2026-05-11T10:00:00Z")
+    Factura.objects.filter(pk=chia.pk).update(municipio_prestacion="25175")
+    r = api_admin.get(
+        "/api/v1/empresas/borrador-f2593/",
+        {"anio": 2026, "bimestre": 3, "tarifa_simple": "1.6", "tarifas_ica": "25175:7"},
+    )
+    assert r.status_code == 200, r.content
+    hoja2 = next(s for s in r.json()["secciones"] if s["titulo"].startswith("Hoja 2"))
+    assert any("Chia" in x["concepto"] and x["valor"] == "71000" for x in hoja2["casillas"])
+    assert not DatoContadorF2593.objects.exists()  # simulacion: no guarda nada
+    r = api_admin.get(
+        "/api/v1/empresas/borrador-f2593/",
+        {"anio": 2026, "bimestre": 3, "tarifas_ica": "Chia:7"},
+    )
+    assert 400 <= r.status_code < 500

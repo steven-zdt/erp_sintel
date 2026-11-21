@@ -6,6 +6,7 @@ o via apps.empresa.services (get_empresa_emisor_data).
 """
 
 import re
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
@@ -546,6 +547,29 @@ class BorradorF2593ParamsSerializer(serializers.Serializer):
     saldo_favor_simple_anio_anterior = _pesos()
     saldo_favor_iva_anio_anterior = _pesos()
     iva_descontable = _pesos()
+    tarifas_ica = serializers.CharField(
+        required=False,
+        help_text=(
+            "Simulacion sin guardar (plan DIAN 3.2): tarifas ICA por municipio, codigo DANE:tarifa por mil separados "
+            "por coma, p. ej. 25175:7,25754:9.5. Mandan sobre los datos del contador registrados."
+        ),
+    )
+
+    def validate_tarifas_ica(self, value):
+        tarifas = {}
+        for par in [p.strip() for p in value.split(",") if p.strip()]:
+            cod, _, tarifa = par.partition(":")
+            cod = cod.strip()
+            if not (len(cod) == 5 and cod.isdigit()):
+                raise serializers.ValidationError(f"Codigo DANE invalido: {cod}.")
+            try:
+                t = Decimal(tarifa.strip())
+            except Exception as exc:
+                raise serializers.ValidationError(f"Tarifa invalida para {cod}.") from exc
+            if not Decimal("0") <= t <= Decimal("50"):
+                raise serializers.ValidationError(f"Tarifa por mil fuera de rango para {cod}.")
+            tarifas[cod] = t
+        return tarifas
 
 
 class BorradorF350ParamsSerializer(serializers.Serializer):
