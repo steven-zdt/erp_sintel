@@ -392,6 +392,67 @@ def huecos_numeracion_ventas(inicio: date, fin: date) -> list[str]:
     return faltan
 
 
+def _numero_listado(normalizado: dict[str, Any], respaldo: str = "") -> str:
+    """Numero completo de una fila de listado DIAN: el reporte oficial trae «Prefijo» y «Folio» por separado."""
+    numero = str(normalizado.get("document_number") or respaldo or "").strip()
+    prefijo = str(normalizado.get("prefix") or "").strip()
+    if prefijo and not numero.upper().startswith(prefijo.upper()):
+        numero = f"{prefijo}{numero}"
+    return numero.upper()
+
+
+def cruce_emitidos_dian(inicio: date, fin: date) -> dict[str, Any] | None:
+    """Cruce real de las ventas del bimestre contra el listado «Documentos emitidos» de la DIAN (plan DIAN 2.1).
+
+    Usa la ultima conciliacion DIAN de cobertura COMPLETA cuyo periodo cubre el bimestre y que trae ventas (filas del
+    listado emitidas por la empresa). Sin ella devuelve None y el borrador se queda con el aviso de huecos de
+    numeracion. Devuelve los numeros que la DIAN trae (`numeros_dian`) y los documentos de venta del bimestre que
+    la DIAN tiene y el ERP aun no (`faltan_en_erp`, R1 que hoy siguen sin factura en el ERP).
+    """
+    Conciliacion = django_apps.get_model("facturas", "ConciliacionDian")
+    Factura = django_apps.get_model("facturas", "Factura")
+    conc = (
+        Conciliacion.objects.filter(
+            cobertura="COMPLETA",
+            estado="COMPLETADA",
+            periodo_inicio__lte=inicio,
+            periodo_fin__gte=fin,
+            lineas__naturaleza="VENTA",
+            lineas__fila__isnull=False,
+        )
+        .order_by("-created_at")
+        .distinct()
+        .first()
+    )
+    if conc is None:
+        return None
+    numeros_dian: set[str] = set()
+    faltan: list[str] = []
+    for linea in conc.lineas.filter(naturaleza="VENTA", fila__isnull=False).select_related("fila"):
+        normalizado = linea.fila.normalized_data or {}
+        numero = _numero_listado(normalizado, (linea.valores_fuente or {}).get("numero") or "")
+        if numero:
+            numeros_dian.add(numero)
+        if linea.regla != "R1":
+            continue
+        fecha = str((linea.valores_fuente or {}).get("fecha") or "")[:10]
+        if not fecha or not (inicio.isoformat() <= fecha <= fin.isoformat()):
+            continue
+        cufe = normalizado.get("cufe") or ""
+        if (cufe and Factura.objects.filter(cufe=cufe).exists()) or (
+            numero and Factura.objects.filter(numero__iexact=numero).exists()
+        ):
+            continue  # ya se cargo despues de conciliar
+        faltan.append(numero or linea.identidad)
+    return {
+        "conciliacion": str(conc.uuid),
+        "fecha": timezone.localtime(conc.created_at).date().isoformat(),
+        "periodo": [conc.periodo_inicio.isoformat(), conc.periodo_fin.isoformat()],
+        "numeros_dian": sorted(numeros_dian),
+        "faltan_en_erp": faltan,
+    }
+
+
 def _dato_contador(anio: int, bimestre: int):
     """Datos del contador registrados para el bimestre (DatoContadorF2593) o None."""
     Dato = django_apps.get_model("empresa", "DatoContadorF2593")
@@ -1052,6 +1113,22 @@ def borrador_f2593(
                 f"{liq[nombre_lado]['sin_desglose']} facturas de {nombre_lado} vienen de un listado DIAN sin base ni IVA"
             )
     huecos = huecos_numeracion_ventas(inicio, fin)
+    cruce = cruce_emitidos_dian(inicio, fin)
+    if cruce is not None:
+        if cruce["faltan_en_erp"]:
+            bloqueos.append(
+                "La DIAN tiene ventas del bimestre que faltan en el ERP (listado de emitidos, conciliacion del "
+                f"{cruce['fecha']}): "
+                + ", ".join(cruce["faltan_en_erp"])
+                + " (cargar su XML en Facturas)"
+            )
+        ausentes = [h for h in huecos if h not in cruce["numeros_dian"]]
+        if ausentes:
+            avisos.append(
+                "Consecutivos sin usar segun el listado completo de emitidos de la DIAN (conciliacion del "
+                f"{cruce['fecha']}): " + ", ".join(ausentes) + "; no se cuentan como ventas"
+            )
+        huecos = []  # el cruce real reemplaza la sospecha por hueco de numeracion
     if huecos:
         bloqueos.append(
             "Consecutivos de venta que faltan en el ERP y pueden ser de este bimestre: "
@@ -1190,6 +1267,7 @@ def borrador_f2593(
             "compras": len(liq["compras"].get("documentos", [])),
             "municipios": {h["municipio"]: _texto(h["ingresos"]) for h in (hoja2 or [])},
             "activos_vendidos": activos,
+            "emitidos_dian": cruce,
         },
     }
     if not _profundidad:

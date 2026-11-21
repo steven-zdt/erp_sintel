@@ -628,6 +628,74 @@ def test_bloqueos_por_hueco_de_numeracion_revisar_y_arrastre_distinto(empresa, s
     assert any("FST397" in x for x in b6["bloqueos"])  # REVISAR
 
 
+def _conciliacion_emitidos(filas, inicio="2026-09-01", fin="2026-10-31"):
+    """Listado «Documentos emitidos» (Prefijo y Folio separados) conciliado con cobertura COMPLETA."""
+    import hashlib
+
+    from apps.empresa.models import Empresa
+    from apps.facturas.models import ConciliacionDian, FacturaImportBatch, FacturaImportRow
+    from apps.facturas.services.conciliacion_dian_service import ConciliacionDianService
+
+    nit = Empresa.get_solo().nit
+
+    batch = FacturaImportBatch.objects.create(
+        filename="emitidos.xlsx",
+        format="xlsx",
+        sha256=hashlib.sha256(repr(filas).encode()).hexdigest(),
+        status=FacturaImportBatch.Status.READY,
+        rows_total=len(filas),
+    )
+    for i, (folio, fecha) in enumerate(filas, start=1):
+        FacturaImportRow.objects.create(
+            batch=batch,
+            row_number=i,
+            raw_data={},
+            normalized_data={
+                "document_number": str(folio),
+                "prefix": "FST",
+                "issue_date": fecha,
+                "total": "1190000",
+                "emitter_nit": nit,
+                "receiver_nit": "900111222",
+                "cufe": f"CUFE-EMITIDO-{folio}-" + "Y" * 20,
+            },
+            status=FacturaImportRow.Status.VALID,
+        )
+    return ConciliacionDianService.ejecutar(
+        batch,
+        cobertura=ConciliacionDian.Cobertura.COMPLETA,
+        periodo_inicio=date.fromisoformat(inicio),
+        periodo_fin=date.fromisoformat(fin),
+    )
+
+
+@pytest.mark.django_db
+def test_listado_de_emitidos_reemplaza_el_bloqueo_por_hueco_de_numeracion(empresa, sede):
+    v1 = _venta(sede, 394, "1000000", "190000", fecha="2026-09-15T10:00:00Z")
+    Factura.objects.filter(pk=v1.pk).update(numero="FST394")
+    v2 = _venta(sede, 397, "1000000", "190000", fecha="2026-11-03T10:00:00Z")
+    Factura.objects.filter(pk=v2.pk).update(numero="FST397")
+    # sin listado: la sospecha por hueco bloquea
+    assert any("FST395, FST396" in x for x in borrador_f2593(2026, 5, Decimal("1.6"))["bloqueos"])
+
+    # la DIAN tiene FST395 (octubre) y no FST396
+    _conciliacion_emitidos([(394, "2026-09-15"), (395, "2026-10-20")])
+    b = borrador_f2593(2026, 5, Decimal("1.6"))
+    texto = " ".join(b["bloqueos"])
+    assert "Consecutivos de venta que faltan" not in texto
+    assert "faltan en el ERP" in texto and "FST395" in texto and "FST396" not in texto
+    assert any("FST396" in x and "sin usar" in x for x in b["avisos"])
+    assert b["fuentes"]["emitidos_dian"]["faltan_en_erp"] == ["FST395"]
+
+    # cargado su XML, el bloqueo desaparece
+    v3 = _venta(sede, 395, "1000000", "190000", fecha="2026-10-20T10:00:00Z")
+    Factura.objects.filter(pk=v3.pk).update(numero="FST395")
+    b = borrador_f2593(2026, 5, Decimal("1.6"))
+    assert not any("faltan en el ERP" in x for x in b["bloqueos"])
+    # el listado no cubre el B6: ahi sigue la sospecha por hueco (FST396 entre FST395 y FST397)
+    assert any("FST396" in x for x in borrador_f2593(2026, 6, Decimal("1.6"))["bloqueos"])
+
+
 @pytest.mark.django_db
 def test_tarifa_ica_del_municipio_se_toma_de_otro_bimestre_del_mismo_anio(empresa, sede):
     from apps.empresa.models import DatoContadorF2593
