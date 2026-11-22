@@ -40,3 +40,18 @@ respaldos_bd/
 
 # F-2593 reales presentados (insumo local de apps/empresa/tests/test_borradores_dian.py; no versionar)
 For_simple/
+
+# Documentos y archivos con informacion de negocio: NO se versionan (decision del usuario 2026-11-22).
+# En git solo va codigo (.py, .js, .css, templates). Los archivos siguen en disco.
+/*.md
+/*.csv
+/*.pdf
+/*.xlsx
+/*.txt
+!/requirements/*.txt
+/docs/
+/reportes/
+/facturas_dian_list/
+apps/core/static/core/js/**/*.md
+apps/core/static/core/vendor/README.md
+~$*
