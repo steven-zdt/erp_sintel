@@ -55,3 +55,10 @@ For_simple/
 apps/core/static/core/js/**/*.md
 apps/core/static/core/vendor/README.md
 ~$*
+# Datos de negocio que lee el codigo y configuracion de asistentes (decision del usuario 2026-11-22)
+apps/contabilidad/data/eeff_presentados.json
+tests/fixtures/ccb_sintel_2026.json
+tests/fixtures/rut_sintel_ocr_pasada1.json
+.claude/agents/
+.claude/skills/
+.opencode/
