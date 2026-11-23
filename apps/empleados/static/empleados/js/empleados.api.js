@@ -45,6 +45,7 @@
             crearOffcanvas: '/api/v1/empleados/devengos/render-offcanvas/crear/',
             infoEmpleado: (empleadoId) => `/api/v1/empleados/devengos/info-empleado/?empleado=${empleadoId}`,
             anular: (id) => `/api/v1/empleados/devengos/${id}/anular/`,
+            anularContabilizada: (id) => `/api/v1/empleados/devengos/${id}/anular-contabilizada/`,
             // DEUDA-31: aprobacion/pago individual por empleado dentro de un periodo.
             enviarRevisionIndividual: (id) => `/api/v1/empleados/devengos/${id}/enviar-revision/`,
             marcarPagadoIndividual: (id) => `/api/v1/empleados/devengos/${id}/marcar-pagado/`,

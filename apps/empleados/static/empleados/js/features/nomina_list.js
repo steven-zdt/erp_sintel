@@ -167,6 +167,29 @@
         }
     }
 
+    // Correccion del ADMIN: anula una nomina aprobada/pagada con motivo; reversa su asiento.
+    async function anularContabilizada(uuid) {
+        if (!uuid) return;
+        const motivo = w.prompt('Motivo de la anulación (mínimo 15 caracteres). La nómina se conserva anulada y su asiento se reversa con fecha de hoy, en borrador. No cambia PILA ni DIAN.');
+        if (motivo === null) return;
+        if (motivo.trim().length < 15) {
+            w.UIManager?.notifyError('El motivo debe tener al menos 15 caracteres.');
+            return;
+        }
+        try {
+            const resp = await w.Sintel.Core.Http.request('POST', w.Sintel.Empleados.API.devengos.anularContabilizada(uuid), { motivo: motivo.trim() });
+            if (resp.ok) {
+                w.UIManager?.notifySuccess('Nómina anulada. Apruebe el reverso en Contabilidad.');
+                reload();
+            } else {
+                w.UIManager?.handleError(resp);
+            }
+        } catch (err) {
+            console.error('[NominaList] Error anulando contabilizada:', err);
+            w.UIManager?.notifyError('Error al anular la nómina');
+        }
+    }
+
     // feature 2026-10-09: eliminar una nomina DEFINITIVAMENTE (hard delete,
     // no "anular") -- pedido explicito del usuario. DevengoViewSet.destroy()
     // ya existia y ya eliminaba en duro sin restriccion de estado; mismo
@@ -295,6 +318,13 @@
             if (btnAnular) {
                 ev.preventDefault();
                 anularDevengo(btnAnular.dataset.uuid);
+                return;
+            }
+
+            const btnAnularCont = ev.target.closest('.btn-anular-contabilizada');
+            if (btnAnularCont) {
+                ev.preventDefault();
+                anularContabilizada(btnAnularCont.dataset.uuid);
                 return;
             }
 

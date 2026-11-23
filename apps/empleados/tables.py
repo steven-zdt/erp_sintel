@@ -163,7 +163,16 @@ class DevengoDetailTable(tables.Table):
         )
         if record.anulado or record.estado_pago != "PENDIENTE":
             # Aprobada o pagada: bloqueada para edicion (solo ver, PDF y, si no se pago, anular).
-            return format_html('<div class="btn-group btn-group-sm">{}</div>', botones)
+            if record.anulado:
+                return format_html('<div class="btn-group btn-group-sm">{}</div>', botones)
+            return format_html(
+                '<div class="btn-group btn-group-sm">{0}'
+                '<button type="button" class="btn btn-outline-warning btn-anular-contabilizada solo-admin" '
+                'data-uuid="{1}" title="Anular con motivo y reverso contable" '
+                'aria-label="Anular nómina contabilizada"><i class="bi bi-slash-circle"></i></button></div>',
+                botones,
+                record.uuid,
+            )
         return format_html(
             '<div class="btn-group btn-group-sm">{0}'
             '<button type="button" class="btn btn-outline-primary btn-editar-nomina solo-admin" data-uuid="{1}" '

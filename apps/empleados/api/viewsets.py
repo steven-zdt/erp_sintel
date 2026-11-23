@@ -24,7 +24,12 @@ from rest_framework.response import Response
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import HasRole, IsAdminOrOperadorReadOnly, IsAdminOrReadOnly
+from apps.core.api.permissions import (
+    HasRole,
+    IsAdminOrOperadorReadOnly,
+    IsAdminOrReadOnly,
+    IsAdminRole,
+)
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 from apps.core.formatting import formatear_cop
@@ -1512,6 +1517,21 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         instance = self.get_object()
         devengo = self.service_anular_devengo(instance)
         return Response({"status": "Anulado correctamente", "id": devengo.id})
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="anular-contabilizada",
+        permission_classes=[IsAdminRole],
+    )
+    def anular_contabilizada(self, request, uuid=None):
+        """Anula una nomina aprobada o pagada con motivo y reverso del asiento (solo ADMIN)."""
+        devengo = self.business_service_class.anular_contabilizada(
+            self.get_object(),
+            str(request.data.get("motivo") or ""),
+            PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response({"status": "Anulada con reverso", "id": devengo.id})
 
     @action(detail=True, methods=["post"], url_path="enviar-revision")
     def enviar_a_revision(self, request, uuid=None):
