@@ -679,23 +679,13 @@ def run(ctx):
     chk("nomina enviar-revision VISOR 403", r.status_code == 403, r.status_code)
     r = api("post", url_d1 + "enviar-revision/", ctx.admin)
     chk("nomina enviar-revision 200", r.status_code == 200, r.text[:300])
-    # Hallazgo A7 (2026-10-30): nomina ya NO se autoaprueba (la politica "ADMIN autoaprueba lo
-    # que envia" quedo bloqueada por el motor generico, decision del usuario) -- la solicitud
-    # queda PENDIENTE y la aprueba de verdad un segundo ADMIN en el Centro de Aprobaciones.
+    # Decision del usuario 2026-11-23 (revierte A7): lo que envia un ADMIN se autoaprueba.
     solicitud = (
         _m("approvals.SolicitudAprobacion")
-        .filter(objeto_uuid=d1["uuid"], estado="PENDIENTE")
+        .filter(objeto_uuid=d1["uuid"], estado="APROBADA")
         .first()
     )
-    if chk("nomina enviada por ADMIN queda PENDIENTE (A7)", solicitud is not None):
-        r = api("post", f"{APR}{solicitud.uuid}/aprobar/", ctx.admin, json={"observacion": TAG})
-        chk(
-            "el propio ADMIN no puede aprobarla (A7)",
-            r.status_code == 403 and r.json().get("error") == "autoaprobacion_no_permitida",
-            f"{r.status_code} {r.text[:200]}",
-        )
-        r = api("post", f"{APR}{solicitud.uuid}/aprobar/", otro_admin, json={"observacion": TAG})
-        chk("otro ADMIN si la aprueba", r.status_code == 200, r.text[:300])
+    if chk("nomina enviada por ADMIN se autoaprueba", solicitud is not None):
         d1c = _json(api("get", url_d1, ctx.admin))
         chk("nomina queda APROBADO", d1c.get("estado_pago") == "APROBADO", d1c.get("estado_pago"))
         r = api("post", url_d1 + "enviar-revision/", ctx.admin)
