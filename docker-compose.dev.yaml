@@ -17,6 +17,9 @@ x-dev: &dev
     DATABASE_CONN_MAX_AGE: "0"
     REDIS_URL: redis://redis:6379/0
     REDIS_CACHE_URL: redis://redis:6379/1
+    # Contabilidad al dia: sincroniza al guardar y aprueba lo que crea la integracion (2026-11-23).
+    CONTABILIDAD_CONTABILIZACION_AUTOMATICA: "1"
+    CONTABILIDAD_APROBACION_AUTOMATICA: "1"
   volumes:
     - .:/app
     - media:/app/media
