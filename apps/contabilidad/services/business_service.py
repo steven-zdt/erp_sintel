@@ -860,6 +860,42 @@ class ContabilidadBusinessService:
     # FLUJO MANUAL ON-DEMAND (contabilizacion desde la UI)
     # ============================================================================
 
+    @staticmethod
+    @transaction.atomic
+    def eliminar_asientos_de_origen(app: str, modelo: str, pk: int, motivo: str) -> list:
+        """Elimina los asientos de un documento que deja de existir, sin crear reversos.
+
+        Decision del usuario 2026-11-23: en nomina no hay reversos, el asiento se elimina y se crea de
+        nuevo si hace falta. Tambien en un periodo cerrado: queda anotado en el periodo. Devuelve los
+        objetos eliminados para que quien llama guarde su copia.
+        """
+        from django.db.models import Q
+
+        from apps.contabilidad.models import PeriodoContable
+
+        propios = Q(
+            documento_origen_app=app, documento_origen_modelo=modelo, documento_origen_id=pk
+        )
+        asientos = list(AsientoContable.objects.select_for_update().filter(propios))
+        eliminados: list = []
+        for asiento in asientos:
+            eliminados += [asiento, *asiento.movimientos.all(), *asiento.impuestos_documento.all()]
+        for asiento in asientos:
+            periodo = PeriodoContable.objects.filter(
+                fecha_inicio__lte=asiento.fecha, fecha_fin__gte=asiento.fecha
+            ).first()
+            if periodo is not None and periodo.estado == "CERRADO":
+                nota = f"Eliminado {asiento.numero}: {motivo}"
+                periodo.observaciones = f"{periodo.observaciones or ''} | {nota}".strip(" |")
+                periodo.save(update_fields=["observaciones"])
+            asiento.impuestos_documento.all().delete()
+            asiento.movimientos.all().delete()
+        # Los que apuntan a otro (reversos antiguos) primero.
+        ids = [a.pk for a in asientos]
+        AsientoContable.objects.filter(pk__in=ids, asiento_reversado__isnull=False).delete()
+        AsientoContable.objects.filter(pk__in=ids).delete()
+        return eliminados
+
     @transaction.atomic
     def contabilizar_documento_manual(self, dto) -> dict[str, Any]:
         """

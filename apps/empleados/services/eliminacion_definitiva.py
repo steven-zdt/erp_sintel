@@ -1,8 +1,8 @@
 """Eliminacion definitiva de nominas y empleados por el ADMIN (decision del usuario 2026-11-23).
 
 Borra el registro sin importar su estado. Antes de borrar guarda una copia JSON en
-`PRIVATE_MEDIA_ROOT/empleados_eliminados/` y los asientos contables no se borran: cada uno queda con su
-reverso (fecha de hoy, en BORRADOR). Lo aceptado por la DIAN no se puede borrar.
+`PRIVATE_MEDIA_ROOT/empleados_eliminados/` y sus asientos contables se eliminan, sin
+reversos (quedan en la copia). Lo aceptado por la DIAN no se puede borrar.
 """
 
 import json
@@ -58,10 +58,9 @@ def _guardar_copia(nombre: str, objetos, motivo: str, perfil) -> str:
     return ruta.name
 
 
-def _preparar_devengo(devengo: Devengo) -> None:
-    """Reversa el asiento y cierra las solicitudes; rechaza lo aceptado por la DIAN."""
-    from apps.contabilidad.integracion.contabilizador import Contabilizador
-    from apps.contabilidad.models import AsientoContable
+def _preparar_devengo(devengo: Devengo, motivo: str) -> list:
+    """Elimina su asiento y cierra las solicitudes; rechaza lo aceptado por la DIAN."""
+    from apps.contabilidad.services.business_service import ContabilidadBusinessService
     from apps.empleados.services.business_service import _cancelar_solicitudes_pendientes
 
     if TransmisionNominaDIAN.objects.filter(devengo=devengo, estado_dian="ACEPTADO").exists():
@@ -70,21 +69,10 @@ def _preparar_devengo(devengo: Devengo) -> None:
                 "transmision": f"La DIAN acepto la nomina {devengo.periodo_mes}: emita nota de ajuste."
             }
         )
-    asiento = AsientoContable.objects.filter(
-        documento_origen_app="empleados",
-        documento_origen_modelo="Devengo",
-        documento_origen_id=devengo.pk,
-        documento_origen_reversado=False,
-    ).first()
-    if asiento is not None:
-        if asiento.estado == "BORRADOR":
-            raise ValidationError(
-                {"asiento": f"El asiento {asiento.numero} esta en borrador: eliminelo primero."}
-            )
-        Contabilizador().reversar_asiento(asiento)
-        asiento.documento_origen_reversado = True
-        asiento.save(update_fields=["documento_origen_reversado"])
     _cancelar_solicitudes_pendientes(devengo.uuid, "La nomina fue eliminada.")
+    return ContabilidadBusinessService.eliminar_asientos_de_origen(
+        "empleados", "Devengo", devengo.pk, motivo
+    )
 
 
 class EliminacionDefinitivaService:
@@ -93,9 +81,11 @@ class EliminacionDefinitivaService:
     def nomina(devengo: Devengo, motivo, perfil=None) -> dict:
         motivo = _motivo(motivo)
         devengo = Devengo.objects.select_for_update().get(pk=devengo.pk)
-        _preparar_devengo(devengo)
         transmisiones = list(TransmisionNominaDIAN.objects.filter(devengo=devengo))
-        copia = _guardar_copia(f"nomina_{devengo.pk}", [devengo, *transmisiones], motivo, perfil)
+        asientos = _preparar_devengo(devengo, motivo)
+        copia = _guardar_copia(
+            f"nomina_{devengo.pk}", [devengo, *transmisiones, *asientos], motivo, perfil
+        )
         devengo.delete()
         logger.warning("[Empleados] %s elimino una nomina; copia %s", _correo(perfil), copia)
         return {"nominas": 1, "copia": copia}
@@ -113,14 +103,15 @@ class EliminacionDefinitivaService:
                 {"tareas": "Tiene tareas asignadas en proyectos: reasignelas primero."}
             )
         devengos = list(Devengo.objects.select_for_update().filter(empleado=empleado))
+        asientos = []
         for devengo in devengos:
-            _preparar_devengo(devengo)
+            asientos += _preparar_devengo(devengo, motivo)
         contratos = list(Contrato.objects.filter(empleado=empleado))
         liquidaciones = list(LiquidacionPrestacion.objects.filter(empleado=empleado))
         transmisiones = list(TransmisionNominaDIAN.objects.filter(devengo__in=devengos))
         copia = _guardar_copia(
             f"empleado_{empleado.pk}",
-            [empleado, *contratos, *devengos, *liquidaciones, *transmisiones],
+            [empleado, *contratos, *devengos, *liquidaciones, *transmisiones, *asientos],
             motivo,
             perfil,
         )

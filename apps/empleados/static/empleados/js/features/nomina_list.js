@@ -167,10 +167,10 @@
         }
     }
 
-    // Correccion del ADMIN: anula una nomina aprobada/pagada con motivo; reversa su asiento.
+    // Correccion del ADMIN: anula una nomina aprobada/pagada con motivo; elimina su asiento.
     async function anularContabilizada(uuid) {
         if (!uuid) return;
-        const motivo = w.prompt('Motivo de la anulación (mínimo 15 caracteres). La nómina se conserva anulada y su asiento se reversa con fecha de hoy, en borrador. No cambia PILA ni DIAN.');
+        const motivo = w.prompt('Motivo de la anulación (mínimo 15 caracteres). La nómina se conserva anulada y su asiento se elimina (queda copia). No cambia PILA ni DIAN.');
         if (motivo === null) return;
         if (motivo.trim().length < 15) {
             w.UIManager?.notifyError('El motivo debe tener al menos 15 caracteres.');
@@ -179,7 +179,7 @@
         try {
             const resp = await w.Sintel.Core.Http.request('POST', w.Sintel.Empleados.API.devengos.anularContabilizada(uuid), { motivo: motivo.trim() });
             if (resp.ok) {
-                w.UIManager?.notifySuccess('Nómina anulada. Apruebe el reverso en Contabilidad.');
+                w.UIManager?.notifySuccess('Nómina anulada y asiento eliminado.');
                 reload();
             } else {
                 w.UIManager?.handleError(resp);
@@ -196,7 +196,7 @@
     // patron ya probado en liquidacion_list.js/eliminarLiquidacion.
     async function eliminarDevengo(uuid) {
         if (!uuid) return;
-        const motivo = w.prompt('Eliminar esta nómina de forma DEFINITIVA, en cualquier estado. Queda una copia de respaldo y, si tiene asiento, se reversa con fecha de hoy. Escriba el motivo (mínimo 15 caracteres):');
+        const motivo = w.prompt('Eliminar esta nómina de forma DEFINITIVA, en cualquier estado. Queda una copia de respaldo y, si tiene asiento, también se elimina. Escriba el motivo (mínimo 15 caracteres):');
         if (motivo === null) return;
         try {
             const resp = await w.Sintel.Core.Http.request('POST', w.Sintel.Empleados.API.devengos.eliminarDefinitivo(uuid), { motivo: motivo.trim() });

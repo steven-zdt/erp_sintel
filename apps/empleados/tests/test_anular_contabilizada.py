@@ -1,4 +1,4 @@
-"""Anulacion de una nomina aprobada/pagada por el ADMIN: motivo, reverso y rastro (2026-11-23)."""
+"""Anulacion de una nomina aprobada/pagada por el ADMIN: motivo, sin reverso y con rastro (2026-11-23)."""
 
 from datetime import date
 from decimal import Decimal
@@ -58,22 +58,18 @@ def _con_asiento():
 
 
 @pytest.mark.django_db
-def test_admin_anula_pagada_con_reverso(api_admin, empresa):
+def test_admin_anula_pagada_sin_reverso(api_admin, empresa):
     devengo, asiento = _con_asiento()
     r = api_admin.post(URL.format(devengo.uuid), {"motivo": MOTIVO}, format="json")
     assert r.status_code == 200, r.content
     devengo.refresh_from_db()
     assert devengo.anulado is True
     assert MOTIVO in devengo.observaciones
-    asiento.refresh_from_db()
-    assert asiento.estado == "APROBADO"
-    assert asiento.documento_origen_reversado is True
-    reverso = AsientoContable.objects.get(asiento_reversado_id=asiento.id)
-    assert reverso.estado == "BORRADOR"
-    assert reverso.movimientos.get(cuenta_codigo="510506").haber == Decimal("2000000")
+    assert not AsientoContable.objects.filter(documento_origen_id=devengo.pk).exists()
+    assert not MovimientoContable.objects.filter(asiento_id=asiento.id).exists()
     r = api_admin.post(URL.format(devengo.uuid), {"motivo": MOTIVO}, format="json")
     assert r.status_code in (400, 422)
-    assert AsientoContable.objects.filter(asiento_reversado_id=asiento.id).count() == 1
+    assert AsientoContable.objects.count() == 0
 
 
 @pytest.mark.django_db

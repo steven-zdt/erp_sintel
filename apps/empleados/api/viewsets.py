@@ -435,7 +435,7 @@ class EmpleadoViewSet(
         permission_classes=[IsAdminRole],
     )
     def eliminar_definitivo(self, request, uuid=None):
-        """Borra el empleado con todo su historial (solo ADMIN; copia previa y reverso contable)."""
+        """Borra el empleado con todo su historial (solo ADMIN; copia previa; elimina sus asientos)."""
         return Response(
             EliminacionDefinitivaService.empleado(
                 self.get_object(),
@@ -1543,7 +1543,7 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         permission_classes=[IsAdminRole],
     )
     def eliminar_definitivo(self, request, uuid=None):
-        """Borra la nomina en cualquier estado (solo ADMIN; copia previa y reverso contable)."""
+        """Borra la nomina en cualquier estado (solo ADMIN; copia previa; elimina su asiento)."""
         return Response(
             EliminacionDefinitivaService.nomina(
                 self.get_object(),
@@ -1559,13 +1559,13 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         permission_classes=[IsAdminRole],
     )
     def anular_contabilizada(self, request, uuid=None):
-        """Anula una nomina aprobada o pagada con motivo y reverso del asiento (solo ADMIN)."""
+        """Anula una nomina aprobada o pagada con motivo y elimina su asiento (solo ADMIN)."""
         devengo = self.business_service_class.anular_contabilizada(
             self.get_object(),
             str(request.data.get("motivo") or ""),
             PerfilCRUDService.perfil_de(request.user),
         )
-        return Response({"status": "Anulada con reverso", "id": devengo.id})
+        return Response({"status": "Anulada", "id": devengo.id})
 
     @action(detail=True, methods=["post"], url_path="enviar-revision")
     def enviar_a_revision(self, request, uuid=None):

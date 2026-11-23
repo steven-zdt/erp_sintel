@@ -332,14 +332,14 @@
 
     // Eliminacion definitiva (solo ADMIN): borra empleado, contratos, nominas y liquidaciones.
     async function eliminarDefinitivo(uuid, nombre) {
-        const confirmacion = window.prompt('Se borrará a ' + nombre + ' con TODOS sus contratos, nóminas y liquidaciones. Queda una copia de respaldo y sus asientos se reversan con fecha de hoy. Escriba su número de documento para confirmar:');
+        const confirmacion = window.prompt('Se borrará a ' + nombre + ' con TODOS sus contratos, nóminas y liquidaciones. Queda una copia de respaldo y sus asientos también se eliminan. Escriba su número de documento para confirmar:');
         if (confirmacion === null) return;
         const motivo = window.prompt('Motivo (mínimo 15 caracteres):');
         if (motivo === null) return;
         try {
             const res = await window.Sintel.Core.Http.request('POST', window.Sintel.Empleados.API.empleados.eliminarDefinitivo(uuid), { confirmacion: confirmacion.trim(), motivo: motivo.trim() });
             if (res.ok) {
-                window.UIManager?.notifySuccess('Empleado eliminado. Apruebe los reversos en Contabilidad.');
+                window.UIManager?.notifySuccess('Empleado y asientos eliminados.');
                 reload();
                 loadSummary('#panel-resumen-empleados');
             } else {

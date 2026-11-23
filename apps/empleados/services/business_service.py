@@ -1032,9 +1032,8 @@ class DevengoBusinessService:
     def anular_contabilizada(devengo: Devengo, motivo: str, perfil=None) -> Devengo:
         """Correccion del ADMIN (decision del usuario 2026-11-23): anula una nomina APROBADA o PAGADA.
 
-        No borra nada: exige motivo, deja la nomina anulada con quien y por que, y reversa su asiento
-        con fecha de hoy (Contabilidad lo deja en BORRADOR para aprobar). No devuelve dinero ni
-        cambia lo reportado a la PILA o a la DIAN.
+        Conserva la nomina anulada con quien y por que; elimina su asiento sin reverso (con copia). No
+        devuelve dinero ni cambia lo reportado a la PILA o a la DIAN.
         """
         motivo = (motivo or "").strip()
         if len(motivo) < 15:
@@ -1048,23 +1047,14 @@ class DevengoBusinessService:
             raise ValidationError(
                 {"transmision": "La DIAN acepto el documento: emita la nota de ajuste."}
             )
-        from apps.contabilidad.integracion.contabilizador import Contabilizador
-        from apps.contabilidad.models import AsientoContable
+        from apps.contabilidad.services.business_service import ContabilidadBusinessService
+        from apps.empleados.services.eliminacion_definitiva import _guardar_copia
 
-        asiento = AsientoContable.objects.filter(
-            documento_origen_app="empleados",
-            documento_origen_modelo="Devengo",
-            documento_origen_id=devengo.pk,
-            documento_origen_reversado=False,
-        ).first()
-        if asiento is not None and asiento.estado == "BORRADOR":
-            raise ValidationError(
-                {"asiento": f"El asiento {asiento.numero} esta en borrador: eliminelo primero."}
-            )
-        if asiento is not None:
-            Contabilizador().reversar_asiento(asiento)
-            asiento.documento_origen_reversado = True
-            asiento.save(update_fields=["documento_origen_reversado"])
+        asientos = ContabilidadBusinessService.eliminar_asientos_de_origen(
+            "empleados", "Devengo", devengo.pk, motivo
+        )
+        if asientos:
+            _guardar_copia(f"asiento_nomina_{devengo.pk}", asientos, motivo, perfil)
         quien = getattr(getattr(perfil, "user", None), "email", "") or "ADMIN"
         nota = f"Anulada ({devengo.estado_pago}) por {quien}: {motivo}"
         devengo.observaciones = f"{devengo.observaciones or ''} | {nota}".strip(" |")

@@ -168,7 +168,7 @@ class DevengoDetailTable(tables.Table):
             return format_html(
                 '<div class="btn-group btn-group-sm">{0}'
                 '<button type="button" class="btn btn-outline-warning btn-anular-contabilizada solo-admin" '
-                'data-uuid="{1}" title="Anular con motivo y reverso contable" '
+                'data-uuid="{1}" title="Anular con motivo y eliminar su asiento" '
                 'aria-label="Anular nómina contabilizada"><i class="bi bi-slash-circle"></i></button></div>',
                 botones,
                 record.uuid,
