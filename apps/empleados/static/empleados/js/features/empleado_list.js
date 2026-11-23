@@ -107,6 +107,7 @@
             '<button type="button" class="btn btn-outline-secondary btn-ver-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Ver ficha" aria-label="Ver ficha"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn btn-outline-secondary btn-editar-empleado solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar" aria-label="Editar colaborador"><i class="bi bi-pencil"></i></button>' +
             btnRetiro + btnBorrar +
+            (esAdmin() ? '<button type="button" class="btn btn-danger btn-eliminar-definitivo solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" title="Eliminar definitivamente con todo su historial" aria-label="Eliminar definitivamente"><i class="bi bi-trash-fill"></i></button>' : '') +
             '</div>';
     }
 
@@ -329,6 +330,27 @@
         }
     }
 
+    // Eliminacion definitiva (solo ADMIN): borra empleado, contratos, nominas y liquidaciones.
+    async function eliminarDefinitivo(uuid, nombre) {
+        const confirmacion = window.prompt('Se borrará a ' + nombre + ' con TODOS sus contratos, nóminas y liquidaciones. Queda una copia de respaldo y sus asientos se reversan con fecha de hoy. Escriba su número de documento para confirmar:');
+        if (confirmacion === null) return;
+        const motivo = window.prompt('Motivo (mínimo 15 caracteres):');
+        if (motivo === null) return;
+        try {
+            const res = await window.Sintel.Core.Http.request('POST', window.Sintel.Empleados.API.empleados.eliminarDefinitivo(uuid), { confirmacion: confirmacion.trim(), motivo: motivo.trim() });
+            if (res.ok) {
+                window.UIManager?.notifySuccess('Empleado eliminado. Apruebe los reversos en Contabilidad.');
+                reload();
+                loadSummary('#panel-resumen-empleados');
+            } else {
+                window.UIManager?.handleError(res);
+            }
+        } catch (err) {
+            console.error('[EmpleadoList] Error en eliminacion definitiva:', err);
+            window.UIManager?.notifyError('Error al eliminar el empleado');
+        }
+    }
+
     // ── Acciones de fila (delegado sobre el panel persistente) ──────────────
 
     function attachTableListeners() {
@@ -339,6 +361,13 @@
             const btnEditar = ev.target.closest('.btn-editar-empleado');
             const btnRetirar = ev.target.closest('.btn-retirar-empleado');
             const btnEliminar = ev.target.closest('.btn-eliminar-empleado');
+            const btnDefinitivo = ev.target.closest('.btn-eliminar-definitivo');
+
+            if (btnDefinitivo) {
+                ev.preventDefault();
+                eliminarDefinitivo(btnDefinitivo.dataset.uuid, btnDefinitivo.dataset.nombre);
+                return;
+            }
 
             if (btnVer) {
                 ev.preventDefault();

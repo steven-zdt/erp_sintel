@@ -70,6 +70,7 @@ from apps.empleados.services.business_service import (
     PeriodoNominaBusinessService,
     aplicar_politica_de_aprobacion,
 )
+from apps.empleados.services.eliminacion_definitiva import EliminacionDefinitivaService
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
 from apps.empleados.services.liquidacion_service import LiquidacionService
@@ -426,6 +427,23 @@ class EmpleadoViewSet(
                 {"detail": f"Error al eliminar empleado: {e}"},
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="eliminar-definitivo",
+        permission_classes=[IsAdminRole],
+    )
+    def eliminar_definitivo(self, request, uuid=None):
+        """Borra el empleado con todo su historial (solo ADMIN; copia previa y reverso contable)."""
+        return Response(
+            EliminacionDefinitivaService.empleado(
+                self.get_object(),
+                request.data.get("confirmacion"),
+                request.data.get("motivo"),
+                PerfilCRUDService.perfil_de(request.user),
+            )
+        )
 
     @action(detail=False, methods=["get"], url_path="summary")
     def summary(self, request):
@@ -1517,6 +1535,22 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         instance = self.get_object()
         devengo = self.service_anular_devengo(instance)
         return Response({"status": "Anulado correctamente", "id": devengo.id})
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path="eliminar-definitivo",
+        permission_classes=[IsAdminRole],
+    )
+    def eliminar_definitivo(self, request, uuid=None):
+        """Borra la nomina en cualquier estado (solo ADMIN; copia previa y reverso contable)."""
+        return Response(
+            EliminacionDefinitivaService.nomina(
+                self.get_object(),
+                request.data.get("motivo"),
+                PerfilCRUDService.perfil_de(request.user),
+            )
+        )
 
     @action(
         detail=True,

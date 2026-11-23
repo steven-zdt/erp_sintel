@@ -196,9 +196,10 @@
     // patron ya probado en liquidacion_list.js/eliminarLiquidacion.
     async function eliminarDevengo(uuid) {
         if (!uuid) return;
-        if (!(await w.UIManager?.confirm('¿Eliminar esta nómina de forma DEFINITIVA? Esta acción no se puede deshacer (a diferencia de "Anular", borra el registro por completo).'))) return;
+        const motivo = w.prompt('Eliminar esta nómina de forma DEFINITIVA, en cualquier estado. Queda una copia de respaldo y, si tiene asiento, se reversa con fecha de hoy. Escriba el motivo (mínimo 15 caracteres):');
+        if (motivo === null) return;
         try {
-            const resp = await w.Sintel.Core.Http.request('DELETE', w.Sintel.Empleados.API.devengos.detail(uuid));
+            const resp = await w.Sintel.Core.Http.request('POST', w.Sintel.Empleados.API.devengos.eliminarDefinitivo(uuid), { motivo: motivo.trim() });
             if (resp.ok) {
                 w.UIManager?.notifySuccess('Nómina eliminada correctamente');
                 reload();
