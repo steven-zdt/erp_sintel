@@ -15,6 +15,7 @@ from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from django.conf import settings
 from django.db import transaction
 from django.db.models import F, Q, Sum
 from django.utils import timezone
@@ -789,6 +790,8 @@ class ContabilidadBusinessService:
             "pagos_proveedor",
             "cobros_cliente",
             "retenciones_cliente",
+            "pagos_nomina",
+            "liquidaciones",
             "prestamos_recibidos",
         )
         for nombre_app, ExtractorClass in extractores.items():
@@ -895,6 +898,39 @@ class ContabilidadBusinessService:
         AsientoContable.objects.filter(pk__in=ids, asiento_reversado__isnull=False).delete()
         AsientoContable.objects.filter(pk__in=ids).delete()
         return eliminados
+
+    @classmethod
+    def depurar_asientos_sin_documento(cls) -> int:
+        """Elimina los asientos cuyo documento ya no existe o esta anulado (sin reversos)."""
+        from django.apps import apps as django_apps
+
+        from apps.empleados.models import Devengo
+        from apps.facturas.models import Factura
+
+        con_origen = AsientoContable.objects.exclude(documento_origen_id=None)
+        borrados = 0
+        pares = set(con_origen.values_list("documento_origen_app", "documento_origen_modelo"))
+        for app, modelo in pares:
+            try:
+                clase = django_apps.get_model(app, modelo)
+            except LookupError:
+                continue
+            validos = clase.objects.all()
+            if clase is Factura:
+                validos = validos.exclude(estado="ANULADA")
+            elif clase is Devengo:
+                validos = validos.filter(anulado=False)
+            sobran = set(
+                con_origen.filter(documento_origen_app=app, documento_origen_modelo=modelo)
+                .exclude(documento_origen_id__in=validos.values("pk"))
+                .values_list("documento_origen_id", flat=True)
+            )
+            for pk in sobran:
+                cls.eliminar_asientos_de_origen(
+                    app, modelo, pk, "el documento fue anulado o eliminado"
+                )
+                borrados += 1
+        return borrados
 
     @transaction.atomic
     def contabilizar_documento_manual(self, dto) -> dict[str, Any]:
@@ -1659,6 +1695,7 @@ class ContabilidadBusinessService:
         extractores = [cls() for cls in extractores_disponibles().values()]
 
         resumen = {"extractores": {}}
+        ultimo = AsientoContable.objects.order_by("-id").values_list("id", flat=True).first() or 0
 
         for ext in extractores:
             nombre = ext.__class__.__name__
@@ -1671,4 +1708,15 @@ class ContabilidadBusinessService:
                 logger.exception(f"[INTEGRACION] Fallo crítico en extractor {nombre}")
                 resumen["extractores"][nombre] = {"error": str(e)}
 
+        if settings.CONTABILIDAD_APROBACION_AUTOMATICA:
+            # Solo lo que acaba de crear esta integracion; lo manual lo aprueba una persona.
+            resumen["aprobados"], resumen["sin_aprobar"] = 0, []
+            for asiento in AsientoContable.objects.filter(
+                id__gt=ultimo, estado="BORRADOR", documento_origen_id__isnull=False
+            ):
+                try:
+                    self.aprobar_asiento(asiento.id)
+                    resumen["aprobados"] += 1
+                except Exception as e:
+                    resumen["sin_aprobar"].append(f"{asiento.numero}: {e}")
         return resumen

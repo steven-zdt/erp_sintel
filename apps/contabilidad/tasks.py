@@ -6,6 +6,7 @@ import logging
 
 from celery import shared_task
 from django.conf import settings
+from django.core.cache import cache
 
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
 from apps.empresa.models import Empresa
@@ -37,7 +38,16 @@ def ejecutar_integracion_contable_task(self):
             logger.error("[CELERY:CONTABILIDAD] %s", msg)
             return {"status": "error", "message": msg}
 
-        resumen = ContabilidadBusinessService().ejecutar_integracion_completa()
+        # Una corrida a la vez: la que coincida se reintenta sola por la periodica.
+        if not cache.add("contabilidad:integracion-en-curso", 1, timeout=600):
+            return {"status": "skipped", "message": "Ya hay una integracion en curso."}
+        try:
+            servicio = ContabilidadBusinessService()
+            depurados = servicio.depurar_asientos_sin_documento()
+            resumen = servicio.ejecutar_integracion_completa()
+            resumen["depurados"] = depurados
+        finally:
+            cache.delete("contabilidad:integracion-en-curso")
         logger.info("[CELERY:CONTABILIDAD] Integracion exitosa. Resumen: %s", resumen)
         return {"status": "success", "resumen": resumen}
     except Exception as e:

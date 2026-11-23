@@ -571,6 +571,7 @@ class CarteraBusinessService:
         factura = (
             Factura.objects.filter(uuid=factura_uuid, naturaleza="VENTA")
             .exclude(tipo=Factura.TipoFactura.NC)  # G2-01: una NC nunca es deuda
+            .exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA))
             .only(
                 "id",
                 "uuid",
@@ -854,6 +855,7 @@ class CarteraBusinessService:
                 naturaleza="VENTA",
             )
             .exclude(tipo=Factura.TipoFactura.NC)  # G2-01: una NC nunca es deuda
+            .exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA))
             .only(
                 "id",
                 "uuid",
@@ -926,6 +928,7 @@ class CarteraBusinessService:
                 # cualquier NC/ND que llegara con estado_pago=NO_PAGADA (su default) y pareciera
                 # vencida generaba una fila de Cartera basura (NC139, real en produccion).
                 or factura.tipo != Factura.TipoFactura.FE
+                or factura.estado in (Factura.Estado.ANULADA, Factura.Estado.RECHAZADA)
                 or not factura.cliente_uuid
                 or factura.estado_pago != Factura.EstadoPago.NO_PAGADA
                 # Ejercicios anuales (Fase 0): una venta anterior o igual al corte de saldos
@@ -1005,7 +1008,7 @@ class CarteraBusinessService:
                     estado_pago=Factura.EstadoPago.NO_PAGADA,
                     cliente_uuid__isnull=False,
                     fecha_emision__date__gt=fecha_corte_saldos_iniciales(),
-                )
+                ).exclude(estado__in=(Factura.Estado.ANULADA, Factura.Estado.RECHAZADA))
             )
             .filter(vence__lt=hoy)
             .exclude(uuid__in=con_cartera)

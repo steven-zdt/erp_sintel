@@ -3,22 +3,6 @@
 
 <div class="erp-kpi-grid" id="proveedores-kpis">
 
-  <div class="erp-kpi {% if por_pagar.deuda_vencida %}erp-kpi--danger{% else %}erp-kpi--info{% endif %}" role="group" aria-label="Deuda con proveedores">
-    <span class="erp-kpi__icon"><i class="bi bi-wallet2"></i></span>
-    <div class="erp-kpi__body">
-      <div class="erp-kpi__label">Por pagar</div>
-      <div class="erp-kpi__value erp-num">$ {{ por_pagar.deuda_total_pendiente|format_cop }}</div>
-      <div class="erp-kpi__sub">
-        {% if not por_pagar.facturas_pendientes_count %}
-          No debes nada: todo al día
-        {% else %}
-          {{ por_pagar.facturas_pendientes_count }} factura{{ por_pagar.facturas_pendientes_count|pluralize }}
-          {% if por_pagar.deuda_vencida %}· <span class="erp-trend erp-trend--down">$ {{ por_pagar.deuda_vencida|format_cop }} vencido</span>{% else %}· nada vencido{% endif %}
-        {% endif %}
-      </div>
-    </div>
-  </div>
-
   <button type="button" class="erp-kpi erp-kpi--ok" data-filtro-prov="ACTIVO" aria-pressed="false"
           title="Ver solo los proveedores activos">
     <span class="erp-kpi__icon"><i class="bi bi-truck"></i></span>

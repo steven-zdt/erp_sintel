@@ -403,6 +403,12 @@ CELERY_IMPORTS = (
     "services.rut_digest.trabajos",
 )
 CELERY_BEAT_SCHEDULE: dict = {
+    # Contabilidad: recoge lo que no paso por la senal al guardar (cargas masivas, sin broker).
+    "contabilidad-integracion-periodica": {
+        "task": "apps.contabilidad.tasks.ejecutar_integracion_contable_task",
+        "schedule": crontab(minute="*/10"),
+        "options": {"expires": 540},
+    },
     # Facturas: limpieza del staging de candidatos de la ingesta por correo.
     "facturas-limpiar-candidatos-ingesta-antiguos": {
         "task": "apps.facturas.tasks.limpiar_candidatos_ingesta_antiguos",
@@ -475,6 +481,8 @@ CONTABILIDAD_FECHA_CORTE_SALDOS_INICIALES = os.getenv(
 # Contabilidad: la contabilizacion es manual (el usuario aplica una plantilla y revisa las cuentas).
 # Con False la tarea Celery del Pull no genera asientos sola; ponerlo en True la reactiva.
 CONTABILIDAD_CONTABILIZACION_AUTOMATICA = env_bool("CONTABILIDAD_CONTABILIZACION_AUTOMATICA", False)
+# Aprueba los asientos que crea la integracion (no los manuales) para que los reportes esten al dia.
+CONTABILIDAD_APROBACION_AUTOMATICA = env_bool("CONTABILIDAD_APROBACION_AUTOMATICA", False)
 
 # Pipeline de documentos (document_ingest + document_parser).
 FEATURE_DOCUMENT_PIPELINE = env_bool("FEATURE_DOCUMENT_PIPELINE", True)

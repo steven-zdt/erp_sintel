@@ -50,7 +50,7 @@ def test_get_kpis_cuenta_por_estado_y_retenedores():
     }
 
 
-def test_render_kpis_muestra_la_deuda_y_lo_vencido(api_admin):
+def test_render_kpis_no_muestra_saldos(api_admin):
     proveedor = _proveedor("820000010", "Proveedor con Deuda")
     _cuenta(proveedor, "FC-1", "1000000", "0", -10)  # vencida
     _cuenta(proveedor, "FC-2", "500000", "200000", 15)  # parcial, vigente
@@ -60,19 +60,19 @@ def test_render_kpis_muestra_la_deuda_y_lo_vencido(api_admin):
 
     assert resp.status_code == 200
     html = resp.content.decode()
-    assert "$ 1.300.000" in html  # 1.000.000 + 300.000 de saldo
-    assert "$ 1.000.000 vencido" in html
+    # Los saldos viven en Cuentas por pagar (decision del usuario 2026-11-23).
+    assert "1.300.000" not in html and "Por pagar" not in html
     assert 'data-filtro-prov="ACTIVO"' in html
     assert 'data-filtro-prov="RETENEDOR"' in html
     assert 'data-filtro-prov="INACTIVO"' in html
 
 
-def test_render_kpis_sin_deuda_lo_dice_en_claro(api_admin):
+def test_render_kpis_sin_deuda_tampoco_muestra_saldos(api_admin):
     _proveedor("820000020", "Proveedor Sin Deuda")
 
     html = api_admin.get(KPIS).content.decode()
 
-    assert "No debes nada" in html
+    assert "No debes nada" not in html
     assert "vencido" not in html
 
 

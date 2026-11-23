@@ -108,7 +108,7 @@ class ExtractorGastos(AbstractExtractor):
         # 3. Balancing line (CREDIT) — ReglaContable resuelve cuenta via NIT proveedor
         lineas.append(
             LineaTransaccion(
-                concepto="PASIVO_COMPRA_GASTO",
+                concepto="BANCOS_PAGO_GASTO",  # el documento soporte se registra ya pagado
                 monto=doc.total,
                 lado="HABER",
             )

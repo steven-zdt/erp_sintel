@@ -313,7 +313,7 @@ class IntegracionCompletaConSemillaTests(SintelTestCase):
         # Subtotal 1.000.000 + IVA 190.000; ReteIVA 15 % sobre el IVA = 28.500;
         # total neto 1.161.500 (= 1.190.000 - 28.500).
         self.assertEqual(haber["RETEIVA"], D("28500.00"))
-        self.assertEqual(haber["PASIVO_COMPRA_GASTO"], D("1161500.00"))
+        self.assertEqual(haber["BANCOS_PAGO_GASTO"], D("1161500.00"))
         debe = dict(asiento.movimientos.filter(debe__gt=0).values_list("descripcion", "debe"))
         self.assertEqual(debe["IVA_DESCONTABLE"], D("190000.00"))
 

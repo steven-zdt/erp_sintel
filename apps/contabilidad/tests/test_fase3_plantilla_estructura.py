@@ -236,6 +236,12 @@ class TestBuilderPlantilla(TestCase):
         el builder de plantilla produce el MISMO asiento (agregado por cuenta) que el camino-extractor."""
         from apps.contabilidad.integracion.contabilizador import Contabilizador
 
+        ReglaContable.objects.create(
+            tipo_transaccion="COMPRA_GASTO",
+            concepto="AJUSTE_REDONDEO_INGRESO",
+            cuenta_codigo="429505",
+            activo=True,
+        )
         dto = _dto(
             TipoTransaccion.COMPRA_GASTO,
             [
@@ -312,6 +318,22 @@ class TestNotaCreditoNoUsaPlantilla(TestCase):
         tipo = "COMPRA_NOTA_CREDITO"
         self.assertEqual(r.resolver_cuenta("DEVOLUCION_COMPRA", tipo, lado="HABER"), "519595")
         self.assertEqual(r.resolver_cuenta("PASIVO_COMPRA_GASTO", tipo, lado="DEBE"), "233595")
+
+    def test_la_plantilla_no_pisa_la_categoria_ni_el_banco(self):
+        for concepto, codigo in [("PARAFISCALES", "510570"), ("BANCOS_PAGO_GASTO", "111005")]:
+            CuentaContable.objects.get_or_create(
+                codigo=codigo, defaults={"nombre": codigo, "tipo": "GASTO", "nivel": 6}
+            )
+            ReglaContable.objects.update_or_create(
+                tipo_transaccion="COMPRA_GASTO",
+                concepto=concepto,
+                defaults={"cuenta_codigo": codigo, "activo": True},
+            )
+        r = ResolverCuentas()
+        self.assertEqual(r.resolver_cuenta("PARAFISCALES", "COMPRA_GASTO", lado="DEBE"), "510570")
+        self.assertEqual(
+            r.resolver_cuenta("BANCOS_PAGO_GASTO", "COMPRA_GASTO", lado="HABER"), "111005"
+        )
 
     def test_factura_sigue_usando_la_plantilla(self):
         r = ResolverCuentas()

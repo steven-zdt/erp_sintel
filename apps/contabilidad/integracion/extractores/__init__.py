@@ -28,6 +28,8 @@ _REGISTRO = {
         "ExtractorRetencionesCliente",
     ),
     # prestamos de socios: la entrada del extracto contra la deuda con el socio (235510)
+    "pagos_nomina": ("apps.empleados", "pagos_nomina", "ExtractorPagosNomina"),
+    "liquidaciones": ("apps.empleados", "pagos_nomina", "ExtractorLiquidaciones"),
     "prestamos_recibidos": (
         "apps.bancos",
         "prestamos_recibidos",

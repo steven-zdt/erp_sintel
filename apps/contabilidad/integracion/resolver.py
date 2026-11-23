@@ -127,6 +127,12 @@ class ResolverCuentas:
         {"IVA_GENERADO", "IVA_DESCONTABLE", "RETEFUENTE", "RETEICA", "RETEIVA"}
     )
 
+    # Unicos conceptos de base/total que define la plantilla de la factura. Los demas (la categoria de un
+    # gasto, la del item de inventario...) tienen su propia ReglaContable y la plantilla no los pisa.
+    _CONCEPTOS_DE_PLANTILLA = frozenset(
+        {"INGRESO_PRINCIPAL", "GASTO_GENERAL", "CXC_CLIENTES", "PASIVO_COMPRA_GASTO"}
+    )
+
     def _cuenta_desde_motor_plantilla(
         self, tipo_transaccion: str, concepto: str, lado_norm: str
     ) -> str | None:
@@ -140,6 +146,8 @@ class ResolverCuentas:
         # Una nota credito lleva los lados invertidos respecto a su factura: el lado identificaria la
         # linea contraria (base <-> total) y cruzaria las cuentas. Sus cuentas salen de la ReglaContable.
         if tipo_transaccion.endswith("_NOTA_CREDITO"):
+            return None
+        if concepto not in self._CONCEPTOS_TRIBUTARIOS | self._CONCEPTOS_DE_PLANTILLA:
             return None
 
         from ..models import LineaPlantilla

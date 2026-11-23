@@ -10,3 +10,7 @@ class ContabilidadConfig(AppConfig):
         from apps.contabilidad.reporting import register
 
         register()
+
+        from apps.contabilidad.sincronizacion import conectar
+
+        conectar()

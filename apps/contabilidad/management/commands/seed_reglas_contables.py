@@ -355,7 +355,7 @@ REGLAS_DEFECTO = [
     {
         "tipo_transaccion": "NOMINA_LIQUIDACION",
         "concepto": "SALARIO_POR_PAGAR",
-        "cuenta_codigo": "238030",
+        "cuenta_codigo": "250505",
         "descripcion": "Salarios por pagar",
     },
     # PROVISIONES NÓMINA (NOMINA_PROVISION)
@@ -503,7 +503,7 @@ REGLAS_DEFECTO = [
     {
         "tipo_transaccion": "NOMINA_PAGO",
         "concepto": "PASIVO_NOMINA_POR_PAGAR",
-        "cuenta_codigo": "238030",
+        "cuenta_codigo": "250505",
         "descripcion": "Obligaciones laborales por pagar",
     },
     # PAGO A PROVEEDORES (PAGO_PROVEEDOR): cancela la CxP contra el banco (Comprobante de Egreso)
@@ -524,6 +524,54 @@ REGLAS_DEFECTO = [
         "concepto": "DEUDA_SOCIOS",
         "cuenta_codigo": "235510",
         "descripcion": "Abono a la deuda con un socio (devolucion de su prestamo)",
+    },
+    {
+        "tipo_transaccion": "COMPRA_GASTO",
+        "concepto": "BANCOS_PAGO_GASTO",
+        "cuenta_codigo": "111005",
+        "descripcion": "Gasto pagado (documento soporte)",
+    },
+    {
+        "tipo_transaccion": "PAGO_NOMINA",
+        "concepto": "PASIVO_NOMINA_POR_PAGAR",
+        "cuenta_codigo": "250505",
+        "descripcion": "Cancelacion de la nomina por pagar",
+    },
+    {
+        "tipo_transaccion": "PAGO_NOMINA",
+        "concepto": "BANCOS_PAGO_NOMINA",
+        "cuenta_codigo": "111005",
+        "descripcion": "Salida de banco por nomina",
+    },
+    {
+        "tipo_transaccion": "PAGO_LIQUIDACION",
+        "concepto": "LIQ_CESANTIAS",
+        "cuenta_codigo": "510530",
+        "descripcion": "Cesantias liquidadas",
+    },
+    {
+        "tipo_transaccion": "PAGO_LIQUIDACION",
+        "concepto": "LIQ_INTERESES_CESANTIAS",
+        "cuenta_codigo": "510533",
+        "descripcion": "Intereses de cesantias liquidados",
+    },
+    {
+        "tipo_transaccion": "PAGO_LIQUIDACION",
+        "concepto": "LIQ_PRIMA",
+        "cuenta_codigo": "510536",
+        "descripcion": "Prima liquidada",
+    },
+    {
+        "tipo_transaccion": "PAGO_LIQUIDACION",
+        "concepto": "LIQ_VACACIONES",
+        "cuenta_codigo": "510539",
+        "descripcion": "Vacaciones liquidadas",
+    },
+    {
+        "tipo_transaccion": "PAGO_LIQUIDACION",
+        "concepto": "BANCOS_PAGO_NOMINA",
+        "cuenta_codigo": "111005",
+        "descripcion": "Salida de banco por liquidacion",
     },
     # PRESTAMO DE UN SOCIO (PRESTAMO_RECIBIDO): entra al banco y queda la deuda con el socio
     {

@@ -95,16 +95,6 @@
       : '<span class="erp-badge"><i class="bi bi-pause-circle"></i>Inactivo</span>';
   }
 
-  function renderProveedorCartera(data, type, row) {
-    var c = row.cuentas_pagar_resumen || { pendiente_count: 0, pagada_count: 0, total_count: 0 };
-    if (!c.total_count) return '<span class="text-muted small" title="Aun no hay facturas de este proveedor">Sin facturas</span>';
-    if (c.pendiente_count > 0) {
-      return '<div class="erp-money erp-num text-start" style="color:var(--erp-pending)">' + fmtCopProv(c.pendiente_monto) + '</div>' +
-        '<div class="erp-party__meta">' + c.pendiente_count + (c.pendiente_count === 1 ? ' factura por pagar' : ' facturas por pagar') + '</div>';
-    }
-    return '<span class="erp-badge erp-badge--ok" title="Todas sus facturas estan pagadas"><i class="bi bi-check-circle-fill"></i>Al día</span>';
-  }
-
   function renderProveedorAcciones(data, type, row) {
     var isActive = row.activo === true;
     var deleteDisabled = isActive ? 'disabled' : '';
@@ -125,7 +115,7 @@
     { data: null, title: 'Régimen', render: renderProveedorRegimen },
     { data: null, title: 'Contacto', orderable: false, searchable: false, render: renderProveedorContacto },
     { data: 'activo', title: 'Estado', render: renderProveedorEstado },
-    { data: 'cuentas_pagar_resumen', title: 'Le debes', orderable: false, searchable: false, render: renderProveedorCartera },
+    { data: null, title: '', orderable: false, searchable: false, visible: false, render: function () { return ''; } },
     { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderProveedorAcciones },
   ];
 

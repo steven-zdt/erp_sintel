@@ -1,0 +1,129 @@
+"""Pagos de nomina y liquidaciones (decision del usuario 2026-11-23).
+
+- `empleados.PeriodoNomina` PAGADO/CERRADO: DEBE 250505 / HABER 111005 por el neto de sus nominas pagadas.
+- `empleados.LiquidacionPrestacion` PAGADO: DEBE el gasto de cada prestacion / HABER 111005.
+
+La fecha es la del pago real del periodo (o la planeada) y la del corte en la liquidacion, que no guarda
+fecha de pago.
+"""
+
+from datetime import date
+from decimal import Decimal
+
+from apps.contabilidad.models import AsientoContable
+from apps.empleados.models import LiquidacionPrestacion, PeriodoNomina
+
+from ..dtos import (
+    DocumentoOrigen,
+    LineaTransaccion,
+    TerceroSnapshot,
+    TipoTercero,
+    TipoTransaccion,
+    TransaccionEconomica,
+)
+from .base import AbstractExtractor, DocumentoEnriquecido
+
+APP = "empleados"
+
+
+def _hechos(modelo: str):
+    return AsientoContable.objects.filter(
+        documento_origen_app=APP, documento_origen_modelo=modelo, documento_origen_reversado=False
+    ).values("documento_origen_id")
+
+
+class ExtractorPagosNomina(AbstractExtractor):
+    def extraer_pendientes(self) -> list[TransaccionEconomica]:
+        periodos = (
+            PeriodoNomina.objects.filter(estado__in=("PAGADO", "CERRADO"))
+            .exclude(id__in=_hechos("PeriodoNomina"))
+            .prefetch_related("devengos")
+            .order_by("fecha_inicio")
+        )
+        dtos = []
+        for p in periodos:
+            neto = sum((d.neto_pagar for d in p.devengos.all() if not d.anulado), Decimal("0"))
+            if neto <= 0:
+                continue
+            dtos.append(
+                TransaccionEconomica(
+                    tipo=TipoTransaccion.PAGO_NOMINA,
+                    fecha=p.fecha_pago_real or p.fecha_pago,
+                    descripcion=f"Pago de nomina {p.nombre}",
+                    tercero=None,
+                    lineas=[
+                        LineaTransaccion(
+                            concepto="PASIVO_NOMINA_POR_PAGAR", monto=neto, lado="DEBE"
+                        ),
+                        LineaTransaccion(concepto="BANCOS_PAGO_NOMINA", monto=neto, lado="HABER"),
+                    ],
+                    documento_origen=DocumentoOrigen(
+                        app_label=APP, modelo="PeriodoNomina", id=p.id, numero=f"PAGO-NOM-{p.id}"
+                    ),
+                )
+            )
+        return dtos
+
+    def get_documentos_enriquecidos(
+        self, fecha_inicio: date, fecha_fin: date
+    ) -> list[DocumentoEnriquecido]:
+        return []
+
+
+class ExtractorLiquidaciones(AbstractExtractor):
+    CONCEPTOS = (
+        ("valor_cesantias", "LIQ_CESANTIAS"),
+        ("valor_intereses_cesantias", "LIQ_INTERESES_CESANTIAS"),
+        ("valor_prima", "LIQ_PRIMA"),
+        ("valor_vacaciones", "LIQ_VACACIONES"),
+    )
+
+    def extraer_pendientes(self) -> list[TransaccionEconomica]:
+        dtos = []
+        pendientes = (
+            LiquidacionPrestacion.objects.filter(estado="PAGADO")
+            .exclude(id__in=_hechos("LiquidacionPrestacion"))
+            .select_related("empleado")
+            .order_by("fecha_corte", "id")
+        )
+        for liq in pendientes:
+            lineas = [
+                LineaTransaccion(concepto=concepto, monto=valor, lado="DEBE")
+                for campo, concepto in self.CONCEPTOS
+                if (valor := getattr(liq, campo) or Decimal("0")) > 0
+            ]
+            total = sum((li.monto for li in lineas), Decimal("0"))
+            if total <= 0:
+                continue
+            if abs(total - liq.valor_total) > Decimal("1"):
+                continue  # trae otros conceptos (salario, indemnizacion, descuentos): revision manual
+            lineas.append(
+                LineaTransaccion(concepto="BANCOS_PAGO_NOMINA", monto=total, lado="HABER")
+            )
+            e = liq.empleado
+            dtos.append(
+                TransaccionEconomica(
+                    tipo=TipoTransaccion.PAGO_LIQUIDACION,
+                    fecha=liq.fecha_corte,
+                    descripcion=f"{liq.get_tipo_liquidacion_display()} {e.nombre_completo}",
+                    tercero=TerceroSnapshot(
+                        tipo=TipoTercero.EMPLEADO,
+                        id_origen=e.id,
+                        nit=e.numero_documento,
+                        razon_social=e.nombre_completo,
+                    ),
+                    lineas=lineas,
+                    documento_origen=DocumentoOrigen(
+                        app_label=APP,
+                        modelo="LiquidacionPrestacion",
+                        id=liq.id,
+                        numero=f"LIQ-{liq.id}",
+                    ),
+                )
+            )
+        return dtos
+
+    def get_documentos_enriquecidos(
+        self, fecha_inicio: date, fecha_fin: date
+    ) -> list[DocumentoEnriquecido]:
+        return []
