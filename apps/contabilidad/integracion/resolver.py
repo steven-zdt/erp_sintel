@@ -137,6 +137,11 @@ class ResolverCuentas:
           identifica una sola linea SALDO_BASE o TOTAL_DOCUMENTO; si hay ambiguedad, None
           (cae a la ReglaContable).
         """
+        # Una nota credito lleva los lados invertidos respecto a su factura: el lado identificaria la
+        # linea contraria (base <-> total) y cruzaria las cuentas. Sus cuentas salen de la ReglaContable.
+        if tipo_transaccion.endswith("_NOTA_CREDITO"):
+            return None
+
         from ..models import LineaPlantilla
 
         tipo_motor = tipo_transaccion.split("_", 1)[0]  # VENTA_FACTURA->VENTA, COMPRA_GASTO->COMPRA

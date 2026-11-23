@@ -27,6 +27,7 @@ from apps.contabilidad.models import (
     CuentaContable,
     LineaPlantilla,
     PlantillaContable,
+    ReglaContable,
 )
 
 
@@ -254,3 +255,67 @@ class TestBuilderPlantilla(TestCase):
 
         movs_ext, _, _ = Contabilizador()._movimientos_desde_lineas(dto)
         self.assertEqual(self._firma_agregada(movs_pl), self._firma_agregada(movs_ext))
+
+
+class TestNotaCreditoNoUsaPlantilla(TestCase):
+    """La nota credito resuelve por ReglaContable aunque haya plantilla activa (NC138, 2026-11-23)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        for codigo, tipo in [
+            ("413501", "INGRESO"),
+            ("130505", "ACTIVO"),
+            ("417505", "INGRESO"),
+            ("519595", "GASTO"),
+            ("233595", "PASIVO"),
+        ]:
+            CuentaContable.objects.get_or_create(
+                codigo=codigo, defaults={"nombre": codigo, "tipo": tipo, "nivel": 6}
+            )
+        for motor, base, lado_base, total, lado_total in [
+            ("VENTA", "413501", "HABER", "130505", "DEBE"),
+            ("COMPRA", "519595", "DEBE", "233595", "HABER"),
+        ]:
+            plantilla = PlantillaContable.objects.create(
+                nombre=f"{motor} nc", tipo_transaccion=motor, activo=True
+            )
+            for orden, (origen, lado, codigo) in enumerate(
+                [("SALDO_BASE", lado_base, base), ("TOTAL_DOCUMENTO", lado_total, total)], start=1
+            ):
+                LineaPlantilla.objects.create(
+                    plantilla=plantilla,
+                    cuenta_contable=CuentaContable.objects.get(codigo=codigo),
+                    naturaleza=lado,
+                    origen_valor=origen,
+                    orden=orden,
+                )
+        for tipo, concepto, codigo in [
+            ("VENTA_NOTA_CREDITO", "DEVOLUCION_VENTA", "417505"),
+            ("VENTA_NOTA_CREDITO", "CXC_CLIENTES", "130505"),
+            ("COMPRA_NOTA_CREDITO", "DEVOLUCION_COMPRA", "519595"),
+            ("COMPRA_NOTA_CREDITO", "PASIVO_COMPRA_GASTO", "233595"),
+        ]:
+            ReglaContable.objects.update_or_create(
+                tipo_transaccion=tipo,
+                concepto=concepto,
+                defaults={"cuenta_codigo": codigo, "activo": True},
+            )
+
+    def test_nota_credito_venta(self):
+        r = ResolverCuentas()
+        tipo = "VENTA_NOTA_CREDITO"
+        self.assertEqual(r.resolver_cuenta("DEVOLUCION_VENTA", tipo, lado="DEBE"), "417505")
+        self.assertEqual(r.resolver_cuenta("CXC_CLIENTES", tipo, lado="HABER"), "130505")
+
+    def test_nota_credito_compra(self):
+        r = ResolverCuentas()
+        tipo = "COMPRA_NOTA_CREDITO"
+        self.assertEqual(r.resolver_cuenta("DEVOLUCION_COMPRA", tipo, lado="HABER"), "519595")
+        self.assertEqual(r.resolver_cuenta("PASIVO_COMPRA_GASTO", tipo, lado="DEBE"), "233595")
+
+    def test_factura_sigue_usando_la_plantilla(self):
+        r = ResolverCuentas()
+        self.assertEqual(r.resolver_cuenta("CXC_CLIENTES", "VENTA_FACTURA", lado="DEBE"), "130505")
+        self.assertEqual(
+            r.resolver_cuenta("INGRESO_PRINCIPAL", "VENTA_FACTURA", lado="HABER"), "413501"
+        )
