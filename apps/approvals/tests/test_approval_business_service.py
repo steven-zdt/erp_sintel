@@ -30,9 +30,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
             user=self.user,
             defaults={"cargo": "Analista"},
         )[0]
-        # Hallazgo A7 (2026-10-30): el motor generico ya no permite
-        # aprobador == solicitante -- un segundo perfil para los tests que
-        # ejercen `aprobar()` de verdad (no los que prueban el bloqueo en si).
+        # Un segundo perfil para los tests que aprueban la solicitud de otro.
         self.aprobador = Perfil.objects.get_or_create(
             user=get_user_model().objects.create_user(
                 email="aprobador-approvals@sintel.co",
@@ -277,22 +275,27 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         self.assertFalse(ok)
         self.assertEqual(code, 404)
 
-    def test_aprobar_la_propia_solicitud_esta_bloqueado(self):
-        """Hallazgo A7 (memoria.md, 2026-10-30): nadie aprueba su propia
-        solicitud en el motor generico, decision del usuario -- bloqueo sin
-        excepcion de rol, ni siquiera ADMIN."""
+    def test_admin_aprueba_su_propia_solicitud_y_queda_marcada(self):
+        """Decision del usuario 2026-11-23 (revierte A7): el ADMIN no necesita otro aprobador."""
         solicitud = self._crear_pendiente()
-        ok, result, code = ApprovalBusinessService.aprobar(
-            str(solicitud.uuid),
-            self.solicitante,
-        )
+        self.assertEqual(self.solicitante.rol, "ADMIN")
+        ok, result, code = ApprovalBusinessService.aprobar(str(solicitud.uuid), self.solicitante)
+        self.assertTrue(ok, result)
+        self.assertEqual(code, 200)
+        solicitud.refresh_from_db()
+        self.assertEqual(solicitud.estado, SolicitudAprobacion.Estado.APROBADA)
+
+    def test_quien_no_es_admin_no_aprueba_su_propia_solicitud(self):
+        solicitud = self._crear_pendiente()
+        self.solicitante.user.rol = "OPERADOR"
+        self.solicitante.user.is_superuser = False
+        self.solicitante.user.save()
+        ok, result, code = ApprovalBusinessService.aprobar(str(solicitud.uuid), self.solicitante)
         self.assertFalse(ok)
         self.assertEqual(code, 403)
         self.assertEqual(result["error"], "autoaprobacion_no_permitida")
         solicitud.refresh_from_db()
         self.assertEqual(solicitud.estado, SolicitudAprobacion.Estado.PENDIENTE)
-        self.requisicion.refresh_from_db()
-        self.assertEqual(self.requisicion.estado, "PENDIENTE_APROBACION")
 
     def test_aprobar_la_propia_solicitud_ya_decidida_no_filtra_el_bloqueo(self):
         """Una solicitud que ya no esta PENDIENTE responde por el camino de

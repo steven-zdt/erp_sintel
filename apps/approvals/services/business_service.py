@@ -694,16 +694,16 @@ class ApprovalBusinessService:
                 solicitud, repite=SolicitudAprobacion.Estado.APROBADA, accion="aprobar"
             )
 
-        # Hallazgo A7 (memoria.md, 2026-10-30): nadie aprueba su propia solicitud, sin
-        # excepcion -- bloqueo generico en el motor compartido, decision del usuario. Antes de
-        # esto el unico freno real era que `aplicar_politica_de_aprobacion` de Requisiciones y
-        # Ordenes de Compra NUNCA llama aqui para el caso ADMIN (llaman directo a la funcion del
-        # dominio, sin pasar por este metodo); Nomina si llamaba aqui con el mismo perfil como
-        # solicitante Y aprobador -- ese camino especifico tambien queda bloqueado por este
-        # chequeo (decision explicita del usuario: prefiere consistencia a mantener esa
-        # autoaprobacion). Cotizaciones y Proyecto(inicio), que nunca tuvieron ninguna politica,
-        # tambien quedan cubiertos.
-        if aprobador is not None and solicitud.solicitante_id == getattr(aprobador, "id", None):
+        # Decision del usuario 2026-11-23 (revierte A7, 2026-10-30): el ADMIN no necesita otro
+        # aprobador, puede aprobar lo que el mismo envio; queda marcado en el historial. Los demas
+        # roles siguen sin poder aprobar su propia solicitud.
+        es_propia = aprobador is not None and solicitud.solicitante_id == getattr(
+            aprobador, "id", None
+        )
+        if es_propia and getattr(aprobador, "rol", None) == "ADMIN":
+            marca = "Autoaprobada por el ADMIN solicitante."
+            observacion = f"{observacion} ({marca})" if observacion else marca
+        elif es_propia:
             return (
                 False,
                 {

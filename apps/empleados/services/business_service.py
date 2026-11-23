@@ -1189,16 +1189,8 @@ def aplicar_politica_de_aprobacion(tipo_documento: str, objeto_uuid, perfil) -> 
     """
     Politica del usuario (2026-10-24, memoria.md; extendida a nomina 2026-10-27).
 
-    CORRECCION (hallazgo A7, 2026-10-30): la autoaprobacion del ADMIN para nomina pasaba por
-    `ApprovalBusinessService.aprobar()` con el mismo perfil como solicitante y aprobador -- el
-    unico de los 3 dominios con politica que de verdad se autoaprobaba a traves del motor
-    generico (Requisiciones y Ordenes de Compra llaman directo a la funcion del dominio, nunca a
-    `aprobar()`, para su caso ADMIN). Decision del usuario: bloquear la autoaprobacion de forma
-    generica en el motor, sin excepcion -- esta funcion ahora SIEMPRE falla con
-    `autoaprobacion_no_permitida` para el caso ADMIN, y el periodo/devengo queda PENDIENTE
-    esperando que OTRO ADMIN lo apruebe en el Centro de Aprobaciones (se conserva la funcion, y
-    que el fallo no deshaga el envio, por si en el futuro alguien mas distinto al solicitante
-    queda habilitado a llamarla).
+    Vigente desde 2026-11-23 (decision del usuario, revierte el bloqueo A7 de 2026-10-30): lo que
+    envia a revision un ADMIN se autoaprueba por el motor generico; lo del OPERADOR espera al ADMIN.
     """
     rol = getattr(getattr(perfil, "user", None), "rol", None)
     if rol != "ADMIN":

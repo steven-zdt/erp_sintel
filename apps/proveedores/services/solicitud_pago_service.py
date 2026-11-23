@@ -4,7 +4,7 @@ Pagos a proveedores que registra un OPERADOR y aprueba un ADMIN (D-P2, decision 
 - Un ADMIN registra y el pago se aplica directo (como siempre).
 - Un OPERADOR registra una `SolicitudPagoProveedor`: se valida con un ensayo que se deshace (mismas reglas que el pago
   real), no baja el saldo ni genera asiento, y queda en el Centro de Aprobaciones (`PAGO_PROVEEDOR`).
-- Al aprobar OTRO ADMIN (el motor generico impide la autoaprobacion) se aplica con las mismas reglas:
+- Al aprobar un ADMIN se aplica con las mismas reglas:
   registrado_por = quien lo pidio, confirmado_por = quien lo aprobo. Si ya no es aplicable (saldo, soporte usado,
   factura anulada...) la aprobacion responde 409 `pago_no_aplicable` y la solicitud sigue pendiente.
 """

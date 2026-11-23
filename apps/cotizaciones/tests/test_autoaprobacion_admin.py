@@ -1,7 +1,4 @@
-"""Hallazgo A7 (memoria.md, 2026-10-30): el escenario real que confirmo el hallazgo en vivo --
-un ADMIN crea una Cotizacion, la envia a aprobacion y luego la autoaprueba el mismo. Cotizaciones
-nunca tuvo ninguna politica de autoaprobacion (a diferencia de Requisiciones/Ordenes de Compra);
-la correccion bloquea esto en el motor generico de `apps.approvals`, no aqui."""
+"""Decision del usuario 2026-11-23 (revierte A7): el ADMIN aprueba la cotizacion que envio."""
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -24,7 +21,7 @@ def _otro_admin():
 
 
 @pytest.mark.django_db
-def test_quien_solicita_no_puede_aprobar_su_propia_cotizacion(api_admin, perfil):  # noqa: F811
+def test_el_admin_aprueba_la_cotizacion_que_el_mismo_envio(api_admin, perfil):  # noqa: F811
     r = api_admin.post(COTIZACIONES, _cuerpo(perfil), format="json")
     assert r.status_code == 201, r.content
     uuid = r.json()["uuid"]
@@ -36,10 +33,9 @@ def test_quien_solicita_no_puede_aprobar_su_propia_cotizacion(api_admin, perfil)
         tipo_documento=SolicitudAprobacion.TipoDocumento.COTIZACION, objeto_uuid=uuid
     )
     r = api_admin.post(f"{APROBACIONES}{solicitud.uuid}/aprobar/", {}, format="json")
-    assert r.status_code == 403, r.content
-    assert r.json()["error"] == "autoaprobacion_no_permitida"
+    assert r.status_code == 200, r.content
     solicitud.refresh_from_db()
-    assert solicitud.estado == SolicitudAprobacion.Estado.PENDIENTE
+    assert solicitud.estado == SolicitudAprobacion.Estado.APROBADA
 
 
 @pytest.mark.django_db

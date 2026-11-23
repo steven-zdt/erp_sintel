@@ -273,10 +273,8 @@ class TestGateAprobacionInicio:
         with pytest.raises(ValidationError):
             cambiar_fase_proyecto(self.proyecto, "PLANEACION")
 
-    def test_quien_solicito_no_puede_aprobar_su_propio_inicio(self, tenant1):
-        """Hallazgo A7 (memoria.md, 2026-10-30): un ADMIN que envia su propio
-        proyecto a aprobacion y luego intenta autoaprobarlo queda bloqueado
-        -- este era exactamente el escenario real que confirmo el hallazgo."""
+    def test_el_admin_aprueba_el_inicio_que_el_mismo_envio(self, tenant1):
+        """Decision del usuario 2026-11-23 (revierte A7): el ADMIN aprueba lo que envio."""
         factura = _crear_factura(
             self.empresa, "FE-GATE-A7", Factura.Naturaleza.VENTA, Factura.Estado.ACEPTADA
         )
@@ -289,11 +287,9 @@ class TestGateAprobacionInicio:
         ok, resultado, status_code = ProyectoInicioAprobacionService.aprobar(
             proyecto=self.proyecto, usuario=self.usuario, observacion="autoaprobacion"
         )
-        assert ok is False
-        assert resultado["error"] == "autoaprobacion_no_permitida"
-        assert status_code == 403
-        with pytest.raises(ValidationError):
-            cambiar_fase_proyecto(self.proyecto, "PLANEACION")
+        assert ok is True, resultado
+        assert status_code == 200
+        cambiar_fase_proyecto(self.proyecto, "PLANEACION")
 
     def test_gate_permite_tras_aprobar(self, tenant1):
         self._aprobar_proyecto()
