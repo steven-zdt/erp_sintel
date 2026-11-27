@@ -103,6 +103,7 @@ DETAIL_FIELDS = (
     "banco",
     "tipo_cuenta",
     "numero_cuenta",
+    "cuenta_gasto_predeterminada",
     "activo",
     "observaciones",
     "plantilla_snapshot",

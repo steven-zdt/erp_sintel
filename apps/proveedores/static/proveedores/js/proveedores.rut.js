@@ -29,7 +29,7 @@
     'retefuente_porcentaje', 'aplica_reteica', 'reteica_porcentaje', 'aplica_reteiva', 'reteiva_porcentaje',
     'ciiu_secundario', 'otras_actividades_ciiu', 'email_contacto', 'telefono_contacto', 'telefono_alterno', 'direccion',
     'ciudad', 'departamento', 'codigo_postal', 'plazo_pago_dias', 'banco',
-    'tipo_cuenta', 'numero_cuenta', 'activo', 'observaciones',
+    'tipo_cuenta', 'numero_cuenta', 'cuenta_gasto_predeterminada', 'activo', 'observaciones',
   ];
   const RUTA_A_CAMPO = {
     'identificacion.nit': 'numero_documento',

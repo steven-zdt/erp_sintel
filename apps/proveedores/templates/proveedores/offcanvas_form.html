@@ -542,6 +542,19 @@
                      value="{% if proveedor %}{{ proveedor.numero_cuenta|default:'' }}{% endif %}"
                      placeholder="Número de cuenta bancaria">
             </div>
+            <div class="col-12">
+              <label for="proveedor-cuenta_gasto_predeterminada" class="form-label">
+                Cuenta de gasto predeterminada
+              </label>
+              <input type="text" class="form-control" id="proveedor-cuenta_gasto_predeterminada"
+                     name="cuenta_gasto_predeterminada" inputmode="numeric" maxlength="10"
+                     value="{% if proveedor %}{{ proveedor.cuenta_gasto_predeterminada|default:'' }}{% endif %}"
+                     placeholder="Ej.: 519530">
+              <div class="form-text">
+                Código PUC auxiliar al que se lleva el gasto de sus compras. Si se deja vacío, la compra va a la
+                cuenta de la plantilla contable y hay que reclasificarla a mano.
+              </div>
+            </div>
           </div>
         </div>
 

@@ -47,9 +47,46 @@ AJUSTES_DESDE_RUT = (
     "banco",
     "tipo_cuenta",
     "numero_cuenta",
+    "cuenta_gasto_predeterminada",
     "activo",
     "observaciones",
 )
+
+
+def validar_cuenta_gasto_predeterminada(codigo: str | None) -> str:
+    """Normaliza y valida el codigo PUC de la cuenta de gasto de un proveedor (vacio = sin cuenta).
+
+    La cuenta debe existir, estar activa y ser auxiliar (nivel 6): si no, la contabilizacion de la siguiente
+    compra fallaria o dejaria el gasto en una cuenta que no admite movimientos. Es el unico punto de verdad de
+    la regla: lo usan el serializer de la API y el registro desde el RUT.
+    """
+    codigo = (codigo or "").strip()
+    if not codigo:
+        return ""
+    # Import diferido: evita que el modulo de proveedores dependa de contabilidad al importarse.
+    from apps.contabilidad.models import CuentaContable
+
+    cuenta = (
+        CuentaContable.objects.filter(codigo=codigo).values("activa", "nivel", "nombre").first()
+    )
+    if not cuenta:
+        raise ValidationError(
+            {"cuenta_gasto_predeterminada": [f"La cuenta {codigo} no existe en el catalogo contable."]}
+        )
+    if not cuenta["activa"]:
+        raise ValidationError(
+            {"cuenta_gasto_predeterminada": [f"La cuenta {codigo} esta inactiva."]}
+        )
+    if cuenta["nivel"] != 6:
+        raise ValidationError(
+            {
+                "cuenta_gasto_predeterminada": [
+                    f"La cuenta {codigo} ({cuenta['nombre']}) no es auxiliar: "
+                    "solo las de nivel 6 reciben movimientos."
+                ]
+            }
+        )
+    return codigo
 
 
 class ProveedorExistenteError(Exception):
@@ -414,6 +451,10 @@ class ProveedorBusinessService:
             raise ValidationError({"ajustes": ["regimen_tributario invalido"]})
         if payload["tipo_persona"] not in dict(Proveedor.TIPO_PERSONA):
             raise ValidationError({"ajustes": ["tipo_persona invalido"]})
+        if "cuenta_gasto_predeterminada" in payload:
+            payload["cuenta_gasto_predeterminada"] = validar_cuenta_gasto_predeterminada(
+                payload["cuenta_gasto_predeterminada"]
+            )
         payload.update(datos_rut=datos, rut_verificado_en=timezone.now())
 
         existente = self.buscar_por_nit(ident["nit"], ident.get("dv"))

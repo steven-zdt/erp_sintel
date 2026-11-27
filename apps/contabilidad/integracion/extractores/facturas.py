@@ -79,6 +79,8 @@ class ExtractorFacturas(AbstractExtractor):
     Arquitectura Pull: extrae VENTAS (emitidas) y COMPRAS (recibidas).
     Zero Waste: solo extrae registros ACEPTADOS y no contabilizados.
     v3.10.2: cuenta_hint eliminado — cuentas resueltas via ReglaContable (Pure Pull Model).
+    2026-11-27: unica excepcion, la cuenta de gasto predeterminada del Proveedor (dato del maestro, no un
+    mapeo en codigo): sin ella toda compra cae en la cuenta generica de la plantilla.
     Retenciones: leidas desde Contabilidad.Retencion via @property Pull Model.
     """
 
@@ -160,8 +162,15 @@ class ExtractorFacturas(AbstractExtractor):
             )
         )
 
+        nits_notas = {
+            n.factura.emisor_nit for n in notas if n.factura.naturaleza != "VENTA" and n.factura.emisor_nit
+        }
+        proveedor_cuentas.update(
+            self._cargar_cuentas_terceros("proveedores", "Proveedor", nits_notas - set(proveedor_cuentas))
+        )
+
         dtos = [self._mapear_factura_a_dto(f, cliente_cuentas, proveedor_cuentas) for f in facturas]
-        dtos += [self._mapear_nota_a_dto(n) for n in notas]
+        dtos += [self._mapear_nota_a_dto(n, proveedor_cuentas) for n in notas]
         return dtos
 
     @staticmethod
@@ -204,18 +213,30 @@ class ExtractorFacturas(AbstractExtractor):
                 )
             )
 
-    def _cargar_cuentas_terceros(self, app: str, modelo: str, nits: set) -> dict[str, str | None]:
+    def _cargar_cuentas_terceros(self, app: str, modelo: str, nits: set) -> dict[str, str]:
         """
-        Placeholder — cuenta_contable_uuid fue eliminado de Cliente/Proveedor (v3.10.2 Pull Model).
-        Retorna dict vacío; el Contabilizador resuelve cuentas via ReglaContable.
+        Cuenta de gasto predeterminada de cada tercero, por NIT (batch, sin N+1).
+
+        Solo los proveedores la tienen: la ReglaContable resuelve por (tipo, concepto) y no tiene dimension de
+        tercero, asi que sin esto toda compra cae en la cuenta generica de la plantilla. Los clientes no la
+        necesitan (el ingreso es uno solo). Devuelve solo los NITs con cuenta configurada.
         """
-        return {}
+        if app != "proveedores" or not nits:
+            return {}
+        from apps.proveedores.models import Proveedor
+
+        filas = (
+            Proveedor.objects.filter(numero_documento__in=nits)
+            .exclude(cuenta_gasto_predeterminada="")
+            .values_list("numero_documento", "cuenta_gasto_predeterminada")
+        )
+        return {nit: cuenta for nit, cuenta in filas}
 
     def _mapear_factura_a_dto(
         self,
         fact: Factura,
-        cliente_cuentas: dict[str, str | None],
-        proveedor_cuentas: dict[str, str | None],
+        cliente_cuentas: dict[str, str],
+        proveedor_cuentas: dict[str, str],
     ) -> TransaccionEconomica:
         es_venta = fact.naturaleza == "VENTA"
 
@@ -275,6 +296,9 @@ class ExtractorFacturas(AbstractExtractor):
                     concepto="GASTO_GENERAL",
                     monto=fact.subtotal + otros_impuestos,
                     lado="DEBE",
+                    # Cuenta de gasto del proveedor (si la tiene configurada): el resolver la respeta por
+                    # encima de la plantilla y de la regla, que no distinguen el tercero.
+                    cuenta_hint=proveedor_cuentas.get(fact.emisor_nit) or None,
                 )
             )
             if iva_compra > 0:
@@ -319,7 +343,9 @@ class ExtractorFacturas(AbstractExtractor):
             ),
         )
 
-    def _mapear_nota_a_dto(self, nota: NotaCredito) -> TransaccionEconomica:
+    def _mapear_nota_a_dto(
+        self, nota: NotaCredito, proveedor_cuentas: dict[str, str] | None = None
+    ) -> TransaccionEconomica:
         es_venta = nota.factura.naturaleza == "VENTA"
 
         tercero = TerceroSnapshot(
@@ -357,7 +383,13 @@ class ExtractorFacturas(AbstractExtractor):
             tipo_tx = TipoTransaccion.VENTA_NOTA_CREDITO
         else:
             lineas.append(
-                LineaTransaccion(concepto="DEVOLUCION_COMPRA", monto=nota.subtotal, lado="HABER")
+                LineaTransaccion(
+                    concepto="DEVOLUCION_COMPRA",
+                    monto=nota.subtotal,
+                    lado="HABER",
+                    # La devolucion acredita la misma cuenta que recibio el gasto de la compra.
+                    cuenta_hint=(proveedor_cuentas or {}).get(nota.factura.emisor_nit) or None,
+                )
             )
             if nota.impuestos > 0:
                 lineas.append(

@@ -235,6 +235,20 @@ class ProveedorDetailSerializer(
 
         return attrs
 
+    def validate_cuenta_gasto_predeterminada(self, value):
+        """Delega en la regla del Service Layer (existe, activa y auxiliar), para no duplicarla aqui."""
+        from ..services.business_service import validar_cuenta_gasto_predeterminada
+
+        try:
+            return validar_cuenta_gasto_predeterminada(value)
+        except serializers.ValidationError as exc:
+            # El helper devuelve {"cuenta_gasto_predeterminada": [...]}; en un validate_<campo> el error ya
+            # cuelga del campo, asi que se entrega solo la lista de mensajes.
+            detalle = exc.detail
+            if isinstance(detalle, dict):
+                detalle = detalle.get("cuenta_gasto_predeterminada", list(detalle.values())[0])
+            raise serializers.ValidationError(detalle) from None
+
     def validate_email_contacto(self, value):
         """
         Validación estricta del formato de email.

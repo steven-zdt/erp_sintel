@@ -205,6 +205,23 @@ class Proveedor(BaseModel):
     )
     numero_cuenta = models.CharField(max_length=50, blank=True)
 
+    # --- Contabilidad ---
+    # Cuenta de gasto por defecto de las compras de este proveedor. La ReglaContable resuelve por
+    # (tipo de documento, concepto) y no tiene dimension de tercero, asi que sin esto toda compra
+    # cae en la cuenta generica de la plantilla (519595 "Otros Gastos Diversos") y hay que
+    # reclasificarla a mano. El extractor de facturas la pasa como cuenta_hint del GASTO_GENERAL y
+    # de su devolucion; vacia = se mantiene la plantilla/regla.
+    cuenta_gasto_predeterminada = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        verbose_name="Cuenta de gasto predeterminada",
+        help_text=(
+            "Codigo PUC auxiliar al que se lleva el gasto de las compras de este proveedor. "
+            "Si se deja vacio se usa la cuenta de la plantilla contable."
+        ),
+    )
+
     # --- Estado ---
     activo = models.BooleanField(default=True)
     observaciones = models.TextField(blank=True)
