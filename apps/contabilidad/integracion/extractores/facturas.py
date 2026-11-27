@@ -153,6 +153,7 @@ class ExtractorFacturas(AbstractExtractor):
                 "retefuente",
                 "reteica",
                 "reteiva",
+                "xml_content",
                 "factura__naturaleza",
                 "factura__numero",
                 "factura__emisor_nit",
@@ -163,10 +164,14 @@ class ExtractorFacturas(AbstractExtractor):
         )
 
         nits_notas = {
-            n.factura.emisor_nit for n in notas if n.factura.naturaleza != "VENTA" and n.factura.emisor_nit
+            n.factura.emisor_nit
+            for n in notas
+            if n.factura.naturaleza != "VENTA" and n.factura.emisor_nit
         }
         proveedor_cuentas.update(
-            self._cargar_cuentas_terceros("proveedores", "Proveedor", nits_notas - set(proveedor_cuentas))
+            self._cargar_cuentas_terceros(
+                "proveedores", "Proveedor", nits_notas - set(proveedor_cuentas)
+            )
         )
 
         dtos = [self._mapear_factura_a_dto(f, cliente_cuentas, proveedor_cuentas) for f in facturas]
@@ -382,18 +387,19 @@ class ExtractorFacturas(AbstractExtractor):
             lineas.append(LineaTransaccion(concepto="CXC_CLIENTES", monto=neto, lado="HABER"))
             tipo_tx = TipoTransaccion.VENTA_NOTA_CREDITO
         else:
+            iva_compra, otros_impuestos = self._impuestos_de_nota_compra(nota)
             lineas.append(
                 LineaTransaccion(
                     concepto="DEVOLUCION_COMPRA",
-                    monto=nota.subtotal,
+                    monto=nota.subtotal + otros_impuestos,
                     lado="HABER",
                     # La devolucion acredita la misma cuenta que recibio el gasto de la compra.
                     cuenta_hint=(proveedor_cuentas or {}).get(nota.factura.emisor_nit) or None,
                 )
             )
-            if nota.impuestos > 0:
+            if iva_compra > 0:
                 lineas.append(
-                    LineaTransaccion(concepto="IVA_DESCONTABLE", monto=nota.impuestos, lado="HABER")
+                    LineaTransaccion(concepto="IVA_DESCONTABLE", monto=iva_compra, lado="HABER")
                 )
             if retefuente > 0:
                 lineas.append(
@@ -422,6 +428,21 @@ class ExtractorFacturas(AbstractExtractor):
                 numero=nota.numero,
             ),
         )
+
+    @staticmethod
+    def _impuestos_de_nota_compra(nota: NotaCredito) -> tuple[Decimal, Decimal]:
+        """(IVA, otros impuestos) de una nota credito de compra, con la regla de la factura.
+
+        Solo el esquema 01 del XML es IVA descontable; el INC o el impuesto a las bolsas son menor valor
+        del gasto devuelto. Sin XML legible la cabecera es la unica fuente y se toma como IVA.
+        """
+        from apps.facturas.services.aiu import ESQUEMA_IVA, impuestos_por_esquema
+
+        por_esquema = impuestos_por_esquema(nota.xml_content)
+        if por_esquema is None:
+            return nota.impuestos, Decimal("0.00")
+        iva = por_esquema.get(ESQUEMA_IVA, Decimal("0.00"))
+        return iva, max(nota.impuestos - iva, Decimal("0.00"))
 
     def get_documentos_enriquecidos(
         self, fecha_inicio: date, fecha_fin: date

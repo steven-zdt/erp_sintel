@@ -42,6 +42,9 @@ def test_sin_confirmar_solo_informa_y_no_cambia_nada(api_admin):
 
 
 def test_confirmar_aprueba_el_mes_e_informa_los_que_fallan(api_admin, usuario_admin):
+    PeriodoContable.objects.create(
+        periodo="2026-03", fecha_inicio=date(2026, 3, 1), fecha_fin=date(2026, 3, 31)
+    )
     buenos = [_asiento(date(2026, 3, 5)), _asiento(date(2026, 3, 31))]
     malo = _asiento(date(2026, 3, 20), haber=90)
     sin_movs = _asiento(date(2026, 3, 21), con_movimientos=False)

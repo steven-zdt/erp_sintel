@@ -15,6 +15,7 @@ from apps.contabilidad.models import (
     AsientoContable,
     CuentaContable,
     MovimientoContable,
+    PeriodoContable,
 )
 from apps.empresa.models import Empresa
 from tests.base import APITestCase
@@ -84,6 +85,11 @@ class AsientoContableViewSetTests(APITestCase):
             nombre="Ingresos",
             tipo="INGRESO",
             activa=True,
+        )
+
+        # Un asiento se crea y se aprueba dentro de un periodo definido
+        PeriodoContable.objects.create(
+            periodo="2024-01", fecha_inicio="2024-01-01", fecha_fin="2024-01-31", estado="ABIERTO"
         )
 
         self.asiento = AsientoContable.objects.create(

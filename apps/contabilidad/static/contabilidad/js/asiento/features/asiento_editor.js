@@ -28,6 +28,13 @@
     reteica: '.input-reteica',
   };
 
+  // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+  function escapeHtml(valor) {
+    return String(valor == null ? '' : valor)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   function _numImp(v) {
     const n = parseFloat(v);
     return Number.isFinite(n) ? n : 0;
@@ -183,7 +190,7 @@
       const btn = d.createElement('button');
       btn.type = 'button';
       btn.className = 'list-group-item list-group-item-action small py-2';
-      btn.innerHTML = `<span class="fw-bold text-primary">${cuenta.codigo}</span> - ${cuenta.nombre}`;
+      btn.innerHTML = `<span class="fw-bold text-primary">${escapeHtml(cuenta.codigo)}</span> - ${escapeHtml(cuenta.nombre)}`;
       btn.addEventListener('mousedown', (ev) => {
         ev.preventDefault();
         searchInput.value = `${cuenta.codigo} - ${cuenta.nombre}`;

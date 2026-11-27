@@ -269,10 +269,16 @@ inyectar JS arbitrario.
 <script>
 (function () {
   'use strict';
-  const APP_LABEL = '{{ app_label }}';
-  const MODELO = '{{ modelo }}';
+  // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+  function escapeHtml(valor) {
+    return String(valor == null ? '' : valor)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  const APP_LABEL = '{{ app_label|escapejs }}';
+  const MODELO = '{{ modelo|escapejs }}';
   const DOC_ID = {{ documento_id }};
-  const DOC_NUM = '{{ numero }}';
+  const DOC_NUM = '{{ numero|escapejs }}';
   const DOC_SUBTOTAL   = '{{ subtotal|unlocalize }}';
   const DOC_IMPUESTOS  = '{{ impuestos|unlocalize }}';
   const DOC_TOTAL      = '{{ total|unlocalize }}';
@@ -280,7 +286,7 @@ inyectar JS arbitrario.
   const DOC_RETEFUENTE = '{{ retefuente|unlocalize|default:"0" }}';
   const DOC_RETEICA    = '{{ reteica|unlocalize|default:"0" }}';
   const DOC_RETEIVA    = '{{ reteiva|unlocalize|default:"0" }}';
-  const DOC_TERCERO_NIT = '{{ tercero_nit }}';
+  const DOC_TERCERO_NIT = '{{ tercero_nit|escapejs }}';
   const DOC_TERCERO_NOMBRE = '{{ tercero_nombre|escapejs }}';
 
   // Objeto montos granular para PlantillaApplicator.calcularMonto()
@@ -392,10 +398,10 @@ inyectar JS arbitrario.
       const monto = _calcularMonto(l.origen_valor, l.porcentaje_aplicar || 100);
       const cls = l.naturaleza === 'DEBE' ? 'bg-danger' : 'bg-success';
       return '<tr>' +
-        '<td class="py-1"><span class="badge ' + cls + '">' + (l.naturaleza || '') + '</span></td>' +
-        '<td class="py-1 font-monospace small">' + (l.cuenta_codigo || '-') + '</td>' +
-        '<td class="py-1 small">' + (l.cuenta_nombre || '') + '</td>' +
-        '<td class="py-1 small text-muted">' + (_ORIGEN_LABELS[l.origen_valor] || l.origen_valor) + '</td>' +
+        '<td class="py-1"><span class="badge ' + cls + '">' + escapeHtml(l.naturaleza || '') + '</span></td>' +
+        '<td class="py-1 font-monospace small">' + escapeHtml(l.cuenta_codigo || '-') + '</td>' +
+        '<td class="py-1 small">' + escapeHtml(l.cuenta_nombre || '') + '</td>' +
+        '<td class="py-1 small text-muted">' + escapeHtml(_ORIGEN_LABELS[l.origen_valor] || l.origen_valor) + '</td>' +
         '<td class="py-1 text-end small">$ ' + monto.toLocaleString('es-CO', {minimumFractionDigits:2}) + '</td>' +
         '</tr>';
     }).join('');
@@ -428,8 +434,8 @@ inyectar JS arbitrario.
       selectPlantilla.innerHTML = '<option value="" selected>-- Seleccionar plantilla --</option>' +
         plantillas.map(function (p) {
           const sel = (autoSelectUuid && p.uuid === autoSelectUuid) ? ' selected' : '';
-          return '<option value="' + p.uuid + '"' + sel + '>' +
-            (p.nombre || p.tipo_transaccion) + (p.clase ? ' · ' + p.clase : '') + ' (' + (p.lineas_count || 0) + ' lineas)</option>';
+          return '<option value="' + escapeHtml(p.uuid) + '"' + sel + '>' +
+            escapeHtml(p.nombre || p.tipo_transaccion) + (p.clase ? ' · ' + escapeHtml(p.clase) : '') + ' (' + escapeHtml(p.lineas_count || 0) + ' lineas)</option>';
         }).join('');
       const badge = document.getElementById('plantillas-count-badge');
       if (badge) { badge.textContent = plantillas.length + ' plantilla(s)'; badge.style.removeProperty('display'); }
@@ -513,7 +519,7 @@ inyectar JS arbitrario.
     if (opt && opt.value) {
       const prefijo = opt.dataset.prefijo || '';
       const consecutivo = opt.dataset.consecutivo || '1';
-      previewNumero.innerHTML = `Siguiente: <span class="badge bg-light text-dark border">${prefijo}${consecutivo}</span>`;
+      previewNumero.innerHTML = `Siguiente: <span class="badge bg-light text-dark border">${escapeHtml(prefijo)}${escapeHtml(consecutivo)}</span>`;
       recalcularTotales(); // Para habilitar/deshabilitar botón
     } else {
       previewNumero.innerText = 'Siguiente: -';
@@ -569,7 +575,7 @@ inyectar JS arbitrario.
         <div class="d-flex gap-1 align-items-start">
           <div class="flex-grow-1 position-relative">
             <input type="text" class="form-control form-control-sm cuenta-search" placeholder="Buscar o seleccionar..."
-                   autocomplete="off" data-idx="${idx}" value="${initialData.codigo ? (initialData.codigo + ' - ' + initialData.nombre) : ''}">
+                   autocomplete="off" data-idx="${idx}" value="${initialData.codigo ? escapeHtml(initialData.codigo + ' - ' + initialData.nombre) : ''}">
             <div class="list-group cuenta-suggestions position-absolute shadow-sm" style="z-index:2000;min-width:320px;display:none;"></div>
           </div>
           <button type="button" class="btn btn-sm btn-outline-primary btn-select-cuenta flex-shrink-0"
@@ -577,20 +583,20 @@ inyectar JS arbitrario.
             <i class="bi bi-table"></i>
           </button>
         </div>
-        <input type="hidden" class="cuenta-codigo-hidden" value="${initialData.codigo || ''}">
-        <small class="text-muted cuenta-nombre-display">${initialData.nombre || ''}</small>
+        <input type="hidden" class="cuenta-codigo-hidden" value="${escapeHtml(initialData.codigo || '')}">
+        <small class="text-muted cuenta-nombre-display">${escapeHtml(initialData.nombre || '')}</small>
       </td>
       <td>
         <input type="number" class="form-control form-control-sm debe-input text-end" min="0" step="0.01"
-               placeholder="0.00" value="${initialData.debe || ''}" data-idx="${idx}">
+               placeholder="0.00" value="${escapeHtml(initialData.debe || '')}" data-idx="${idx}">
       </td>
       <td>
         <input type="number" class="form-control form-control-sm haber-input text-end" min="0" step="0.01"
-               placeholder="0.00" value="${initialData.haber || ''}" data-idx="${idx}">
+               placeholder="0.00" value="${escapeHtml(initialData.haber || '')}" data-idx="${idx}">
       </td>
       <td>
         <input type="text" class="form-control form-control-sm descripcion-input" placeholder="Descripcion linea..."
-               value="${initialData.descripcion || initialData.nombre || ''}">
+               value="${escapeHtml(initialData.descripcion || initialData.nombre || '')}">
       </td>
       <td class="text-center">
         <button type="button" class="btn btn-sm btn-outline-danger btn-remove-linea">
@@ -782,14 +788,14 @@ inyectar JS arbitrario.
     }
     tbody.innerHTML = lista.map(c => {
       const cls = TIPO_COLOR[c.tipo] || 'secondary';
-      return `<tr class="btn-elegir-cuenta-row" data-codigo="${c.codigo}" data-nombre="${c.nombre}"
+      return `<tr class="btn-elegir-cuenta-row" data-codigo="${escapeHtml(c.codigo)}" data-nombre="${escapeHtml(c.nombre)}"
                   style="cursor:pointer" title="Click para seleccionar">
-        <td class="font-monospace fw-bold text-primary">${c.codigo}</td>
-        <td>${c.nombre}</td>
-        <td><span class="badge bg-${cls} bg-opacity-75" style="font-size:.65rem">${c.tipo || '—'}</span></td>
-        <td class="text-center text-muted">${c.nivel || '—'}</td>
+        <td class="font-monospace fw-bold text-primary">${escapeHtml(c.codigo)}</td>
+        <td>${escapeHtml(c.nombre)}</td>
+        <td><span class="badge bg-${cls} bg-opacity-75" style="font-size:.65rem">${escapeHtml(c.tipo || '—')}</span></td>
+        <td class="text-center text-muted">${escapeHtml(c.nivel || '—')}</td>
         <td class="text-center">
-          <button class="btn btn-xs btn-success py-0 px-2 btn-elegir-cuenta" data-codigo="${c.codigo}" data-nombre="${c.nombre}"
+          <button class="btn btn-xs btn-success py-0 px-2 btn-elegir-cuenta" data-codigo="${escapeHtml(c.codigo)}" data-nombre="${escapeHtml(c.nombre)}"
                   style="font-size:.72rem" type="button">
             <i class="bi bi-check2"></i> Usar
           </button>
@@ -847,7 +853,7 @@ inyectar JS arbitrario.
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'list-group-item list-group-item-action small py-1';
-        btn.innerHTML = `<strong>${c.codigo}</strong> — ${c.nombre} <span class="badge bg-secondary ms-1">${c.tipo}</span>`;
+        btn.innerHTML = `<strong>${escapeHtml(c.codigo)}</strong> — ${escapeHtml(c.nombre)} <span class="badge bg-secondary ms-1">${escapeHtml(c.tipo)}</span>`;
         btn.addEventListener('mousedown', (e) => {
           e.preventDefault();
           searchInput.value = `${c.codigo} - ${c.nombre}`;

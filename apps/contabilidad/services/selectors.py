@@ -211,7 +211,9 @@ APP_ORIGEN_PREFIJOS: dict = {
         # Devoluciones y descuentos en ventas
         "4175",
         "418",
-        # IVA generado
+        # IVA generado (240801) y descontable (240802): las que usan reglas y plantillas
+        "240801",
+        "240802",
         "240805",
         # Retenciones por pagar (aplicadas por el cliente)
         "236505",
@@ -250,6 +252,7 @@ APP_ORIGEN_PREFIJOS: dict = {
         "236805",
         "2368",
         # Pasivo — IVA descontable
+        "240802",
         "240810",
         # Gastos administrativos (grupos y auxiliares comunes)
         "510506",

@@ -29,10 +29,11 @@
     INVENTARIO: { icono: 'bi-box-seam', label: 'Inventario' },
   };
 
-  function escapeHtml(str) {
-    var div = d.createElement('div');
-    div.textContent = str == null ? '' : String(str);
-    return div.innerHTML;
+  // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+  function escapeHtml(valor) {
+    return String(valor == null ? '' : valor)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function fmtMoneda(val) {

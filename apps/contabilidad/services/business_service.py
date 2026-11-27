@@ -227,6 +227,25 @@ class ContabilidadBusinessService:
                 {"fecha": f"No se pueden realizar movimientos en un periodo cerrado ({periodo})."}
             )
 
+    def _periodo_de(self, fecha: Any) -> PeriodoContable:
+        """Periodo ABIERTO que contiene la fecha: un asiento sin periodo queda fuera del cierre."""
+        if not fecha:
+            raise ValidationError({"fecha": "La fecha es obligatoria."})
+        self._validar_periodo(fecha)
+        periodo = (
+            PeriodoContable.objects.filter(fecha_inicio__lte=fecha, fecha_fin__gte=fecha)
+            .order_by("periodo")
+            .first()
+        )
+        if periodo is None:
+            raise ValidationError(
+                {
+                    "fecha": f"No existe un periodo contable para la fecha {fecha}: "
+                    "creelo antes de registrar el asiento."
+                }
+            )
+        return periodo
+
     def _validar_cuentas_auxiliares(self, movimientos: list[dict[str, Any]]) -> None:
         """Valida que todas las cuentas sean de nivel 6 (auxiliares)."""
         cuenta_ids = [m["cuenta_id"] for m in movimientos if "cuenta_id" in m]
@@ -261,7 +280,8 @@ class ContabilidadBusinessService:
 
         # 1. Validaciones semánticas
         movimientos = self._normalizar_movimientos(movimientos)
-        self._validar_periodo(fecha)
+        # El periodo lo fija la fecha: lo que mande el cliente no cuenta.
+        payload["periodo_contable_id"] = self._periodo_de(fecha).id
         self._validar_cuadratura(movimientos, estado)
 
         # 2. Persistencia vía CRUD
@@ -272,6 +292,7 @@ class ContabilidadBusinessService:
     @transaction.atomic
     def actualizar_asiento(self, asiento_id: int, payload: dict[str, Any]) -> dict[str, Any]:
         """Orquesta la actualización con validaciones de inmutabilidad."""
+        payload = payload.copy()  # request.data de un formulario llega inmutable
         asiento = AsientoContable.objects.select_for_update().get(id=asiento_id)
 
         # 1. Inmutabilidad
@@ -297,9 +318,8 @@ class ContabilidadBusinessService:
                     {campo: "No se puede modificar: lo fija el origen del asiento."}
                 )
 
-        # 2. Validaciones si se cambia fecha o movimientos
-        if "fecha" in payload:
-            self._validar_periodo(payload["fecha"])
+        # 2. Periodo abierto para la fecha que quedaria (la nueva o la guardada)
+        payload["periodo_contable_id"] = self._periodo_de(payload.get("fecha", asiento.fecha)).id
 
         if "movimientos" in payload:
             payload["movimientos"] = self._normalizar_movimientos(payload["movimientos"])
@@ -313,8 +333,6 @@ class ContabilidadBusinessService:
             if movimientos_finales is None:
                 movimientos_finales = self._movimientos_guardados(asiento)
             self._validar_cuadratura(movimientos_finales, estado_final)
-            if estado_final in ["APROBADO", "CERRADO"]:
-                self._validar_periodo(payload.get("fecha", asiento.fecha))
 
         # 4. Persistencia vía CRUD
         asiento = self.crud.actualizar_asiento(asiento_id, payload, payload.get("movimientos"))
@@ -376,12 +394,15 @@ class ContabilidadBusinessService:
             )
 
         self._validar_cuadratura(self._movimientos_guardados(asiento), "APROBADO")
-        self._validar_periodo(asiento.fecha)
+        periodo = self._periodo_de(asiento.fecha)
         self._validar_pertenece_a_su_periodo(asiento)
 
         asiento.estado = "APROBADO"
         asiento.aprobado_por = aprobado_por
-        asiento.save(update_fields=["estado", "aprobado_por"])  # save() agrega fecha_aprobacion
+        if asiento.periodo_contable_id is None:
+            asiento.periodo_contable = periodo
+        # save() agrega fecha_aprobacion
+        asiento.save(update_fields=["estado", "aprobado_por", "periodo_contable"])
         self._recalcular_totales(asiento)
 
         return {"id": asiento.id, "estado": "APROBADO"}
@@ -1215,7 +1236,7 @@ class ContabilidadBusinessService:
         from apps.contabilidad.services.selectors import PlantillaContableSelector
 
         # 1. Validar periodo
-        self._validar_periodo(dto.fecha)
+        periodo_del_asiento = self._periodo_de(dto.fecha)
 
         # 2. Resolver tipo motor
         tipo_raw = tipo_transaccion_override or (
@@ -1270,12 +1291,11 @@ class ContabilidadBusinessService:
                 numero = tipo_comp.obtener_siguiente_numero()
                 tipo_comp_id_resolved = tipo_comp.id
 
-        # 7. Resolver periodo contable
-        periodo_id = None
-        if periodo_uuid:
-            periodo = PeriodoContable.objects.filter(uuid=periodo_uuid).first()
-            if periodo:
-                periodo_id = periodo.id
+        # 7. El periodo lo fija la fecha; si se indico otro, se rechaza
+        if periodo_uuid and str(periodo_uuid) != str(periodo_del_asiento.uuid):
+            raise ValidationError(
+                {"periodo": "El periodo indicado no corresponde a la fecha del documento."}
+            )
 
         # 8. Persistir via crud_service.crear_asiento_manual (soporta periodo_contable_id)
         doc_origen = getattr(dto, "documento_origen", None)
@@ -1286,7 +1306,7 @@ class ContabilidadBusinessService:
                 "descripcion": dto.descripcion,
                 "estado": "APROBADO",
                 "tipo_comprobante_id": tipo_comp_id_resolved,
-                "periodo_contable_id": periodo_id,
+                "periodo_contable_id": periodo_del_asiento.id,
                 "documento_origen_app": getattr(doc_origen, "app_label", "") if doc_origen else "",
                 "documento_origen_modelo": getattr(doc_origen, "modelo", "") if doc_origen else "",
                 "documento_origen_id": getattr(doc_origen, "id", None) if doc_origen else None,

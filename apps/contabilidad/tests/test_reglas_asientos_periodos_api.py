@@ -87,7 +87,7 @@ class TestAsientoPatchEstado:
         asiento.refresh_from_db()
         assert asiento.estado == "BORRADOR"
 
-    def test_patch_aprobado_cuadrado_aprueba(self, api_admin, cuentas):
+    def test_patch_aprobado_cuadrado_aprueba(self, api_admin, cuentas, periodo):
         asiento = _asiento(cuentas)
 
         resp = api_admin.patch(f"{ASIENTOS}{asiento.uuid}/", {"estado": "APROBADO"}, format="json")
@@ -115,7 +115,7 @@ class TestAsientoPatchEstado:
         asiento.refresh_from_db()
         assert asiento.estado == "BORRADOR"
 
-    def test_aprobar_sincroniza_totales_y_es_idempotente(self, api_admin, cuentas):
+    def test_aprobar_sincroniza_totales_y_es_idempotente(self, api_admin, cuentas, periodo):
         asiento = _asiento(cuentas)
 
         assert api_admin.post(f"{ASIENTOS}{asiento.uuid}/aprobar/").status_code == 200

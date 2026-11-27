@@ -6,6 +6,13 @@
     window.Sintel = window.Sintel || {};
     window.Sintel.Contabilidad = window.Sintel.Contabilidad || {};
 
+    // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+    function escapeHtml(valor) {
+      return String(valor == null ? '' : valor)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
     // UIManager fallback con métodos seguros
     const _defaultUI = {
         showLoading: () => {
@@ -219,8 +226,8 @@
                                 <tbody>
                                     ${data.detalle.map(d => `
                                         <tr class="${d.codigo.length === 1 ? 'table-light fw-bold border-top' : ''}">
-                                            <td class="ps-4">${d.codigo}</td>
-                                            <td>${d.nombre}</td>
+                                            <td class="ps-4">${escapeHtml(d.codigo)}</td>
+                                            <td>${escapeHtml(d.nombre)}</td>
                                             <td class="text-end pe-4">${this.formatMoney(d.total)}</td>
                                         </tr>
                                     `).join('')}

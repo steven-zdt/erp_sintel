@@ -27,13 +27,31 @@ class CuentaContableAdmin(admin.ModelAdmin):
     ordering = ["codigo"]
     fieldsets = (
         ("Información Básica", {"fields": ("codigo", "nombre", "tipo", "nivel", "descripcion")}),
-        ("Relaciones", {"fields": ("cuenta_padre", "catalogo_referencia", "empresa")}),
+        ("Relaciones", {"fields": ("cuenta_padre", "catalogo_referencia")}),
         ("Estado", {"fields": ("activa",)}),
         ("Metadatos", {"fields": ("created_at",), "classes": ("collapse",)}),
     )
+    readonly_fields = ["created_at"]
 
 
-class MovimientoContableInline(admin.TabularInline):
+class SoloLecturaMixin:
+    """El libro se consulta, no se modifica, desde el admin.
+
+    La inmutabilidad de lo aprobado, la partida doble y los periodos cerrados se validan en el
+    servicio de negocio: escribir desde aqui los saltaria (auditoria 2026-11-27, CTB-02).
+    """
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class MovimientoContableInline(SoloLecturaMixin, admin.TabularInline):
     """
     Inline para movimientos de asiento.
 
@@ -56,7 +74,7 @@ class MovimientoContableInline(admin.TabularInline):
 
 
 @admin.register(AsientoContable)
-class AsientoContableAdmin(admin.ModelAdmin):
+class AsientoContableAdmin(SoloLecturaMixin, admin.ModelAdmin):
     """
     Admin para el modelo AsientoContable.
 
@@ -90,7 +108,21 @@ class AsientoContableAdmin(admin.ModelAdmin):
         ("Información Básica", {"fields": ("numero", "fecha", "descripcion", "estado")}),
         ("Comprobante (Trazabilidad)", {"fields": ("tipo_comprobante", "numero_comprobante")}),
         ("Totales", {"fields": ("total_debe", "total_haber", "diferencia_display")}),
-        ("Relaciones", {"fields": ("factura", "empresa")}),
+        (
+            "Periodo y origen",
+            {
+                "fields": (
+                    "periodo_contable",
+                    "tipo_comprobante_ref",
+                    "documento_origen_app",
+                    "documento_origen_modelo",
+                    "documento_origen_id",
+                    "documento_origen_numero",
+                    "aprobado_por",
+                    "fecha_aprobacion",
+                )
+            },
+        ),
         ("Metadatos", {"fields": ("created_at", "updated_at"), "classes": ("collapse",)}),
     )
 
@@ -105,7 +137,7 @@ class AsientoContableAdmin(admin.ModelAdmin):
 
 
 @admin.register(MovimientoContable)
-class MovimientoContableAdmin(admin.ModelAdmin):
+class MovimientoContableAdmin(SoloLecturaMixin, admin.ModelAdmin):
     """
     Admin para el modelo MovimientoContable.
 

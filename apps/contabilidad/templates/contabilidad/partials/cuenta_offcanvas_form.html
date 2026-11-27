@@ -284,6 +284,13 @@
         });
       }
       
+      // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+      function escapeHtml(valor) {
+        return String(valor == null ? '' : valor)
+          .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      }
+
       function mostrarResultados(cuentas) {
         if (cuentas.length === 0) {
           resultadosDiv.innerHTML = '<div class="text-muted small text-center py-2">No se encontraron resultados</div>';
@@ -294,8 +301,8 @@
         cuentas.forEach(c => {
           html += `
             <button type="button" class="list-group-item list-group-item-action p-2 small cuenta-niif-item" 
-                    data-codigo="${c.codigo}" data-nombre="${c.nombre}">
-              <strong>${c.codigo}</strong> - ${c.nombre}
+                    data-codigo="${escapeHtml(c.codigo)}" data-nombre="${escapeHtml(c.nombre)}">
+              <strong>${escapeHtml(c.codigo)}</strong> - ${escapeHtml(c.nombre)}
             </button>`;
         });
         html += '</div>';

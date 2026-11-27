@@ -101,6 +101,13 @@
     return Math.round(monto * 100) / 100;
   }
 
+  // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+  function escapeHtml(valor) {
+    return String(valor == null ? '' : valor)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   // ──────────────────────────────── preview HTML de lineas con montos
   function previsualizarLineas(lineas, montos) {
     if (!lineas || !lineas.length) {
@@ -115,10 +122,10 @@
       const badgeCls = l.naturaleza === 'DEBE' ? 'bg-danger' : 'bg-success';
       return [
         '<tr>',
-        '  <td class="py-1"><span class="badge ' + badgeCls + ' me-1">' + (l.naturaleza || '?') + '</span></td>',
-        '  <td class="py-1 font-monospace small">' + (l.cuenta_codigo || '-') + '</td>',
-        '  <td class="py-1 small text-truncate" style="max-width:160px">' + (l.cuenta_nombre || '') + '</td>',
-        '  <td class="py-1 small text-muted">' + (ORIGEN_LABELS[l.origen_valor] || l.origen_valor) + '</td>',
+        '  <td class="py-1"><span class="badge ' + badgeCls + ' me-1">' + escapeHtml(l.naturaleza || '?') + '</span></td>',
+        '  <td class="py-1 font-monospace small">' + escapeHtml(l.cuenta_codigo || '-') + '</td>',
+        '  <td class="py-1 small text-truncate" style="max-width:160px">' + escapeHtml(l.cuenta_nombre || '') + '</td>',
+        '  <td class="py-1 small text-muted">' + escapeHtml(ORIGEN_LABELS[l.origen_valor] || l.origen_valor) + '</td>',
         '  <td class="py-1 text-end small fw-semibold">$ ' + montoFmt + '</td>',
         '</tr>',
       ].join('');

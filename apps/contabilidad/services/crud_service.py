@@ -40,6 +40,7 @@ class ContabilidadCRUDService:
             or data.get("tipo_comprobante_ref_id")
             or data.get("tipo_comprobante_ref"),
             numero_comprobante=data.get("numero_comprobante"),
+            periodo_contable_id=data.get("periodo_contable_id"),
             documento_origen_app=data.get("documento_origen_app"),
             documento_origen_modelo=data.get("documento_origen_modelo"),
             documento_origen_id=data.get("documento_origen_id"),
@@ -109,6 +110,7 @@ class ContabilidadCRUDService:
             "tipo_comprobante",
             "tipo_comprobante_ref_id",
             "numero_comprobante",
+            "periodo_contable_id",
             "documento_origen_app",
             "documento_origen_modelo",
             "documento_origen_id",

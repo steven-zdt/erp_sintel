@@ -13,6 +13,13 @@
   const API_CUENTAS = '/api/v1/contabilidad/cuentas-contables/?solo_auxiliares=true&search=';
 
   // ----------------------------------------------------------------- helpers
+  // Datos del servidor: se escapan antes de insertarlos como HTML (contenido y atributos).
+  function escapeHtml(valor) {
+    return String(valor == null ? '' : valor)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   function closeOffcanvas(id) {
     const el = d.getElementById(id);
     if (!el) return;
@@ -196,14 +203,14 @@
     };
 
     return [
-      '<tr data-linea-id="' + (linea.id || '') + '" data-idx="' + rowIdx + '">',
-      '  <td class="align-middle">' + linea.orden + '</td>',
+      '<tr data-linea-id="' + escapeHtml(linea.id || '') + '" data-idx="' + rowIdx + '">',
+      '  <td class="align-middle">' + escapeHtml(linea.orden) + '</td>',
       '  <td class="align-middle">' + naturalezaBadge + '</td>',
-      '  <td class="align-middle small">' + (origenes[linea.origen_valor] || linea.origen_valor) + '</td>',
-      '  <td class="align-middle small"><code>' + (linea.cuenta_codigo || '-') + '</code><br><span class="text-muted">' + (linea.cuenta_nombre || '') + '</span></td>',
+      '  <td class="align-middle small">' + escapeHtml(origenes[linea.origen_valor] || linea.origen_valor) + '</td>',
+      '  <td class="align-middle small"><code>' + escapeHtml(linea.cuenta_codigo || '-') + '</code><br><span class="text-muted">' + escapeHtml(linea.cuenta_nombre || '') + '</span></td>',
       '  <td class="align-middle text-end">' + parseFloat(linea.porcentaje_aplicar || 100).toFixed(0) + '%</td>',
       '  <td class="align-middle">',
-      '    <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-linea" data-uuid="' + uuid + '" data-linea-id="' + linea.id + '" title="Eliminar linea"><i class="bi bi-x"></i></button>',
+      '    <button type="button" class="btn btn-sm btn-outline-danger btn-eliminar-linea" data-uuid="' + escapeHtml(uuid) + '" data-linea-id="' + escapeHtml(linea.id) + '" title="Eliminar linea"><i class="bi bi-x"></i></button>',
       '  </td>',
       '</tr>',
     ].join('');
