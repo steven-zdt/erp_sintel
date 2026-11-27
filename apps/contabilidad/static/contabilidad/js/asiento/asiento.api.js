@@ -127,6 +127,25 @@
         throw error;
       }
       return response.data;
+    },
+
+    /**
+     * Borra un asiento y lo genera de nuevo desde su documento
+     * @param {string} uuid - UUID del asiento
+     * @returns {Promise<Object>} Asiento nuevo
+     */
+    recrear: async function(uuid) {
+      if (!uuid) throw new Error('ID de asiento requerido');
+
+      const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}${uuid}/recrear/`);
+      if (!response.ok) {
+        const error = new Error(response.data?.message || response.data?.detail || 'Error al generar de nuevo');
+        error.status = response.status;
+        error.data = response.data;
+        error.response = response;
+        throw error;
+      }
+      return response.data;
     }
   };
 

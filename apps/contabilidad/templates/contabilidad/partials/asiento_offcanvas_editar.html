@@ -69,10 +69,8 @@
         
         <div class="col-md-6">
           <label class="form-label small fw-bold">Número de Comprobante</label>
-          <input type="text" class="form-control" id="input-numero-comprobante" 
-                 placeholder="Ej: FVE-001-00012345"
-                 value="{{ asiento.numero_comprobante|default:'' }}">
-          <small class="text-muted">Opcional: Número del documento relacionado</small>
+          <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.numero_comprobante|default:'Se asigna al aprobar' }}</div>
+          <small class="text-muted">Consecutivo del tipo elegido; sin tipo, el de Comprobante de Diario</small>
         </div>
 
         <div class="col-12 mt-4"><h6 class="text-primary border-bottom pb-2 small fw-bold">MOVIMIENTOS CONTABLES</h6></div>

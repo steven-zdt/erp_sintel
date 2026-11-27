@@ -342,6 +342,8 @@ class AsientoContableDetailSerializer(serializers.ModelSerializer):
     )
     movimientos = MovimientoContableDetailSerializer(many=True, read_only=True)
     aprobado_por_nombre = serializers.SerializerMethodField()
+    creado_por_nombre = serializers.SerializerMethodField()
+    tiene_documento = serializers.SerializerMethodField()
 
     class Meta:
         model = AsientoContable
@@ -350,8 +352,13 @@ class AsientoContableDetailSerializer(serializers.ModelSerializer):
             "movimientos",
             "tipo_comprobante_ref",
             "tipo_comprobante_ref_detalle",
+            "creado_por",
+            "creado_por_nombre",
+            "tiene_documento",
         )
         read_only_fields = [
+            "numero_comprobante",
+            "creado_por",
             "id",
             "total_debe",
             "total_haber",
@@ -363,7 +370,18 @@ class AsientoContableDetailSerializer(serializers.ModelSerializer):
 
     def get_aprobado_por_nombre(self, obj) -> str | None:
         """Quien aprobo el asiento (None si se aprobo antes del rastro o no esta aprobado)."""
-        perfil = obj.aprobado_por
+        return self._nombre(obj.aprobado_por)
+
+    def get_creado_por_nombre(self, obj) -> str | None:
+        """Quien lo creo (None en los de la integracion automatica y en el historico)."""
+        return self._nombre(obj.creado_por)
+
+    def get_tiene_documento(self, obj) -> bool:
+        """Si viene de un documento se puede generar de nuevo."""
+        return obj.documento_origen_id is not None
+
+    @staticmethod
+    def _nombre(perfil) -> str | None:
         if perfil is None:
             return None
         usuario = perfil.user

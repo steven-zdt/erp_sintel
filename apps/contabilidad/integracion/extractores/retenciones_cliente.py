@@ -40,11 +40,12 @@ MODELO = "Retencion"
 TIPOS = ("RETEFUENTE", "RETEICA", "RETEIVA")
 
 
-def _fecha_contable(fecha: date) -> date:
+def _fecha_contable(fecha: date, fecha_previa: date | None = None) -> date:
+    """La del documento si su periodo sigue abierto; si no, la que ya tenia el asiento o, si es nuevo, hoy."""
     abierto = PeriodoContable.objects.filter(
         fecha_inicio__lte=fecha, fecha_fin__gte=fecha, estado="ABIERTO"
     ).exists()
-    return fecha if abierto else timezone.localdate()
+    return fecha if abierto else fecha_previa or timezone.localdate()
 
 
 class ExtractorRetencionesCliente(AbstractExtractor):
@@ -95,7 +96,7 @@ class ExtractorRetencionesCliente(AbstractExtractor):
         return [self._mapear_a_dto(r, f) for r, f in self._pendientes()]
 
     def _mapear_a_dto(self, r: Retencion, factura) -> TransaccionEconomica:
-        fecha = _fecha_contable(timezone.localtime(factura.fecha_emision).date())
+        fecha = _fecha_contable(timezone.localtime(factura.fecha_emision).date(), self.fecha_previa)
         monto = r.monto.quantize(Decimal("0.01"))
         return TransaccionEconomica(
             tipo=TipoTransaccion.VENTA_FACTURA,

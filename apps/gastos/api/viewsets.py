@@ -162,7 +162,7 @@ class GastoViewSet(
                 )
 
         # Un gasto ya contabilizado: la cuenta del asiento sale de la categoria contable, asi que
-        # cambiarla dejaria el asiento inconsistente con el documento (se reversa el asiento).
+        # cambiarla dejaria el asiento inconsistente con el documento (primero se elimina el asiento).
         nueva_categoria = serializer.validated_data.get(
             "categoria_contable", instance.categoria_contable
         )
@@ -177,7 +177,7 @@ class GastoViewSet(
                 raise DRFValidationError(
                     {
                         "categoria_contable": "El gasto ya fue contabilizado: no se puede "
-                        "cambiar su categoria contable. Reverse el asiento en Contabilidad."
+                        "cambiar su categoria contable. Elimine el asiento en Contabilidad."
                     }
                 )
 

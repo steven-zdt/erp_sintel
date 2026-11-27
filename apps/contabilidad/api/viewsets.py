@@ -466,10 +466,9 @@ class AsientoContableViewSet(
         try:
             payload = request.data.copy()
 
-            resultado = self.service.crear_asiento(payload)
-            self.service.marcar_aprobador(
-                resultado["id"], PerfilCRUDService.perfil_de(request.user)
-            )
+            perfil = PerfilCRUDService.perfil_de(request.user)
+            resultado = self.service.crear_asiento(payload, creado_por=perfil)
+            self.service.marcar_aprobador(resultado["id"], perfil)
 
             asiento = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
@@ -500,7 +499,7 @@ class AsientoContableViewSet(
             )
         try:
             asiento = get_asiento_by_identifier(identifier)
-            # Solo BORRADOR: un asiento aprobado/cerrado se reversa, no se borra
+            # Cualquier estado: se corrige borrando (y generando de nuevo), sin reversos
             self.service.eliminar_asiento(asiento.id)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
@@ -517,6 +516,24 @@ class AsientoContableViewSet(
             asiento = AsientoContableSelector.get_qs_detail().get(id=asiento.id)
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(serializer.data)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(request=None, responses={201: AsientoContableDetailSerializer})
+    @action(detail=True, methods=["post"], url_path="recrear", permission_classes=[IsAdminRole])
+    def recrear(self, request, **kwargs):
+        """
+        Borra el asiento (y los que dependen de el) y lo genera de nuevo desde su documento (solo ADMIN).
+        Responde el asiento nuevo; si no se puede generar, no se borra nada.
+        """
+        try:
+            asiento = get_asiento_by_identifier(kwargs.get("uuid") or kwargs.get("pk"))
+            resultado = self.service.recrear_asiento(
+                asiento.id, usuario=PerfilCRUDService.perfil_de(request.user)
+            )
+            nuevo = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
+            serializer = AsientoContableDetailSerializer(nuevo, context={"request": request})
+            return Response(serializer.data, status=status.HTTP_201_CREATED)
         except Exception as e:
             return self.handle_service_error(e)
 
@@ -1722,10 +1739,9 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
                     for linea in data["lineas"]
                 ],
             )
-            resultado = self.service.contabilizar_documento_manual(dto)
-            self.service.marcar_aprobador(
-                resultado["id"], PerfilCRUDService.perfil_de(request.user)
-            )
+            perfil = PerfilCRUDService.perfil_de(request.user)
+            resultado = self.service.contabilizar_documento_manual(dto, creado_por=perfil)
+            self.service.marcar_aprobador(resultado["id"], perfil)
             return Response(resultado, status=status.HTTP_201_CREATED)
         except Exception as e:
             return self.handle_service_error(e)

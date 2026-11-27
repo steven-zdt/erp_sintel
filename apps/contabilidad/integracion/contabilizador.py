@@ -89,7 +89,9 @@ class Contabilizador:
     def __init__(self):
         self.resolver = ResolverCuentas()
 
-    def contabilizar(self, transaccion: TransaccionEconomica) -> AsientoContable:
+    def contabilizar(
+        self, transaccion: TransaccionEconomica, permitir_periodo_cerrado: bool = False
+    ) -> AsientoContable:
         """
         Materialize economic transaction into journal entry.
 
@@ -97,6 +99,7 @@ class Contabilizador:
 
         Args:
             transaccion: Economic transaction DTO
+            permitir_periodo_cerrado: only to regenerate an entry that already existed in that period
 
         Returns:
             Created AsientoContable instance
@@ -114,7 +117,8 @@ class Contabilizador:
 
                 # 1. Resolve period from transaction date
                 periodo = self._resolver_periodo(transaccion.fecha)
-                validar_periodo_abierto(periodo)
+                if not permitir_periodo_cerrado:
+                    validar_periodo_abierto(periodo)
 
                 # 3. Check idempotence: no entry exists for this source document
                 self._validar_no_existe(transaccion.documento_origen)
@@ -476,6 +480,8 @@ class Contabilizador:
                 linea.concepto, transaccion.tipo.value, linea.cuenta_hint, lado=linea.lado
             )
 
+            tercero = linea.tercero or transaccion.tercero
+
             # Build movement for principal line using lado to determine DEBE/HABER
             debe_principal = linea.monto if linea.lado == "DEBE" else Decimal("0")
             haber_principal = linea.monto if linea.lado == "HABER" else Decimal("0")
@@ -485,10 +491,8 @@ class Contabilizador:
                 descripcion=linea.concepto,
                 debe=debe_principal,
                 haber=haber_principal,
-                tercero_nit=transaccion.tercero.nit if transaccion.tercero else None,
-                tercero_razon_social=(
-                    transaccion.tercero.razon_social if transaccion.tercero else None
-                ),
+                tercero_nit=tercero.nit if tercero else None,
+                tercero_razon_social=tercero.razon_social if tercero else None,
                 centro_costo_id=linea.centro_costo_id,
                 # La base del IVA viaja en linea.subtotal cuando el extractor la conoce (factura AIU).
                 **_campos_estructurados(
@@ -513,10 +517,8 @@ class Contabilizador:
                     descripcion=f"{impuesto.tipo} ({impuesto.porcentaje}%)",
                     debe=debe_impuesto,
                     haber=haber_impuesto,
-                    tercero_nit=(transaccion.tercero.nit if transaccion.tercero else None),
-                    tercero_razon_social=(
-                        transaccion.tercero.razon_social if transaccion.tercero else None
-                    ),
+                    tercero_nit=tercero.nit if tercero else None,
+                    tercero_razon_social=tercero.razon_social if tercero else None,
                     centro_costo_id=linea.centro_costo_id,
                     **_campos_estructurados(impuesto.tipo, impuesto.valor, impuesto.base),
                 )

@@ -90,6 +90,15 @@
             <option value="false" {% if cuenta and not cuenta.activa %}selected{% endif %}>Inactiva</option>
           </select>
         </div>
+
+        <div class="col-md-6">
+          <label class="form-label fw-bold" for="select-exige-tercero">Tercero</label>
+          <select class="form-select" id="select-exige-tercero">
+            <option value="false" {% if not cuenta or not cuenta.exige_tercero %}selected{% endif %}>Opcional</option>
+            <option value="true" {% if cuenta and cuenta.exige_tercero %}selected{% endif %}>Obligatorio</option>
+          </select>
+          <small class="text-muted">Si es obligatorio, no se aprueba un asiento con una línea de esta cuenta sin NIT.</small>
+        </div>
       </div>
     </form>
   </div>
@@ -183,7 +192,8 @@
         tipo: document.getElementById('select-tipo').value,
         descripcion: document.getElementById('input-descripcion').value.trim(),
         cuenta_padre: document.getElementById('select-cuenta-padre').value || null,
-        activa: document.getElementById('select-activa').value === 'true'
+        activa: document.getElementById('select-activa').value === 'true',
+        exige_tercero: document.getElementById('select-exige-tercero').value === 'true'
       };
       
       if (!payload.codigo || !payload.nombre || !payload.tipo) {

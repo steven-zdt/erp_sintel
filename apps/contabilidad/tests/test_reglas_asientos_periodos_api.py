@@ -4,7 +4,7 @@ Regresiones del Lote 1 de plan_accion_logicanegocio.md (Contabilidad por API):
 - C-01: un PATCH que lleva el asiento a APROBADO exige la misma partida doble que `aprobar/`.
 - C-02: los movimientos de un asiento APROBADO no se crean, editan ni borran; los de un
   BORRADOR recalculan los totales del asiento.
-- C-03: un asiento APROBADO no se elimina (se reversa); uno en BORRADOR si.
+- C-03: sin reversos (decision del usuario 2026-11-27): un ADMIN elimina un asiento en cualquier estado.
 - C-04: cerrar un periodo por PATCH pasa por el checklist de `cerrar/` y registra quien cerro.
 - C-05: un periodo CERRADO solo admite cambiar sus observaciones.
 - El detalle del periodo no falla cuando ya tiene `cerrado_por` (Perfil sin get_full_name).
@@ -220,14 +220,14 @@ class TestMovimientosDeAsiento:
 @pytest.mark.django_db
 class TestEliminarAsiento:
     @pytest.mark.parametrize("estado", ["APROBADO", "CERRADO"])
-    def test_asiento_aprobado_o_cerrado_no_se_elimina(self, api_admin, cuentas, estado):
+    def test_asiento_aprobado_o_cerrado_se_elimina(self, api_admin, cuentas, estado):
         asiento = _asiento(cuentas, estado=estado)
 
         resp = api_admin.delete(f"{ASIENTOS}{asiento.uuid}/")
 
-        assert resp.status_code == 422, resp.content
-        assert AsientoContable.objects.filter(pk=asiento.pk).exists()
-        assert asiento.movimientos.count() == 2
+        assert resp.status_code == 204, resp.content
+        assert not AsientoContable.objects.filter(pk=asiento.pk).exists()
+        assert not MovimientoContable.objects.filter(asiento_id=asiento.pk).exists()
 
     def test_asiento_borrador_se_elimina(self, api_admin, cuentas):
         asiento = _asiento(cuentas)

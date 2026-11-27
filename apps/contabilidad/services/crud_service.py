@@ -39,8 +39,8 @@ class ContabilidadCRUDService:
             tipo_comprobante_ref_id=data.get("tipo_comprobante_id")
             or data.get("tipo_comprobante_ref_id")
             or data.get("tipo_comprobante_ref"),
-            numero_comprobante=data.get("numero_comprobante"),
             periodo_contable_id=data.get("periodo_contable_id"),
+            creado_por_id=data.get("creado_por_id"),
             documento_origen_app=data.get("documento_origen_app"),
             documento_origen_modelo=data.get("documento_origen_modelo"),
             documento_origen_id=data.get("documento_origen_id"),
@@ -109,7 +109,6 @@ class ContabilidadCRUDService:
             "estado",
             "tipo_comprobante",
             "tipo_comprobante_ref_id",
-            "numero_comprobante",
             "periodo_contable_id",
             "documento_origen_app",
             "documento_origen_modelo",
@@ -182,6 +181,8 @@ class ContabilidadCRUDService:
         asiento = AsientoContable.objects.create(
             tipo_comprobante_ref_id=data.get("tipo_comprobante_id"),
             periodo_contable_id=data.get("periodo_contable_id"),
+            numero_comprobante=data.get("numero_comprobante"),
+            creado_por_id=data.get("creado_por_id"),
             numero=data["numero"],
             fecha=data["fecha"],
             descripcion=data["descripcion"],

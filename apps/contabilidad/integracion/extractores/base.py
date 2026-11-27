@@ -143,6 +143,10 @@ class AbstractExtractor(ABC):
         con_corte._con_corte = True
         cls.extraer_pendientes = con_corte
 
+    # Al generar de nuevo un asiento, la fecha que ya tenia: la usan los extractores que, con el periodo del
+    # documento cerrado, fechan el asiento en un dia distinto al del documento.
+    fecha_previa: date | None = None
+
     def __init__(self):
         self.contabilizador = Contabilizador()
 

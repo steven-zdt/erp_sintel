@@ -306,8 +306,7 @@
       fecha: d.querySelector('#input-fecha')?.value || null,
       estado: d.querySelector('#select-estado')?.value || 'BORRADOR',
       descripcion: d.querySelector('#input-descripcion')?.value?.trim() || '',
-      tipo_comprobante_id: d.querySelector('#select-tipo-comprobante')?.value || null,
-      numero_comprobante: d.querySelector('#input-numero-comprobante')?.value?.trim() || null
+      tipo_comprobante_id: d.querySelector('#select-tipo-comprobante')?.value || null
     };
 
     // Recoleccionar movimientos
@@ -427,6 +426,36 @@
       }
     }
   }
+
+  /**
+   * Borra el asiento y lo genera de nuevo desde su documento (solo ADMIN, desde el detalle)
+   */
+  async function handleRecrear(boton) {
+    if (!w.AsientoAPI || boton.disabled) return;
+    const aviso = d.getElementById('ctb-rec-error');
+    aviso.classList.add('d-none');
+    boton.disabled = true;
+    try {
+      const nuevo = await w.AsientoAPI.recrear(boton.dataset.uuid);
+      w.bootstrap?.Offcanvas.getInstance(d.getElementById('offcanvas-asiento-detalle'))?.hide();
+      if (w.AsientoList && typeof w.AsientoList.reload === 'function') {
+        w.AsientoList.reload();
+      }
+      w.SintelFeedback?.success(`Asiento generado de nuevo: ${nuevo.numero}`);
+    } catch (error) {
+      console.error(MOD, 'Error generando el asiento de nuevo:', error);
+      boton.disabled = false;
+      const datos = error.data || {};
+      const detalle = datos.asiento || datos.tercero_nit || datos.message || datos.detail || error.message;
+      aviso.textContent = [].concat(detalle).join(' ');
+      aviso.classList.remove('d-none');
+    }
+  }
+
+  d.addEventListener('click', (ev) => {
+    const boton = ev.target.closest('#ctb-rec-confirmar');
+    if (boton) handleRecrear(boton);
+  });
 
   /**
    * Maneja la eliminación de un asiento

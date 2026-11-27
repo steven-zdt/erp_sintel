@@ -27,12 +27,16 @@ from apps.contabilidad.models import (
     CuentaContable,
     MovimientoContable,
     PeriodoContable,
+    Retencion,
     TipoComprobante,
 )
 from apps.contabilidad.services.crud_service import ContabilidadCRUDService
 from apps.contabilidad.services.selectors import verificar_periodo_cerrado
 
 logger = logging.getLogger(__name__)
+
+CODIGO_COMPROBANTE_DIARIO = "CD"  # consecutivo de los asientos sin tipo de comprobante declarado
+MOTIVO_ELIMINADO = "eliminado por un usuario"
 
 
 class ContabilidadBusinessService:
@@ -269,8 +273,14 @@ class ContabilidadBusinessService:
     # ============================================================================
 
     @transaction.atomic
-    def crear_asiento(self, payload: dict[str, Any]) -> dict[str, Any]:
+    def crear_asiento(self, payload: dict[str, Any], creado_por: Any = None) -> dict[str, Any]:
         """Orquesta la creación de un asiento con validaciones de negocio."""
+        payload = payload.copy()  # request.data de un formulario llega inmutable
+        if payload.get("numero_comprobante"):
+            raise ValidationError(
+                {"numero_comprobante": "Lo asigna el sistema al aprobar el asiento."}
+            )
+        payload["creado_por_id"] = getattr(creado_por, "id", None)  # no lo decide el cliente
         movimientos = payload.get("movimientos", [])
         estado = payload.get("estado", "BORRADOR")
         self._validar_estado(estado)
@@ -286,6 +296,8 @@ class ContabilidadBusinessService:
 
         # 2. Persistencia vía CRUD
         asiento = self.crud.crear_asiento(payload, movimientos)
+        if asiento.estado == "APROBADO":
+            self._registrar_aprobacion(asiento)
 
         return {"id": asiento.id, "uuid": str(asiento.uuid), "status": "success"}
 
@@ -312,10 +324,11 @@ class ContabilidadBusinessService:
             "documento_origen_modelo",
             "documento_origen_id",
             "documento_origen_numero",
+            "numero_comprobante",
         ):
             if campo in payload and str(payload[campo] or "") != str(getattr(asiento, campo) or ""):
                 raise ValidationError(
-                    {campo: "No se puede modificar: lo fija el origen del asiento."}
+                    {campo: "No se puede modificar: lo fija el sistema o el origen del asiento."}
                 )
 
         # 2. Periodo abierto para la fecha que quedaria (la nueva o la guardada)
@@ -336,6 +349,8 @@ class ContabilidadBusinessService:
 
         # 4. Persistencia vía CRUD
         asiento = self.crud.actualizar_asiento(asiento_id, payload, payload.get("movimientos"))
+        if asiento.estado == "APROBADO":
+            self._registrar_aprobacion(asiento)
 
         return {"id": asiento.id, "uuid": str(asiento.uuid), "status": "updated"}
 
@@ -356,24 +371,102 @@ class ContabilidadBusinessService:
         return asiento
 
     def _exigir_asiento_borrador(self, asiento: AsientoContable, accion: str) -> None:
-        """Un asiento aprobado/cerrado es inmutable (sus movimientos tambien); se reversa."""
+        """Un asiento aprobado/cerrado no se edita (sus movimientos tampoco): se genera de nuevo."""
         if asiento.estado != "BORRADOR":
             raise ValidationError(
                 {
                     "estado": f"No se puede {accion} un asiento en estado {asiento.estado}: "
-                    "solo los asientos en BORRADOR admiten cambios (reverselo si fue un error)."
+                    "solo los asientos en BORRADOR admiten cambios (elimínelo o genérelo de nuevo)."
                 }
             )
         self._validar_periodo(asiento.fecha)
 
     @transaction.atomic
     def eliminar_asiento(self, asiento_id: int) -> dict[str, Any]:
-        """Elimina un asiento en BORRADOR (movimientos por CASCADE). Un asiento aprobado o
-        cerrado es evidencia contable: no se borra, se reversa."""
+        """
+        Elimina un asiento en cualquier estado: con el ERP en desarrollo se corrige borrando y generando de
+        nuevo, sin reversos (decision del usuario 2026-11-27). Si viene de un documento se van tambien los que
+        dependen de el; en un periodo cerrado queda anotado en el periodo.
+        """
         asiento = AsientoContable.objects.select_for_update().get(id=asiento_id)
-        self._exigir_asiento_borrador(asiento, "eliminar")
-        self.crud.eliminar_asiento(asiento_id)
+        if asiento.documento_origen_id:
+            self.eliminar_asientos_de_origen(
+                asiento.documento_origen_app,
+                asiento.documento_origen_modelo,
+                asiento.documento_origen_id,
+                MOTIVO_ELIMINADO,
+            )
+        else:
+            self._borrar_asientos([asiento], MOTIVO_ELIMINADO)
         return {"status": "deleted"}
+
+    @transaction.atomic
+    def recrear_asiento(self, asiento_id: int, usuario: Any = None) -> dict[str, Any]:
+        """
+        Borra el asiento de un documento (y los que dependen de el) y lo genera de nuevo desde cero con los
+        datos y las reglas de hoy. Conserva el consecutivo y el estado, tambien en un periodo cerrado (queda
+        anotado). Si no se puede generar, no se borra nada.
+        """
+        from apps.contabilidad.integracion.contabilizador import Contabilizador
+        from apps.contabilidad.integracion.excepciones import ContabilidadError
+
+        anterior = AsientoContable.objects.select_for_update().get(id=asiento_id)
+        if not anterior.documento_origen_id:
+            raise ValidationError(
+                {"asiento": "No viene de un documento: elimínelo y regístrelo de nuevo."}
+            )
+        origen = (
+            anterior.documento_origen_app,
+            anterior.documento_origen_modelo,
+            anterior.documento_origen_id,
+        )
+        estado_anterior, fecha_anterior = anterior.estado, anterior.fecha
+        tipo_id, consecutivo = anterior.tipo_comprobante_ref_id, anterior.numero_comprobante
+
+        self.eliminar_asientos_de_origen(*origen, "se genera de nuevo")
+        dto = self._transaccion_del_documento(*origen, fecha_previa=fecha_anterior)
+        if dto is None:
+            raise ValidationError(
+                {
+                    "asiento": "Hoy no se genera ningún asiento para este documento (anulado, anterior al "
+                    "corte, marcado para no contabilizar o pendiente de revisión). No se eliminó nada."
+                }
+            )
+        try:
+            nuevo = Contabilizador().contabilizar(dto, permitir_periodo_cerrado=True)
+        except (ContabilidadError, ValueError) as exc:
+            raise ValidationError(
+                {"asiento": f"No se pudo generar de nuevo: {exc}. No se eliminó nada."}
+            ) from exc
+
+        if origen[:2] == ("contabilidad", "Retencion"):
+            Retencion.objects.filter(id=origen[2], asiento_contable__isnull=True).update(
+                asiento_contable=nuevo
+            )
+        nuevo.creado_por = usuario
+        if consecutivo:
+            nuevo.tipo_comprobante_ref_id, nuevo.numero_comprobante = tipo_id, consecutivo
+        nuevo.save(update_fields=["creado_por", "tipo_comprobante_ref", "numero_comprobante"])
+        if estado_anterior != "BORRADOR":
+            self._validar_cuadratura(self._movimientos_guardados(nuevo), "APROBADO")
+            self._marcar_aprobado(nuevo, nuevo.periodo_contable, usuario)
+            if estado_anterior == "CERRADO":
+                AsientoContable.objects.filter(id=nuevo.id).update(estado=estado_anterior)
+        return {"id": nuevo.id, "uuid": str(nuevo.uuid), "numero": nuevo.numero}
+
+    @staticmethod
+    def _transaccion_del_documento(app: str, modelo: str, pk: int, fecha_previa=None):
+        """Lo que el extractor correspondiente emite hoy para ese documento (None si no emite nada)."""
+        from apps.contabilidad.integracion.extractores import extractores_disponibles
+
+        for clase in extractores_disponibles().values():
+            extractor = clase()
+            extractor.fecha_previa = fecha_previa
+            for dto in extractor.extraer_pendientes_contabilizables():
+                origen = dto.documento_origen
+                if (origen.app_label, origen.modelo, origen.id) == (app, modelo, pk):
+                    return dto
+        return None
 
     def marcar_aprobador(self, asiento_id: int, perfil: Any) -> None:
         """Deja quien aprobo un asiento que quedo APROBADO sin pasar por `aprobar/` (creado o editado ya
@@ -397,6 +490,11 @@ class ContabilidadBusinessService:
         periodo = self._periodo_de(asiento.fecha)
         self._validar_pertenece_a_su_periodo(asiento)
 
+        self._marcar_aprobado(asiento, periodo, aprobado_por)
+
+        return {"id": asiento.id, "estado": "APROBADO"}
+
+    def _marcar_aprobado(self, asiento: AsientoContable, periodo: Any, aprobado_por: Any) -> None:
         asiento.estado = "APROBADO"
         asiento.aprobado_por = aprobado_por
         if asiento.periodo_contable_id is None:
@@ -404,8 +502,52 @@ class ContabilidadBusinessService:
         # save() agrega fecha_aprobacion
         asiento.save(update_fields=["estado", "aprobado_por", "periodo_contable"])
         self._recalcular_totales(asiento)
+        self._registrar_aprobacion(asiento)
 
-        return {"id": asiento.id, "estado": "APROBADO"}
+    # ------------------------------------------------------------------
+    # Reglas que se aplican a todo asiento que queda APROBADO
+    # ------------------------------------------------------------------
+
+    def _registrar_aprobacion(self, asiento: AsientoContable) -> None:
+        """Exige tercero donde la cuenta lo pide y asigna el consecutivo. Quien la llama esta dentro de una
+        transaccion: si falla, el asiento no queda aprobado ni se consume el numero."""
+        self._validar_terceros(asiento)
+        self._numerar_comprobante(asiento)
+
+    @staticmethod
+    def _validar_terceros(asiento: AsientoContable) -> None:
+        exigen = set(
+            CuentaContable.objects.filter(exige_tercero=True).values_list("codigo", flat=True)
+        )
+        if not exigen:
+            return
+        sin_tercero = set()
+        for m in asiento.movimientos.select_related("cuenta"):
+            codigo = m.cuenta_codigo or (m.cuenta.codigo if m.cuenta else "")
+            if codigo in exigen and not (m.tercero_nit or "").strip():
+                sin_tercero.add(codigo)
+        if sin_tercero:
+            raise ValidationError(
+                {
+                    "tercero_nit": "Falta el NIT del tercero en las lineas de las cuentas "
+                    f"{', '.join(sorted(sin_tercero))}."
+                }
+            )
+
+    @staticmethod
+    def _numerar_comprobante(asiento: AsientoContable) -> None:
+        """Consecutivo del comprobante, una sola vez. Sin tipo declarado va como Comprobante de Diario."""
+        if asiento.numero_comprobante:
+            return
+        tipo = asiento.tipo_comprobante_ref
+        if tipo is None:
+            tipo, _ = TipoComprobante.objects.get_or_create(
+                codigo=CODIGO_COMPROBANTE_DIARIO,
+                defaults={"nombre": "Comprobante de Diario", "prefijo": "CD-"},
+            )
+            asiento.tipo_comprobante_ref = tipo
+        asiento.numero_comprobante = tipo.obtener_siguiente_numero()
+        asiento.save(update_fields=["tipo_comprobante_ref", "numero_comprobante"])
 
     @staticmethod
     def _validar_pertenece_a_su_periodo(asiento: AsientoContable) -> None:
@@ -884,23 +1026,37 @@ class ContabilidadBusinessService:
     # FLUJO MANUAL ON-DEMAND (contabilizacion desde la UI)
     # ============================================================================
 
-    @staticmethod
+    @classmethod
     @transaction.atomic
-    def eliminar_asientos_de_origen(app: str, modelo: str, pk: int, motivo: str) -> list:
-        """Elimina los asientos de un documento que deja de existir, sin crear reversos.
+    def eliminar_asientos_de_origen(cls, app: str, modelo: str, pk: int, motivo: str) -> list:
+        """Elimina los asientos de un documento, y los que dependen de ellos, sin crear reversos.
 
-        Decision del usuario 2026-11-23: en nomina no hay reversos, el asiento se elimina y se crea de
-        nuevo si hace falta. Tambien en un periodo cerrado: queda anotado en el periodo. Devuelve los
-        objetos eliminados para que quien llama guarde su copia.
+        Decision del usuario 2026-11-23 (nomina), extendida a todo el libro el 2026-11-27: el asiento se
+        elimina y se crea de nuevo si hace falta. Tambien en un periodo cerrado: queda anotado en el
+        periodo. Devuelve los objetos eliminados para que quien llama guarde su copia.
         """
-        from django.db.models import Q
-
-        from apps.contabilidad.models import PeriodoContable
-
         propios = Q(
             documento_origen_app=app, documento_origen_modelo=modelo, documento_origen_id=pk
         )
-        asientos = list(AsientoContable.objects.select_for_update().filter(propios))
+        if (app, modelo) == ("facturas", "Factura"):
+            # Los ajustes por retenciones registradas despues de causar la venta cuelgan de este asiento:
+            # al generarlo de nuevo ya las trae, asi que dejarlos las contaria dos veces.
+            propios |= Q(
+                documento_origen_app="contabilidad",
+                documento_origen_modelo="Retencion",
+                documento_origen_id__in=Retencion.objects.filter(
+                    documento_origen_app=app,
+                    documento_origen_modelo=modelo,
+                    documento_origen_id=pk,
+                ).values("pk"),
+            )
+        return cls._borrar_asientos(
+            list(AsientoContable.objects.select_for_update().filter(propios)), motivo
+        )
+
+    @staticmethod
+    def _borrar_asientos(asientos: list, motivo: str) -> list:
+        """Borra los asientos con sus movimientos e impuestos (las retenciones quedan sin enlace)."""
         eliminados: list = []
         for asiento in asientos:
             eliminados += [asiento, *asiento.movimientos.all(), *asiento.impuestos_documento.all()]
@@ -954,7 +1110,7 @@ class ContabilidadBusinessService:
         return borrados
 
     @transaction.atomic
-    def contabilizar_documento_manual(self, dto) -> dict[str, Any]:
+    def contabilizar_documento_manual(self, dto, creado_por: Any = None) -> dict[str, Any]:
         """
         Genera un AsientoContable APROBADO a partir de un documento pendiente
         con las cuentas PUC asignadas manualmente por el usuario.
@@ -1077,6 +1233,8 @@ class ContabilidadBusinessService:
         asiento = self.crud.crear_asiento_manual(
             data={
                 "numero": numero,
+                "numero_comprobante": numero,
+                "creado_por_id": getattr(creado_por, "id", None),
                 "tipo_comprobante_id": tipo_comprobante.id,
                 "periodo_contable_id": periodo.id,
                 "fecha": dto.fecha,
@@ -1089,6 +1247,7 @@ class ContabilidadBusinessService:
             },
             movimientos=movimientos,
         )
+        self._registrar_aprobacion(asiento)
         return {"id": asiento.id, "uuid": str(asiento.uuid), "numero": asiento.numero}
 
     # ============================================================================
@@ -1216,6 +1375,7 @@ class ContabilidadBusinessService:
         tipo_transaccion_override: str | None = None,
         tipo_comprobante_id: int | None = None,
         periodo_uuid: str | None = None,
+        creado_por: Any = None,
     ) -> dict[str, Any]:
         """
         Motor de Plantillas Contables (Fase 3).
@@ -1302,6 +1462,8 @@ class ContabilidadBusinessService:
         asiento = self.crud.crear_asiento_manual(
             data={
                 "numero": numero,
+                "numero_comprobante": numero if tipo_comp_id_resolved else None,
+                "creado_por_id": getattr(creado_por, "id", None),
                 "fecha": dto.fecha,
                 "descripcion": dto.descripcion,
                 "estado": "APROBADO",
@@ -1314,6 +1476,8 @@ class ContabilidadBusinessService:
             },
             movimientos=movimientos,
         )
+
+        self._registrar_aprobacion(asiento)
 
         # 9. Persistir ImpuestoDocumento (trazabilidad fiscal)
         self._persistir_impuestos_documento(asiento, dto)

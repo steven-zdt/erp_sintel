@@ -28,7 +28,7 @@ class CuentaContableAdmin(admin.ModelAdmin):
     fieldsets = (
         ("Información Básica", {"fields": ("codigo", "nombre", "tipo", "nivel", "descripcion")}),
         ("Relaciones", {"fields": ("cuenta_padre", "catalogo_referencia")}),
-        ("Estado", {"fields": ("activa",)}),
+        ("Estado", {"fields": ("activa", "exige_tercero")}),
         ("Metadatos", {"fields": ("created_at",), "classes": ("collapse",)}),
     )
     readonly_fields = ["created_at"]
@@ -120,6 +120,7 @@ class AsientoContableAdmin(SoloLecturaMixin, admin.ModelAdmin):
                     "documento_origen_numero",
                     "aprobado_por",
                     "fecha_aprobacion",
+                    "creado_por",
                 )
             },
         ),

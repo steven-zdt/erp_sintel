@@ -68,6 +68,13 @@
         </div>
       </div>
       
+      <div class="col-md-6">
+        <label class="form-label small fw-bold text-muted">Tercero</label>
+        <div class="form-control-plaintext bg-light p-2 rounded">
+          {% if cuenta.exige_tercero %}Obligatorio{% else %}Opcional{% endif %}
+        </div>
+      </div>
+
       {# ⚠️ NORMATIVA: Campo nivel agregado para validación de nivel 6 #}
       {% if cuenta.nivel %}
       <div class="col-md-6">

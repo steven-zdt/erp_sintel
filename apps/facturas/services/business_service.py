@@ -297,7 +297,7 @@ class FacturaBusinessService:
                 {
                     "asiento": (
                         "La nota credito ya fue contabilizada: no se puede eliminar. "
-                        "Reverse el asiento en Contabilidad."
+                        "Elimine el asiento en Contabilidad."
                     )
                 }
             )

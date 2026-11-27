@@ -51,7 +51,7 @@
 
       {# ⚠️ NORMATIVA: Campos de comprobante para trazabilidad #}
       {% if asiento.tipo_comprobante or asiento.numero_comprobante %}
-      <div class="col-12 mt-3"><h6 class="text-primary border-bottom pb-2 small fw-bold">Comprobante de origen</h6></div>
+      <div class="col-12 mt-3"><h6 class="text-primary border-bottom pb-2 small fw-bold">Comprobante</h6></div>
       
       {% if asiento.tipo_comprobante %}
       <div class="col-md-6">
@@ -180,6 +180,29 @@
       </div>
       {% endif %}
       
+      <div class="col-12 mt-3"><h6 class="text-primary border-bottom pb-2 small fw-bold">Trazabilidad</h6></div>
+      <div class="col-md-6">
+        <label class="form-label small fw-bold text-muted">Creado por</label>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.creado_por_nombre|default:'Sin registro (integración automática o histórico)' }}</div>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-bold text-muted">Aprobado por</label>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.aprobado_por_nombre|default:'---' }}</div>
+      </div>
+      {% if asiento.tiene_documento and request.user.rol == "ADMIN" %}
+      <div class="col-12" id="ctb-rec-panel">
+        <details class="border rounded p-3">
+          <summary class="fw-bold">Generar de nuevo desde el documento</summary>
+          <p class="small text-muted mt-2 mb-3">
+            Se borra este asiento y los que dependen de él, y se crea otro desde cero con los datos y las reglas de
+            hoy. Conserva el consecutivo y el estado. Los cambios hechos a mano en sus líneas se pierden.
+          </p>
+          <div class="alert alert-danger d-none py-2" id="ctb-rec-error" role="alert"></div>
+          <button type="button" class="btn btn-primary btn-sm" id="ctb-rec-confirmar" data-uuid="{{ asiento.uuid }}">Borrar y generar de nuevo</button>
+        </details>
+      </div>
+      {% endif %}
+
       {% if asiento.created_at %}
       <div class="col-12">
         <label class="form-label small fw-bold text-muted">Fecha de Creación</label>

@@ -145,7 +145,7 @@ class AplicacionDianService:
         ).exists():
             raise _error(
                 "contabilidad",
-                "La factura ya tiene asiento contable: corregirla lo dejaria desfasado. Reversa el asiento "
+                "La factura ya tiene asiento contable: corregirla lo dejaria desfasado. Elimine el asiento "
                 "primero.",
             )
 

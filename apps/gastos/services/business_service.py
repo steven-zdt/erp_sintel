@@ -107,7 +107,7 @@ class GastoBusinessService:
                     {
                         "detail": (
                             f"No se puede anular: el gasto ya esta contabilizado en el asiento "
-                            f"{asiento.numero}. Reverse ese asiento primero."
+                            f"{asiento.numero}. Elimine ese asiento primero."
                         )
                     },
                     400,
@@ -194,7 +194,7 @@ class GastoBusinessService:
                     False,
                     {
                         "detail": "El gasto ya fue contabilizado: no se puede eliminar. "
-                        "Reverse el asiento en Contabilidad."
+                        "Elimine el asiento en Contabilidad."
                     },
                     400,
                 )

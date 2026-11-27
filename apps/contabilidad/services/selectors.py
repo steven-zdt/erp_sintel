@@ -49,6 +49,7 @@ CUENTA_DETAIL_FIELDS = (
     "cuenta_padre",
     "activa",
     "nivel",
+    "exige_tercero",
     "created_at",
 )
 
@@ -79,6 +80,12 @@ ASIENTO_DETAIL_FIELDS = (
     "fecha_aprobacion",
     "created_at",
     "updated_at",
+)
+
+# Lo que el detalle muestra ademas, siempre de solo lectura.
+ASIENTO_TRAZA_FIELDS = (
+    "creado_por",
+    "documento_origen_id",
 )
 
 PERIODO_LIST_FIELDS = (
@@ -445,7 +452,7 @@ class AsientoContableSelector:
     @staticmethod
     def get_qs_detail():
         qs = AsientoContable.objects.prefetch_related("movimientos", "movimientos__cuenta").only(
-            *ASIENTO_DETAIL_FIELDS
+            *ASIENTO_DETAIL_FIELDS, *ASIENTO_TRAZA_FIELDS
         )
         return qs
 

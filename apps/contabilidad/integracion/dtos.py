@@ -96,6 +96,7 @@ class LineaTransaccion:
     cuenta_hint: str | None = None  # Override default PUC account (advanced)
     subtotal: Decimal = Decimal("0.00")
     total: Decimal = Decimal("0.00")
+    tercero: TerceroSnapshot | None = None  # solo si difiere del de la transaccion (nomina)
 
 
 @dataclass(frozen=True)

@@ -179,6 +179,15 @@ class CuentaContable(BaseModel):
         help_text=_("Indica si la cuenta está habilitada para registros"),
     )
 
+    exige_tercero = models.BooleanField(
+        default=False,
+        db_default=False,
+        verbose_name=_("Exige Tercero"),
+        help_text=_(
+            "Un asiento no se aprueba si una linea de esta cuenta no indica el NIT del tercero"
+        ),
+    )
+
     class Meta(BaseModel.Meta):
         verbose_name = _("Cuenta Contable")
         verbose_name_plural = _("Cuentas Contables")
@@ -303,7 +312,7 @@ class AsientoContable(BaseModel):
         blank=True,
         null=True,
         verbose_name=_("Número de Comprobante"),
-        help_text=_("Número del comprobante que originó el asiento"),
+        help_text=_("Consecutivo que el sistema asigna al aprobar el asiento"),
     )
 
     # v3.0: Trazabilidad a documento origen (idempotencia)
@@ -360,6 +369,16 @@ class AsientoContable(BaseModel):
     )
     fecha_aprobacion = models.DateTimeField(
         blank=True, null=True, verbose_name=_("Fecha de Aprobacion")
+    )
+    # Autoria (auditoria contabilidad CTB-06, 2026-11-27).
+    creado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        blank=True,
+        null=True,
+        related_name="asientos_creados",
+        verbose_name=_("Creado Por"),
+        help_text=_("Vacio en los generados por la integracion automatica y en el historico"),
     )
     periodo_contable = models.ForeignKey(
         "PeriodoContable",

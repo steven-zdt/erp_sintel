@@ -77,7 +77,7 @@ class ExtractorPrestamosRecibidos(AbstractExtractor):
         monto = a.monto_aplicado.quantize(Decimal("0.01"))
         return TransaccionEconomica(
             tipo=TipoTransaccion.PRESTAMO_RECIBIDO,
-            fecha=_fecha_contable(a.transaccion.fecha),
+            fecha=_fecha_contable(a.transaccion.fecha, self.fecha_previa),
             descripcion=(
                 f"Prestamo de {socio.razon_social} a la empresa "
                 f"(extracto {a.transaccion.fecha:%d/%m/%Y}, {cxp.numero_factura})"

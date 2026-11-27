@@ -481,8 +481,44 @@ def run(ctx):
     chk("asiento APROBADO", Asiento.get(uuid=ua).estado == "APROBADO")
     r = api("PATCH", f"{ASIENTOS}{ua}/", admin, json={"descripcion": "x"})
     chk("PATCH asiento APROBADO -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
-    r = api("DELETE", f"{ASIENTOS}{ua}/", admin)
-    chk("DELETE asiento APROBADO -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
+    chk("aprobar asigna consecutivo", bool(Asiento.get(uuid=ua).numero_comprobante))
+    # sin reversos: se corrige borrando y generando de nuevo (se prueba sobre un segundo asiento)
+    r = api(
+        "POST",
+        ASIENTOS,
+        admin,
+        json={
+            "fecha": hoy,
+            "descripcion": f"{TAG} asiento para eliminar",
+            "movimientos": [mov("970001", "5", "0"), mov("970002", "0", "5")],
+        },
+    )
+    chk("crear asiento a eliminar -> 201", r.status_code == 201, r.text[:250])
+    ub = _json(r).get("uuid")
+    if ub:
+        uno = f"{ASIENTOS}{ub}/"
+        chk("aprobar el segundo -> 200", api("POST", f"{uno}aprobar/", admin).status_code == 200)
+        chk("VISOR recrear -> 403", api("POST", f"{uno}recrear/", visor).status_code == 403)
+        r = api("POST", f"{uno}recrear/", ctx.operador)
+        chk("OPERADOR recrear -> 403", r.status_code == 403, f"{r.status_code}")
+        r = api("POST", f"{uno}recrear/", admin)
+        chk(
+            "recrear asiento sin documento -> 422",
+            r.status_code == 422,
+            f"{r.status_code} {r.text[:150]}",
+        )
+        chk("recrear fallido no borra", Asiento.filter(uuid=ub).exists())
+        chk("VISOR eliminar APROBADO -> 403", api("DELETE", uno, visor).status_code == 403)
+        chk(
+            "OPERADOR eliminar APROBADO -> 403", api("DELETE", uno, ctx.operador).status_code == 403
+        )
+        r = api("DELETE", uno, admin)
+        chk(
+            "ADMIN eliminar APROBADO -> 204",
+            r.status_code == 204,
+            f"{r.status_code} {r.text[:150]}",
+        )
+        chk("el asiento eliminado no existe", not Asiento.filter(uuid=ub).exists())
     # reportes
     for sufijo in (
         "reporte/",
