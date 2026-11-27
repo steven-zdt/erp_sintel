@@ -23,8 +23,9 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from django.db.models import Max, Sum
+from django.db.models import Max, Q, Sum
 
+from apps.contabilidad.cierre import sin_cierre
 from apps.contabilidad.models import CuentaContable, MovimientoContable, PeriodoContable
 
 RUTA_PRESENTADOS = Path(__file__).resolve().parents[1] / "data" / "eeff_presentados.json"
@@ -290,13 +291,16 @@ def _clave_para(codigo: str, prefijos, por_clase) -> tuple[str | None, bool]:
 # --------------------------------------------------------------------------------------------------------------------
 # Lectura de saldos
 # --------------------------------------------------------------------------------------------------------------------
-def _saldos(hasta: date, desde: date | None = None) -> dict[str, tuple[Decimal, Decimal]]:
-    """{codigo: (debe, haber)} de asientos APROBADOS en [desde, hasta]. Sin `desde`, todo lo anterior a `hasta`."""
+def _saldos(
+    hasta: date, desde: date | None = None, excluir: Q | None = None
+) -> dict[str, tuple[Decimal, Decimal]]:
+    """{codigo: (debe, haber)} de asientos APROBADOS en [desde, hasta]. Sin `desde`, todo lo anterior a `hasta`.
+    `excluir` es el filtro del cierre anual (`sin_cierre`)."""
     filtro = {"asiento__estado": APROBADO, "asiento__fecha__lte": hasta}
     if desde is not None:
         filtro["asiento__fecha__gte"] = desde
     filas = (
-        MovimientoContable.objects.filter(**filtro)
+        MovimientoContable.objects.filter(excluir or Q(), **filtro)
         .values("cuenta_codigo", "cuenta__codigo")
         .annotate(debe=Sum("debe"), haber=Sum("haber"))
     )
@@ -452,7 +456,9 @@ def _saldos_esf(
     Con `ajustes_apertura_de` se suman los asientos "Ajuste de apertura" de ese dia (el primer dia del periodo
     siguiente): el saldo inicial queda ya corregido.
     """
-    todo = _saldos(corte)
+    # El cierre del propio año no cambia el balance: el resultado ya se presenta en patrimonio, y asi se separa
+    # igual de las ganancias acumuladas antes y despues de cerrar. Los de años anteriores si cuentan.
+    todo = _saldos(corte, excluir=sin_cierre(corte.year))
     if ajustes_apertura_de is not None:
         for codigo, (debe, haber) in _saldos_ajustes_apertura(ajustes_apertura_de).items():
             d0, h0 = todo.get(codigo, (CERO, CERO))
@@ -841,7 +847,7 @@ def situacion_financiera(
 # Estado de Resultados
 # --------------------------------------------------------------------------------------------------------------------
 def _valores_er(desde: date, hasta: date):
-    saldos = _saldos(hasta, desde)
+    saldos = _saldos(hasta, desde, excluir=sin_cierre())
     natur = {r[0]: r[3] for r in RUBROS_ER}
     valores: dict[str, Decimal] = defaultdict(lambda: CERO)
     cuentas: dict[str, list[tuple[str, Decimal]]] = defaultdict(list)
@@ -1152,7 +1158,7 @@ def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal
         # Sin balance al inicio o al final (ni en el libro ni presentado) el flujo no es representativo.
         fuente = SIN_BALANCE_INICIAL
     no_monetarios = depreciacion_ppe = CERO
-    for codigo, (debe, haber) in _saldos(fin, inicio).items():
+    for codigo, (debe, haber) in _saldos(fin, inicio, excluir=sin_cierre()).items():
         if codigo.startswith(NO_MONETARIOS_PREFIJOS):
             no_monetarios += debe - haber
         if codigo.startswith(DEPRECIACION_PPE_PREFIJOS):

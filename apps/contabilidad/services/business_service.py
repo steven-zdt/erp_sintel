@@ -21,6 +21,8 @@ from django.db.models import F, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.contabilidad.cierre import es_cierre
+from apps.contabilidad.guarda import periodo_cerrado_autorizado
 from apps.contabilidad.models import (
     AsientoContable,
     CatalogoMaestroNIIF,
@@ -30,6 +32,8 @@ from apps.contabilidad.models import (
     Retencion,
     TipoComprobante,
 )
+from apps.contabilidad.services import periodo_service
+from apps.contabilidad.services.cierre_anual_service import CierreAnualService
 from apps.contabilidad.services.crud_service import ContabilidadCRUDService
 from apps.contabilidad.services.selectors import verificar_periodo_cerrado
 
@@ -382,7 +386,7 @@ class ContabilidadBusinessService:
         self._validar_periodo(asiento.fecha)
 
     @transaction.atomic
-    def eliminar_asiento(self, asiento_id: int) -> dict[str, Any]:
+    def eliminar_asiento(self, asiento_id: int, usuario: Any = None) -> dict[str, Any]:
         """
         Elimina un asiento en cualquier estado: con el ERP en desarrollo se corrige borrando y generando de
         nuevo, sin reversos (decision del usuario 2026-11-27). Si viene de un documento se van tambien los que
@@ -395,9 +399,10 @@ class ContabilidadBusinessService:
                 asiento.documento_origen_modelo,
                 asiento.documento_origen_id,
                 MOTIVO_ELIMINADO,
+                usuario,
             )
         else:
-            self._borrar_asientos([asiento], MOTIVO_ELIMINADO)
+            self._actualizar_cierres(self._borrar_asientos([asiento], MOTIVO_ELIMINADO))
         return {"status": "deleted"}
 
     @transaction.atomic
@@ -415,6 +420,9 @@ class ContabilidadBusinessService:
             raise ValidationError(
                 {"asiento": "No viene de un documento: elimínelo y regístrelo de nuevo."}
             )
+        if es_cierre(anterior):
+            nuevo = CierreAnualService.regenerar(anterior, usuario)
+            return {"id": nuevo.id, "uuid": str(nuevo.uuid), "numero": nuevo.numero}
         origen = (
             anterior.documento_origen_app,
             anterior.documento_origen_modelo,
@@ -423,35 +431,38 @@ class ContabilidadBusinessService:
         estado_anterior, fecha_anterior = anterior.estado, anterior.fecha
         tipo_id, consecutivo = anterior.tipo_comprobante_ref_id, anterior.numero_comprobante
 
-        self.eliminar_asientos_de_origen(*origen, "se genera de nuevo")
-        dto = self._transaccion_del_documento(*origen, fecha_previa=fecha_anterior)
-        if dto is None:
-            raise ValidationError(
-                {
-                    "asiento": "Hoy no se genera ningún asiento para este documento (anulado, anterior al "
-                    "corte, marcado para no contabilizar o pendiente de revisión). No se eliminó nada."
-                }
-            )
-        try:
-            nuevo = Contabilizador().contabilizar(dto, permitir_periodo_cerrado=True)
-        except (ContabilidadError, ValueError) as exc:
-            raise ValidationError(
-                {"asiento": f"No se pudo generar de nuevo: {exc}. No se eliminó nada."}
-            ) from exc
+        # Tambien en un periodo cerrado (queda anotado). Si algo falla, la transaccion lo deshace todo.
+        with periodo_cerrado_autorizado():
+            borrados = self._eliminar_de_origen(*origen, "se genera de nuevo")
+            dto = self._transaccion_del_documento(*origen, fecha_previa=fecha_anterior)
+            if dto is None:
+                raise ValidationError(
+                    {
+                        "asiento": "Hoy no se genera ningún asiento para este documento (anulado, anterior al "
+                        "corte, marcado para no contabilizar o pendiente de revisión). No se eliminó nada."
+                    }
+                )
+            try:
+                nuevo = Contabilizador().contabilizar(dto, permitir_periodo_cerrado=True)
+            except (ContabilidadError, ValueError) as exc:
+                raise ValidationError(
+                    {"asiento": f"No se pudo generar de nuevo: {exc}. No se eliminó nada."}
+                ) from exc
 
-        if origen[:2] == ("contabilidad", "Retencion"):
-            Retencion.objects.filter(id=origen[2], asiento_contable__isnull=True).update(
-                asiento_contable=nuevo
-            )
-        nuevo.creado_por = usuario
-        if consecutivo:
-            nuevo.tipo_comprobante_ref_id, nuevo.numero_comprobante = tipo_id, consecutivo
-        nuevo.save(update_fields=["creado_por", "tipo_comprobante_ref", "numero_comprobante"])
-        if estado_anterior != "BORRADOR":
-            self._validar_cuadratura(self._movimientos_guardados(nuevo), "APROBADO")
-            self._marcar_aprobado(nuevo, nuevo.periodo_contable, usuario)
-            if estado_anterior == "CERRADO":
-                AsientoContable.objects.filter(id=nuevo.id).update(estado=estado_anterior)
+            if origen[:2] == ("contabilidad", "Retencion"):
+                Retencion.objects.filter(id=origen[2], asiento_contable__isnull=True).update(
+                    asiento_contable=nuevo
+                )
+            nuevo.creado_por = usuario
+            if consecutivo:
+                nuevo.tipo_comprobante_ref_id, nuevo.numero_comprobante = tipo_id, consecutivo
+            nuevo.save(update_fields=["creado_por", "tipo_comprobante_ref", "numero_comprobante"])
+            if estado_anterior != "BORRADOR":
+                self._validar_cuadratura(self._movimientos_guardados(nuevo), "APROBADO")
+                self._marcar_aprobado(nuevo, nuevo.periodo_contable, usuario)
+                if estado_anterior == "CERRADO":
+                    AsientoContable.objects.filter(id=nuevo.id).update(estado=estado_anterior)
+        self._actualizar_cierres([*borrados, nuevo])
         return {"id": nuevo.id, "uuid": str(nuevo.uuid), "numero": nuevo.numero}
 
     @staticmethod
@@ -819,12 +830,16 @@ class ContabilidadBusinessService:
         nuevo_periodo_val = payload.get("periodo", periodo.periodo)
 
         if periodo.estado == "CERRADO":
+            if nuevo_estado == "ABIERTO":
+                raise ValidationError(
+                    {"estado": "Un periodo cerrado se reabre con «Reabrir», indicando el motivo."}
+                )
             cambia = [
                 campo
                 for campo in ("periodo", "fecha_inicio", "fecha_fin")
                 if campo in payload and str(payload[campo]) != str(getattr(periodo, campo))
             ]
-            if cambia and nuevo_estado != "ABIERTO":
+            if cambia:
                 raise ValidationError(
                     {
                         "estado": "El periodo esta CERRADO: solo se pueden editar las "
@@ -838,7 +853,7 @@ class ContabilidadBusinessService:
                 self.crud.actualizar_periodo(periodo_id, otros)
             return self.cerrar_periodo(periodo_id, payload, cerrado_por=cerrado_por)
 
-        if nuevo_estado == "ABIERTO" or (periodo.estado == "ABIERTO" and "periodo" in payload):
+        if periodo.estado == "ABIERTO" and str(nuevo_periodo_val) != periodo.periodo:
             periodo_anterior = (
                 PeriodoContable.objects.filter(periodo__lt=nuevo_periodo_val)
                 .exclude(id=periodo.id)
@@ -853,11 +868,6 @@ class ContabilidadBusinessService:
                     }
                 )
 
-        if periodo.estado == "CERRADO" and nuevo_estado == "ABIERTO":
-            raise ValidationError(
-                {"detail": "No se puede reabrir un periodo contable que ya ha sido cerrado."}
-            )
-
         periodo = self.crud.actualizar_periodo(periodo_id, payload)
         return {"id": periodo.id, "uuid": str(periodo.uuid), "status": "updated"}
 
@@ -869,6 +879,10 @@ class ContabilidadBusinessService:
         periodo = PeriodoContable.objects.get(id=periodo_id)
         if periodo.estado == "CERRADO":
             raise ValidationError({"detail": "No se puede eliminar un periodo cerrado."})
+        if periodo.bitacora.exists():
+            raise ValidationError(
+                {"detail": "El periodo tiene historial de cierres: no se elimina."}
+            )
 
         periodo.delete()
         return {"status": "deleted"}
@@ -883,8 +897,6 @@ class ContabilidadBusinessService:
         con que falta, donde, y la accion recomendada (no solo "no se puede
         cerrar").
         """
-        from apps.contabilidad.integracion.extractores import extractores_disponibles
-
         bloqueos = []
 
         # 0. Un periodo no se cierra antes de que termine (decision del usuario 2026-11-12): solo desde
@@ -941,10 +953,21 @@ class ContabilidadBusinessService:
                 }
             )
 
-        # 2. Documentos pendientes de contabilizar cuya fecha cae dentro del
-        # periodo (cada extractor ya es la SSoT de "que falta contabilizar"
-        # de su propia app -- no se reimplementa esa logica aqui, solo se
-        # filtra por fecha del periodo).
+        # 2. Documentos pendientes de contabilizar cuya fecha cae dentro del periodo.
+        bloqueos.extend(self.documentos_sin_contabilizar(periodo))
+
+        # 3. Conciliacion bancaria del mes (admite excepcion con motivo).
+        bloqueos.extend(periodo_service.bloqueos_conciliacion(periodo))
+
+        return {"puede_cerrar": len(bloqueos) == 0, "bloqueos": bloqueos}
+
+    @staticmethod
+    def documentos_sin_contabilizar(periodo) -> list[dict[str, Any]]:
+        """Documentos con fecha dentro del periodo sin asiento. Cada extractor es la fuente de que falta
+        en su app: no se reimplementa aqui, solo se filtra por fecha."""
+        from apps.contabilidad.integracion.extractores import extractores_disponibles
+
+        bloqueos: list[dict[str, Any]] = []
         extractores = extractores_disponibles(
             "facturas",
             "gastos",
@@ -990,36 +1013,54 @@ class ContabilidadBusinessService:
                         "accion_recomendada": f"Ejecutar la contabilizacion pendiente de {nombre_app} antes de cerrar.",
                     }
                 )
+        return bloqueos
 
-        return {"puede_cerrar": len(bloqueos) == 0, "bloqueos": bloqueos}
-
+    @transaction.atomic
     def cerrar_periodo(
         self, periodo_id: int, payload: dict[str, Any], cerrado_por: Any = None
     ) -> dict[str, Any]:
-        """Cierra un periodo ABIERTO. Una vez cerrado no se puede reabrir."""
+        """Cierra un periodo ABIERTO. Solo se vuelve a abrir con la reapertura formal.
+
+        `excepcion_conciliacion` (motivo) permite cerrar con la conciliacion bancaria sin cuadrar; los demas
+        bloqueos no admiten excepcion. Todo queda en la bitacora del periodo.
+        """
         from apps.contabilidad.models import PeriodoContable
 
-        periodo = PeriodoContable.objects.get(id=periodo_id)
+        periodo = PeriodoContable.objects.select_for_update().get(id=periodo_id)
         if periodo.estado == "CERRADO":
             raise ValidationError({"detail": "El periodo ya esta cerrado."})
 
+        excepcion = str(payload.get("excepcion_conciliacion") or "").strip()
+        if excepcion:
+            excepcion = periodo_service.exigir_motivo("excepcion_conciliacion", excepcion)
+
         # REM P1-05: gate real antes de cerrar.
         validacion = self.pre_close_validation(periodo)
-        if not validacion["puede_cerrar"]:
+        excepciones = [b for b in validacion["bloqueos"] if excepcion and b.get("autorizable")]
+        pendientes = [b for b in validacion["bloqueos"] if b not in excepciones]
+        if pendientes:
             raise ValidationError(
                 {
                     "detail": "No se puede cerrar el periodo: existen pendientes o inconsistencias.",
-                    "bloqueos": validacion["bloqueos"],
+                    "bloqueos": pendientes,
                 }
             )
 
         data = {"estado": "CERRADO"}
         if cerrado_por is not None:
             data["cerrado_por"] = cerrado_por
-        observaciones = payload.get("observaciones", "")
-        if observaciones:
-            data["observaciones"] = observaciones
+        observaciones = str(payload.get("observaciones") or "").strip()
+        if observaciones and observaciones != (periodo.observaciones or ""):
+            # Se agregan: ahi quedan tambien las anotaciones de lo eliminado en el periodo.
+            data["observaciones"] = f"{periodo.observaciones or ''} | {observaciones}".strip(" |")
         periodo = self.crud.actualizar_periodo(periodo_id, data)
+        periodo_service.registrar(
+            periodo,
+            "CIERRE",
+            usuario=cerrado_por,
+            motivo=excepcion or observaciones,
+            detalle={"excepciones": excepciones},
+        )
         return {"id": periodo.id, "uuid": str(periodo.uuid), "status": "cerrado"}
 
     # ============================================================================
@@ -1028,13 +1069,23 @@ class ContabilidadBusinessService:
 
     @classmethod
     @transaction.atomic
-    def eliminar_asientos_de_origen(cls, app: str, modelo: str, pk: int, motivo: str) -> list:
+    def eliminar_asientos_de_origen(
+        cls, app: str, modelo: str, pk: int, motivo: str, usuario: Any = None
+    ) -> list:
         """Elimina los asientos de un documento, y los que dependen de ellos, sin crear reversos.
 
         Decision del usuario 2026-11-23 (nomina), extendida a todo el libro el 2026-11-27: el asiento se
         elimina y se crea de nuevo si hace falta. Tambien en un periodo cerrado: queda anotado en el
         periodo. Devuelve los objetos eliminados para que quien llama guarde su copia.
         """
+        eliminados = cls._eliminar_de_origen(app, modelo, pk, motivo, usuario)
+        cls._actualizar_cierres(eliminados)
+        return eliminados
+
+    @classmethod
+    def _eliminar_de_origen(
+        cls, app: str, modelo: str, pk: int, motivo: str, usuario: Any = None
+    ) -> list:
         propios = Q(
             documento_origen_app=app, documento_origen_modelo=modelo, documento_origen_id=pk
         )
@@ -1051,12 +1102,25 @@ class ContabilidadBusinessService:
                 ).values("pk"),
             )
         return cls._borrar_asientos(
-            list(AsientoContable.objects.select_for_update().filter(propios)), motivo
+            list(AsientoContable.objects.select_for_update().filter(propios)), motivo, usuario
         )
 
     @staticmethod
-    def _borrar_asientos(asientos: list, motivo: str) -> list:
-        """Borra los asientos con sus movimientos e impuestos (las retenciones quedan sin enlace)."""
+    def _borrar_asientos(asientos: list, motivo: str, usuario: Any = None) -> list:
+        """Borra los asientos con sus movimientos e impuestos (las retenciones quedan sin enlace), tambien en
+        un periodo cerrado, donde queda anotado."""
+        with periodo_cerrado_autorizado():
+            return ContabilidadBusinessService._borrar_autorizado(asientos, motivo, usuario)
+
+    @staticmethod
+    def _actualizar_cierres(asientos: list) -> None:
+        """Cascada al cierre anual de los años cuyo libro cambio (sin contar el propio asiento de cierre)."""
+        CierreAnualService.actualizar(
+            a.fecha.year for a in asientos if isinstance(a, AsientoContable) and not es_cierre(a)
+        )
+
+    @staticmethod
+    def _borrar_autorizado(asientos: list, motivo: str, usuario: Any) -> list:
         eliminados: list = []
         for asiento in asientos:
             eliminados += [asiento, *asiento.movimientos.all(), *asiento.impuestos_documento.all()]
@@ -1070,6 +1134,8 @@ class ContabilidadBusinessService:
                 periodo.save(update_fields=["observaciones"])
             asiento.impuestos_documento.all().delete()
             asiento.movimientos.all().delete()
+            if es_cierre(asiento):
+                CierreAnualService.al_eliminar(asiento, usuario)
         # Los que apuntan a otro (reversos antiguos) primero.
         ids = [a.pk for a in asientos]
         AsientoContable.objects.filter(pk__in=ids, asiento_reversado__isnull=False).delete()

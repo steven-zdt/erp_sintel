@@ -14,3 +14,7 @@ class ContabilidadConfig(AppConfig):
         from apps.contabilidad.sincronizacion import conectar
 
         conectar()
+
+        from apps.contabilidad import guarda
+
+        guarda.conectar()

@@ -114,6 +114,77 @@
     }
   }
 
+  /** Texto de un error de la API, para mostrarlo tal cual */
+  function textoDeError(error) {
+    const datos = error.data || {};
+    const detalle = datos.detail || datos.motivo || datos.excepcion_conciliacion || datos.periodo ||
+      datos.estado || datos.anio || datos.message || error.message || 'No se pudo completar la operación.';
+    const bloqueos = (datos.bloqueos || []).map((b) => b.detalle).filter(Boolean);
+    return [].concat(detalle, bloqueos).join(' ');
+  }
+
+  /**
+   * Cierra el periodo. Si lo único que lo impide es la conciliación bancaria, ofrece cerrar con una excepción
+   * justificada. Devuelve false si el usuario desiste.
+   */
+  async function cerrarConExcepcion(id, data) {
+    try {
+      await w.PeriodoAPI.cerrar(id, data);
+      return true;
+    } catch (error) {
+      const bloqueos = (error.data && error.data.bloqueos) || [];
+      const soloBanco = bloqueos.length && bloqueos.every((b) => String(b.tipo) === 'conciliacion_bancaria');
+      if (!soloBanco) throw error;
+      const motivo = prompt(
+        bloqueos.map((b) => b.detalle).join(' ') +
+        '\n\nPara cerrar de todas formas escriba el motivo de la excepción (mínimo 10 caracteres):'
+      );
+      if (!motivo) return false;
+      await w.PeriodoAPI.cerrar(id, Object.assign({}, data, { excepcion_conciliacion: motivo }));
+      return true;
+    }
+  }
+
+  /** Muestra el error dentro del panel y vuelve a habilitar el botón */
+  function mostrarEnPanel(selector, boton, error) {
+    const aviso = d.querySelector(selector);
+    boton.disabled = false;
+    if (!aviso) return;
+    aviso.textContent = textoDeError(error);
+    aviso.classList.remove('d-none');
+  }
+
+  async function handleReabrir(boton) {
+    const motivo = d.querySelector('#ctb-reabrir-motivo')?.value || '';
+    boton.disabled = true;
+    try {
+      await w.PeriodoAPI.reabrir(boton.dataset.uuid, motivo);
+      closeOffcanvas('#offcanvas-periodo-contable-detalle');
+      w.PeriodoList?.reload();
+      w.SintelFeedback?.success('Periodo reabierto');
+    } catch (error) {
+      console.error(MOD, 'Error reabriendo periodo:', error);
+      mostrarEnPanel('#ctb-reabrir-error', boton, error);
+    }
+  }
+
+  async function handleCierreAnual(boton) {
+    const data = {
+      anio: boton.dataset.anio,
+      excepcion_conciliacion: d.querySelector('#ctb-anual-excepcion')?.value || '',
+    };
+    boton.disabled = true;
+    try {
+      const asiento = await w.PeriodoAPI.cierreAnual(data);
+      closeOffcanvas('#offcanvas-periodo-cierre-anual');
+      w.PeriodoList?.reload();
+      w.SintelFeedback?.success(`Cierre anual generado: ${asiento.numero}`);
+    } catch (error) {
+      console.error(MOD, 'Error en el cierre anual:', error);
+      mostrarEnPanel('#ctb-anual-error', boton, error);
+    }
+  }
+
   /**
    * Maneja el cierre de un periodo
    * ⚠️ Error Boundary: Errores delegados a UIManager
@@ -133,7 +204,7 @@
     const data = observaciones ? { observaciones: observaciones } : {};
 
     try {
-      await w.PeriodoAPI.cerrar(id, data);
+      if (!(await cerrarConExcepcion(id, data))) return;
 
       // Éxito: Recargar tabla
       if (w.PeriodoList && typeof w.PeriodoList.reload === 'function') {
@@ -147,6 +218,10 @@
     } catch (error) {
       // ⚠️ Error Boundary: Delegar manejo de errores a UIManager
       console.error(MOD, 'Error cerrando periodo:', error);
+      if (error.data && w.SintelFeedback) {
+        w.SintelFeedback.error(textoDeError(error)); // dice qué impide cerrar
+        return;
+      }
       
       if (w.UIManager && typeof w.UIManager.handleError === 'function') {
         const errorDetail = {
@@ -243,6 +318,12 @@
     d.body.dataset.periodoEditorInitialized = 'true';
 
     attachEditorListeners();
+    d.addEventListener('click', (ev) => {
+      const reabrir = ev.target.closest('#ctb-reabrir-confirmar');
+      if (reabrir && !reabrir.disabled) handleReabrir(reabrir);
+      const anual = ev.target.closest('#ctb-anual-confirmar');
+      if (anual && !anual.disabled) handleCierreAnual(anual);
+    });
   }
 
   // Inicializar cuando el DOM esté listo

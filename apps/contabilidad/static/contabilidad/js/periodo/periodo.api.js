@@ -100,6 +100,29 @@
      * @param {Object} data - Datos adicionales (observaciones, etc.)
      * @returns {Promise<Object>} Periodo cerrado
      */
+    reabrir: async function(id, motivo) {
+      const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}${id}/reabrir/`, { motivo: motivo });
+      if (!response.ok) {
+        throw response;
+      }
+      return response.data;
+    },
+
+    /** Genera el asiento de cierre del año */
+    cierreAnual: async function(data) {
+      const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}cierre-anual/`, data);
+      if (!response.ok) {
+        throw response;
+      }
+      return response.data;
+    },
+
+    /**
+     * Cierra un periodo contable
+     * @param {number} id - ID del periodo
+     * @param {Object} data - Datos adicionales (observaciones, excepcion_conciliacion)
+     * @returns {Promise<Object>} Periodo cerrado
+     */
     cerrar: async function(id, data = {}) {
       if (!id) throw new Error('ID de periodo requerido');
       

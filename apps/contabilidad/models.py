@@ -11,6 +11,7 @@ from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
 
+from apps.contabilidad.guarda import AsientoQuerySet, LineaQuerySet, PeriodoQuerySet
 from apps.core.models import BaseModel
 
 # ============================================================================
@@ -259,6 +260,8 @@ class AsientoContable(BaseModel):
     v3.0: Integración centralizada — trazabilidad a documento origen + soporte reversales
     """
 
+    objects = AsientoQuerySet.as_manager()
+
     ESTADO_CHOICES = [
         ("BORRADOR", _("Borrador")),
         ("APROBADO", _("Aprobado")),
@@ -485,6 +488,8 @@ class MovimientoContable(BaseModel):
     v3.0: Integración centralizada — soporte para centro_costo_id + cuenta_codigo directo
     """
 
+    objects = LineaQuerySet.as_manager()
+
     asiento = models.ForeignKey(
         AsientoContable,
         on_delete=models.CASCADE,
@@ -633,6 +638,8 @@ class PeriodoContable(BaseModel):
     - Bloquea edición/anulación de Facturas y Gastos en periodos cerrados
     """
 
+    objects = PeriodoQuerySet.as_manager()
+
     ESTADO_CHOICES = [
         ("ABIERTO", _("Abierto")),
         ("CERRADO", _("Cerrado")),
@@ -722,6 +729,43 @@ class PeriodoContable(BaseModel):
         if hasattr(fecha, "date"):
             fecha = fecha.date()
         return self.fecha_inicio <= fecha <= self.fecha_fin
+
+
+class BitacoraPeriodo(BaseModel):
+    """Quien cerro o reabrio un periodo, cuando y por que (auditoria contable CTB-03/10, 2026-11-27)."""
+
+    ACCION_CHOICES = [
+        ("CIERRE", _("Cierre")),
+        ("REAPERTURA", _("Reapertura")),
+        ("CIERRE_ANUAL", _("Cierre anual")),
+        ("ANULA_ANUAL", _("Cierre anual eliminado")),
+    ]
+
+    periodo = models.ForeignKey(
+        "PeriodoContable",
+        on_delete=models.PROTECT,
+        related_name="bitacora",
+        verbose_name=_("Periodo"),
+    )
+    accion = models.CharField(max_length=15, choices=ACCION_CHOICES, verbose_name=_("Accion"))
+    motivo = models.TextField(blank=True, default="", verbose_name=_("Motivo"))
+    detalle = models.JSONField(blank=True, default=dict, verbose_name=_("Detalle"))
+    usuario = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name=_("Usuario"),
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Bitacora de Periodo")
+        verbose_name_plural = _("Bitacora de Periodos")
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"{self.periodo_id} - {self.accion}"
 
 
 # ============================================================================
@@ -1421,6 +1465,8 @@ class ImpuestoDocumento(BaseModel):
     """
     Registro de impuestos aplicados a nivel de documento con trazabilidad polimorfica.
     """
+
+    objects = LineaQuerySet.as_manager()
 
     asiento = models.ForeignKey(
         "AsientoContable",

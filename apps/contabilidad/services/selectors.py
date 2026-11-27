@@ -14,6 +14,7 @@ from typing import Any
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Exists, Max, OuterRef, Q, Sum
 
+from apps.contabilidad.cierre import sin_cierre
 from apps.contabilidad.models import (
     AsientoContable,
     CuentaContable,
@@ -467,8 +468,10 @@ class PeriodoContableSelector:
 
     @staticmethod
     def get_qs_detail():
-        qs = PeriodoContable.objects.select_related("cerrado_por").only(
-            *PERIODO_DETAIL_FIELDS, "cerrado_por"
+        qs = (
+            PeriodoContable.objects.select_related("cerrado_por__user")
+            .only(*PERIODO_DETAIL_FIELDS, "cerrado_por")
+            .prefetch_related("bitacora__usuario__user")
         )
         return qs
 
@@ -907,6 +910,7 @@ def estado_resultados_selector(fecha_inicio: Any, fecha_fin: Any):
     # excluia todo movimiento real (Contabilizador solo llena cuenta_codigo),
     # verificado con datos reales. Se agrega en Python por la misma razon.
     movimientos = MovimientoContable.objects.filter(
+        sin_cierre(),
         asiento__fecha__range=(fecha_inicio, fecha_fin),
         asiento__estado="APROBADO",
     ).values("cuenta_codigo", "cuenta__codigo", "debe", "haber")
@@ -1376,7 +1380,7 @@ def auxiliar_terceros_selector(fecha_inicio: Any, fecha_fin: Any) -> dict[str, A
     """
     cero = Decimal("0.00")
     aprobados = MovimientoContable.objects.filter(asiento__estado="APROBADO")
-    del_rango = aprobados.filter(asiento__fecha__range=(fecha_inicio, fecha_fin))
+    del_rango = aprobados.filter(sin_cierre(), asiento__fecha__range=(fecha_inicio, fecha_fin))
     hasta_fin = aprobados.filter(asiento__fecha__lte=fecha_fin)
     con_nit = Q(tercero_nit__isnull=False) & ~Q(tercero_nit="")
     sin_nit = ~con_nit

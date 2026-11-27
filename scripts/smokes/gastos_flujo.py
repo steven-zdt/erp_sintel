@@ -76,11 +76,15 @@ def _limpiar(vistos: set[int] | None = None):
         lambda: _m("inventario.Producto").filter(codigo__startswith=TAG),
         lambda: _m("contabilidad.PeriodoContable").filter(periodo__startswith=f"{ANIO}-"),
     ]
+    # Hay un periodo de prueba cerrado: el borrado de datos de prueba se autoriza solo aqui.
+    from apps.contabilidad.guarda import periodo_cerrado_autorizado, reapertura_autorizada
+
     for _ in range(4):
         pendientes = []
         for consulta in consultas:
             try:
-                consulta().delete()
+                with periodo_cerrado_autorizado(), reapertura_autorizada():
+                    consulta().delete()
             except Exception as exc:  # noqa: BLE001 - PROTECT: reintento en otra vuelta
                 pendientes.append((consulta, exc))
         if not pendientes:
@@ -643,7 +647,10 @@ def run(ctx):
         chk("editar en periodo cerrado rechazado", 400 <= r.status_code < 500, r.status_code)
         r = api("post", url_gm + "anular/", ctx.admin, json={"motivo": "x"})
         chk("anular en periodo cerrado rechazado", 400 <= r.status_code < 500, r.status_code)
-        _m("contabilidad.PeriodoContable").filter(periodo=f"{ANIO}-03").update(estado="ABIERTO")
+        from apps.contabilidad.guarda import reapertura_autorizada
+
+        with reapertura_autorizada():
+            _m("contabilidad.PeriodoContable").filter(periodo=f"{ANIO}-03").update(estado="ABIERTO")
 
     # =====================================================================
     # 8. Contabilidad (Modelo Pull): el gasto vigente se contabiliza, el anulado no

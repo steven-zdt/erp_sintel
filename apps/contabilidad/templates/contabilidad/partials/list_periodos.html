@@ -5,7 +5,7 @@
 <div id="ui-contabilidad-periodos-list" class="ui-module ui-contabilidad">
   <div class="erp-page-header">
     <div class="erp-page-header__text">
-      <p class="erp-page-header__hint">Los meses contables. Solo se registran asientos en un período abierto; al cerrarlo ya no se puede modificar.</p>
+      <p class="erp-page-header__hint">Los meses contables. Solo se registran asientos en un período abierto; uno cerrado se reabre indicando el motivo.</p>
     </div>
   </div>
 
@@ -21,7 +21,11 @@
       <i class="bi bi-arrow-clockwise"></i> Actualizar
     </button>
 
-    <div id="actions-contabilidad-periodos" class="ms-auto d-flex gap-2 solo-admin">
+    <button id="btn-cierre-anual" class="btn btn-sm btn-outline-secondary ms-auto" type="button">
+      <i class="bi bi-calendar-check me-1"></i>Cierre anual
+    </button>
+
+    <div id="actions-contabilidad-periodos" class="d-flex gap-2 solo-admin">
       <button class="btn btn-sm btn-primary" id="btn-crear-periodo" type="button"
               hx-get="/api/v1/contabilidad/periodos-contables/render-offcanvas/crear/"
               hx-target="#offcanvas-container-periodo"

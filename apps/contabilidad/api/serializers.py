@@ -17,6 +17,7 @@ from rest_framework import serializers
 from apps.contabilidad.models import (
     TIPO_TERCERO_CHOICES,
     AsientoContable,
+    BitacoraPeriodo,
     CatalogoMaestroNIIF,
     ConfiguracionRetenciones,
     CuentaContable,
@@ -419,6 +420,39 @@ class PeriodoContableListSerializer(serializers.ModelSerializer):
         read_only_fields = ["id", "uuid", "created_at"]
 
 
+class BitacoraPeriodoSerializer(serializers.ModelSerializer):
+    accion_display = serializers.CharField(source="get_accion_display", read_only=True)
+    usuario_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = BitacoraPeriodo
+        fields = ["accion", "accion_display", "motivo", "detalle", "usuario_nombre", "created_at"]
+        read_only_fields = fields
+
+    def get_usuario_nombre(self, obj) -> str | None:
+        return _nombre_perfil(obj.usuario)
+
+
+def _nombre_perfil(perfil) -> str | None:
+    if not perfil:
+        return None
+    user = perfil.user
+    return f"{user.first_name} {user.last_name}".strip() or user.email
+
+
+class ReaperturaPeriodoSerializer(serializers.Serializer):
+    """Entrada de la reapertura formal de un periodo cerrado."""
+
+    motivo = serializers.CharField(min_length=10)
+
+
+class CierreAnualSerializer(serializers.Serializer):
+    """Entrada del cierre anual."""
+
+    anio = serializers.IntegerField(min_value=2000, max_value=2100)
+    excepcion_conciliacion = serializers.CharField(required=False, allow_blank=True)
+
+
 class PeriodoContableDetailSerializer(serializers.ModelSerializer):
     """
     Serializer completo para detalle de periodo contable.
@@ -428,22 +462,20 @@ class PeriodoContableDetailSerializer(serializers.ModelSerializer):
 
     estado_display = serializers.CharField(source="get_estado_display", read_only=True)
     cerrado_por_nombre = serializers.SerializerMethodField()
+    bitacora = BitacoraPeriodoSerializer(many=True, read_only=True)
 
     class Meta:
         model = PeriodoContable
         fields = list(PERIODO_DETAIL_FIELDS) + [
             "estado_display",
             "cerrado_por_nombre",
+            "bitacora",
         ]
         read_only_fields = ["id", "uuid", "created_at", "updated_at"]
 
     def get_cerrado_por_nombre(self, obj) -> str | None:
         """Retorna el nombre del usuario que cerró el periodo."""
-        perfil = obj.cerrado_por
-        if not perfil:
-            return None
-        user = perfil.user
-        return f"{user.first_name} {user.last_name}".strip() or user.email
+        return _nombre_perfil(obj.cerrado_por)
 
 
 # ═══════════════════════════════════════════════════════════════

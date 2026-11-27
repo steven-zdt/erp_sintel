@@ -68,6 +68,56 @@
       </div>
       {% endif %}
       
+      {% if periodo.bitacora %}
+      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">Historial de cierres</h6></div>
+      <div class="col-12">
+        <ul class="list-group list-group-flush small">
+          {% for registro in periodo.bitacora %}
+          <li class="list-group-item px-0">
+            <span class="fw-bold">{{ registro.accion_display }}</span>
+            · {{ registro.created_at|slice:":10" }}
+            · {{ registro.usuario_nombre|default:'Sistema' }}
+            {% if registro.motivo %}<div>{{ registro.motivo }}</div>{% endif %}
+            {% for excepcion in registro.detalle.excepciones %}
+            <div class="text-warning-emphasis">Excepción: {{ excepcion.detalle }}</div>
+            {% endfor %}
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {% if reapertura %}
+      <div class="col-12">
+        <details class="border rounded p-3">
+          <summary class="fw-bold">Reabrir este periodo</summary>
+          <p class="small text-muted mt-2">
+            Se podrán registrar y cambiar asientos de este mes hasta que se vuelva a cerrar. Queda registrado quién lo
+            reabrió, cuándo y por qué.
+          </p>
+          {% if reapertura.pendientes %}
+          <div class="alert alert-warning py-2 small">
+            {% if reapertura.contabilizacion_automatica %}
+            <strong>La contabilización automática está activada:</strong> estos documentos se registrarán solos poco
+            después de reabrir.
+            {% else %}
+            <strong>Hay documentos de este mes sin contabilizar:</strong>
+            {% endif %}
+            <ul class="mb-0">
+              {% for pendiente in reapertura.pendientes %}<li>{{ pendiente.detalle }}</li>{% endfor %}
+            </ul>
+          </div>
+          {% endif %}
+          <label class="form-label small fw-bold text-muted" for="ctb-reabrir-motivo">Motivo (mínimo 10 caracteres)</label>
+          <textarea class="form-control form-control-sm mb-2" id="ctb-reabrir-motivo" rows="2"></textarea>
+          <div class="alert alert-danger d-none py-2" id="ctb-reabrir-error" role="alert"></div>
+          <button type="button" class="btn btn-warning btn-sm" id="ctb-reabrir-confirmar" data-uuid="{{ periodo.uuid }}">
+            Reabrir periodo
+          </button>
+        </details>
+      </div>
+      {% endif %}
+
       {% if periodo.created_at %}
       <div class="col-12">
         <label class="form-label small fw-bold text-muted">Fecha de Creación</label>

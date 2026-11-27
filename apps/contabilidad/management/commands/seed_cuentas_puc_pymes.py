@@ -299,6 +299,7 @@ CUENTAS_PATRIMONIO = [
     # 2025 la usa para que el ESF a 31-dic-2025 separe la utilidad del ejercicio como el estado firmado.
     {"codigo": "360505", "nombre": "Utilidad del ejercicio", "nivel": 6},
     {"codigo": "3610", "nombre": "Perdida del ejercicio", "nivel": 4},
+    {"codigo": "361005", "nombre": "Perdida del ejercicio", "nivel": 6},
     {"codigo": "37", "nombre": "Resultados de Ejercicios Anteriores", "nivel": 2},
     {"codigo": "3705", "nombre": "Utilidades acumuladas", "nivel": 4},
     {"codigo": "370505", "nombre": "Utilidades acumuladas", "nivel": 6},
@@ -447,7 +448,11 @@ CUENTAS_GASTO = [
     # Grupo 53 — Impuestos
     {"codigo": "53", "nombre": "Impuestos", "nivel": 2},
     {"codigo": "5305", "nombre": "Impuesto de renta y complementarios", "nivel": 4},
-    {"codigo": "530505", "nombre": "Impuesto unificado SIMPLE (renta e ICA consolidado)", "nivel": 6},
+    {
+        "codigo": "530505",
+        "nombre": "Impuesto unificado SIMPLE (renta e ICA consolidado)",
+        "nivel": 6,
+    },
     {"codigo": "5310", "nombre": "Impuesto de ventas no descontable", "nivel": 4},
     {"codigo": "5315", "nombre": "Impuesto de industria y comercio", "nivel": 4},
     {"codigo": "5320", "nombre": "Impuesto de vehiculos", "nivel": 4},

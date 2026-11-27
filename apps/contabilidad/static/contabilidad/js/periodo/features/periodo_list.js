@@ -43,7 +43,7 @@
 
   function renderEstado(data, type, row) {
     var cfg = BADGE_ESTADO[row.estado] || ['', 'bi-question-circle', row.estado_display || row.estado];
-    var ayuda = row.estado === 'ABIERTO' ? 'Aún se pueden registrar asientos' : 'Ya no admite cambios';
+    var ayuda = row.estado === 'ABIERTO' ? 'Aún se pueden registrar asientos' : 'Cerrado: se reabre con motivo';
     return '<span class="erp-badge ' + cfg[0] + '" title="' + ayuda + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
   }
 
@@ -55,7 +55,7 @@
   function renderAcciones(data, type, row) {
     var cerrarBtn = row.estado === 'ABIERTO'
       ? '<button type="button" class="btn btn-outline-warning btn-cerrar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
-        '" title="Cerrar período: ya no se podrá modificar" aria-label="Cerrar período"><i class="bi bi-lock"></i></button>'
+        '" title="Cerrar período" aria-label="Cerrar período"><i class="bi bi-lock"></i></button>'
       : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-periodo" data-uuid="' + escapeHtml(row.uuid) +
@@ -149,6 +149,28 @@
     });
   }
 
+  function abrirCierreAnual(anio) {
+    var id = 'offcanvas-periodo-cierre-anual';
+    var url = API_URL + 'render-offcanvas/cierre-anual/' + (anio ? '?anio=' + encodeURIComponent(anio) : '');
+    var actual = d.getElementById(id);
+    if (actual && actual.classList.contains('show')) {
+      // Se cierra antes de reemplazar el contenido, para no dejar el fondo oscuro colgado
+      actual.addEventListener('hidden.bs.offcanvas', function () { htmxLoad(url, id); }, { once: true });
+      w.bootstrap?.Offcanvas.getInstance(actual)?.hide();
+      return;
+    }
+    htmxLoad(url, id);
+  }
+
+  function attachAnnualListeners() {
+    if (d.body.dataset.periodoCierreAnual) return;
+    d.body.dataset.periodoCierreAnual = 'true';
+    d.addEventListener('click', function (ev) {
+      if (ev.target.closest('#btn-cierre-anual')) abrirCierreAnual();
+      if (ev.target.closest('#ctb-anual-ver')) abrirCierreAnual(d.getElementById('ctb-anual-anio')?.value);
+    });
+  }
+
   function reload() {
     if (w.Sintel.Core && w.Sintel.Core.DataTablesFactory) {
       w.Sintel.Core.DataTablesFactory.reload(TABLA_SELECTOR);
@@ -175,6 +197,7 @@
     initTabla();
     attachTableListeners();
     attachToolbarListeners();
+    attachAnnualListeners();
   }
 
   if (d.readyState === 'loading') {

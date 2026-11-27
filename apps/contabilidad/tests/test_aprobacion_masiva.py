@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 
+from apps.contabilidad.guarda import periodo_cerrado_autorizado
 from apps.contabilidad.models import AsientoContable, MovimientoContable, PeriodoContable
 
 pytestmark = pytest.mark.django_db
@@ -75,7 +76,8 @@ def test_un_periodo_cerrado_no_se_aprueba(api_admin):
         fecha_fin=date(2026, 5, 31),
         estado="CERRADO",
     )
-    a = _asiento(date(2026, 5, 10))
+    with periodo_cerrado_autorizado():  # estado de partida: un borrador que quedo en un mes cerrado
+        a = _asiento(date(2026, 5, 10))
     previa = api_admin.post(URL, {"periodo": "2026-05"}, format="json").json()
     assert previa["periodo_cerrado"] is True
     r = api_admin.post(URL, {"periodo": "2026-05", "confirmar": True}, format="json")

@@ -39,6 +39,14 @@ def _json(resp):
 
 
 def _limpiar():
+    # Borra datos de prueba que pueden estar en un periodo cerrado: se autoriza solo aqui.
+    from apps.contabilidad.guarda import periodo_cerrado_autorizado, reapertura_autorizada
+
+    with periodo_cerrado_autorizado(), reapertura_autorizada():
+        _borrar_datos_de_prueba()
+
+
+def _borrar_datos_de_prueba():
     consultas = [
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("contabilidad.MovimientoContable").filter(asiento__descripcion__startswith=TAG),
@@ -51,6 +59,7 @@ def _limpiar():
         lambda: _m("contabilidad.Retencion").filter(documento_origen_modelo__startswith=TAG),
         lambda: _m("contabilidad.ConfiguracionRetenciones").filter(nit_tercero__startswith="97"),
         lambda: _m("contabilidad.TipoComprobante").filter(codigo__startswith="CTB"),
+        lambda: _m("contabilidad.BitacoraPeriodo").filter(periodo__periodo__startswith="2097-"),
         lambda: _m("contabilidad.PeriodoContable").filter(periodo__startswith="2097-"),
         lambda: _m("contabilidad.CuentaContable").filter(cuenta_padre__nombre__startswith=TAG),
         lambda: _m("contabilidad.CuentaContable").filter(nombre__startswith=TAG),
@@ -769,7 +778,12 @@ def run(ctx):
         print(f"   periodo quedo {estado} tras cerrar: se omiten checks del periodo cerrado")
 
     # ---- 9. Borrados finales ----
-    Asiento.filter(descripcion__startswith=TAG).exclude(estado="BORRADOR").update(estado="BORRADOR")
+    from apps.contabilidad.guarda import periodo_cerrado_autorizado
+
+    with periodo_cerrado_autorizado():
+        Asiento.filter(descripcion__startswith=TAG).exclude(estado="BORRADOR").update(
+            estado="BORRADOR"
+        )
     r = api("DELETE", f"{ASIENTOS}{ua}/", admin)
     chk(
         "DELETE asiento (devuelto a BORRADOR) -> 204",

@@ -15,6 +15,7 @@ from decimal import Decimal, InvalidOperation
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.http import Http404, HttpResponse
+from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, extend_schema
@@ -34,6 +35,7 @@ from apps.contabilidad.api.serializers import (
     BalancePruebaOutputSerializer,
     CatalogoMaestroNIIFDetailSerializer,
     CatalogoMaestroNIIFListSerializer,
+    CierreAnualSerializer,
     ClasificarRetencionesInputSerializer,
     ClasificarRetencionesOutputSerializer,
     ConfiguracionRetencionesDetailSerializer,
@@ -53,6 +55,7 @@ from apps.contabilidad.api.serializers import (
     PeriodoContableListSerializer,
     PlantillaContableDetailSerializer,
     PlantillaContableListSerializer,
+    ReaperturaPeriodoSerializer,
     ReporteFinancieroInputSerializer,
     RetencionDetailSerializer,
     RetencionesDeclaracionOutputSerializer,
@@ -76,8 +79,13 @@ from apps.contabilidad.models import (
     Retencion,
     TipoComprobante,
 )
-from apps.contabilidad.services import estados_financieros, estados_financieros_export
+from apps.contabilidad.services import (
+    estados_financieros,
+    estados_financieros_export,
+    periodo_service,
+)
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
+from apps.contabilidad.services.cierre_anual_service import CierreAnualService
 from apps.contabilidad.services.retenciones_service import RetencionesService
 from apps.contabilidad.services.selectors import (
     AsientoContableSelector,
@@ -500,7 +508,9 @@ class AsientoContableViewSet(
         try:
             asiento = get_asiento_by_identifier(identifier)
             # Cualquier estado: se corrige borrando (y generando de nuevo), sin reversos
-            self.service.eliminar_asiento(asiento.id)
+            self.service.eliminar_asiento(
+                asiento.id, usuario=PerfilCRUDService.perfil_de(request.user)
+            )
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
@@ -1201,6 +1211,89 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
         except Exception as e:
             return self.handle_service_error(e)
 
+    @extend_schema(request=ReaperturaPeriodoSerializer, responses=PeriodoContableDetailSerializer)
+    @action(detail=True, methods=["post"], url_path="reabrir", permission_classes=[IsAdminRole])
+    def reabrir(self, request, **kwargs):
+        """POST /periodos-contables/{uuid}/reabrir/ — Reapertura auditada (solo ADMIN, con motivo)."""
+        try:
+            periodo_identifier = kwargs.get("uuid") or kwargs.get("pk")
+            periodo = get_periodo_by_identifier(periodo_identifier)
+            periodo_service.reabrir(
+                periodo.id,
+                request.data.get("motivo"),
+                usuario=PerfilCRUDService.perfil_de(request.user),
+            )
+            periodo_obj = PeriodoContableSelector.get_qs_detail().get(id=periodo.id)
+            serializer = PeriodoContableDetailSerializer(periodo_obj, context={"request": request})
+            return Response(serializer.data)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(
+        detail=True, methods=["get"], url_path="vista-reapertura", permission_classes=[IsAdminRole]
+    )
+    def vista_reapertura(self, request, **kwargs):
+        """GET: que documentos pendientes del mes se contabilizarian si se reabre."""
+        try:
+            periodo_identifier = kwargs.get("uuid") or kwargs.get("pk")
+            periodo = get_periodo_by_identifier(periodo_identifier)
+            return Response(periodo_service.vista_reapertura(periodo))
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(
+        methods=["GET"],
+        parameters=[OpenApiParameter("anio", OpenApiTypes.INT, required=True)],
+        responses=OpenApiTypes.OBJECT,
+    )
+    @extend_schema(
+        methods=["POST"], request=CierreAnualSerializer, responses={201: OpenApiTypes.OBJECT}
+    )
+    @action(detail=False, methods=["get", "post"], url_path="cierre-anual")
+    def cierre_anual(self, request):
+        """GET: vista previa (no escribe). POST (ADMIN): genera el asiento de cierre del año."""
+        try:
+            origen = request.query_params if request.method == "GET" else request.data
+            entrada = CierreAnualSerializer(data=origen)
+            entrada.is_valid(raise_exception=True)
+            anio = entrada.validated_data["anio"]
+            if request.method == "GET":
+                return Response(CierreAnualService.vista_previa(anio))
+            asiento = CierreAnualService.ejecutar(
+                anio,
+                usuario=PerfilCRUDService.perfil_de(request.user),
+                excepcion_conciliacion=entrada.validated_data.get("excepcion_conciliacion", ""),
+            )
+            return Response(
+                {"anio": anio, "uuid": str(asiento.uuid), "numero": asiento.numero},
+                status=status.HTTP_201_CREATED,
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(exclude=True)
+    @action(
+        detail=False,
+        methods=["get"],
+        renderer_classes=[SafeTemplateHTMLRenderer],
+        url_path="render-offcanvas/cierre-anual",
+    )
+    def render_offcanvas_cierre_anual(self, request):
+        """HTMX: Vista previa del cierre anual."""
+        try:
+            entrada = CierreAnualSerializer(
+                data={"anio": request.query_params.get("anio") or timezone.localdate().year - 1}
+            )
+            entrada.is_valid(raise_exception=True)
+            return Response(
+                {"previa": CierreAnualService.vista_previa(entrada.validated_data["anio"])},
+                template_name="contabilidad/partials/periodo_offcanvas_cierre_anual.html",
+            )
+        except Exception as e:
+            logger.error(f"Error en render_offcanvas_cierre_anual: {e}")
+            return Response({"detail": [str(e)]}, status=_status_de_error(e))
+
     @action(
         detail=False,
         methods=["get"],
@@ -1243,8 +1336,11 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             periodo_identifier = kwargs.get("uuid") or kwargs.get("pk")
             periodo = get_periodo_by_identifier(periodo_identifier)
             serializer = self.get_serializer(periodo)
+            reapertura = None
+            if periodo.estado == "CERRADO" and getattr(request.user, "rol", "") == "ADMIN":
+                reapertura = periodo_service.vista_reapertura(periodo)
             return Response(
-                {"periodo": serializer.data},
+                {"periodo": serializer.data, "reapertura": reapertura},
                 template_name="contabilidad/partials/periodo_offcanvas_detalle.html",
             )
         except Exception as e:

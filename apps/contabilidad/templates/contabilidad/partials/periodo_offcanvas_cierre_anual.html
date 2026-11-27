@@ -1,0 +1,75 @@
+{# Vista previa del cierre anual (auditoria CTB-10). Cargado por periodo_list.js; no escribe hasta confirmar. #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-periodo-cierre-anual"
+     aria-labelledby="offcanvas-periodo-cierre-anual-label" style="width: 90%; max-width: 800px;">
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title" id="offcanvas-periodo-cierre-anual-label">Cierre anual {{ previa.anio }}</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body">
+    <p class="small text-muted">
+      Un asiento al 31 de diciembre salda ingresos, gastos y costos contra la utilidad o la pérdida del ejercicio.
+      No cambia el estado de resultados ni los totales del balance. Se puede eliminar y generar de nuevo.
+    </p>
+
+    <div class="d-flex gap-2 align-items-end mb-3">
+      <div>
+        <label class="form-label small fw-bold text-muted" for="ctb-anual-anio">Año</label>
+        <input type="number" class="form-control form-control-sm" id="ctb-anual-anio" min="2000" max="2100" value="{{ previa.anio }}">
+      </div>
+      <button type="button" class="btn btn-outline-secondary btn-sm" id="ctb-anual-ver">Ver vista previa</button>
+    </div>
+
+    {% if previa.asiento %}
+    <div class="alert alert-success py-2" role="status">
+      El año ya está cerrado con el asiento <strong>{{ previa.asiento.numero }}</strong>. Para quitarlo o generarlo de
+      nuevo, ábralo en Asientos.
+    </div>
+    {% else %}
+      {% if previa.bloqueos %}
+      <div class="alert alert-warning py-2" role="alert">
+        <strong>Antes de cerrar:</strong>
+        <ul class="mb-0">
+          {% for bloqueo in previa.bloqueos %}<li>{{ bloqueo.detalle }}</li>{% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      <p class="mb-2">Resultado del año: <strong>{{ previa.resultado }}</strong>
+        <span class="text-muted small">(positivo es utilidad, negativo es pérdida)</span></p>
+
+      <div class="table-responsive border rounded mb-3" style="max-height: 45vh;">
+        <table class="table table-sm mb-0">
+          <thead class="table-light sticky-top">
+            <tr><th>Cuenta</th><th>Tercero</th><th class="text-end">Débito</th><th class="text-end">Crédito</th></tr>
+          </thead>
+          <tbody>
+            {% for linea in previa.lineas %}
+            <tr>
+              <td><span class="fw-semibold">{{ linea.cuenta_codigo }}</span> <span class="small text-muted">{{ linea.cuenta_nombre }}</span></td>
+              <td class="small">{{ linea.tercero_nit|default:'—' }}</td>
+              <td class="text-end">{{ linea.debe }}</td>
+              <td class="text-end">{{ linea.haber }}</td>
+            </tr>
+            {% empty %}
+            <tr><td colspan="4" class="text-muted text-center">Sin movimientos de resultado.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      {% if request.user.rol == "ADMIN" %}
+      <div class="mb-2">
+        <label class="form-label small fw-bold text-muted" for="ctb-anual-excepcion">
+          Excepción de conciliación bancaria (solo si ese es el único pendiente; mínimo 10 caracteres)
+        </label>
+        <textarea class="form-control form-control-sm" id="ctb-anual-excepcion" rows="2"></textarea>
+      </div>
+      <div class="alert alert-danger d-none py-2" id="ctb-anual-error" role="alert"></div>
+      <button type="button" class="btn btn-primary btn-sm" id="ctb-anual-confirmar" data-anio="{{ previa.anio }}">
+        Generar el cierre de {{ previa.anio }}
+      </button>
+      {% endif %}
+    {% endif %}
+  </div>
+</div>
