@@ -343,7 +343,9 @@ REGLAS_DEFECTO = [
     {
         "tipo_transaccion": "NOMINA_LIQUIDACION",
         "concepto": "PENSION_EMPLEADO",
-        "cuenta_codigo": "237006",
+        # 237010 "Aportes a Fondos de Pensiones AFP", no 237006 "Aportes a Riesgos Laborales ARL": el descuento de
+        # pension del empleado no es ARL (la ARL la paga 100% el empleador y en la planilla PILA va aparte).
+        "cuenta_codigo": "237010",
         "descripcion": "Pension empleado (aporte empleado 4%)",
     },
     {
@@ -386,7 +388,8 @@ REGLAS_DEFECTO = [
     {
         "tipo_transaccion": "NOMINA_PROVISION",
         "concepto": "CAJA_COMPENSACION",
-        "cuenta_codigo": "237010",
+        # 237025 "Aportes Caja de Compensacion": 237010 es la de fondos de pensiones y la usa PENSION_EMPLEADO.
+        "cuenta_codigo": "237025",
         "descripcion": "Caja de Compensación (4%) — por pagar",
     },
     {
@@ -485,7 +488,7 @@ REGLAS_DEFECTO = [
     {
         "tipo_transaccion": "NOMINA_PAGO",
         "concepto": "NOMINA_APORTE_PENSION",
-        "cuenta_codigo": "237006",
+        "cuenta_codigo": "237010",  # Fondos de Pensiones AFP, no la cuenta de ARL (ver NOMINA_LIQUIDACION)
         "descripcion": "Pension empleado (aporte empleado 4%)",
     },
     {
