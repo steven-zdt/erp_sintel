@@ -30,7 +30,7 @@ from apps.clientes.services.business_service import CarteraBusinessService
 
 
 @pytest.mark.django_db(transaction=True)
-def test_dos_abonos_concurrentes_solo_uno_aplica_sin_sobrepago(empresa):
+def test_dos_abonos_concurrentes_no_sobrepagan(empresa):
     cliente = Cliente.objects.create(
         tipo_persona="JURIDICA",
         tipo_documento="NIT",
@@ -71,21 +71,17 @@ def test_dos_abonos_concurrentes_solo_uno_aplica_sin_sobrepago(empresa):
     hilo_a.join(timeout=10)
     hilo_b.join(timeout=10)
 
-    # Exactamente uno de los dos abonos debio aplicarse -- el otro debe
-    # haber sido rechazado por sobrepago (select_for_update() serializo el
-    # acceso; sin el lock, ambos podrian haber "pasado" con datos obsoletos).
-    exitosos = [n for n, r in resultados.items() if r == "OK"]
-    rechazados = [n for n, r in resultados.items() if r.startswith("RECHAZADO")]
-    assert len(exitosos) == 1, f"Se esperaba exactamente 1 abono exitoso, resultados: {resultados}"
-    assert len(rechazados) == 1, (
-        f"Se esperaba exactamente 1 abono rechazado, resultados: {resultados}"
-    )
+    # El segundo ve el saldo que dejo el primero (select_for_update() serializo el acceso) y solo
+    # abona lo que faltaba; sin el lock, ambos habrian abonado 60.000 con datos obsoletos.
+    assert list(resultados.values()) == ["OK", "OK"], resultados
+    montos = sorted(Cartera.objects.get(uuid=cartera_uuid).cobros.values_list("monto", flat=True))
+    assert montos == [Decimal("40000.00"), Decimal("60000.00")]
 
     cartera_final = Cartera.objects.get(uuid=cartera_uuid)
     # Invariante critica: el saldo NUNCA debe quedar negativo ni el
     # pagado exceder el total -- esto es lo que select_for_update()
     # protege realmente.
-    assert cartera_final.valor_pagado == Decimal("60000.00")
-    assert cartera_final.saldo == Decimal("40000.00")
+    assert cartera_final.valor_pagado == Decimal("100000.00")
+    assert cartera_final.saldo == Decimal("0.00")
     assert cartera_final.saldo >= Decimal("0.00")
     assert cartera_final.valor_pagado <= cartera_final.valor_total

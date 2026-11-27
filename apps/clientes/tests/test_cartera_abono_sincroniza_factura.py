@@ -86,13 +86,27 @@ class TestRegistrarAbonoSincronizaFactura:
         assert factura.estado_pago == Factura.EstadoPago.PAGADA
         assert factura.valor_pagado == Decimal("1000.00")
 
-    def test_rechaza_sobrepago_contra_el_saldo_de_la_factura(self):
+    def test_el_abono_manual_mayor_al_saldo_abona_el_saldo(self):
+        cliente = _cliente()
+        factura = _factura_venta("1000.00")
+        cartera = _cartera_vinculada(cliente, factura)
+
+        _, monto = CarteraBusinessService.registrar_abono(
+            cartera_uuid=cartera.uuid, monto="1000.51"
+        )
+        factura.refresh_from_db()
+        assert monto == factura.valor_pagado == Decimal("1000.00")
+        assert cartera.cobros.get().valor_recibido == Decimal("1000.51")
+
+    def test_otro_origen_sigue_rechazando_el_sobrepago(self):
         cliente = _cliente()
         factura = _factura_venta("1000.00")
         cartera = _cartera_vinculada(cliente, factura)
 
         with pytest.raises(ValidationError):
-            CarteraBusinessService.registrar_abono(cartera_uuid=cartera.uuid, monto="1000.01")
+            CarteraBusinessService.registrar_abono(
+                cartera_uuid=cartera.uuid, monto="1000.01", origen="BANCOS"
+            )
         factura.refresh_from_db()
         assert factura.valor_pagado == Decimal("0.00")
 

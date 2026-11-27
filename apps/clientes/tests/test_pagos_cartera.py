@@ -108,7 +108,7 @@ def test_un_pago_se_distribuye_entre_facturas_y_comparte_grupo(api_operador):
     assert filas.values("grupo").distinct().count() == 1
 
 
-def test_excedente_o_total_distinto_se_rechaza(api_operador):
+def test_total_recibido_distinto_de_las_aplicaciones_se_rechaza(api_operador):
     c = _cartera(_cliente(), _factura("PGC-5"))
     resp = _pagar(
         api_operador, [{"cartera_uuid": str(c.uuid), "valor": "500"}], valor_recibido="900"
@@ -117,11 +117,79 @@ def test_excedente_o_total_distinto_se_rechaza(api_operador):
     assert not PagoCliente.objects.exists()
 
 
-def test_no_supera_el_saldo(api_operador):
-    c = _cartera(_cliente(), _factura("PGC-6"))
-    resp = _pagar(api_operador, [{"cartera_uuid": str(c.uuid), "valor": "1500"}])
+@pytest.mark.parametrize("recibido", ["1500.00", "1000.51", "999.80", "999.01"])
+def test_excedente_o_centavos_de_menos_cierran_la_factura(api_operador, recibido):
+    f = _factura("PGC-6")
+    c = _cartera(_cliente(), f)
+    resp = _pagar(api_operador, [{"cartera_uuid": str(c.uuid), "valor": recibido}])
+    assert resp.status_code == 201, resp.content
+    c.refresh_from_db()
+    f.refresh_from_db()
+    assert (c.saldo, c.estado_pago) == (Decimal("0.00"), "PAGADA")
+    assert f.valor_pagado == Decimal("1000.00") and f.estado_pago == "PAGADA"
+    pago = PagoCliente.objects.get(cartera=c)
+    assert pago.monto == Decimal("1000.00") and pago.valor_recibido == Decimal(recibido)
+    assert pago.observaciones.startswith(f"Recibido {recibido}, abonado el saldo 1000.00.")
+
+
+def test_si_falta_un_peso_o_mas_queda_saldo(api_operador):
+    c = _cartera(_cliente(), _factura("PGC-6B"))
+    resp = _pagar(api_operador, [{"cartera_uuid": str(c.uuid), "valor": "999"}])
+    assert resp.status_code == 201, resp.content
+    c.refresh_from_db()
+    assert (c.saldo, c.estado_pago) == (Decimal("1.00"), "PARCIAL")
+    assert PagoCliente.objects.get(cartera=c).observaciones == ""
+
+
+def test_un_soporte_repartido_en_varias_facturas_las_cierra_y_conserva_lo_recibido(api_operador):
+    cliente = _cliente()
+    c1 = _cartera(cliente, _factura("PGC-6C", total="5057867.00"))
+    c2 = _cartera(cliente, _factura("PGC-6D", total="457132.49"))
+    resp = _pagar(
+        api_operador,
+        [
+            {"cartera_uuid": str(c1.uuid), "valor": "5057866.80"},
+            {"cartera_uuid": str(c2.uuid), "valor": "457133.00"},
+        ],
+        valor_recibido="5514999.80",
+    )
+    assert resp.status_code == 201, resp.content
+    filas = PagoCliente.objects.filter(cartera__in=[c1, c2])
+    assert sorted(p.monto for p in filas) == [Decimal("457132.49"), Decimal("5057867.00")]
+    assert {p.valor_recibido for p in filas} == {Decimal("5514999.80")}
+    assert not Cartera.objects.filter(pk__in=[c1.pk, c2.pk], saldo__gt=0).exists()
+
+
+def test_el_tope_es_el_saldo_neto_de_retenciones(api_operador):
+    from apps.contabilidad.models import Retencion
+
+    f = _factura("PGC-6E")
+    Retencion.objects.create(
+        tipo="RETEFUENTE",
+        porcentaje=Decimal("2.50"),
+        base=Decimal("1000"),
+        monto=Decimal("25.00"),
+        documento_origen_app="facturas",
+        documento_origen_modelo="Factura",
+        documento_origen_id=f.pk,
+        naturaleza="VENTA",
+    )
+    c = _cartera(_cliente(), f)
+    assert c.saldo == Decimal("975.00")
+    # Entre el saldo de Cartera y el de la factura: antes el servidor lo aceptaba completo.
+    resp = _pagar(api_operador, [{"cartera_uuid": str(c.uuid), "valor": "990"}])
+    assert resp.status_code == 201, resp.content
+    c.refresh_from_db()
+    assert c.valor_pagado == Decimal("975.00") and c.estado_pago == "PAGADA"
+    assert PagoCliente.objects.get(cartera=c).monto == Decimal("975.00")
+
+
+def test_una_factura_pagada_no_admite_otro_cobro(api_operador):
+    c = _cartera(_cliente(), _factura("PGC-6F"))
+    assert _pagar(api_operador, [{"cartera_uuid": str(c.uuid), "valor": "1000"}]).status_code == 201
+    resp = _pagar(api_operador, [{"cartera_uuid": str(c.uuid), "valor": "1000"}])
     assert resp.status_code == 400
-    assert not PagoCliente.objects.exists()
+    assert PagoCliente.objects.filter(cartera=c).count() == 1
 
 
 def test_facturas_de_clientes_distintos_se_rechazan(api_operador):

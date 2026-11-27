@@ -841,7 +841,8 @@ class FacturaViewSet(
 
         Returns:
             200 OK con FacturaDetailSerializer (valor_pagado/estado_pago ya actualizados).
-            400 Bad Request si falta el monto, supera el saldo, o la factura no es VENTA/COMPRA.
+            400 Bad Request si falta el monto o la factura no es VENTA/COMPRA. En COMPRA tambien si
+            supera el saldo; en VENTA se abona el saldo por cobrar (ver Cartera).
         """
         factura = self.get_object()
         monto = request.data.get("monto")

@@ -33,6 +33,18 @@
         return dd && m && a ? `${dd}/${m}/${a}` : String(iso);
     };
 
+    // Igual que el servidor (business_service.valor_a_aplicar): si lo recibido supera el saldo, o le faltan
+    // menos de un peso, se abona el saldo. La usa tambien el panel de comprobantes del correo.
+    const ajusteAlSaldo = (recibido, saldo) => {
+        const falta = Math.round((saldo - recibido) * 100);
+        const abono = falta < 100 ? saldo : recibido;
+        const aviso = falta === 0 || abono !== saldo ? ''
+            : `Recibido ${COP(recibido)}: se abona el saldo ${COP(saldo)} y la factura queda cobrada`
+                + ` (${falta < 0 ? 'sobran' : 'se ajustan'} ${COP(Math.abs(falta) / 100)}).`;
+        return { abono, aviso };
+    };
+    w.AppCliente.ajusteAlSaldo = ajusteAlSaldo;
+
     // ── Utilidades de DOM (todo con textContent) ──────────────────────────────
     function el(tag, opciones = {}, hijos = []) {
         const nodo = d.createElement(tag);
@@ -100,7 +112,7 @@
             ayuda ? el('div', { clase: 'form-text', texto: ayuda }) : null,
         ]);
         const valor = el('input', { clase: 'form-control erp-num', attrs: {
-            id: 'cartera-pago-valor', type: 'number', min: '0.01', step: '0.01', max: String(saldo),
+            id: 'cartera-pago-valor', type: 'number', min: '0.01', step: '0.01',
             value: String(saldo), required: 'required', inputmode: 'decimal' } });
         const fecha = el('input', { clase: 'form-control', attrs: {
             id: 'cartera-pago-fecha', type: 'date', max: hoyIso, value: hoyIso, required: 'required' } });
@@ -114,10 +126,11 @@
         const despues = el('div', { clase: 'small mb-3', attrs: { 'aria-live': 'polite' } });
         const pintarDespues = () => {
             const v = parseFloat(valor.value) || 0;
-            const restante = Math.round((saldo - v) * 100) / 100;
-            despues.textContent = v > saldo + 0.005 ? 'El valor supera el saldo pendiente.'
-                : `Saldo después del pago: ${COP(Math.max(restante, 0))}${restante <= 0 ? ' (queda cobrada)' : ''}`;
-            despues.className = 'small mb-3 ' + (v > saldo + 0.005 ? 'text-danger' : 'text-muted');
+            const { abono, aviso } = v > 0 ? ajusteAlSaldo(v, saldo) : { abono: 0, aviso: '' };
+            const restante = Math.round((saldo - abono) * 100) / 100;
+            despues.textContent = aviso
+                || `Saldo después del pago: ${COP(restante)}${restante <= 0 ? ' (queda cobrada)' : ''}`;
+            despues.className = 'small mb-3 ' + (aviso ? 'text-warning-emphasis fw-semibold' : 'text-muted');
         };
         valor.addEventListener('input', pintarDespues);
         pintarDespues();
@@ -128,7 +141,7 @@
             attrs: { type: 'button', 'data-bs-dismiss': 'offcanvas' } });
 
         const form = el('form', { attrs: { novalidate: 'novalidate', id: 'cartera-pago-form' } }, [
-            campo('cartera-pago-valor', 'Valor recibido', valor, 'No puede superar el saldo pendiente.'),
+            campo('cartera-pago-valor', 'Valor recibido', valor, 'Si supera el saldo, se abona solo el saldo.'),
             campo('cartera-pago-fecha', 'Fecha del pago', fecha, 'La fecha en que el cliente pagó, no la de hoy si fue antes.'),
             campo('cartera-pago-medio', 'Medio de pago', medio),
             campo('cartera-pago-referencia', 'Referencia bancaria', referencia, 'Número de transacción o comprobante; evita duplicar el pago.'),
@@ -169,7 +182,6 @@
             limpiarErrores();
             const v = parseFloat(valor.value);
             if (!(v > 0)) { pintarErrores({ data: { valor: ['Indique un valor mayor a cero.'] } }); return; }
-            if (v > saldo + 0.005) { pintarErrores({ data: { valor: ['El valor supera el saldo pendiente.'] } }); return; }
             if (!fecha.value) { pintarErrores({ data: { fecha: ['Indique la fecha del pago.'] } }); return; }
             mostrarConfirmacion({ v, saldo, fila, form, fecha: fecha.value, medio: medio.value,
                 referencia: referencia.value.trim(), observaciones: obs.value.trim(), cuerpo, pintarErrores });
@@ -186,16 +198,19 @@
         const filaDato = (k, val) => el('div', { clase: 'd-flex justify-content-between py-1 border-bottom small' }, [
             el('span', { clase: 'text-muted', texto: k }), el('span', { clase: 'fw-semibold text-end', texto: val || '—' })]);
         const medioTxt = (MEDIOS.find(([k]) => k === ctx.medio) || [])[1];
-        const restante = Math.max(Math.round((saldo - v) * 100) / 100, 0);
+        const { abono, aviso } = ajusteAlSaldo(v, saldo);
+        const restante = Math.round((saldo - abono) * 100) / 100;
         const error = el('div', { clase: 'alert alert-danger py-2 small d-none', attrs: { role: 'alert' } });
         const volver = el('button', { clase: 'btn btn-outline-secondary', texto: 'Volver', attrs: { type: 'button' } });
         const confirmar = el('button', { clase: 'btn btn-primary', texto: 'Confirmar y registrar pago', attrs: { type: 'button' } });
         const panel = el('div', { attrs: { id: 'cartera-pago-confirmacion' } }, [
             el('h3', { clase: 'h6 mb-2', texto: 'Revise antes de registrar' }),
             filaDato('Cliente', fila.cliente_nombre), filaDato('Factura', fila.numero_factura),
-            filaDato('Valor del pago', COP(v)), filaDato('Fecha', fmtFecha(ctx.fecha)),
+            filaDato('Valor recibido', COP(v)), filaDato('Se abona a la factura', COP(abono)),
+            filaDato('Fecha', fmtFecha(ctx.fecha)),
             filaDato('Medio', medioTxt), filaDato('Referencia', ctx.referencia),
             filaDato('Saldo después', restante === 0 ? 'Queda cobrada' : COP(restante)),
+            aviso ? el('div', { clase: 'alert alert-warning py-2 small mt-2 mb-0', texto: aviso }) : null,
             el('p', { clase: 'small text-muted mt-2', texto: 'El pago queda registrado a su nombre y solo un administrador puede reversarlo.' }),
             error,
             el('div', { clase: 'd-flex gap-2 justify-content-end' }, [volver, confirmar]),

@@ -1,5 +1,6 @@
 import logging
 import re
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import validate_email
@@ -26,6 +27,20 @@ from .selectors import CarteraSelector, ClienteSelector
 from .vencimiento import vence_para_cartera
 
 logger = logging.getLogger(__name__)
+
+# Un cobro que registra una persona (a mano o desde un comprobante del correo) se ajusta al saldo cobrable:
+# si lo supera, o si le faltan solo centavos, se registra el saldo y la factura queda cobrada (decision del
+# usuario 2026-11-27). Lo realmente recibido queda en `PagoCliente.valor_recibido`.
+ORIGENES_CON_AJUSTE = ("MANUAL", "CORREO")
+CENTAVOS_DE_AJUSTE = Decimal("1.00")
+
+
+def valor_a_aplicar(recibido: Decimal, saldo: Decimal) -> Decimal:
+    """Lo que se abona a una factura con `saldo` cuando una persona registra `recibido`."""
+    if recibido > saldo or saldo - recibido < CENTAVOS_DE_AJUSTE:
+        return saldo
+    return recibido
+
 
 # Campos del cliente que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
 AJUSTES_DESDE_RUT = (
@@ -657,7 +672,8 @@ class CarteraBusinessService:
         """
         Atomic payment/abono registration on a Cartera record with locking.
         Devuelve `(cartera, monto, pago_cliente)`; `detalle` son campos extra del `PagoCliente`
-        (medio, referencia, grupo, usuarios...) que fija `PagoCarteraService`.
+        (medio, referencia, grupo, usuarios...) que fija `PagoCarteraService`. En los origenes de
+        `ORIGENES_CON_AJUSTE`, `monto` es lo recibido y se abona `valor_a_aplicar` (el devuelto).
 
         Plan de Cartera (2026-11-11): Cartera es la UNICA escritora del pago de las facturas de
         venta; `Factura.valor_pagado/estado_pago` son su proyeccion y solo se escriben desde aqui.
@@ -696,6 +712,22 @@ class CarteraBusinessService:
             factura = Factura.objects.select_for_update().filter(uuid=cartera.factura_uuid).first()
 
         limite = factura.saldo if factura else cartera.saldo
+        detalle = dict(detalle or {})
+        if origen in ORIGENES_CON_AJUSTE:
+            # El saldo de Cartera descuenta las retenciones; el de la factura no.
+            cobrable = min(
+                cartera.valor_total - cartera.retenciones_de_la_factura() - cartera.valor_pagado,
+                limite,
+            )
+            if cobrable <= Decimal("0"):
+                raise ValidationError({"monto": ["La obligacion no tiene saldo por cobrar."]})
+            recibido, monto = monto, valor_a_aplicar(monto, cobrable)
+            if monto != recibido:
+                detalle.setdefault("valor_recibido", recibido)
+                nota = f"Recibido {recibido}, abonado el saldo {monto}."
+                previas = detalle.get("observaciones", "")
+                detalle["observaciones"] = f"{nota} {previas}".strip()[:300]
+
         if monto > limite:
             raise ValidationError(
                 {"monto": [f"El abono ({monto}) no puede ser mayor al saldo pendiente ({limite})."]}
@@ -720,7 +752,7 @@ class CarteraBusinessService:
             monto=monto,
             origen=origen,
             contabilizar=contabilizar,
-            **(detalle or {}),
+            **detalle,
         )
 
         return cartera, monto, pago

@@ -138,8 +138,10 @@ def test_dos_pagos_simultaneos_no_sobrepasan_el_saldo():
         h.start()
     for h in hilos:
         h.join(timeout=30)
-    assert sorted(resultados) == ["ok", "rechazado"], resultados
+    # El segundo espera el bloqueo, ve el saldo que quedo y solo abona lo que faltaba.
+    assert resultados == ["ok", "ok"], resultados
     cartera = Cartera.objects.get(factura_uuid=factura.uuid)
-    assert cartera.valor_pagado == Decimal("700000.00")
-    assert cartera.saldo == Decimal("300000.00")
-    assert PagoCliente.objects.filter(cartera=cartera, monto__gt=0).count() == 1
+    assert cartera.valor_pagado == Decimal("1000000.00")
+    assert cartera.saldo == Decimal("0.00")
+    montos = sorted(PagoCliente.objects.filter(cartera=cartera).values_list("monto", flat=True))
+    assert montos == [Decimal("300000.00"), Decimal("700000.00")]

@@ -145,7 +145,7 @@
     function pintarConfirmacion(cuerpo, fila, c) {
         const saldo = parseFloat(fila.saldo) || 0;
         const detectado = parseFloat(c.monto) || 0;
-        const sugerido = detectado > 0 ? Math.min(detectado, saldo) : saldo;
+        const sugerido = detectado > 0 ? detectado : saldo;  // lo recibido; el abono se ajusta al saldo
         const fechaComprobante = c.fecha_pago || '';
         const fechaCorreo = fechaLocal(c.recibido_en);
         const fechaInicial = fechaComprobante || fechaCorreo;
@@ -159,7 +159,14 @@
             el('label', { clase: 'form-label', texto: etiqueta, attrs: { for: id } }), control,
             ayuda ? el('div', { clase: 'form-text', texto: ayuda }) : null]);
         const valor = el('input', { clase: 'form-control erp-num', attrs: { id: 'cartera-soporte-valor', type: 'number',
-            min: '0.01', step: '0.01', max: String(saldo), value: String(sugerido) } });
+            min: '0.01', step: '0.01', value: String(sugerido) } });
+        const ajuste = el('div', { clase: 'small text-warning-emphasis fw-semibold mb-3', attrs: { 'aria-live': 'polite' } });
+        const pintarAjuste = () => {
+            const v = parseFloat(valor.value) || 0;
+            ajuste.textContent = v > 0 ? w.AppCliente.ajusteAlSaldo(v, saldo).aviso : '';
+        };
+        valor.addEventListener('input', pintarAjuste);
+        pintarAjuste();
         const fecha = el('input', { clase: 'form-control', attrs: { id: 'cartera-soporte-fecha', type: 'date', value: fechaInicial } });
         fecha.addEventListener('input', () => { fechaTocada = true; });
         const medio = el('select', { clase: 'form-select', attrs: { id: 'cartera-soporte-medio' } },
@@ -176,7 +183,8 @@
                 el('div', { texto: `Valor detectado: ${c.monto ? COP(c.monto) : 'no identificado'} · fecha en el comprobante: ${c.fecha_pago ? fmtFecha(c.fecha_pago) : 'no identificada'}` }),
             ]),
             el('h3', { clase: 'h6', texto: 'Datos que usted confirma' }),
-            campo('cartera-soporte-valor', 'Valor a aplicar a esta factura', valor, `Saldo pendiente: ${COP(saldo)}. No puede superarlo.`),
+            campo('cartera-soporte-valor', 'Valor recibido para esta factura', valor, `Saldo pendiente: ${COP(saldo)}. Si lo supera, se abona solo el saldo.`),
+            ajuste,
             campo('cartera-soporte-fecha', 'Fecha efectiva del pago', fecha, origen),
             campo('cartera-soporte-medio', 'Medio de pago', medio),
             campo('cartera-soporte-referencia', 'Referencia', referencia),
@@ -189,7 +197,6 @@
             const fallo = (m) => { error.textContent = m; error.classList.remove('d-none'); };
             error.classList.add('d-none');
             if (!(v > 0)) return fallo('Indique un valor mayor a cero.');
-            if (v > saldo + 0.005) return fallo('El valor supera el saldo pendiente.');
             if (!fecha.value) return fallo('Indique la fecha efectiva del pago.');
             confirmar.disabled = true; volver.disabled = true;
             const payload = { soporte_uuid: c.uuid, aplicaciones: [{ cartera_uuid: fila.uuid, valor: v.toFixed(2) }] };

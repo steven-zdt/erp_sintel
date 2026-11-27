@@ -71,8 +71,16 @@ class AbonarPagarCompletamenteTests(APITestCase):
         r = self.api_client.post(_url(f, "abonar"), {}, format="json")
         self.assertEqual(r.status_code, 400)
 
-    def test_abonar_supera_el_saldo_es_400(self):
+    def test_abonar_venta_por_encima_del_saldo_abona_el_saldo(self):
         f = _factura("ABN-3", total="1000.00")
+        r = self.api_client.post(_url(f, "abonar"), {"monto": "1000.01"}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        f.refresh_from_db()
+        self.assertEqual(f.valor_pagado, Decimal("1000.00"))
+        self.assertEqual(f.estado_pago, Factura.EstadoPago.PAGADA)
+
+    def test_abonar_compra_por_encima_del_saldo_es_400(self):
+        f = _factura("ABN-3B", naturaleza="COMPRA", total="1000.00")
         r = self.api_client.post(_url(f, "abonar"), {"monto": "1000.01"}, format="json")
         self.assertEqual(r.status_code, 400)
         f.refresh_from_db()

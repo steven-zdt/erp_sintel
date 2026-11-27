@@ -549,6 +549,8 @@ class PagoCliente(BaseModel):
         db_index=True,
         help_text="Agrupa las aplicaciones de un mismo pago recibido.",
     )
+    # Puede diferir de la suma de `monto` del grupo: lo que supera el saldo (o los centavos que faltan) no
+    # se abona (ver `business_service.valor_a_aplicar`).
     valor_recibido = models.DecimalField(
         max_digits=18,
         decimal_places=2,

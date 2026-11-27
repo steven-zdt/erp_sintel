@@ -847,7 +847,8 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
     def registrar_pago(self, request):
         """
         POST /api/v1/clientes/cartera/registrar-pago/ -- registro manual de un pago (ADMIN y
-        OPERADOR). Puede cubrir varias facturas del mismo cliente; no admite excedente.
+        OPERADOR). Puede cubrir varias facturas del mismo cliente; un valor mayor al saldo (o al que le
+        faltan solo centavos) abona el saldo y cierra la factura.
         """
         from apps.clientes.services.pagos_cartera_service import PagoCarteraService
 

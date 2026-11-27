@@ -270,6 +270,7 @@
         }
         const f = resp.data;
         const saldo = Number(f.saldo || 0);
+        const esVenta = f.naturaleza === 'VENTA';  // en ventas el servidor ajusta el abono al saldo por cobrar
         const estadoTxt = f.estado_pago === 'PAGADA' ? 'Pagada'
             : f.estado_pago === 'PAGO_PARCIAL' ? 'Pago parcial' : 'Sin pago';
 
@@ -279,8 +280,10 @@
                 '<p class="text-start small mb-3"><strong>' + (f.numero || '') + '</strong><br>' +
                 estadoTxt + ' · Pagado ' + formatoCop(f.valor_pagado) + ' · Saldo ' + formatoCop(saldo) + '</p>' +
                 (saldo > 0
-                    ? '<input id="swal-monto-abono" type="number" step="0.01" min="0.01" max="' + saldo + '" ' +
-                      'class="swal2-input" placeholder="Monto a abonar">'
+                    ? '<input id="swal-monto-abono" type="number" step="0.01" min="0.01" ' +
+                      (esVenta ? '' : 'max="' + saldo + '" ') + 'class="swal2-input" placeholder="Monto a abonar">' +
+                      (esVenta ? '<p class="text-muted small mb-0">Si supera el saldo por cobrar (neto de ' +
+                          'retenciones), se abona solo ese saldo.</p>' : '')
                     : '<p class="text-muted small mb-0">Esta factura no tiene saldo pendiente.</p>'),
             showDenyButton: saldo > 0,
             showCancelButton: true,
@@ -296,7 +299,7 @@
                     Swal.showValidationMessage('Ingresa un monto valido.');
                     return false;
                 }
-                if (monto > saldo) {
+                if (!esVenta && monto > saldo) {
                     Swal.showValidationMessage('El monto supera el saldo (' + formatoCop(saldo) + ').');
                     return false;
                 }

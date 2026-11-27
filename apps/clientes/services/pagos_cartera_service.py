@@ -51,8 +51,9 @@ class PagoCarteraService:
         Registra un pago confirmado y lo aplica a una o varias facturas del MISMO cliente.
 
         `aplicaciones`: `[{"cartera_uuid": <uuid de la Cartera o de la Factura de venta>,
-        "valor": <monto>}]`. `valor_recibido` (opcional) debe igualar la suma: en esta primera
-        entrega no hay saldo a favor, un excedente se rechaza.
+        "valor": <monto recibido para esa factura>}]`. Si el valor supera el saldo (o le faltan solo
+        centavos) se abona el saldo: no hay saldo a favor y la diferencia queda anotada en el cobro.
+        `valor_recibido` (opcional) debe igualar la suma de los valores indicados.
         """
         if not aplicaciones:
             raise ValidationError({"aplicaciones": ["Indique al menos una factura a pagar."]})
@@ -95,8 +96,8 @@ class PagoCarteraService:
                 raise ValidationError(
                     {
                         "valor_recibido": [
-                            f"El valor recibido ({recibido}) no coincide con lo aplicado ({total}). "
-                            "Un excedente (saldo a favor) aun no se admite."
+                            f"El valor recibido ({recibido}) no coincide con la suma de los "
+                            f"valores por factura ({total})."
                         ]
                     }
                 )

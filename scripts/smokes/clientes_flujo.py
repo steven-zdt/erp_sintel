@@ -514,7 +514,6 @@ def run(ctx):
         ("monto texto", {"monto": "abc"}),
         ("monto enorme", {"monto": "9" * 30}),
         ("sin monto", {}),
-        ("monto mayor al saldo", {"monto": "1000000.01"}),
         ("monto lista", {"monto": ["1"]}),
     ):
         r = api("POST", AB, admin, json=cuerpo)
@@ -569,7 +568,6 @@ def run(ctx):
     chk("VISOR registrar pago -> 403", api("POST", PAG, visor, json=cuerpo_pago).status_code == 403)
     for etiqueta, cuerpo in (
         ("sin aplicaciones", {"aplicaciones": []}),
-        ("valor mayor al saldo", {"aplicaciones": [{"cartera_uuid": ob3, "valor": "500000.01"}]}),
         ("valor cero", {"aplicaciones": [{"cartera_uuid": ob3, "valor": "0"}]}),
         ("fecha futura", {**cuerpo_pago, "fecha": str(HOY + dt.timedelta(days=2))}),
         ("medio invalido", {**cuerpo_pago, "medio": "TRUEQUE"}),
@@ -610,6 +608,20 @@ def run(ctx):
         f"{d.get('estado_pago')}",
     )
     chk("historial con pago y reverso", len(_json(api("GET", HIS, admin))) == 2)
+    # un valor mayor al saldo cierra la obligacion con el saldo y conserva lo recibido
+    r = api(
+        "POST", PAG, admin, json={"aplicaciones": [{"cartera_uuid": ob3, "valor": "500000.51"}]}
+    )
+    fila = (_json(r) or [{}])[0] if r.status_code == 201 else {}
+    chk(
+        "pago mayor al saldo -> 201, abona el saldo",
+        str(fila.get("monto")) == "500000.00" and str(fila.get("valor_recibido")) == "500000.51",
+        f"{r.status_code} {r.text[:200]}",
+    )
+    d = _json(api("GET", f"{CAR}{ob3}/", admin))
+    chk("la obligacion queda PAGADA", d.get("estado_pago") == "PAGADA", f"{d.get('estado_pago')}")
+    r = api("POST", REV, admin, json={"pago_uuid": fila.get("uuid"), "motivo": "Smoke: se libera"})
+    chk("reversar el pago ajustado -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
     # comprobantes del correo: permisos y errores (el exito necesita un buzon real)
     SOP = f"{CAR}{ob3}/soportes-candidatos/"
     chk("VISOR candidatos de comprobante -> 403", api("GET", SOP, visor).status_code == 403)
