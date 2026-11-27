@@ -1611,3 +1611,46 @@ class SoporteContableArchivo(BaseModel):
 
     def __str__(self):
         return self.nombre or self.archivo.name
+
+
+class PagoConFondos(BaseModel):
+    """
+    Parte de un pago que NO salio del banco: se hizo con fondos de la empresa entregados antes a una persona
+    (p. ej. trasladados a su Nequi). El traslado es otro asiento (fondos / banco); al contabilizar el
+    documento, esa parte acredita la cuenta de fondos (concepto FONDOS_ENTREGADOS) y no la de bancos.
+    Queda guardado aparte para que el asiento se pueda eliminar y generar de nuevo desde su documento.
+    """
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    documento_app = models.CharField(_("App del documento"), max_length=50)
+    documento_modelo = models.CharField(_("Modelo del documento"), max_length=50)
+    documento_id = models.PositiveIntegerField(_("Id del documento"))
+    monto = models.DecimalField(_("Valor pagado con los fondos"), max_digits=15, decimal_places=2)
+    tercero_nit = models.CharField(_("NIT de quien tiene los fondos"), max_length=30)
+    tercero_razon_social = models.CharField(_("Quien tiene los fondos"), max_length=255)
+    motivo = models.TextField(_("Soporte"))
+    registrado_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name=_("Registrado por"),
+    )
+
+    class Meta:
+        ordering = ["documento_app", "documento_modelo", "documento_id"]
+        verbose_name = _("Pago con fondos entregados")
+        verbose_name_plural = _("Pagos con fondos entregados")
+        constraints = [
+            models.UniqueConstraint(
+                fields=["documento_app", "documento_modelo", "documento_id"],
+                name="uniq_pago_con_fondos_documento",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(monto__gt=0), name="pago_con_fondos_monto_positivo"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.documento_modelo} {self.documento_id}: {self.monto} de {self.tercero_razon_social}"

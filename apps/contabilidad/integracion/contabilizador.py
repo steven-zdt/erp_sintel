@@ -17,6 +17,7 @@ Usage:
 """
 
 import uuid
+from dataclasses import replace
 from decimal import Decimal
 
 from django.db import IntegrityError, transaction
@@ -26,11 +27,17 @@ from ..models import (
     AsientoContable,
     ImpuestoDocumento,
     MovimientoContable,
+    PagoConFondos,
     PeriodoContable,
     Retencion,
 )
-from .dtos import TransaccionEconomica
-from .excepciones import AsientoYaExisteError, DocumentoAnteriorAlCorteError, DocumentoAnuladoError
+from .dtos import LineaTransaccion, TerceroSnapshot, TipoTercero, TransaccionEconomica
+from .excepciones import (
+    AsientoYaExisteError,
+    ConfiguracionContableIncompleteError,
+    DocumentoAnteriorAlCorteError,
+    DocumentoAnuladoError,
+)
 from .plantilla_builder import construir_movimientos_desde_plantilla, plantilla_motor_para_factura
 from .resolver import ResolverCuentas
 from .validadores import (
@@ -390,6 +397,7 @@ class Contabilizador:
         Returns:
             Unsaved AsientoContable with movimientos_por_guardar queued
         """
+        transaccion = self._separar_fondos_entregados(transaccion)
         asiento = AsientoContable(
             fecha=transaccion.fecha,
             numero=f"ASI-{transaccion.fecha.strftime('%Y%m%d')}-{uuid.uuid4().hex[:8].upper()}",
@@ -445,6 +453,48 @@ class Contabilizador:
         asiento.impuestos_documento_por_guardar = impuestos_documento
 
         return asiento
+
+    @staticmethod
+    def _separar_fondos_entregados(transaccion: TransaccionEconomica) -> TransaccionEconomica:
+        """Si el documento se pago (todo o en parte) con fondos entregados a una persona (`PagoConFondos`),
+        esa parte de la salida va contra la cuenta de fondos y solo el resto contra bancos."""
+        origen = transaccion.documento_origen
+        pago = PagoConFondos.objects.filter(
+            documento_app=origen.app_label, documento_modelo=origen.modelo, documento_id=origen.id
+        ).first()
+        if pago is None:
+            return transaccion
+        salidas = [
+            li
+            for li in transaccion.lineas
+            if li.concepto.startswith("BANCOS_PAGO_") and li.lado == "HABER"
+        ]
+        if len(salidas) != 1 or pago.monto > salidas[0].monto:
+            raise ConfiguracionContableIncompleteError(
+                f"{origen.numero}: tiene {pago.monto} registrados como pagados con fondos entregados y el "
+                "asiento no tiene una salida de banco que los cubra. Revise ese registro."
+            )
+        banco = salidas[0]
+        fondos = LineaTransaccion(
+            concepto="FONDOS_ENTREGADOS",
+            monto=pago.monto,
+            lado="HABER",
+            tercero=TerceroSnapshot(
+                tipo=TipoTercero.OTRO,
+                id_origen=0,
+                nit=pago.tercero_nit,
+                razon_social=pago.tercero_razon_social,
+            ),
+        )
+        lineas = []
+        for li in transaccion.lineas:
+            if li is not banco:
+                lineas.append(li)
+                continue
+            if banco.monto > pago.monto:
+                lineas.append(replace(banco, monto=banco.monto - pago.monto))
+            lineas.append(fondos)
+        return replace(transaccion, lineas=lineas)
 
     def _plantilla_motor_activa(self, transaccion):
         """PlantillaContable activa para una FACTURA de venta/compra con lineas, o None.

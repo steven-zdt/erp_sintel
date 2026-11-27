@@ -652,6 +652,17 @@ REGLAS_DEFECTO += [
     for categoria, nombre in CATEGORIA_CONTABLE_CHOICES
 ]
 
+# Parte de un pago hecha con fondos entregados antes a una persona (contabilidad.PagoConFondos).
+REGLAS_DEFECTO += [
+    {
+        "tipo_transaccion": tipo,
+        "concepto": "FONDOS_ENTREGADOS",
+        "cuenta_codigo": "133095",
+        "descripcion": "Pagado con fondos entregados a una persona para pagos de la empresa",
+    }
+    for tipo in ("PAGO_PROVEEDOR", "PAGO_NOMINA", "PAGO_LIQUIDACION", "COMPRA_GASTO")
+]
+
 # ============================================================================
 # TARIFAS IMPUESTO (Tax Rates + Exoneration Rules)
 # ============================================================================

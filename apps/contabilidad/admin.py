@@ -10,7 +10,7 @@ from django.contrib import admin
 
 from apps.core.formatting import formatear_cop
 
-from .models import AsientoContable, CuentaContable, MovimientoContable
+from .models import AsientoContable, CuentaContable, MovimientoContable, PagoConFondos
 
 
 @admin.register(CuentaContable)
@@ -178,3 +178,16 @@ class MovimientoContableAdmin(SoloLecturaMixin, admin.ModelAdmin):
             },
         ),
     )
+
+
+@admin.register(PagoConFondos)
+class PagoConFondosAdmin(admin.ModelAdmin):
+    list_display = (
+        "documento_modelo",
+        "documento_id",
+        "monto",
+        "tercero_razon_social",
+        "created_at",
+    )
+    list_filter = ("documento_modelo",)
+    search_fields = ("tercero_nit", "tercero_razon_social", "motivo")

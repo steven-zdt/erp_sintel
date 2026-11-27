@@ -59,6 +59,7 @@ CUENTAS_ACTIVO = [
     {"codigo": "1330", "nombre": "Anticipos y Avances", "nivel": 4},
     {"codigo": "133005", "nombre": "A Proveedores", "nivel": 6},
     {"codigo": "133010", "nombre": "A Empleados", "nivel": 6},
+    {"codigo": "133095", "nombre": "Fondos Entregados para Pagos de la Empresa", "nivel": 6},
     {"codigo": "1355", "nombre": "Anticipo de Impuestos y Contribuciones", "nivel": 4},
     {"codigo": "135505", "nombre": "Anticipo de impuesto de renta", "nivel": 6},
     {"codigo": "135515", "nombre": "Retencion en la Fuente (a Favor)", "nivel": 6},
