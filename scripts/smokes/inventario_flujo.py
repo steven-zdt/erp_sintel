@@ -48,6 +48,7 @@ def _limpiar():
         lambda: _m("inventario.PlantillaMovimiento").filter(nombre__startswith=TAG),
         lambda: _m("inventario.Producto").filter(codigo__startswith=TAG),
         lambda: _m("inventario.Servicio").filter(codigo__startswith=TAG),
+        lambda: _m("contabilidad.FichaActivoFijo").filter(activo__codigo__startswith=TAG),
         lambda: _m("inventario.ActivoFijo").filter(codigo__startswith=TAG),
         lambda: _m("inventario.CategoriaItem").filter(nombre__startswith=TAG),
         lambda: _m("empresa.Sede").filter(nombre__startswith=TAG),
@@ -649,6 +650,52 @@ def run(ctx):
     )
     chk("movimiento con producto y activo a la vez -> 4xx", c4(r), f"{r.status_code}")
     chk("DELETE activo en uso -> 4xx", c4(api("DELETE", f"{ACT}{ac_uuid}/", admin)))
+
+    # ------------------------------------------------------------------ ficha contable y auxiliar
+    fichas = "/api/v1/contabilidad/activos-fijos/"
+    ficha = f"{fichas}{ac_uuid}/"
+    r = api("GET", ficha, visor)
+    chk(
+        "ficha vacia: dice lo que falta",
+        r.status_code == 200 and "soporte" in _json(r).get("faltantes", []),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    soporte = {"soporte": f"{TAG} acta de entrega"}
+    chk("VISOR guardar ficha -> 403", api("PUT", ficha, visor, json=soporte).status_code == 403)
+    chk("ficha sin soporte -> 4xx", c4(api("PUT", ficha, admin, json={"origen": "APORTE"})))
+    chk(
+        "ficha con valor residual mayor al costo -> 4xx",
+        c4(api("PUT", ficha, admin, json={**soporte, "valor_residual": "900001"})),
+    )
+    r = api("PUT", ficha, admin, json=soporte)
+    chk("guardar ficha -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+    chk(
+        "cambiar la ficha sin motivo -> 4xx",
+        c4(api("PUT", ficha, admin, json={"origen": "APORTE"})),
+    )
+    r = api("PUT", ficha, admin, json={"origen": "APORTE", "motivo": "Se revisa el acta (smoke)"})
+    chk(
+        "cambio con motivo conserva el resto",
+        r.status_code == 200 and _json(r)["ficha"]["soporte"] == soporte["soporte"],
+        f"{r.status_code} {r.text[:200]}",
+    )
+    r = api("GET", fichas + "?corte=2026-10-31", visor)
+    chk(
+        "auxiliar al corte -> 200 con conciliacion",
+        r.status_code == 200 and "conciliacion" in _json(r),
+        f"{r.status_code} {r.text[:200]}",
+    )
+    chk("auxiliar con corte basura -> 4xx", c4(api("GET", fichas + "?corte=ayer", admin)))
+    for url in (
+        fichas + "render-offcanvas/auxiliar/?corte=2026-10-31",
+        ficha + "render-offcanvas/ficha/",
+    ):
+        r = api("GET", url, admin)
+        chk(
+            f"pantalla {url.split('/')[-2]} -> 200",
+            r.status_code == 200 and "offcanvas" in r.text,
+            f"{r.status_code} {r.text[:150]}",
+        )
     r = api(
         "POST",
         MOV,
@@ -887,6 +934,9 @@ def run(ctx):
         "producto sobrevive sin categoria",
         _m("inventario.Producto").filter(codigo=f"{TAG}-I1", categoria__isnull=True).exists(),
     )
+    r = api("DELETE", f"{ACT}{ac_uuid}/", admin)
+    chk("DELETE activo con ficha contable -> 409", r.status_code == 409, f"{r.status_code}")
+    _m("contabilidad.FichaActivoFijo").filter(activo__uuid=ac_uuid).delete()
     chk(
         "DELETE activo dado de baja -> 204",
         api("DELETE", f"{ACT}{ac_uuid}/", admin).status_code == 204,

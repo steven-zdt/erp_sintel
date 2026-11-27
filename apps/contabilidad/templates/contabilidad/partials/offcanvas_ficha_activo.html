@@ -1,0 +1,108 @@
+{# Ficha contable de un activo fijo. Los campos vacios quedan como faltantes: no se prellena nada. #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-ficha-activo" aria-labelledby="offcanvas-ficha-activo-label" style="width: 90%; max-width: 720px;">
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <div>
+      <h5 class="offcanvas-title fw-semibold" id="offcanvas-ficha-activo-label">Ficha contable</h5>
+      <p class="small text-muted mb-0 mt-1">{{ activo.codigo }} · {{ activo.nombre }}</p>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body px-4">
+    <p class="small mb-2">
+      Costo $ {{ activo.costo|floatformat:"2g" }}.
+      Fecha de compra: {% if activo.fecha_adquisicion %}{{ activo.fecha_adquisicion|date:'d/m/Y' }}{% else %}sin registrar{% endif %}.
+      Custodio: {{ activo.custodio|default:"sin registrar" }}.
+      {% if asiento %}Reconocido en {{ asiento }} del {{ fecha_reconocimiento|date:'d/m/Y' }} (cuenta {{ cuenta_reconocida|default:"varias" }}).{% else %}Sin asiento propio en el libro.{% endif %}
+      <span class="text-muted">Costo, fecha y custodio se cambian en el activo.</span>
+    </p>
+    {% if respaldo_confirmado %}
+      <div class="alert alert-success small">Respaldo confirmado.</div>
+    {% else %}
+      <div class="alert alert-warning small"><strong>Falta:</strong> {{ faltantes|join:", " }}.</div>
+    {% endif %}
+    <div id="ficha-activo-feedback" class="alert alert-danger d-none" role="alert"></div>
+
+    <form id="ficha-activo-form" data-uuid="{{ activo.uuid }}" onsubmit="return false;">
+      <fieldset class="row g-3" {% if not puede_editar %}disabled{% endif %}>
+        <div class="col-12">
+          <label for="ficha-activo-soporte" class="form-label fw-bold">Soporte <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="ficha-activo-soporte" name="soporte" maxlength="300" value="{{ ficha.soporte }}"
+                 placeholder="Documento que respalda estos datos: factura, contrato, acta, tarjeta de propiedad">
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-origen" class="form-label">Origen</label>
+          <select class="form-select" id="ficha-activo-origen" name="origen">
+            <option value="">Sin registrar</option>
+            {% for valor, nombre in origenes %}<option value="{{ valor }}" {% if ficha.origen == valor %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-cuenta" class="form-label">Cuenta del costo</label>
+          <select class="form-select" id="ficha-activo-cuenta" name="cuenta_costo">
+            <option value="">{% if cuenta_reconocida %}La del asiento ({{ cuenta_reconocida }}){% else %}Sin registrar{% endif %}</option>
+            {% for c in cuentas %}<option value="{{ c.codigo }}" {% if ficha.cuenta_costo == c.codigo %}selected{% endif %}>{{ c.codigo }} · {{ c.nombre }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label for="ficha-activo-nit" class="form-label">NIT del proveedor</label>
+          <input type="text" class="form-control" id="ficha-activo-nit" name="proveedor_nit" maxlength="30" value="{{ ficha.proveedor_nit }}">
+        </div>
+        <div class="col-md-8">
+          <label for="ficha-activo-proveedor" class="form-label">Proveedor</label>
+          <input type="text" class="form-control" id="ficha-activo-proveedor" name="proveedor_nombre" maxlength="255" value="{{ ficha.proveedor_nombre }}">
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-factura" class="form-label">Factura o contrato</label>
+          <input type="text" class="form-control" id="ficha-activo-factura" name="factura_numero" maxlength="80" value="{{ ficha.factura_numero }}">
+        </div>
+        <div class="col-md-6 d-flex align-items-end">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="ficha-activo-titularidad" name="titularidad_verificada" {% if ficha.titularidad_verificada %}checked{% endif %}>
+            <label class="form-check-label" for="ficha-activo-titularidad">Verifiqué que está a nombre de la empresa</label>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-metodo" class="form-label">Método de depreciación</label>
+          <select class="form-select" id="ficha-activo-metodo" name="metodo">
+            <option value="">Sin definir</option>
+            {% for valor, nombre in metodos %}<option value="{{ valor }}" {% if ficha.metodo == valor %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-inicio" class="form-label">Inicio de la depreciación</label>
+          <input type="date" class="form-control" id="ficha-activo-inicio" name="fecha_inicio_depreciacion" value="{{ ficha.fecha_inicio_depreciacion|date:'Y-m-d' }}">
+          <small class="form-text text-muted">Se cuenta una cuota por cada fin de mes desde esta fecha.</small>
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-vida" class="form-label">Vida útil (meses)</label>
+          <input type="number" class="form-control" id="ficha-activo-vida" name="vida_util_meses" min="1" max="1200" step="1"
+                 value="{% if ficha.vida_util_meses %}{{ ficha.vida_util_meses|stringformat:'s' }}{% endif %}">
+        </div>
+        <div class="col-md-6">
+          <label for="ficha-activo-residual" class="form-label">Valor residual</label>
+          <input type="number" class="form-control" id="ficha-activo-residual" name="valor_residual" min="0" step="0.01"
+                 value="{% if ficha.valor_residual is not None %}{{ ficha.valor_residual|stringformat:'s' }}{% endif %}">
+        </div>
+        {% if ficha %}
+          <div class="col-12">
+            <label for="ficha-activo-motivo" class="form-label fw-bold">Motivo del cambio <span class="text-danger">*</span></label>
+            <input type="text" class="form-control" id="ficha-activo-motivo" name="motivo" maxlength="300">
+          </div>
+        {% endif %}
+      </fieldset>
+      {% if puede_editar %}
+        <div class="d-grid gap-2 d-md-flex justify-content-md-end mt-4">
+          <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="offcanvas">Cancelar</button>
+          <button type="button" class="btn btn-primary" id="ficha-activo-guardar"><i class="bi bi-check-circle me-1"></i>Guardar ficha</button>
+        </div>
+      {% endif %}
+    </form>
+
+    {% if historial %}
+      <h6 class="fw-semibold mt-4">Historial</h6>
+      <ul class="list-unstyled small">
+        {% for h in historial %}<li>{{ h.fecha|date:'d/m/Y H:i' }} · {{ h.usuario|default:"—" }}{% if h.motivo %} · {{ h.motivo }}{% endif %}</li>{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
+</div>

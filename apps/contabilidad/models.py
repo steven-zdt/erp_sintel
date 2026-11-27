@@ -1654,3 +1654,67 @@ class PagoConFondos(BaseModel):
 
     def __str__(self):
         return f"{self.documento_modelo} {self.documento_id}: {self.monto} de {self.tercero_razon_social}"
+
+
+class FichaActivoFijo(BaseModel):
+    """
+    Datos contables de un activo fijo del inventario (plan de auditoria, fase 7.1). Ningun campo se supone: lo
+    que falta queda vacio y el auxiliar lo muestra como faltante. Guardarla no crea asientos.
+    """
+
+    class Origen(models.TextChoices):
+        COMPRA = "COMPRA", _("Compra")
+        FINANCIADO = "FINANCIADO", _("Compra financiada")
+        LEASING = "LEASING", _("Leasing")
+        APORTE = "APORTE", _("Aporte en especie")
+        SALDO_INICIAL = "SALDO_INICIAL", _("Saldo inicial")
+        OTRO = "OTRO", _("Otra adquisición no monetaria")
+
+    class Metodo(models.TextChoices):
+        LINEA_RECTA = "LINEA_RECTA", _("Línea recta")
+
+    activo = models.OneToOneField(
+        "inventario.ActivoFijo", on_delete=models.PROTECT, related_name="ficha_contable"
+    )
+    cuenta_costo = models.CharField(_("Cuenta del costo"), max_length=20, blank=True)
+    origen = models.CharField(_("Origen"), max_length=20, choices=Origen.choices, blank=True)
+    proveedor_nit = models.CharField(_("NIT del proveedor"), max_length=30, blank=True)
+    proveedor_nombre = models.CharField(_("Proveedor"), max_length=255, blank=True)
+    factura_numero = models.CharField(_("Factura o contrato"), max_length=80, blank=True)
+    titularidad_verificada = models.BooleanField(_("Titularidad verificada"), default=False)
+    soporte = models.CharField(_("Soporte"), max_length=300)
+    vida_util_meses = models.PositiveIntegerField(_("Vida útil (meses)"), null=True, blank=True)
+    valor_residual = models.DecimalField(
+        _("Valor residual"), max_digits=15, decimal_places=2, null=True, blank=True
+    )
+    metodo = models.CharField(_("Método"), max_length=20, choices=Metodo.choices, blank=True)
+    fecha_inicio_depreciacion = models.DateField(
+        _("Inicio de la depreciación"), null=True, blank=True
+    )
+
+    class Meta:
+        ordering = ["activo_id"]
+        verbose_name = _("Ficha contable de activo fijo")
+        verbose_name_plural = _("Fichas contables de activos fijos")
+
+    def __str__(self):
+        return f"Ficha del activo {self.activo_id}"
+
+
+class BitacoraFichaActivo(BaseModel):
+    """Cada guardado de una ficha: como quedo, por que y quien."""
+
+    ficha = models.ForeignKey(FichaActivoFijo, on_delete=models.CASCADE, related_name="bitacora")
+    datos = models.JSONField(_("Datos guardados"))
+    motivo = models.CharField(_("Motivo"), max_length=300, blank=True)
+    registrado_por = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = _("Bitácora de ficha de activo")
+        verbose_name_plural = _("Bitácora de fichas de activos")
+
+    def __str__(self):
+        return f"Ficha {self.ficha_id}: {self.motivo}"

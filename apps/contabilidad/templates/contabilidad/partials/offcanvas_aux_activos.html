@@ -1,0 +1,83 @@
+{# Auxiliar de activos fijos conciliado con el mayor. Solo lectura. #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-aux-activos" aria-labelledby="offcanvas-aux-activos-label" style="width: 94%; max-width: 1100px;">
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <div>
+      <h5 class="offcanvas-title fw-semibold" id="offcanvas-aux-activos-label">Auxiliar de activos fijos</h5>
+      <p class="small text-muted mb-0 mt-1">Compara los activos registrados con las cuentas 15 del libro. No crea asientos.</p>
+    </div>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+  <div class="offcanvas-body px-4">
+    <div class="row g-2 align-items-end mb-3">
+      <div class="col-auto">
+        <label for="aux-activos-corte" class="form-label small mb-1">Fecha de corte</label>
+        <input type="date" class="form-control form-control-sm" id="aux-activos-corte" name="corte" value="{{ corte|date:'Y-m-d' }}"
+               hx-get="/api/v1/contabilidad/activos-fijos/render-offcanvas/auxiliar/" hx-trigger="change"
+               hx-target="#aux-activos-contenido" hx-select="#aux-activos-contenido" hx-swap="outerHTML">
+      </div>
+    </div>
+
+    <div id="aux-activos-contenido">
+      <div class="alert {% if cuadra %}alert-success{% else %}alert-warning{% endif %} small" role="status">
+        {% if cuadra %}El auxiliar coincide con el libro al {{ corte|date:'d/m/Y' }}.{% else %}El auxiliar no coincide con el libro, o le faltan datos, al {{ corte|date:'d/m/Y' }}.{% endif %}
+        {{ resumen.activos }} activos por $ {{ resumen.costo|floatformat:"2g" }}; con respaldo confirmado $ {{ resumen.costo_con_respaldo_confirmado|floatformat:"2g" }}
+        y sin él $ {{ resumen.costo_sin_respaldo_confirmado|floatformat:"2g" }}.
+      </div>
+
+      <h6 class="fw-semibold">Costo por cuenta</h6>
+      <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle">
+          <thead><tr><th>Cuenta</th><th class="text-end">Activos</th><th class="text-end">Auxiliar</th><th class="text-end">Libro</th><th class="text-end">Libro menos auxiliar</th></tr></thead>
+          <tbody>
+            {% for c in conciliacion %}
+              <tr>
+                <td><span class="font-monospace">{{ c.cuenta }}</span> {{ c.nombre }}</td>
+                <td class="text-end">{{ c.activos }}</td>
+                <td class="text-end">{{ c.auxiliar|floatformat:"2g" }}</td>
+                <td class="text-end">{{ c.mayor|floatformat:"2g" }}</td>
+                <td class="text-end {% if c.diferencia %}text-danger fw-semibold{% endif %}">{{ c.diferencia|floatformat:"2g" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-muted">No hay activos ni saldos en las cuentas 15 a esta fecha.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <h6 class="fw-semibold">Depreciación acumulada</h6>
+      <p class="small mb-3">
+        Libro: $ {{ depreciacion.mayor|floatformat:"2g" }}. Calculada con las fichas completas: $ {{ depreciacion.calculada|floatformat:"2g" }}.
+        {% if depreciacion.activos_sin_calculo %}
+          <span class="text-danger">No se puede comparar: {{ depreciacion.activos_sin_calculo }} activos no tienen los datos para calcularla.</span>
+        {% else %}
+          Libro menos calculada: $ {{ depreciacion.diferencia|floatformat:"2g" }}.
+        {% endif %}
+      </p>
+
+      <h6 class="fw-semibold">Activos</h6>
+      <div class="table-responsive">
+        <table class="table table-sm align-top">
+          <thead><tr><th>Activo</th><th>Cuenta</th><th class="text-end">Costo</th><th class="text-end">Depreciación</th><th>Lo que falta</th></tr></thead>
+          <tbody>
+            {% for a in activos %}
+              <tr>
+                <td>
+                  <div class="fw-semibold">{{ a.nombre }}{% if a.retirado %} <span class="badge text-bg-secondary">Retirado</span>{% endif %}</div>
+                  <div class="small text-muted"><span class="font-monospace">{{ a.codigo }}</span>{% if a.custodio %} · {{ a.custodio }}{% endif %}</div>
+                  {% for aviso in a.avisos %}<div class="small text-warning-emphasis">{{ aviso }}</div>{% endfor %}
+                </td>
+                <td class="font-monospace small">{{ a.cuenta|default:"—" }}</td>
+                <td class="text-end">{{ a.costo|floatformat:"2g" }}</td>
+                <td class="text-end">{% if a.depreciacion is None %}—{% else %}{{ a.depreciacion|floatformat:"2g" }}{% endif %}</td>
+                <td class="small">
+                  {% if a.respaldo_confirmado %}<span class="badge text-bg-success">Respaldo confirmado</span>
+                  {% else %}{{ a.faltantes|join:", " }}{% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
