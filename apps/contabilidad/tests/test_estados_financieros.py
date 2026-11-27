@@ -12,8 +12,10 @@ from decimal import Decimal
 
 import pytest
 
+from apps.bancos.models import CuentaBancaria, ExtractoBancario
 from apps.contabilidad.models import AsientoContable, MovimientoContable, PeriodoContable
 from apps.contabilidad.services import estados_financieros as ef
+from apps.contabilidad.services import informe_service, periodo_service
 
 pytestmark = pytest.mark.django_db
 
@@ -566,7 +568,20 @@ def test_el_paquete_rotula_preliminar_mientras_el_periodo_no_este_cerrado(
 
     periodo.estado = "CERRADO"
     periodo.save(update_fields=["estado"])
+    # El informe solo puede aprobarse con bancos conciliado: extracto igual al libro al corte
+    cuenta = CuentaBancaria.objects.create(
+        nombre="Principal", banco="Banco", tipo="AHORROS", numero="1"
+    )
+    saldo = periodo_service.saldo_bancos(date(2025, 12, 31))
+    ExtractoBancario.objects.create(cuenta=cuenta, anio=2025, mes=12, saldo_final=saldo)
+    cuerpo = api_admin.get(f"{BASE}reporte-estados-financieros/?corte=2025-12-31").json()
+    # Cerrado ya no basta: falta la aprobacion registrada (auditoria CTB-09)
+    assert cuerpo["informe"]["definitivo"] is False
+    assert cuerpo["informe"]["etiqueta"].endswith("PENDIENTE DE APROBACIÓN")
+
+    informe_service.aprobar(periodo.id, {"preparado_por": "Contadora"})
     cuerpo = api_admin.get(f"{BASE}reporte-estados-financieros/?corte=2025-12-31").json()
     assert cuerpo["informe"]["definitivo"] is True
-    # Cerrado el periodo desaparece la advertencia y el paquete empieza por el estado de situacion financiera.
-    assert cuerpo["tablas"][0]["titulo"] == "Estado de Situación Financiera"
+    # El paquete siempre abre con los rotulos y sigue con el estado de situacion financiera.
+    assert cuerpo["tablas"][0]["titulo"] == "ESTADOS FINANCIEROS AL 31/12/2025"
+    assert cuerpo["tablas"][1]["titulo"] == "Estado de Situación Financiera"

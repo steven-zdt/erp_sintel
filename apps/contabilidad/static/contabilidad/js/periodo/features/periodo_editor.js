@@ -117,7 +117,8 @@
   /** Texto de un error de la API, para mostrarlo tal cual */
   function textoDeError(error) {
     const datos = error.data || {};
-    const detalle = datos.detail || datos.motivo || datos.excepcion_conciliacion || datos.periodo ||
+    const detalle = datos.detail || datos.motivo || datos.excepcion_conciliacion || datos.preparado_por ||
+      datos.periodo ||
       datos.estado || datos.anio || datos.message || error.message || 'No se pudo completar la operación.';
     const bloqueos = (datos.bloqueos || []).map((b) => b.detalle).filter(Boolean);
     return [].concat(detalle, bloqueos).join(' ');
@@ -167,6 +168,33 @@
       mostrarEnPanel('#ctb-reabrir-error', boton, error);
     }
   }
+
+  /** Aprueba o anula la aprobación del informe del periodo */
+  async function handleAprobacion(boton, accion, aviso, mensaje) {
+    boton.disabled = true;
+    try {
+      await accion(boton.dataset.uuid);
+      closeOffcanvas('#offcanvas-periodo-contable-detalle');
+      w.PeriodoList?.reload();
+      w.SintelFeedback?.success(mensaje);
+    } catch (error) {
+      console.error(MOD, mensaje, error);
+      mostrarEnPanel(aviso, boton, error);
+    }
+  }
+
+  const valorDe = (selector) => d.querySelector(selector)?.value || '';
+
+  function aprobar(uuid) {
+    return w.PeriodoAPI.aprobarInforme(uuid, {
+      preparado_por: valorDe('#ctb-aprobar-preparado'),
+      certificado_por: valorDe('#ctb-aprobar-certifica'),
+      tarjeta_profesional: valorDe('#ctb-aprobar-tarjeta'),
+      observaciones: valorDe('#ctb-aprobar-observaciones'),
+    });
+  }
+
+  const anular = (uuid) => w.PeriodoAPI.anularInforme(uuid, valorDe('#ctb-anular-motivo'));
 
   async function handleCierreAnual(boton) {
     const data = {
@@ -321,6 +349,10 @@
     d.addEventListener('click', (ev) => {
       const reabrir = ev.target.closest('#ctb-reabrir-confirmar');
       if (reabrir && !reabrir.disabled) handleReabrir(reabrir);
+      const si = ev.target.closest('#ctb-aprobar-confirmar');
+      if (si && !si.disabled) handleAprobacion(si, aprobar, '#ctb-aprobar-error', 'Informe aprobado');
+      const no = ev.target.closest('#ctb-anular-confirmar');
+      if (no && !no.disabled) handleAprobacion(no, anular, '#ctb-anular-error', 'Aprobación anulada');
       const anual = ev.target.closest('#ctb-anual-confirmar');
       if (anual && !anual.disabled) handleCierreAnual(anual);
     });

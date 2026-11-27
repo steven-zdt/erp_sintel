@@ -275,6 +275,42 @@ def _notas(corte: date, comparativo: bool) -> list[dict]:
     return salida
 
 
+ROTULOS = (
+    ("fecha_corte", "Fecha de corte"),
+    ("fecha_generacion", "Fecha de generación"),
+    ("estado_periodo", "Estado del periodo"),
+    ("estado_aprobacion", "Estado de aprobación"),
+    ("preparado_por", "Responsable de preparación"),
+    ("responsable_certificacion", "Responsable de certificación"),
+    ("naturaleza_cifras", "Naturaleza de las cifras"),
+    ("moneda", "Moneda y unidad de presentación"),
+    ("marco_tecnico", "Marco técnico contable"),
+)
+
+
+def _rotulos(informe: dict) -> dict:
+    """Tabla de identificacion del informe y sus excepciones. `rotulo` la distingue de los estados."""
+    definitivo = informe["definitivo"]
+    filas = [(TOTAL, ["Estado del informe", "Definitivo" if definitivo else "Preliminar"])]
+    filas += [(LINEA, [titulo, informe["rotulos"][clave]]) for clave, titulo in ROTULOS]
+    for excepcion in informe["excepciones"]:
+        nombre = "Excepción sin resolver" if excepcion["severidad"] == "critica" else "Advertencia"
+        filas.append((LINEA, [nombre, excepcion["detalle"]]))
+    pie = (
+        []
+        if definitivo
+        else ["ATENCIÓN: este documento NO es un cierre definitivo y no debe certificarse."]
+    )
+    tabla = _tabla(
+        informe["etiqueta"],
+        informe["aviso"] or "",
+        [("Dato", TEXTO), ("Valor", TEXTO)],
+        filas,
+        pie,
+    )
+    return {**tabla, "rotulo": True}
+
+
 def construir(corte: date, *, comparativo: bool = True) -> dict:
     """Las tablas del paquete de estados financieros del año que termina en `corte`."""
     from apps.empresa.models import Empresa
@@ -289,23 +325,9 @@ def construir(corte: date, *, comparativo: bool = True) -> dict:
         *_notas(corte, comparativo),
     ]
     informe = ef.naturaleza_informe(corte)
-    if not informe["definitivo"]:
-        # El rotulo viaja DENTRO del documento: si el corte no esta cerrado, quien lo reciba debe verlo sin depender
-        # de quien lo imprimio. Va como primera tabla para que sea lo primero que se lee.
-        tablas.insert(
-            0,
-            _tabla(
-                informe["etiqueta"],
-                informe["aviso"],
-                [("Advertencia", TEXTO)],
-                [
-                    (
-                        TOTAL,
-                        ["Este documento NO es un cierre definitivo y no debe certificarse."],
-                    )
-                ],
-            ),
-        )
+    # Los rotulos viajan DENTRO del documento: quien lo reciba debe ver si es preliminar, quien lo aprobo y que
+    # excepciones tiene, sin depender de quien lo imprimio. Va como primera tabla para que sea lo primero que se lee.
+    tablas.insert(0, _rotulos(informe))
     return {
         "empresa": empresa.razon_social if empresa else "",
         "nit": (f"{empresa.nit}-{empresa.dv}" if empresa.dv else empresa.nit) if empresa else "",
@@ -381,7 +403,7 @@ def a_xlsx(paquete: dict) -> bytes:
                 hoja.cell(hoja.max_row, 1).font = Font(italic=True, color="555555")
         hoja.column_dimensions["A"].width = 100 if len(t["columnas"]) == 1 else 46
         for col in range(2, encabezado + 1):
-            hoja.column_dimensions[get_column_letter(col)].width = 18
+            hoja.column_dimensions[get_column_letter(col)].width = 110 if t.get("rotulo") else 18
         hoja.freeze_panes = "A7"
     salida = io.BytesIO()
     libro.save(salida)

@@ -777,6 +777,41 @@ def run(ctx):
     else:
         print(f"   periodo quedo {estado} tras cerrar: se omiten checks del periodo cerrado")
 
+    # ---- 8b. Informe del periodo ----
+    r = api("GET", f"{PERIODOS}{up}/informe/", visor)
+    chk(
+        "informe del periodo: 200 y preliminar",
+        r.status_code == 200 and r.json()["definitivo"] is False,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk(
+        "VISOR aprobar informe -> 403",
+        api("POST", f"{PERIODOS}{up}/aprobar-informe/", visor, json={}).status_code == 403,
+    )
+    r = api("POST", f"{PERIODOS}{up}/aprobar-informe/", admin, json={"preparado_por": f"{TAG}"})
+    chk(
+        "aprobar informe de un periodo abierto o sin terminar -> 422",
+        r.status_code == 422,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api(
+        "POST",
+        f"{PERIODOS}{up}/anular-informe/",
+        admin,
+        json={"motivo": "no hay aprobacion que anular"},
+    )
+    chk(
+        "anular informe sin aprobacion -> 422",
+        r.status_code == 422,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("GET", f"{PERIODOS}{up}/render-offcanvas/detalle/", admin)
+    chk(
+        "detalle del periodo con el informe -> 200",
+        r.status_code == 200 and "Informe del periodo" in r.text,
+        f"{r.status_code} {r.text[:150]}",
+    )
+
     # ---- 9. Borrados finales ----
     from apps.contabilidad.guarda import periodo_cerrado_autorizado
 

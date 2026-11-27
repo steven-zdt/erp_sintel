@@ -51,13 +51,29 @@
     return html + '</div></div>';
   }
 
+  function aviso(paquete) {
+    const informe = paquete.informe;
+    const rotulo = paquete.tablas.find((t) => t.rotulo);
+    const clase = informe.definitivo ? 'alert-success' : 'alert-warning';
+    const excepciones = informe.excepciones.map((e) => '<li>' + esc(e.detalle) + '</li>').join('');
+    return '<div class="alert ' + clase + ' mb-3" role="status">'
+      + '<strong>' + esc(informe.etiqueta) + '</strong>'
+      + (informe.aviso ? '<div class="small">' + esc(informe.aviso) + '</div>' : '')
+      + (excepciones ? '<ul class="small mb-0 mt-1">' + excepciones + '</ul>' : '')
+      + (rotulo ? '<details class="mt-2"><summary class="small">Datos del informe</summary>' + tabla(rotulo)
+        + '</details>' : '')
+      + '</div>';
+  }
+
   function pintar(paquete) {
     $('ctb-ef-empresa').textContent = paquete.empresa
       ? paquete.empresa + (paquete.nit ? ' · NIT ' + paquete.nit : '') + ' · al ' + fechaLarga(paquete.corte)
       : 'Al ' + fechaLarga(paquete.corte);
     // Los cuatro estados principales van en pestanas; las notas se agrupan en una sola.
-    const principales = paquete.tablas.slice(0, 4);
-    const notas = paquete.tablas.slice(4);
+    const estados = paquete.tablas.filter((t) => !t.rotulo);
+    const principales = estados.slice(0, 4);
+    const notas = estados.slice(4);
+    $('ctb-ef-informe').innerHTML = aviso(paquete);
     const secciones = principales.map((t) => ({ nombre: t.titulo.replace('Estado de ', ''), html: tabla(t) }));
     secciones.push({
       nombre: 'Notas',

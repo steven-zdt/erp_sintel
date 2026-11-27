@@ -108,6 +108,22 @@
       return response.data;
     },
 
+    aprobarInforme: async function(id, data) {
+      const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}${id}/aprobar-informe/`, data);
+      if (!response.ok) {
+        throw response;
+      }
+      return response.data;
+    },
+
+    anularInforme: async function(id, motivo) {
+      const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}${id}/anular-informe/`, { motivo: motivo });
+      if (!response.ok) {
+        throw response;
+      }
+      return response.data;
+    },
+
     /** Genera el asiento de cierre del año */
     cierreAnual: async function(data) {
       const response = await w.Sintel.Core.Http.request('POST', `${API_BASE}cierre-anual/`, data);

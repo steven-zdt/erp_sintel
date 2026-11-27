@@ -26,7 +26,8 @@ from pathlib import Path
 from django.db.models import Max, Q, Sum
 
 from apps.contabilidad.cierre import sin_cierre
-from apps.contabilidad.models import CuentaContable, MovimientoContable, PeriodoContable
+from apps.contabilidad.models import CuentaContable, MovimientoContable
+from apps.contabilidad.services import informe_service, periodo_service
 
 RUTA_PRESENTADOS = Path(__file__).resolve().parents[1] / "data" / "eeff_presentados.json"
 ERP = "ERP"
@@ -565,55 +566,10 @@ def _esf(corte: date, ajustes_apertura_de: date | None = None):
     return valores, cuentas, por_clase, ERP
 
 
-PRELIMINAR_FUTURO = "PRELIMINAR"
-PRELIMINAR_ABIERTO = "PRELIMINAR"
-DEFINITIVO = "DEFINITIVO"
-
-
 def naturaleza_informe(corte: date) -> dict:
-    """Si los estados a `corte` son definitivos o preliminares, y por que.
-
-    No se puede presentar como cerrado un periodo que todavia no termina ni uno que sigue abierto en el ERP: mientras
-    el corte este en el futuro o su periodo no este CERRADO, el informe se rotula PRELIMINAR. Lo consumen la API y la
-    exportacion para que el rotulo viaje con el documento y no dependa de quien lo imprime.
-    """
-    hoy = date.today()
-    if corte > hoy:
-        return {
-            "estado": PRELIMINAR_FUTURO,
-            "definitivo": False,
-            "etiqueta": "ESTADOS FINANCIEROS PRELIMINARES — CORTE PROYECTADO",
-            "aviso": (
-                f"El corte {corte:%d/%m/%Y} es una fecha futura (hoy es {hoy:%d/%m/%Y}): estas cifras son una "
-                "proyeccion y no un cierre. No deben presentarse como definitivas ni certificarse."
-            ),
-        }
-    periodo = PeriodoContable.objects.filter(fecha_inicio__lte=corte, fecha_fin__gte=corte).first()
-    if periodo is None:
-        return {
-            "estado": PRELIMINAR_ABIERTO,
-            "definitivo": False,
-            "etiqueta": "ESTADOS FINANCIEROS PRELIMINARES — PERIODO SIN DEFINIR",
-            "aviso": (
-                f"No hay un periodo contable que contenga el corte {corte:%d/%m/%Y}: el informe es preliminar."
-            ),
-        }
-    if periodo.estado != "CERRADO":
-        return {
-            "estado": PRELIMINAR_ABIERTO,
-            "definitivo": False,
-            "etiqueta": "ESTADOS FINANCIEROS PRELIMINARES — PERIODO ABIERTO",
-            "aviso": (
-                f"El periodo {periodo.periodo} esta {periodo.estado}: todavia pueden entrar movimientos a ese corte, "
-                "asi que el informe es preliminar."
-            ),
-        }
-    return {
-        "estado": DEFINITIVO,
-        "definitivo": True,
-        "etiqueta": f"ESTADOS FINANCIEROS AL {corte:%d/%m/%Y}",
-        "aviso": None,
-    }
+    """Si los estados a `corte` son definitivos o preliminares, por que, sus excepciones y los rotulos obligatorios.
+    Lo consumen la API y la exportacion para que viaje con el documento (`informe_service.naturaleza`)."""
+    return informe_service.naturaleza(corte)
 
 
 def _corte_saldos() -> date:
@@ -652,6 +608,9 @@ def _aviso_presentado(columna: str, anio: int) -> str:
         f"La columna {columna} ({anio}) sale de los estados financieros PRESENTADOS y firmados: el libro del ERP "
         "no tiene ese detalle (es anterior al corte de saldos iniciales)."
     )
+
+
+SALDO_SIN_CONCILIAR = "Saldo de bancos en negativo sin conciliar"
 
 
 def situacion_financiera(
@@ -710,6 +669,18 @@ def situacion_financiera(
         }
         return datos
 
+    # Un saldo negativo solo se llama sobregiro si un extracto lo muestra (auditoria CTB-01)
+    corte_negativo = (
+        corte
+        if actual.get("sobregiro_bancario")
+        else comparar_con
+        if previo.get("sobregiro_bancario")
+        else None
+    )
+    sin_conciliar = bool(corte_negativo) and not periodo_service.extracto_en_sobregiro(
+        corte_negativo
+    )
+
     secciones = []
     for seccion, etiqueta_seccion, tipo in SECCIONES_ESF:
         lineas = []
@@ -718,6 +689,8 @@ def situacion_financiera(
                 continue
             valor = actual.get(clave, CERO)
             valor_prev = previo.get(clave, CERO) if comparar_con else None
+            if clave == "sobregiro_bancario" and sin_conciliar:
+                etiqueta = SALDO_SIN_CONCILIAR
             fila = linea(
                 clave,
                 etiqueta,
@@ -775,6 +748,11 @@ def situacion_financiera(
         advertencias.append(
             "Cuentas sin rubro especifico, presentadas en el rubro general de su clase: "
             + ", ".join(sorted(por_clase | por_clase_previo))
+        )
+    if sin_conciliar:
+        advertencias.append(
+            f"Bancos queda en negativo en el libro al {corte_negativo:%d/%m/%Y} y ningun extracto muestra "
+            "sobregiro: se presenta en el pasivo como saldo sin conciliar."
         )
     if fuente == PRESENTADO:
         advertencias.append(_aviso_presentado("actual", corte.year))

@@ -446,6 +446,21 @@ class ReaperturaPeriodoSerializer(serializers.Serializer):
     motivo = serializers.CharField(min_length=10)
 
 
+class AprobacionInformeSerializer(serializers.Serializer):
+    """Entrada de la aprobacion del informe de un periodo cerrado."""
+
+    preparado_por = serializers.CharField(min_length=3, max_length=180)
+    certificado_por = serializers.CharField(required=False, allow_blank=True, max_length=180)
+    tarjeta_profesional = serializers.CharField(required=False, allow_blank=True, max_length=40)
+    observaciones = serializers.CharField(required=False, allow_blank=True, max_length=500)
+
+
+class AnulacionInformeSerializer(serializers.Serializer):
+    """Entrada de la anulacion de una aprobacion."""
+
+    motivo = serializers.CharField(min_length=10)
+
+
 class CierreAnualSerializer(serializers.Serializer):
     """Entrada del cierre anual."""
 

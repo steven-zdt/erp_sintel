@@ -1,0 +1,83 @@
+{# Estado del informe del periodo: excepciones, aprobacion y pagos con fecha distinta a la del banco #}
+<div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">Informe del periodo</h6></div>
+<div class="col-12">
+  <div class="d-flex align-items-center gap-2 mb-2">
+    {% if informe.definitivo %}
+    <span class="badge bg-success">Definitivo</span>
+    {% else %}
+    <span class="badge bg-warning text-dark">Preliminar</span>
+    {% endif %}
+    <span class="small">{{ informe.rotulos.estado_aprobacion }}</span>
+  </div>
+  {% if informe.aviso %}<p class="small text-muted mb-2">{{ informe.aviso }}</p>{% endif %}
+
+  {% if informe.excepciones %}
+  <ul class="list-group list-group-flush small mb-2">
+    {% for excepcion in informe.excepciones %}
+    <li class="list-group-item px-0">
+      {% if excepcion.severidad == 'critica' %}<span class="badge bg-danger me-1">Sin resolver</span>
+      {% else %}<span class="badge bg-secondary me-1">Aviso</span>{% endif %}
+      {{ excepcion.detalle }}
+    </li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+
+  {% if informe.pagos %}
+  <details class="border rounded p-3 mb-2">
+    <summary class="fw-bold small">Pagos con fecha distinta a la del banco ({{ informe.pagos|length }})</summary>
+    <div class="table-responsive mt-2" style="max-height: 300px;">
+      <table class="table table-sm small mb-0">
+        <thead>
+          <tr><th>Factura</th><th class="text-end">Valor</th><th>Fecha del pago</th><th>Fecha en banco</th></tr>
+        </thead>
+        <tbody>
+          {% for pago in informe.pagos %}
+          <tr{% if pago.cruza_mes %} class="table-warning"{% endif %}>
+            <td>{{ pago.factura }}<div class="text-muted">{{ pago.proveedor }}</div></td>
+            <td class="text-end">{{ pago.monto }}</td>
+            <td>{{ pago.fecha_pago }}</td>
+            <td>{{ pago.fecha_movimiento }}<div class="text-muted">movimiento de {{ pago.valor_movimiento }}</div></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div class="small text-muted mt-1">En amarillo, los que caen en otro mes. Se revisan con el extracto.</div>
+  </details>
+  {% endif %}
+
+  {% if es_admin %}
+    {% if informe.aprobacion != 'SIN_APROBACION' %}
+    <details class="border rounded p-3 mb-2">
+      <summary class="fw-bold small">Anular la aprobación</summary>
+      <label class="form-label small fw-bold text-muted mt-2" for="ctb-anular-motivo">Motivo (mínimo 10 caracteres)</label>
+      <textarea class="form-control form-control-sm mb-2" id="ctb-anular-motivo" rows="2"></textarea>
+      <div class="alert alert-danger d-none py-2" id="ctb-anular-error" role="alert"></div>
+      <button type="button" class="btn btn-outline-danger btn-sm" id="ctb-anular-confirmar" data-uuid="{{ periodo.uuid }}">
+        Anular aprobación
+      </button>
+    </details>
+    {% endif %}
+    {% if puede_aprobar %}
+    <details class="border rounded p-3">
+      <summary class="fw-bold small">Aprobar el informe</summary>
+      <p class="small text-muted mt-2">
+        La aprobación deja de valer si el periodo se reabre o si cambia el libro hasta esta fecha.
+      </p>
+      <label class="form-label small fw-bold text-muted" for="ctb-aprobar-preparado">Preparado por</label>
+      <input type="text" class="form-control form-control-sm mb-2" id="ctb-aprobar-preparado" maxlength="180">
+      <label class="form-label small fw-bold text-muted" for="ctb-aprobar-certifica">Responsable de certificación (si aplica)</label>
+      <input type="text" class="form-control form-control-sm mb-2" id="ctb-aprobar-certifica" maxlength="180">
+      <label class="form-label small fw-bold text-muted" for="ctb-aprobar-tarjeta">Tarjeta profesional</label>
+      <input type="text" class="form-control form-control-sm mb-2" id="ctb-aprobar-tarjeta" maxlength="40">
+      <label class="form-label small fw-bold text-muted" for="ctb-aprobar-observaciones">Observaciones</label>
+      <textarea class="form-control form-control-sm mb-2" id="ctb-aprobar-observaciones" rows="2" maxlength="500"></textarea>
+      <div class="alert alert-danger d-none py-2" id="ctb-aprobar-error" role="alert"></div>
+      <button type="button" class="btn btn-success btn-sm" id="ctb-aprobar-confirmar" data-uuid="{{ periodo.uuid }}">
+        Aprobar informe
+      </button>
+    </details>
+    {% endif %}
+  {% endif %}
+</div>

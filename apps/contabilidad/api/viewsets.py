@@ -28,6 +28,8 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from apps.contabilidad.api.serializers import (
+    AnulacionInformeSerializer,
+    AprobacionInformeSerializer,
     AprobarAsientosMesInputSerializer,
     AsientoContableDetailSerializer,
     AsientoContableListSerializer,
@@ -82,6 +84,7 @@ from apps.contabilidad.models import (
 from apps.contabilidad.services import (
     estados_financieros,
     estados_financieros_export,
+    informe_service,
     periodo_service,
 )
 from apps.contabilidad.services.business_service import ContabilidadBusinessService
@@ -1230,6 +1233,58 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             return self.handle_service_error(e)
 
     @extend_schema(responses=OpenApiTypes.OBJECT)
+    @action(detail=True, methods=["get"], url_path="informe", permission_classes=[IsAuthenticated])
+    def informe(self, request, **kwargs):
+        """
+        GET /periodos-contables/{uuid}/informe/ — Estado del informe al fin del periodo: definitivo o preliminar,
+        excepciones, aprobacion, rotulos y los pagos cuya fecha difiere del movimiento bancario.
+        """
+        try:
+            periodo = get_periodo_by_identifier(kwargs.get("uuid") or kwargs.get("pk"))
+            pagos = informe_service.pagos_con_fecha_distinta(periodo.fecha_fin)
+            return Response(
+                {**informe_service.naturaleza(periodo.fecha_fin), "pagos_fecha_distinta": pagos}
+            )
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(request=AprobacionInformeSerializer, responses=PeriodoContableDetailSerializer)
+    @action(
+        detail=True, methods=["post"], url_path="aprobar-informe", permission_classes=[IsAdminRole]
+    )
+    def aprobar_informe(self, request, **kwargs):
+        """POST /periodos-contables/{uuid}/aprobar-informe/ — Solo ADMIN, periodo cerrado y sin excepciones."""
+        try:
+            periodo = get_periodo_by_identifier(kwargs.get("uuid") or kwargs.get("pk"))
+            informe_service.aprobar(
+                periodo.id, request.data, usuario=PerfilCRUDService.perfil_de(request.user)
+            )
+            return self._detalle_periodo(request, periodo.id)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(request=AnulacionInformeSerializer, responses=PeriodoContableDetailSerializer)
+    @action(
+        detail=True, methods=["post"], url_path="anular-informe", permission_classes=[IsAdminRole]
+    )
+    def anular_informe(self, request, **kwargs):
+        """POST /periodos-contables/{uuid}/anular-informe/ — Quita la aprobacion (ADMIN, con motivo)."""
+        try:
+            periodo = get_periodo_by_identifier(kwargs.get("uuid") or kwargs.get("pk"))
+            informe_service.anular(
+                periodo.id,
+                request.data.get("motivo"),
+                usuario=PerfilCRUDService.perfil_de(request.user),
+            )
+            return self._detalle_periodo(request, periodo.id)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    def _detalle_periodo(self, request, periodo_id: int) -> Response:
+        periodo = PeriodoContableSelector.get_qs_detail().get(id=periodo_id)
+        return Response(PeriodoContableDetailSerializer(periodo, context={"request": request}).data)
+
+    @extend_schema(responses=OpenApiTypes.OBJECT)
     @action(
         detail=True, methods=["get"], url_path="vista-reapertura", permission_classes=[IsAdminRole]
     )
@@ -1339,8 +1394,23 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             reapertura = None
             if periodo.estado == "CERRADO" and getattr(request.user, "rol", "") == "ADMIN":
                 reapertura = periodo_service.vista_reapertura(periodo)
+            informe = informe_service.naturaleza(periodo.fecha_fin)
+            informe["pagos"] = informe_service.pagos_con_fecha_distinta(periodo.fecha_fin)
+            puede_aprobar = (
+                periodo.estado == "CERRADO"
+                and informe["aprobacion"] != informe_service.VIGENTE
+                and not any(
+                    e["severidad"] == informe_service.CRITICA for e in informe["excepciones"]
+                )
+            )
             return Response(
-                {"periodo": serializer.data, "reapertura": reapertura},
+                {
+                    "periodo": serializer.data,
+                    "reapertura": reapertura,
+                    "informe": informe,
+                    "es_admin": getattr(request.user, "rol", "") == "ADMIN",
+                    "puede_aprobar": puede_aprobar,
+                },
                 template_name="contabilidad/partials/periodo_offcanvas_detalle.html",
             )
         except Exception as e:

@@ -739,6 +739,8 @@ class BitacoraPeriodo(BaseModel):
         ("REAPERTURA", _("Reapertura")),
         ("CIERRE_ANUAL", _("Cierre anual")),
         ("ANULA_ANUAL", _("Cierre anual eliminado")),
+        ("APRUEBA_INFORME", _("Informe aprobado")),
+        ("ANULA_INFORME", _("Aprobacion anulada")),
     ]
 
     periodo = models.ForeignKey(

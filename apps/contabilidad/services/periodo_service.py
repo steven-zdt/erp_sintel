@@ -33,6 +33,29 @@ def registrar(periodo, accion: str, usuario=None, motivo: str = "", detalle: dic
     )
 
 
+def saldo_bancos(corte) -> Decimal:
+    """Saldo del libro (asientos aprobados) en cuentas bancarias al `corte`, con su signo."""
+    en_banco = Q()
+    for prefijo in CUENTAS_BANCARIAS:
+        en_banco |= Q(cuenta_codigo__startswith=prefijo)
+    sumas = MovimientoContable.objects.filter(
+        en_banco, asiento__estado="APROBADO", asiento__fecha__lte=corte
+    ).aggregate(debe=Sum("debe"), haber=Sum("haber"))
+    return (sumas["debe"] or Decimal("0")) - (sumas["haber"] or Decimal("0"))
+
+
+def extracto_en_sobregiro(corte) -> bool:
+    """True si algun extracto del mes del corte cierra en negativo: solo entonces es un sobregiro y no un saldo sin
+    conciliar."""
+    if not django_apps.is_installed("apps.bancos"):
+        return False
+    from apps.bancos.models import ExtractoBancario
+
+    return ExtractoBancario.objects.filter(
+        anio=corte.year, mes=corte.month, saldo_final__lt=0
+    ).exists()
+
+
 def bloqueos_conciliacion(periodo) -> list[dict[str, Any]]:
     """El saldo de los extractos del mes contra el saldo del libro en cuentas bancarias, al fin del periodo.
 
@@ -51,13 +74,7 @@ def bloqueos_conciliacion(periodo) -> list[dict[str, Any]]:
         .exclude(pk__in=del_mes.values("cuenta_id"))
         .values_list("nombre", flat=True)
     )
-    en_banco = Q()
-    for prefijo in CUENTAS_BANCARIAS:
-        en_banco |= Q(cuenta_codigo__startswith=prefijo)
-    sumas = MovimientoContable.objects.filter(
-        en_banco, asiento__estado="APROBADO", asiento__fecha__lte=periodo.fecha_fin
-    ).aggregate(debe=Sum("debe"), haber=Sum("haber"))
-    libro = (sumas["debe"] or Decimal("0")) - (sumas["haber"] or Decimal("0"))
+    libro = saldo_bancos(periodo.fecha_fin)
     extractos = del_mes.aggregate(total=Sum("saldo_final"))["total"] or Decimal("0")
     diferencia = libro - extractos
     descuadra = abs(diferencia) > TOLERANCIA_CONCILIACION

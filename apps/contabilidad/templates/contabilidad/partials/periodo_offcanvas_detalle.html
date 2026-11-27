@@ -68,8 +68,10 @@
       </div>
       {% endif %}
       
+      {% include 'contabilidad/partials/periodo_informe.html' %}
+
       {% if periodo.bitacora %}
-      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">Historial de cierres</h6></div>
+      <div class="col-12"><h6 class="text-primary border-bottom pb-2 small fw-bold">Historial de cierres y aprobaciones</h6></div>
       <div class="col-12">
         <ul class="list-group list-group-flush small">
           {% for registro in periodo.bitacora %}
@@ -78,6 +80,7 @@
             · {{ registro.created_at|slice:":10" }}
             · {{ registro.usuario_nombre|default:'Sistema' }}
             {% if registro.motivo %}<div>{{ registro.motivo }}</div>{% endif %}
+            {% if registro.detalle.preparado_por %}<div>Preparado por {{ registro.detalle.preparado_por }}</div>{% endif %}
             {% for excepcion in registro.detalle.excepciones %}
             <div class="text-warning-emphasis">Excepción: {{ excepcion.detalle }}</div>
             {% endfor %}
