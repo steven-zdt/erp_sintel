@@ -12,7 +12,7 @@ from decimal import Decimal
 
 import pytest
 
-from apps.contabilidad.models import AsientoContable, MovimientoContable
+from apps.contabilidad.models import AsientoContable, MovimientoContable, PeriodoContable
 from apps.contabilidad.services import estados_financieros as ef
 
 pytestmark = pytest.mark.django_db
@@ -142,19 +142,25 @@ def test_la_situacion_financiera_reproduce_los_estados_de_2025(datos_2025):
     )
     assert efectivo["nota"] == 3
 
-    cxc = _linea(r, "cuentas_por_cobrar")  # incluye el saldo a favor de la DIAN (cuenta 1355)
+    # La cartera comercial va aparte de los saldos fiscales: el saldo a favor de la DIAN (1355) tiene su propio
+    # rubro "Activos por Impuestos Corrientes" y ya no infla la cartera de clientes.
+    cxc = _linea(r, "cuentas_por_cobrar")
     assert (
         cxc["valor"],
         cxc["valor_anterior"],
         cxc["variacion_absoluta"],
         cxc["variacion_relativa"],
     ) == (
-        D("82181606.00"),
+        D("82114606.00"),
+        # El comparativo 2024 sale de los estados presentados, que NO separaban los saldos fiscales: por eso su
+        # cartera sigue incluyendo los 67.000 del saldo a favor de la DIAN.
         D("40738020.00"),
-        D("41443586.00"),
-        D("101.73"),
+        D("41376586.00"),
+        D("101.57"),
     )
-    assert cxc["porcentaje"] == D("57.85")
+    fiscales = _linea(r, "activos_impuestos_corrientes")
+    assert (fiscales["valor"], fiscales["valor_anterior"]) == (D("67000.00"), D("0.00"))
+    assert cxc["porcentaje"] == D("57.80")
 
     inventarios = _linea(r, "inventarios")
     assert (
@@ -204,8 +210,12 @@ def test_el_estado_de_resultados_reproduce_el_de_2025(datos_2025):
     assert v["ingresos_ordinarios"] == D("267779000.70")
     assert v["costo_ventas"] == D("122000768.65")
     assert v["utilidad_bruta"] == D("145778232.05")
-    assert v["gastos_administracion"] == D("55632134.00")
-    assert v["gastos_ventas"] == D("37088089.04")
+    # Los estados firmados de 2025 presentaron 55.632.134,00 de administracion y 37.088.089,04 de ventas, pero las
+    # cuentas de ese "gasto de ventas" (5145 pensiones, 5155 gastos medicos, 5195 otros gastos de personal) son de
+    # ADMINISTRACION en este catalogo: desde el plan v2 (H-17) el libro las clasifica ahi y la linea de ventas queda
+    # vacia. El comparativo presentado conserva su cifra firmada (viene de eeff_presentados.json).
+    assert v["gastos_administracion"] == D("55632134.00") + D("37088089.04")
+    assert v["gastos_ventas"] == D("0.00")
     assert v["gastos_financieros"] == D("1700000.00")
     assert v["otros_gastos"] == D("798700.00")
     assert v["impuesto_renta"] == D("394000.00")
@@ -265,14 +275,15 @@ def test_una_cuenta_sin_rubro_cae_al_de_su_clase_y_se_avisa():
 def test_el_detalle_lista_las_cuentas_de_cada_rubro(datos_2025):
     r = ef.situacion_financiera(date(2025, 12, 31), comparativo=False, detalle=True)
     cuentas = {c["codigo"]: c["valor"] for c in _linea(r, "cuentas_por_cobrar")["cuentas"]}
-    assert cuentas == {"130505": D("82114606.00"), "135515": D("67000.00")}
+    assert cuentas == {"130505": D("82114606.00")}
     assert (
         "valor_anterior" in _linea(r, "efectivo")
         and _linea(r, "efectivo")["valor_anterior"] is None
     )
     er = ef.estado_resultados(date(2025, 1, 1), date(2025, 12, 31), detalle=True)
-    ventas = next(f for f in er["lineas"] if f["clave"] == "gastos_ventas")
-    assert {c["codigo"] for c in ventas["cuentas"]} == {
+    # Las cuentas de personal (51) van a administracion: en este catalogo ninguna cuenta es gasto de la funcion ventas.
+    administracion = next(f for f in er["lineas"] if f["clave"] == "gastos_administracion")
+    assert {c["codigo"] for c in administracion["cuentas"]} >= {
         "514505",
         "515505",
         "519530",
@@ -281,6 +292,7 @@ def test_el_detalle_lista_las_cuentas_de_cada_rubro(datos_2025):
         "519570",
         "519595",
     }
+    assert next(f for f in er["lineas"] if f["clave"] == "gastos_ventas")["cuentas"] == []
 
 
 def test_la_api_entrega_los_estados_y_valida_los_parametros(api_admin, api_visor, datos_2025):
@@ -329,7 +341,9 @@ def test_el_flujo_de_efectivo_es_el_cambio_real_de_caja_de_2025(datos_2025):
     assert lineas["utilidad_ejercicio"]["valor"] == UTILIDAD_2025
     assert lineas["depreciacion_amortizacion"]["valor"] == D("0.00")
     # Variaciones, no saldos: la cartera subio 41.443.586 (consume caja) y los inventarios no cambiaron.
-    assert lineas["var_cuentas_por_cobrar"]["valor"] == D("-41443586.00")
+    assert lineas["var_cuentas_por_cobrar"]["valor"] == D("-41376586.00")
+    # Los 67.000 de saldo a favor de la DIAN ya no van en la cartera sino en los otros activos corrientes.
+    assert lineas["var_otros_activos_corrientes"]["valor"] == D("-67000.00")
     assert lineas["var_inventarios"]["valor"] == D("0.00")
     assert lineas["var_cuentas_por_pagar"]["valor"] == D("1190000.00")
     assert lineas["var_impuestos"]["valor"] == D("-7207911.00")
@@ -365,7 +379,9 @@ def test_el_comparativo_del_flujo_tambien_cuadra(datos_2025):
 def test_la_depreciacion_se_suma_a_la_utilidad_y_la_compra_de_activos_la_descuenta():
     """Compra de un activo por 1.000 y depreciacion de 100: la caja baja 1.000, no 1.100 ni 900."""
     _asiento(date(2025, 2, 1), [("152405", D("1000"), D(0)), ("111005", D(0), D("1000"))])
-    _asiento(date(2025, 3, 1), [("516005", D("100"), D(0)), ("159205", D(0), D("100"))])
+    # Las cuentas de depreciacion de este catalogo: gasto 5905xx y depreciacion acumulada 1592xx (no 5160, que aqui es
+    # "Capacitacion al personal" y si mueve caja).
+    _asiento(date(2025, 3, 1), [("590515", D("100"), D(0)), ("159215", D(0), D("100"))])
     r = ef.flujo_efectivo(date(2025, 1, 1), date(2025, 12, 31), comparativo=False)
     lineas, _ = _flujo(r)
     assert lineas["utilidad_ejercicio"]["valor"] == D("-100.00")
@@ -408,16 +424,17 @@ def test_las_notas_salen_de_las_cuentas_y_concilian_con_los_estados(datos_2025):
     assert [n["numero"] for n in r["notas"]] == [2, *range(3, 17)]  # sin empresa no hay nota 1
     esperado = {
         3: "13246522.00",
-        4: "82181606.00",
+        4: "82114606.00",
         5: "16026000.00",
         6: "30617920.00",
         7: "2190000.00",
-        8: "7910000.00",
+        8: "7977000.00",  # incluye los anticipos y saldos a favor (1355), no solo el pasivo
         9: "7800000.00",
         12: "267779000.70",
         13: "122000768.65",
-        14: "55632134.00",
-        15: "37088089.04",
+        # Nota 14 administracion: incluye lo que 2025 presento como gasto de ventas (ver H-17 arriba); nota 15 vacia.
+        14: "92720223.04",
+        15: "0.00",
         16: "2498700.00",  # gastos financieros 1.700.000 + otros gastos 798.700
     }
     for numero, total in esperado.items():
@@ -425,9 +442,13 @@ def test_las_notas_salen_de_las_cuentas_y_concilian_con_los_estados(datos_2025):
         assert nota["total"]["valor"] == D(total), numero
         # Cada nota concilia: sus filas suman su total (a diferencia de la nota 8 del PDF, que sumaba 8.482.000).
         assert sum(f["valor"] for f in nota["filas"]) == nota["total"]["valor"], numero
-    assert _nota(r, 10)["total"]["valor"] == D(
-        "74006738.99"
-    )  # capital 25.000.000 + acumuladas 49.006.738,99
+    # La nota 10 incluye el resultado del ejercicio: capital 25.000.000 + acumuladas 49.006.738,99 + utilidad del año.
+    # Su total DEBE ser el patrimonio del estado de situacion financiera (si no, la nota no concilia con el balance).
+    assert _nota(r, 10)["total"]["valor"] == D("74006738.99") + UTILIDAD_2025
+    assert (
+        _nota(r, 10)["total"]["valor"]
+        == ef.situacion_financiera(date(2025, 12, 31))["totales"]["total_patrimonio"]["valor"]
+    )
     assert _nota(r, 11)["total"]["valor"] == UTILIDAD_2025
     utilidad = next(f for f in _nota(r, 11)["filas"] if f["codigo"] == "utilidad_neta")
     assert utilidad["valor"] == UTILIDAD_2025
@@ -514,12 +535,38 @@ def test_la_api_del_paquete_trae_las_tablas_para_la_pantalla(api_admin, empresa,
     cuerpo = r.json()
     assert cuerpo["corte"] == "2025-12-31" and cuerpo["empresa"] == empresa.razon_social
     titulos = [t["titulo"] for t in cuerpo["tablas"]]
-    assert titulos[:3] == [
+    # Sin un periodo contable CERRADO que contenga el corte el paquete abre con el rotulo de preliminar, para que la
+    # advertencia viaje dentro del documento; los cuatro estados van detras, en su orden.
+    assert cuerpo["informe"]["definitivo"] is False
+    assert titulos[0] == cuerpo["informe"]["etiqueta"]
+    assert titulos[1:5] == [
         "Estado de Situación Financiera",
         "Estado de Resultados",
+        "Estado de Cambios en el Patrimonio",
         "Estado de Flujos de Efectivo",
     ]
-    assert titulos[3].startswith("Nota 1.")
-    esf = cuerpo["tablas"][0]
+    assert titulos[5].startswith("Nota 1.")
+    esf = cuerpo["tablas"][1]
     assert len(esf["filas"][0][1]) == len(esf["columnas"])
     assert api_admin.get(f"{BASE}reporte-estados-financieros/").status_code in (400, 422)
+
+
+def test_el_paquete_rotula_preliminar_mientras_el_periodo_no_este_cerrado(
+    api_admin, empresa, datos_2025
+):
+    """El rotulo lo decide el periodo del corte, no quien imprime: PRELIMINAR mientras siga abierto."""
+    periodo = PeriodoContable.objects.create(
+        periodo="2025-12", fecha_inicio=date(2025, 12, 1), fecha_fin=date(2025, 12, 31)
+    )
+    cuerpo = api_admin.get(f"{BASE}reporte-estados-financieros/?corte=2025-12-31").json()
+    assert cuerpo["informe"]["estado"] == "PRELIMINAR"
+    assert cuerpo["informe"]["definitivo"] is False
+    assert cuerpo["tablas"][0]["titulo"] == cuerpo["informe"]["etiqueta"]
+    assert "ABIERTO" in cuerpo["informe"]["aviso"]
+
+    periodo.estado = "CERRADO"
+    periodo.save(update_fields=["estado"])
+    cuerpo = api_admin.get(f"{BASE}reporte-estados-financieros/?corte=2025-12-31").json()
+    assert cuerpo["informe"]["definitivo"] is True
+    # Cerrado el periodo desaparece la advertencia y el paquete empieza por el estado de situacion financiera.
+    assert cuerpo["tablas"][0]["titulo"] == "Estado de Situación Financiera"

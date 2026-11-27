@@ -5,6 +5,8 @@ Modelos de contabilidad (single-tenant: una sola empresa, sin FK empresa).
 import uuid
 from decimal import Decimal
 
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
 from django.db import models, transaction
 from django.utils.translation import gettext_lazy as _
@@ -1470,3 +1472,75 @@ class ImpuestoDocumento(BaseModel):
 
     def __str__(self):
         return f"{self.tipo} ({self.porcentaje}%): {self.valor} - Asiento {self.asiento.id}"
+
+
+# Storage privado de los soportes de los ajustes contables: NUNCA MEDIA_ROOT (nginx lo sirve sin autenticacion);
+# solo se descargan por el endpoint autenticado de la API.
+soportes_contables_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
+
+
+def _soportes_contables_storage() -> FileSystemStorage:
+    """Callable para el FileField: la migracion guarda la referencia y no la ruta absoluta."""
+    return soportes_contables_storage
+
+
+class SoporteContable(BaseModel):
+    """
+    Soporte exigido por un ajuste contable del plan de correccion de estados financieros (codigo SOP-xx).
+
+    Un ajuste puede registrarse en el libro antes de tener su documento (decision del usuario 2026-11-23); el requisito
+    queda PENDIENTE hasta que se sube al menos un archivo desde la pantalla de estados financieros.
+    """
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    codigo = models.CharField(_("Codigo"), max_length=20, unique=True)
+    titulo = models.CharField(_("Soporte"), max_length=200)
+    ajuste = models.TextField(_("Ajuste registrado en el libro"), blank=True, default="")
+    valor = models.DecimalField(_("Valor"), max_digits=15, decimal_places=2, null=True, blank=True)
+    requerido = models.TextField(_("Documentos que se deben subir"), blank=True, default="")
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ["orden", "codigo"]
+        verbose_name = _("Soporte contable")
+        verbose_name_plural = _("Soportes contables")
+
+    def __str__(self):
+        return f"{self.codigo} - {self.titulo}"
+
+    @property
+    def estado(self) -> str:
+        return "CARGADO" if self.archivos.exists() else "PENDIENTE"
+
+
+class SoporteContableArchivo(BaseModel):
+    """Archivo subido como soporte de un `SoporteContable` (varios por soporte; no se borra fisicamente)."""
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    soporte = models.ForeignKey(
+        SoporteContable,
+        on_delete=models.CASCADE,
+        related_name="archivos",
+        verbose_name=_("Soporte"),
+    )
+    archivo = models.FileField(
+        _("Archivo"), upload_to="contabilidad/soportes/%Y/%m/", storage=_soportes_contables_storage
+    )
+    nombre = models.CharField(_("Nombre"), max_length=255, blank=True, default="")
+    observaciones = models.TextField(_("Observaciones"), blank=True, default="")
+    subido_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="+",
+        verbose_name=_("Subido por"),
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = _("Archivo de soporte contable")
+        verbose_name_plural = _("Archivos de soporte contable")
+
+    def __str__(self):
+        return self.nombre or self.archivo.name

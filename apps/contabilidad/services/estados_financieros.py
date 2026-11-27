@@ -25,7 +25,7 @@ from pathlib import Path
 
 from django.db.models import Max, Sum
 
-from apps.contabilidad.models import CuentaContable, MovimientoContable
+from apps.contabilidad.models import CuentaContable, MovimientoContable, PeriodoContable
 
 RUTA_PRESENTADOS = Path(__file__).resolve().parents[1] / "data" / "eeff_presentados.json"
 ERP = "ERP"
@@ -80,6 +80,15 @@ RUBROS_ESF = [
         4,
         ("13",),
     ),
+    # Los anticipos y saldos a favor de impuestos (1355: retencion a favor, IVA pagado, ICA pagado, anticipo de renta)
+    # NO son cartera comercial: se presentan aparte para que la cartera muestre solo lo que deben los clientes.
+    (
+        "activos_impuestos_corrientes",
+        "Activos por Impuestos Corrientes",
+        ACTIVO_CORRIENTE,
+        8,
+        ("1355",),
+    ),
     (
         "otros_activos_no_financieros_corrientes",
         "Otros Activos no Financieros Corrientes",
@@ -104,6 +113,9 @@ RUBROS_ESF = [
         None,
         ("1710",),
     ),
+    # Rubro sin prefijos: no sale de una cuenta del PUC sino de reclasificar el efectivo cuando queda en negativo
+    # (ver `_saldos_esf`). Un saldo negativo de banco es una obligacion exigible a la vista, no un activo.
+    ("sobregiro_bancario", "Sobregiro Bancario", PASIVO_CORRIENTE, 3, ()),
     (
         "cuentas_por_pagar",
         "Cuentas por Pagar Comerciales y Otras Cuentas por Pagar",
@@ -148,7 +160,11 @@ RUBROS_ESF = [
         ("2725",),
     ),
     ("capital_emitido", "Capital Emitido", PATRIMONIO, 10, ("31",)),
-    ("superavit_revaluacion", "Superavit por Revaluación", PATRIMONIO, None, ("32", "34", "38")),
+    # El superavit de CAPITAL (clase 32: aportes, primas, donaciones) no es una revaluacion: se presenta aparte para no
+    # describir como "revaluacion" un aporte de bienes del socio. La naturaleza juridica de cada partida (aporte en
+    # especie, aporte por capitalizar, etc.) la define el acta o contrato que la soporta.
+    ("superavit_capital", "Superávit de Capital", PATRIMONIO, 10, ("32",)),
+    ("superavit_revaluacion", "Superavit por Revaluación", PATRIMONIO, None, ("34", "38")),
     ("ganancias_acumuladas", "Ganancias (Perdidas) Acumuladas", PATRIMONIO, 10, ("37",)),
     ("ganancias_ejercicio", "Ganancias (Perdidas del Ejercicio)", PATRIMONIO, 11, ("36",)),
     ("otras_reservas", "Otras Reservas", PATRIMONIO, None, ("33",)),
@@ -174,7 +190,13 @@ RUBRO_POR_CLASE_ESF = {
 # "D" = costo o gasto (debe - haber). El PUC del ERP agrupa los gastos por naturaleza (51 personal, 52 honorarios...),
 # asi que el gasto de VENTAS se define por prefijos: ajustar `GASTOS_VENTAS_PREFIJOS` si la empresa clasifica distinto.
 # --------------------------------------------------------------------------------------------------------------------
-GASTOS_VENTAS_PREFIJOS = ("5145", "5155", "5195")
+# Este catalogo agrupa el gasto por NATURALEZA (51 personal, 52 honorarios, 53 impuestos, 54 arrendamientos,
+# 55 contribuciones, 56 seguros, 57 servicios, 58 legales, 59 diversos): ninguna cuenta es de la FUNCION de ventas.
+# 5145 "Pensiones de jubilacion", 5155 "Gastos medicos y drogas" y 5195 "Otros gastos de personal" son gasto de
+# personal, es decir administracion: presentarlos como gasto de ventas mostraba una linea que no existe (su contenido
+# real es telefonia, seguros, vigilancia, supermercados, Camara de Comercio, software y hosting). Los estados firmados
+# de 2025 los presentaron como gasto de ventas: el comparativo conserva esa cifra y el cambio se revela en las notas.
+GASTOS_VENTAS_PREFIJOS = ()
 GASTOS_FINANCIEROS_PREFIJOS = (
     "599545",
 )  # el GMF (5340) se presenta en administracion, como en los estados de 2025
@@ -187,7 +209,10 @@ RUBROS_ER = [
         "Gastos operacionales de administración",
         14,
         "D",
-        ("51", "52", "53", "54", "55", "56", "57", "58"),
+        # 5905 (depreciaciones) y 5910 (amortizaciones) pertenecen al grupo 59 del catalogo, pero son gasto operacional
+        # de la FUNCION del activo: los bienes depreciados son muebles y enseres de la administracion. Presentarlos en
+        # "otros gastos" esconde el gasto del periodo (prefijo mas largo = este rubro gana sobre el "59" de otros).
+        ("51", "52", "53", "54", "55", "56", "57", "58", "5905", "5910"),
     ),
     ("gastos_ventas", "Gastos de ventas", 15, "D", GASTOS_VENTAS_PREFIJOS),
     ("otros_ingresos", "Otros ingresos", None, "C", ("42",)),
@@ -285,6 +310,95 @@ def _saldos(hasta: date, desde: date | None = None) -> dict[str, tuple[Decimal, 
     return {codigo: (d, h) for codigo, (d, h) in acumulado.items()}
 
 
+MARCA_AJUSTE_APERTURA = "Ajuste de apertura"
+
+
+def _saldos_ajustes_apertura(dia: date) -> dict[str, tuple[Decimal, Decimal]]:
+    """{codigo: (debe, haber)} de los asientos APROBADOS del `dia` marcados como "Ajuste de apertura".
+
+    Son correcciones de los saldos iniciales (pasivos omitidos de la apertura, etc.) fechadas el primer dia del
+    periodo: no mueven efectivo y, para el flujo y el estado de cambios en el patrimonio, forman parte del saldo
+    inicial y no de los movimientos del periodo.
+    """
+    filas = (
+        MovimientoContable.objects.filter(
+            asiento__estado=APROBADO,
+            asiento__fecha=dia,
+            asiento__descripcion__icontains=MARCA_AJUSTE_APERTURA,
+        )
+        .values("cuenta_codigo")
+        .annotate(debe=Sum("debe"), haber=Sum("haber"))
+    )
+    return {
+        f["cuenta_codigo"]: (f["debe"] or CERO, f["haber"] or CERO)
+        for f in filas
+        if f["cuenta_codigo"]
+    }
+
+
+def _ajustes_apertura_por_asiento(dia: date) -> list[dict]:
+    """Los ajustes de apertura del `dia`, UNO POR COMPROBANTE: [{numero, descripcion, saldos}].
+
+    Un unico renglon "ajustes a los saldos de apertura" esconde conceptos de distinta naturaleza (pasivos omitidos,
+    migracion, reclasificaciones). El estado de cambios en el patrimonio los desglosa por comprobante para que cada
+    importe sea rastreable a su asiento.
+    """
+    filas = (
+        MovimientoContable.objects.filter(
+            asiento__estado=APROBADO,
+            asiento__fecha=dia,
+            asiento__descripcion__icontains=MARCA_AJUSTE_APERTURA,
+        )
+        .values("asiento__numero", "asiento__descripcion", "cuenta_codigo")
+        .annotate(debe=Sum("debe"), haber=Sum("haber"))
+        .order_by("asiento__numero", "cuenta_codigo")
+    )
+    por_asiento: dict[str, dict] = {}
+    for fila in filas:
+        numero = fila["asiento__numero"] or ""
+        codigo = fila["cuenta_codigo"]
+        if not codigo:
+            continue
+        asiento = por_asiento.setdefault(
+            numero,
+            {"numero": numero, "descripcion": fila["asiento__descripcion"] or "", "saldos": {}},
+        )
+        asiento["saldos"][codigo] = (fila["debe"] or CERO, fila["haber"] or CERO)
+    return list(por_asiento.values())
+
+
+def _aportes_en_especie(inicio: date, fin: date) -> Decimal:
+    """Altas de propiedad, planta y equipo del periodo cuya contrapartida es patrimonio y que NO movieron efectivo.
+
+    Son transacciones no monetarias (Seccion 7 de NIIF para las Pymes): no se presentan como adquisicion de PPE en
+    actividades de inversion ni como aporte recibido en financiacion, sino que se revelan por separado. Un asiento
+    cuenta como aporte en especie si acredita una cuenta de patrimonio (clase 3), debita PPE (clase 15) y no toca
+    ninguna cuenta de efectivo (clase 11).
+    """
+    candidatos = set(
+        MovimientoContable.objects.filter(
+            asiento__estado=APROBADO,
+            asiento__fecha__gte=inicio,
+            asiento__fecha__lte=fin,
+            cuenta_codigo__startswith="3",
+            haber__gt=0,
+        ).values_list("asiento_id", flat=True)
+    )
+    if not candidatos:
+        return CERO
+    lineas: dict[int, list[tuple[str, Decimal]]] = defaultdict(list)
+    for asiento_id, codigo, debe in MovimientoContable.objects.filter(
+        asiento_id__in=candidatos
+    ).values_list("asiento_id", "cuenta_codigo", "debe"):
+        lineas[asiento_id].append((codigo or "", debe or CERO))
+    total = CERO
+    for movimientos in lineas.values():
+        if any(codigo.startswith("11") for codigo, _debe in movimientos):
+            continue
+        total += sum((debe for codigo, debe in movimientos if codigo.startswith("15")), CERO)
+    return total
+
+
 def _nombres(codigos) -> dict[str, str]:
     return dict(
         CuentaContable.objects.filter(codigo__in=list(codigos)).values_list("codigo", "nombre")
@@ -331,9 +445,18 @@ def _porcentaje(valor: Decimal, base: Decimal) -> Decimal | None:
 # --------------------------------------------------------------------------------------------------------------------
 def _saldos_esf(
     corte: date,
+    ajustes_apertura_de: date | None = None,
 ) -> tuple[dict[str, Decimal], dict[str, list[tuple[str, Decimal]]], set[str]]:
-    """({rubro: valor}, {rubro: [(codigo, valor)]}, codigos asignados por su clase) al corte."""
+    """({rubro: valor}, {rubro: [(codigo, valor)]}, codigos asignados por su clase) al corte.
+
+    Con `ajustes_apertura_de` se suman los asientos "Ajuste de apertura" de ese dia (el primer dia del periodo
+    siguiente): el saldo inicial queda ya corregido.
+    """
     todo = _saldos(corte)
+    if ajustes_apertura_de is not None:
+        for codigo, (debe, haber) in _saldos_ajustes_apertura(ajustes_apertura_de).items():
+            d0, h0 = todo.get(codigo, (CERO, CERO))
+            todo[codigo] = (d0 + debe, h0 + haber)
     inicio_anio = date(corte.year, 1, 1)
     anterior = _saldos(inicio_anio - timedelta(days=1))
 
@@ -370,6 +493,21 @@ def _saldos_esf(
                 continue
         valores[clave] += valor
         cuentas[clave].append((codigo, valor))
+
+    # El flujo de efectivo necesita el saldo REAL de caja y bancos (con su signo), no el presentado: se guarda aparte.
+    # Esta clave no esta en RUBROS_ESF, asi que no entra en los totales del balance.
+    valores["efectivo_neto_real"] = valores.get("efectivo", CERO)
+
+    # Un saldo NEGATIVO de efectivo no es un activo: es un sobregiro, es decir una obligacion con el banco exigible a
+    # la vista. Se reclasifica al pasivo para no presentar "efectivo" en negativo dentro del activo (Seccion 7).
+    if valores.get("efectivo", CERO) < CERO:
+        sobregiro = -valores["efectivo"]
+        valores["sobregiro_bancario"] += sobregiro
+        cuentas["sobregiro_bancario"] = [
+            (codigo, -valor) for codigo, valor in cuentas.get("efectivo", [])
+        ]
+        valores["efectivo"] = CERO
+        cuentas["efectivo"] = []
 
     # Las cuentas de resultado aun no cerradas se presentan en patrimonio: las de años anteriores como ganancias
     # acumuladas y las del año corriente como ganancias del ejercicio.
@@ -408,9 +546,9 @@ def _libro_sin_historia() -> bool:
     ).exists()
 
 
-def _esf(corte: date):
+def _esf(corte: date, ajustes_apertura_de: date | None = None):
     """Como `_saldos_esf` + la fuente. Sin datos en el libro a ese corte, los del ESF presentado (si existe)."""
-    valores, cuentas, por_clase = _saldos_esf(corte)
+    valores, cuentas, por_clase = _saldos_esf(corte, ajustes_apertura_de)
     # Solo ANTES del corte de saldos: en el corte mismo la verdad es la apertura del libro (si falta, se avisa).
     if not any(valores.values()) and corte < _corte_saldos() and _libro_sin_historia():
         p = estados_presentados(corte.year)
@@ -419,6 +557,57 @@ def _esf(corte: date):
             return v, c, set(), PRESENTADO
         return valores, cuentas, por_clase, SIN_DATOS
     return valores, cuentas, por_clase, ERP
+
+
+PRELIMINAR_FUTURO = "PRELIMINAR"
+PRELIMINAR_ABIERTO = "PRELIMINAR"
+DEFINITIVO = "DEFINITIVO"
+
+
+def naturaleza_informe(corte: date) -> dict:
+    """Si los estados a `corte` son definitivos o preliminares, y por que.
+
+    No se puede presentar como cerrado un periodo que todavia no termina ni uno que sigue abierto en el ERP: mientras
+    el corte este en el futuro o su periodo no este CERRADO, el informe se rotula PRELIMINAR. Lo consumen la API y la
+    exportacion para que el rotulo viaje con el documento y no dependa de quien lo imprime.
+    """
+    hoy = date.today()
+    if corte > hoy:
+        return {
+            "estado": PRELIMINAR_FUTURO,
+            "definitivo": False,
+            "etiqueta": "ESTADOS FINANCIEROS PRELIMINARES — CORTE PROYECTADO",
+            "aviso": (
+                f"El corte {corte:%d/%m/%Y} es una fecha futura (hoy es {hoy:%d/%m/%Y}): estas cifras son una "
+                "proyeccion y no un cierre. No deben presentarse como definitivas ni certificarse."
+            ),
+        }
+    periodo = PeriodoContable.objects.filter(fecha_inicio__lte=corte, fecha_fin__gte=corte).first()
+    if periodo is None:
+        return {
+            "estado": PRELIMINAR_ABIERTO,
+            "definitivo": False,
+            "etiqueta": "ESTADOS FINANCIEROS PRELIMINARES — PERIODO SIN DEFINIR",
+            "aviso": (
+                f"No hay un periodo contable que contenga el corte {corte:%d/%m/%Y}: el informe es preliminar."
+            ),
+        }
+    if periodo.estado != "CERRADO":
+        return {
+            "estado": PRELIMINAR_ABIERTO,
+            "definitivo": False,
+            "etiqueta": "ESTADOS FINANCIEROS PRELIMINARES — PERIODO ABIERTO",
+            "aviso": (
+                f"El periodo {periodo.periodo} esta {periodo.estado}: todavia pueden entrar movimientos a ese corte, "
+                "asi que el informe es preliminar."
+            ),
+        }
+    return {
+        "estado": DEFINITIVO,
+        "definitivo": True,
+        "etiqueta": f"ESTADOS FINANCIEROS AL {corte:%d/%m/%Y}",
+        "aviso": None,
+    }
 
 
 def _corte_saldos() -> date:
@@ -615,6 +804,7 @@ def situacion_financiera(
         "corte": corte.isoformat(),
         "corte_comparativo": comparar_con.isoformat() if comparar_con else None,
         "fuentes": {"actual": fuente, "comparativo": fuente_prev},
+        "informe": naturaleza_informe(corte),
         "secciones": secciones,
         "totales": {
             "total_activos": total_linea(
@@ -768,6 +958,7 @@ def estado_resultados(
         "comparar_inicio": comparar_inicio.isoformat() if comparar_inicio else None,
         "comparar_fin": comparar_fin.isoformat() if comparar_fin else None,
         "fuentes": {"actual": fuente, "comparativo": fuente_prev},
+        "informe": naturaleza_informe(fecha_fin),
         "lineas": lineas,
         "utilidad_neta": _q(actual["utilidad_neta"]),
         "advertencias": advertencias,
@@ -777,11 +968,12 @@ def estado_resultados(
 # --------------------------------------------------------------------------------------------------------------------
 # Estado de Flujos de Efectivo (metodo indirecto)
 # --------------------------------------------------------------------------------------------------------------------
-DEPRECIACION_PREFIJOS = (
-    "5160",
-    "5165",
-    "5199",
-)  # gastos que no mueven caja: se suman a la utilidad
+# Gastos que no mueven caja: se suman a la utilidad en el metodo indirecto. Son los grupos del catalogo de este ERP
+# (59 "Gastos Diversos"): 5199 deterioro, 5905 depreciaciones, 5910 amortizaciones y 5920 provisiones. NO se incluyen
+# 5160 ni 5165, que en este catalogo son "Capacitacion al personal" y "Aportes EPS" y SI se pagan en efectivo.
+NO_MONETARIOS_PREFIJOS = ("5199", "5905", "5910", "5920")
+# Solo la depreciacion de PPE explica la variacion de PPE (la amortizacion corresponde a intangibles y diferidos).
+DEPRECIACION_PPE_PREFIJOS = ("5905",)
 
 OPERACION = "OPERACION"
 INVERSION = "INVERSION"
@@ -833,13 +1025,121 @@ ACTIVIDADES_FLUJO = [
 ]
 
 
+# --------------------------------------------------------------------------------------------------------------------
+# Estado de Cambios en el Patrimonio
+# --------------------------------------------------------------------------------------------------------------------
+COLUMNAS_PATRIMONIO = (
+    ("capital_emitido", "Capital emitido"),
+    ("otros_aportes", "Aportes y superávit"),
+    ("ganancias_acumuladas", "Ganancias acumuladas"),
+    ("ganancias_ejercicio", "Resultado del ejercicio"),
+)
+
+
+def _rubros_patrimonio(saldos: dict[str, tuple[Decimal, Decimal]]) -> dict[str, Decimal]:
+    """{rubro del patrimonio: valor} de unos saldos {codigo: (debe, haber)}: solo la clase 3, en su signo de credito."""
+    valores: dict[str, Decimal] = defaultdict(lambda: CERO)
+    for codigo, (debe, haber) in saldos.items():
+        if not codigo.startswith("3"):
+            continue
+        clave, _fallback = _clave_para(codigo, _PREFIJOS_ESF, RUBRO_POR_CLASE_ESF)
+        if clave:
+            valores[clave] += haber - debe
+    return valores
+
+
+def _componentes_patrimonio(valores: dict[str, Decimal]) -> dict[str, Decimal]:
+    return {
+        "capital_emitido": valores.get("capital_emitido", CERO),
+        "otros_aportes": valores.get("superavit_capital", CERO)
+        + valores.get("superavit_revaluacion", CERO)
+        + valores.get("otras_reservas", CERO),
+        "ganancias_acumuladas": valores.get("ganancias_acumuladas", CERO),
+        "ganancias_ejercicio": valores.get("ganancias_ejercicio", CERO),
+    }
+
+
+def cambios_patrimonio(fecha_inicio: date, fecha_fin: date) -> dict:
+    """Estado de Cambios en el Patrimonio del periodo, desde el mismo libro que el balance.
+
+    Filas: saldo inicial, ajustes a los saldos de apertura (asientos "Ajuste de apertura" del primer dia, sin efectivo),
+    resultado del periodo, traslados y otros movimientos (aportes, dividendos, traslado de la utilidad anterior) y saldo
+    final. `verificacion` compara el patrimonio final con activos menos pasivos del balance.
+    """
+    previo = fecha_inicio - timedelta(days=1)
+    base, _, _, f_base = _esf(previo)
+    inicial, _, _, _ = _esf(previo, ajustes_apertura_de=fecha_inicio)
+    final, _, _, f_final = _esf(fecha_fin)
+    resultado = _er(fecha_inicio, fecha_fin)[0]["utilidad_neta"]
+    c_base, c_ini, c_fin = (_componentes_patrimonio(v) for v in (base, inicial, final))
+    claves = [c for c, _ in COLUMNAS_PATRIMONIO]
+
+    def fila(clave, etiqueta, valores):
+        return {
+            "clave": clave,
+            "etiqueta": etiqueta,
+            "valores": valores,
+            "total": sum(valores.values(), CERO),
+        }
+
+    en_resultado = {c: (resultado if c == "ganancias_ejercicio" else CERO) for c in claves}
+    ajustes = fila(
+        "ajustes_apertura",
+        "Ajustes a los saldos de apertura (sin efectivo)",
+        {c: c_ini[c] - c_base[c] for c in claves},
+    )
+    # Cada ajuste de apertura, por comprobante: un renglon global no permite identificar su causa.
+    ajustes["detalle"] = [
+        {
+            "numero": a["numero"],
+            "descripcion": a["descripcion"],
+            "valores": _componentes_patrimonio(_rubros_patrimonio(a["saldos"])),
+            "total": sum(_componentes_patrimonio(_rubros_patrimonio(a["saldos"])).values(), CERO),
+        }
+        for a in _ajustes_apertura_por_asiento(fecha_inicio)
+    ]
+    filas = [
+        fila("saldo_inicial", f"Saldo al {previo:%d/%m/%Y}", c_base),
+        ajustes,
+        fila("resultado_periodo", "Resultado del periodo", en_resultado),
+        fila(
+            "otros_movimientos",
+            "Aportes, traslado de resultados y otros movimientos",
+            {c: c_fin[c] - c_ini[c] - en_resultado[c] for c in claves},
+        ),
+        fila("saldo_final", f"Saldo al {fecha_fin:%d/%m/%Y}", c_fin),
+    ]
+    activos = pasivos = patrimonio = CERO
+    for clave, _etiqueta, naturaleza, *_ in RUBROS_ESF:
+        valor = final.get(clave, CERO)
+        if naturaleza in (ACTIVO_CORRIENTE, ACTIVO_NO_CORRIENTE):
+            activos += valor
+        elif naturaleza == PATRIMONIO:
+            patrimonio += valor
+        else:
+            pasivos += valor
+    diferencia = activos - pasivos - patrimonio
+    advertencias = []
+    if SIN_DATOS in (f_base, f_final):
+        advertencias.append(_aviso_sin_datos("el balance de este periodo"))
+    return {
+        "fecha_inicio": fecha_inicio.isoformat(),
+        "fecha_fin": fecha_fin.isoformat(),
+        "informe": naturaleza_informe(fecha_fin),
+        "columnas": [{"clave": c, "etiqueta": e} for c, e in COLUMNAS_PATRIMONIO],
+        "filas": filas,
+        "verificacion": {"cuadra": abs(diferencia) < CENTAVO, "diferencia": _q(diferencia)},
+        "advertencias": advertencias,
+    }
+
+
 def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal, Decimal, str]:
     """({linea: valor}, efectivo al inicio, efectivo al final, fuente) del periodo.
 
     Un ano anterior al corte (2025) se arma con el ESF presentado al inicio (2024), el del libro al final y la
     utilidad del ER presentado: asi el flujo se puede generar aunque el libro no tenga ese detalle.
     """
-    antes, _, _, f_antes = _esf(inicio - timedelta(days=1))
+    antes, _, _, f_antes = _esf(inicio - timedelta(days=1), ajustes_apertura_de=inicio)
     despues, _, _, f_despues = _esf(fin)
 
     def delta(*claves) -> Decimal:
@@ -851,36 +1151,54 @@ def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal
     if SIN_DATOS in (f_antes, f_despues, f_er):
         # Sin balance al inicio o al final (ni en el libro ni presentado) el flujo no es representativo.
         fuente = SIN_BALANCE_INICIAL
-    depreciacion = CERO
+    no_monetarios = depreciacion_ppe = CERO
     for codigo, (debe, haber) in _saldos(fin, inicio).items():
-        if codigo.startswith(DEPRECIACION_PREFIJOS):
-            depreciacion += debe - haber
+        if codigo.startswith(NO_MONETARIOS_PREFIJOS):
+            no_monetarios += debe - haber
+        if codigo.startswith(DEPRECIACION_PPE_PREFIJOS):
+            depreciacion_ppe += debe - haber
+    aportes_en_especie = _aportes_en_especie(inicio, fin)
 
     valores = {
         "utilidad_ejercicio": utilidad,
-        "depreciacion_amortizacion": depreciacion,
+        "depreciacion_amortizacion": no_monetarios,
         "var_cuentas_por_cobrar": -delta("cuentas_por_cobrar"),
         "var_inventarios": -delta("inventarios"),
         "var_otros_activos_corrientes": -delta(
-            "otros_activos_financieros_corrientes", "otros_activos_no_financieros_corrientes"
+            "otros_activos_financieros_corrientes",
+            "otros_activos_no_financieros_corrientes",
+            "activos_impuestos_corrientes",
         ),
         "var_cuentas_por_pagar": delta("cuentas_por_pagar"),
         "var_impuestos": delta("pasivos_impuestos_corrientes", "pasivos_impuestos_diferidos"),
         "var_beneficios_empleados": delta("beneficios_empleados"),
         "var_otros_pasivos_corrientes": delta("otros_pasivos_no_financieros_corrientes"),
-        # La PPE se presenta neta de depreciacion: lo comprado = variacion neta + depreciacion del periodo.
-        "adquisicion_ppe": -(delta("propiedades_planta_equipo") + depreciacion),
+        # La PPE se presenta neta de depreciacion: lo comprado = variacion neta + depreciacion del periodo. Los aportes
+        # en especie no se pagaron con efectivo: se descuentan aqui y del aporte patrimonial, y se revelan aparte.
+        "adquisicion_ppe": -(
+            delta("propiedades_planta_equipo") + depreciacion_ppe - aportes_en_especie
+        ),
         "var_inversiones": -delta("inversiones_sociedades"),
         "var_otros_activos_no_corrientes": -delta("otros_activos", "activos_impuestos_diferidos"),
         "var_obligaciones_financieras": delta(
             "otros_pasivos_financieros_corrientes", "otros_pasivos_financieros_no_corrientes"
         ),
-        "aportes_patrimonio": delta("capital_emitido", "superavit_revaluacion", "otras_reservas"),
+        "aportes_patrimonio": delta(
+            "capital_emitido", "superavit_capital", "superavit_revaluacion", "otras_reservas"
+        )
+        - aportes_en_especie,
         # Lo que el patrimonio cambio por encima de la utilidad y de los aportes: dividendos, ajustes de periodos
         # anteriores, etc.
         "distribucion_utilidades": delta("ganancias_acumuladas", "ganancias_ejercicio") - utilidad,
+        # Fuera de las actividades del flujo (no esta en LINEAS_FLUJO): solo para revelarlo.
+        "no_monetarias_aportes_especie": aportes_en_especie,
     }
-    return valores, antes.get("efectivo", CERO), despues.get("efectivo", CERO), fuente
+
+    # El saldo real (con signo), no el presentado: si el banco quedo en sobregiro, el flujo debe cerrar en negativo.
+    def efectivo_real(saldos: dict[str, Decimal]) -> Decimal:
+        return saldos.get("efectivo_neto_real", saldos.get("efectivo", CERO))
+
+    return valores, efectivo_real(antes), efectivo_real(despues), fuente
 
 
 def flujo_efectivo(
@@ -963,8 +1281,19 @@ def flujo_efectivo(
         "fecha_fin": fecha_fin.isoformat(),
         "comparar_inicio": comparar_inicio.isoformat() if comparar_inicio else None,
         "comparar_fin": comparar_fin.isoformat() if comparar_fin else None,
+        "informe": naturaleza_informe(fecha_fin),
         "actividades": actividades,
         "resumen": resumen,
+        # Transacciones que no movieron efectivo: se revelan fuera de las actividades (Seccion 7.18).
+        "no_monetarias": [
+            {
+                "clave": "aportes_especie",
+                "etiqueta": "Propiedad, planta y equipo recibida del socio (aporte en especie)",
+                "valor": _q(actual["no_monetarias_aportes_especie"]),
+            }
+        ]
+        if actual.get("no_monetarias_aportes_especie")
+        else [],
         "verificacion": {"cuadra": abs(diferencia) < CENTAVO, "diferencia": _q(diferencia)},
         "fuentes": {"actual": fuente, "comparativo": fuente_prev},
         "advertencias": [
@@ -1017,17 +1346,33 @@ POLITICAS_CONTABLES = [
 
 # (numero, titulo, rubros del balance, rubros del estado de resultados)
 NOTAS_DEFINICION = [
-    (3, "Efectivo y equivalentes al efectivo", ("efectivo",), ()),
+    (3, "Efectivo y equivalentes al efectivo", ("efectivo", "sobregiro_bancario"), ()),
     (4, "Deudores comerciales y otras cuentas por cobrar", ("cuentas_por_cobrar",), ()),
     (5, "Inventarios corrientes", ("inventarios",), ()),
     (6, "Propiedades, planta y equipo", ("propiedades_planta_equipo",), ()),
     (7, "Instrumentos financieros del pasivo: cuentas por pagar", ("cuentas_por_pagar",), ()),
-    (8, "Pasivos por impuestos corrientes", ("pasivos_impuestos_corrientes",), ()),
+    # La nota de impuestos muestra los dos lados (lo que se debe y los anticipos y saldos a favor) para que se vea si
+    # un mismo credito fiscal esta en el activo y en el pasivo a la vez.
+    (
+        8,
+        "Impuestos corrientes: pasivos, anticipos y saldos a favor",
+        ("pasivos_impuestos_corrientes", "activos_impuestos_corrientes"),
+        (),
+    ),
     (9, "Beneficios a empleados", ("beneficios_empleados",), ()),
     (
         10,
         "Patrimonio",
-        ("capital_emitido", "superavit_revaluacion", "otras_reservas", "ganancias_acumuladas"),
+        # La nota del patrimonio incluye el RESULTADO DEL EJERCICIO: sin el, su total no coincide con el patrimonio del
+        # estado de situacion financiera (la nota 11 explica como se compone ese resultado, no lo sustituye).
+        (
+            "capital_emitido",
+            "superavit_capital",
+            "superavit_revaluacion",
+            "otras_reservas",
+            "ganancias_acumuladas",
+            "ganancias_ejercicio",
+        ),
         (),
     ),
     (11, "Ganancias y pérdidas del ejercicio", ("ganancias_ejercicio",), ()),
@@ -1222,6 +1567,7 @@ def notas_estados_financieros(
         "corte": corte.isoformat(),
         "corte_comparativo": comparar_con.isoformat() if comparar_con else None,
         "periodo": {"inicio": inicio.isoformat(), "fin": corte.isoformat()},
+        "informe": naturaleza_informe(corte),
         "fuentes": {
             "balance": f_esf,
             "balance_comparativo": f_esf_prev,

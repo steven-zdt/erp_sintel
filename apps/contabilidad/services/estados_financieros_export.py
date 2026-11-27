@@ -3,7 +3,7 @@ Exportacion de los estados financieros NIIF a Excel y PDF.
 
 No calcula nada: arma las tablas con lo que devuelven los servicios de `estados_financieros` (los mismos numeros de la
 API y de la pantalla) y las dibuja en `.xlsx` (importes numericos, con formato) o en `.pdf` (importes ya formateados).
-Paquete: Situacion Financiera al `corte`, Resultados y Flujo de Efectivo del año de `corte` y las notas.
+Paquete: Situacion Financiera al `corte`, Resultados, Cambios en el Patrimonio y Flujo de Efectivo del año de `corte` y las notas.
 """
 
 from __future__ import annotations
@@ -193,6 +193,37 @@ def _flujo(inicio: date, corte: date, comparativo: bool) -> dict:
     )
 
 
+def _patrimonio(inicio: date, corte: date) -> dict:
+    r = ef.cambios_patrimonio(inicio, corte)
+    columnas = (
+        [("Concepto", TEXTO)]
+        + [(c["etiqueta"], MONEDA) for c in r["columnas"]]
+        + [("Total", MONEDA)]
+    )
+    claves = [c["clave"] for c in r["columnas"]]
+    filas = []
+    for f in r["filas"]:
+        estilo = (
+            TOTAL
+            if f["clave"] == "saldo_final"
+            else SUBTOTAL
+            if f["clave"] == "saldo_inicial"
+            else LINEA
+        )
+        filas.append((estilo, [f["etiqueta"], *[f["valores"][c] for c in claves], f["total"]]))
+    periodo = f"Del {_fecha(r['fecha_inicio'])} al {_fecha(r['fecha_fin'])}"
+    return _tabla(
+        "Estado de Cambios en el Patrimonio",
+        periodo,
+        columnas,
+        filas,
+        [
+            _verificacion(r["verificacion"], "El patrimonio final contra activos menos pasivos"),
+            *r["advertencias"],
+        ],
+    )
+
+
 def _notas(corte: date, comparativo: bool) -> list[dict]:
     r = ef.notas_estados_financieros(corte, comparativo=comparativo)
     comp = bool(r["corte_comparativo"])
@@ -253,13 +284,33 @@ def construir(corte: date, *, comparativo: bool = True) -> dict:
     tablas = [
         _situacion(corte, comparativo),
         _resultados(inicio, corte, comparativo),
+        _patrimonio(inicio, corte),
         _flujo(inicio, corte, comparativo),
         *_notas(corte, comparativo),
     ]
+    informe = ef.naturaleza_informe(corte)
+    if not informe["definitivo"]:
+        # El rotulo viaja DENTRO del documento: si el corte no esta cerrado, quien lo reciba debe verlo sin depender
+        # de quien lo imprimio. Va como primera tabla para que sea lo primero que se lee.
+        tablas.insert(
+            0,
+            _tabla(
+                informe["etiqueta"],
+                informe["aviso"],
+                [("Advertencia", TEXTO)],
+                [
+                    (
+                        TOTAL,
+                        ["Este documento NO es un cierre definitivo y no debe certificarse."],
+                    )
+                ],
+            ),
+        )
     return {
         "empresa": empresa.razon_social if empresa else "",
         "nit": (f"{empresa.nit}-{empresa.dv}" if empresa.dv else empresa.nit) if empresa else "",
         "corte": corte,
+        "informe": informe,
         "tablas": tablas,
     }
 
@@ -275,8 +326,13 @@ RELLENO = {
 }
 
 
+#  Excel rechaza estos caracteres en el nombre de una hoja; cualquier titulo de nota puede traerlos.
+_PROHIBIDOS_HOJA = str.maketrans({c: " " for c in ":\\/?*[]"})
+
+
 def _nombre_hoja(titulo: str, usadas: set[str]) -> str:
-    base = titulo.replace("Estado de ", "").replace(".", "")[:28] or "Hoja"
+    limpio = " ".join(titulo.translate(_PROHIBIDOS_HOJA).split())
+    base = limpio.replace("Estado de ", "").replace(".", "")[:28].strip() or "Hoja"
     nombre, i = base, 2
     while nombre in usadas:
         nombre, i = f"{base[:25]} {i}", i + 1

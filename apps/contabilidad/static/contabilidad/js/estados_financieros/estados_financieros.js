@@ -55,9 +55,9 @@
     $('ctb-ef-empresa').textContent = paquete.empresa
       ? paquete.empresa + (paquete.nit ? ' · NIT ' + paquete.nit : '') + ' · al ' + fechaLarga(paquete.corte)
       : 'Al ' + fechaLarga(paquete.corte);
-    // Los tres estados principales van en pestanas; las notas se agrupan en una sola.
-    const principales = paquete.tablas.slice(0, 3);
-    const notas = paquete.tablas.slice(3);
+    // Los cuatro estados principales van en pestanas; las notas se agrupan en una sola.
+    const principales = paquete.tablas.slice(0, 4);
+    const notas = paquete.tablas.slice(4);
     const secciones = principales.map((t) => ({ nombre: t.titulo.replace('Estado de ', ''), html: tabla(t) }));
     secciones.push({
       nombre: 'Notas',
@@ -113,10 +113,74 @@
     }
   }
 
+  // ---- Soportes pendientes de los ajustes (SOP-xx) ----
+  const SOP = '/api/v1/contabilidad/soportes-contables/';
+  let sopActivo = null;
+
+  function moneda(v) {
+    if (v === null || v === undefined || v === '') return '';
+    return new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(v));
+  }
+
+  function pintarSoportes(lista) {
+    const pendientes = lista.filter((s) => s.estado === 'PENDIENTE').length;
+    $('ctb-sop-resumen').textContent = pendientes + ' de ' + lista.length + ' pendientes';
+    $('ctb-sop-resumen').className = 'badge ms-2 ' + (pendientes ? 'text-bg-warning' : 'text-bg-success');
+    $('ctb-sop-cuerpo').innerHTML = lista.map((s) => {
+      const archivos = s.archivos.map((a) =>
+        '<div><a href="' + SOP + esc(s.uuid) + '/archivos/' + esc(a.uuid) + '/descargar/">' + esc(a.nombre) + '</a></div>').join('');
+      return '<tr><td class="text-nowrap fw-semibold">' + esc(s.codigo) + '</td>'
+        + '<td><div>' + esc(s.titulo) + '</div><div class="small text-muted">' + esc(s.ajuste) + '</div></td>'
+        + '<td class="text-end text-nowrap">' + esc(moneda(s.valor)) + '</td>'
+        + '<td class="small">' + esc(s.requerido) + '</td>'
+        + '<td><span class="badge ' + (s.estado === 'CARGADO' ? 'text-bg-success' : 'text-bg-warning') + '">' + esc(s.estado) + '</span></td>'
+        + '<td class="small">' + archivos + '</td>'
+        + '<td><button type="button" class="btn btn-outline-primary btn-sm ctb-sop-subir" data-uuid="' + esc(s.uuid) + '">'
+        + '<i class="bi bi-upload me-1"></i>Subir</button></td></tr>';
+    }).join('');
+  }
+
+  async function cargarSoportes() {
+    const res = await window.Sintel.Core.Http.get(SOP);
+    if (!res.ok) {
+      $('ctb-sop-resumen').textContent = 'No se pudieron cargar los soportes';
+      return;
+    }
+    pintarSoportes(Array.isArray(res.data) ? res.data : (res.data.results || []));
+  }
+
+  async function subirSoporte(ev) {
+    const archivo = ev.target.files[0];
+    ev.target.value = '';
+    if (!archivo || !sopActivo) return;
+    const datos = new FormData();
+    datos.append('archivo', archivo);
+    const res = await window.Sintel.Core.Http.upload('POST', SOP + sopActivo + '/archivos/', datos);
+    if (!res.ok) {
+      const d = res.data || {};
+      $('ctb-sop-resumen').textContent = 'Error: ' + (d.archivo || d.detail || res.status);
+      return;
+    }
+    await cargarSoportes();
+  }
+
+  function initSoportes() {
+    if (!$('ctb-sop-card')) return;
+    $('ctb-sop-cuerpo').addEventListener('click', (ev) => {
+      const b = ev.target.closest('.ctb-sop-subir');
+      if (!b) return;
+      sopActivo = b.dataset.uuid;
+      $('ctb-sop-input').click();
+    });
+    $('ctb-sop-input').addEventListener('change', subirSoporte);
+    cargarSoportes();
+  }
+
   function init() {
     if (!$('ui-contabilidad-estados-financieros')) return;
     $('ctb-ef-corte').value = new Date().getFullYear() + '-12-31';
     $('ctb-ef-generar').addEventListener('click', generar);
+    initSoportes();
     document.querySelectorAll('#ctb-ef-xlsx, #ctb-ef-pdf').forEach((a) =>
       a.addEventListener('click', (ev) => { if (a.classList.contains('disabled')) ev.preventDefault(); }));
   }

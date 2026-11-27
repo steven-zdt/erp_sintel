@@ -4,7 +4,7 @@
   <div class="erp-page-header">
     <div class="erp-page-header__text">
       <p class="erp-page-header__hint">
-        Situación financiera, resultados, flujo de efectivo y notas del año, con comparativo contra el año anterior.
+        Situación financiera, resultados, cambios en el patrimonio, flujo de efectivo y notas del año, con comparativo contra el año anterior.
         Solo cuentan los asientos aprobados.
       </p>
     </div>
@@ -50,6 +50,24 @@
     <div class="small text-muted mb-2" id="ctb-ef-empresa"></div>
     <ul class="nav nav-pills gap-1 mb-3 flex-wrap" id="ctb-ef-tabs" role="tablist"></ul>
     <div id="ctb-ef-paneles"></div>
+  </div>
+  <div class="card border-0 shadow-sm mt-4" id="ctb-sop-card">
+    <div class="card-header bg-transparent d-flex align-items-center gap-2">
+      <i class="bi bi-paperclip"></i>
+      <strong>Soportes pendientes de los ajustes</strong>
+      <span class="badge text-bg-warning ms-2" id="ctb-sop-resumen"></span>
+    </div>
+    <div class="card-body p-0">
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0" id="ctb-sop-tabla">
+          <thead>
+            <tr><th>Código</th><th>Soporte</th><th class="text-end">Valor</th><th>Documentos requeridos</th><th>Estado</th><th>Archivos</th><th></th></tr>
+          </thead>
+          <tbody id="ctb-sop-cuerpo"></tbody>
+        </table>
+      </div>
+    </div>
+    <input type="file" id="ctb-sop-input" hidden accept=".pdf,.xls,.xlsx,.csv,.xml,.png,.jpg,.jpeg,.zip">
   </div>
 </div>
 

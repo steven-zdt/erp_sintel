@@ -825,6 +825,31 @@ class AsientoContableViewSet(
     @action(
         methods=["GET"],
         detail=False,
+        url_path="reporte-cambios-patrimonio",
+        permission_classes=[IsAuthenticated],
+    )
+    def cambios_patrimonio(self, request):
+        """
+        Estado de Cambios en el Patrimonio del periodo (saldo inicial, ajustes de apertura, resultado, otros
+        movimientos y saldo final por componente), desde el mismo libro que el balance.
+        GET .../reporte-cambios-patrimonio/?fecha_inicio=...&fecha_fin=...
+        """
+        entrada = EstadoResultadosNiifInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        datos = entrada.validated_data
+        return Response(
+            estados_financieros.a_json(
+                estados_financieros.cambios_patrimonio(datos["fecha_inicio"], datos["fecha_fin"])
+            ),
+            status=status.HTTP_200_OK,
+        )
+
+    @extend_schema(
+        parameters=[EstadoResultadosNiifInputSerializer], responses={200: OpenApiTypes.OBJECT}
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
         url_path="reporte-estado-resultados-niif",
         permission_classes=[IsAuthenticated],
     )

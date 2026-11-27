@@ -12,6 +12,7 @@ WARNING: v2.61: Alineado con sistema de rutas de Core API
 
 from rest_framework.routers import DefaultRouter
 
+from apps.contabilidad.api.soportes import SoporteContableViewSet
 from apps.contabilidad.api.viewsets import (
     AsientoContableViewSet,
     CatalogoMaestroNIIFViewSet,
@@ -46,6 +47,7 @@ router.register(
     basename="configuraciones-retenciones",
 )
 router.register(r"plantillas-contables", PlantillaContableViewSet, basename="plantilla-contable")
+router.register(r"soportes-contables", SoporteContableViewSet, basename="soporte-contable")
 
 
 # URLs generadas por el router
