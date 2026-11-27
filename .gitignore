@@ -51,6 +51,8 @@ For_simple/
 !/requirements/*.txt
 /docs/
 /reportes/
+# Estados financieros, notas y conciliaciones reales de la empresa (mismo criterio que /reportes/)
+/reportes_estados/
 /facturas_dian_list/
 apps/core/static/core/js/**/*.md
 apps/core/static/core/vendor/README.md
