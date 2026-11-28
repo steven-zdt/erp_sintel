@@ -59,19 +59,6 @@
     }
   });
 
-  // ── Helpers de error (POST procesar con forzar=true) ──────────────────
-  function _mensajeError(res) {
-    const detail = res?.data?.detail;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.join(', ');
-    return 'No se pudo procesar el extracto.';
-  }
-
-  function _requiereForzar(res) {
-    return res?.status === 422 && /forzar=true/i.test(_mensajeError(res));
-  }
-
-
   // ── Analisis del archivo: el archivo manda, la pantalla se sincroniza con el ──────────────
   const NIVELES = {
     ok:    { icono: 'bi-check-circle-fill',        clase: 'text-success' },
@@ -80,13 +67,8 @@
   };
 
   function _textoError(res) {
-    const dato = res?.data;
-    if (Array.isArray(dato)) return dato.join(' ');
-    if (typeof dato === 'string') return dato;
-    const detalle = dato?.detail ?? dato?.message ?? dato?.non_field_errors;
-    if (Array.isArray(detalle)) return detalle.join(' ');
-    if (typeof detalle === 'string') return detalle;
-    return 'No se pudo revisar el archivo.';
+    if (typeof res?.data === 'string') return res.data;
+    return w.Sintel.Bancos.mensajeError(res) || 'No se pudo revisar el archivo.';
   }
 
   function _el(tag, clase, texto) {
@@ -231,7 +213,13 @@
         // Fase 24 (importacion no destructiva): el backend rechaza reprocesar
         // un extracto con conciliaciones/aplicaciones salvo forzar=true --
         // se ofrece confirmar y reintentar en vez de dejar al usuario sin salida.
-        if (!res?.ok && _requiereForzar(res) && w.confirm(_mensajeError(res))) {
+        if (!res?.ok && w.Sintel.Bancos.requiereForzar(res)) {
+          const pregunta = w.Sintel.Bancos.preguntaForzar(res, '¿Reprocesar de todos modos?');
+          if (!(await w.UIManager?.confirm(pregunta))) {
+            btnProcesar.disabled = false;
+            btnProcesar.innerHTML = '<i class="bi bi-cpu me-1"></i>Procesar';
+            return;
+          }
           res = await w.Sintel.Bancos.API?.extractos?.procesar(uuid, true);
         }
         if (!res?.ok) {

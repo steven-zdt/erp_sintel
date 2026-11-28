@@ -37,6 +37,26 @@
     return url.pathname + url.search;
   }
 
+  // Los servicios rechazan con una lista (`["texto"]`) y otros errores llegan como {detail}: un solo lector.
+  w.Sintel.Bancos.mensajeError = function (res) {
+    const dato = res?.data;
+    const detalle = Array.isArray(dato) ? dato : (dato?.detail ?? dato?.message ?? dato?.non_field_errors);
+    if (Array.isArray(detalle)) return detalle.join(' ');
+    return typeof detalle === 'string' ? detalle : '';
+  };
+
+  // Borrar o reprocesar un extracto ya trabajado: la API pide forzar=true y explica que se deshace.
+  w.Sintel.Bancos.requiereForzar = function (res) {
+    return res?.status === 422 && /forzar=true/i.test(w.Sintel.Bancos.mensajeError(res));
+  };
+
+  // El mismo aviso, como pregunta para la persona (sin la instruccion dirigida a la API).
+  w.Sintel.Bancos.preguntaForzar = function (res, pregunta) {
+    const aviso = w.Sintel.Bancos.mensajeError(res)
+      .replace(/\s*Si est[aá]s? seguro,[^.]*forzar=true\.?/i, '');
+    return `${aviso} ${pregunta}`;
+  };
+
   w.Sintel.Bancos.API = {
     cuentas: {
       list: async (params = {}) => {

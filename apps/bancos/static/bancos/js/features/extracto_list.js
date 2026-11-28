@@ -166,12 +166,12 @@
     // Fase 24 (importacion no destructiva): el backend rechaza reprocesar un
     // extracto con conciliaciones/aplicaciones salvo forzar=true -- se ofrece
     // confirmar y reintentar en vez de dejar al usuario sin salida.
-    if (!res.ok && res.status === 422 && /forzar=true/i.test(_detalle(res))) {
+    if (!res.ok && w.Sintel.Bancos.requiereForzar(res)) {
       if (w.UIManager?.hideLoading) w.UIManager.hideLoading();
-      if (await w.UIManager?.confirm(_detalle(res))) {
-        if (w.UIManager?.showLoading) w.UIManager.showLoading('Reprocesando extracto bancario...');
-        res = await api.extractos.procesar(uuid, true);
-      }
+      const pregunta = w.Sintel.Bancos.preguntaForzar(res, '¿Reprocesar de todos modos?');
+      if (!(await w.UIManager?.confirm(pregunta))) return;
+      if (w.UIManager?.showLoading) w.UIManager.showLoading('Reprocesando extracto bancario...');
+      res = await api.extractos.procesar(uuid, true);
     }
 
     if (w.UIManager?.hideLoading) {
@@ -187,13 +187,6 @@
     }
 
     refresh();
-  }
-
-  function _detalle(res) {
-    const detail = res?.data?.detail;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return detail.join(', ');
-    return 'No se pudo procesar el extracto.';
   }
 
   w.Sintel = w.Sintel || {};
