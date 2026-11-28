@@ -135,7 +135,8 @@ class ExtractoBancarioCRUDService:
 
     @staticmethod
     def resumen_dependencias(extracto: ExtractoBancario) -> dict:
-        """Lo que cuelga de los movimientos del extracto y se deshace al eliminarlo."""
+        """Lo que cuelga de los movimientos del extracto: lo que se deshace al eliminarlo y los asientos
+        contables que quedarian sin su movimiento."""
         from apps.bancos.models import CorrelacionPropuesta, SoportePagoCorreo
 
         txs = extracto.transacciones.all()
@@ -151,7 +152,15 @@ class ExtractoBancarioCRUDService:
             "propuestas": CorrelacionPropuesta.objects.filter(
                 transaccion__extracto=extracto
             ).count(),
+            "asientos": ExtractoBancarioCRUDService.asientos_enlazados(extracto),
         }
+
+    @staticmethod
+    def asientos_enlazados(extracto: ExtractoBancario) -> int:
+        """Asientos contables cuyo origen es un movimiento de este extracto: no se borran con el."""
+        from apps.contabilidad.services.periodo_service import contar_asientos_de_movimientos
+
+        return contar_asientos_de_movimientos(extracto.transacciones.values("pk"))
 
     @staticmethod
     @transaction.atomic
@@ -199,11 +208,17 @@ class ExtractoBancarioCRUDService:
                 )
             if dep["propuestas"]:
                 partes.append(f"{dep['propuestas']} propuesta(s) de correlación (se eliminan)")
+            aviso = ""
+            if dep["asientos"]:
+                aviso = (
+                    f"Además, {dep['asientos']} asiento(s) contable(s) quedarán sin su movimiento "
+                    "bancario (no se borran). "
+                )
             raise ValidationError(
                 {
                     "detail": (
                         "Este extracto ya se trabajó: " + "; ".join(partes) + ". Eliminarlo "
-                        "deshace todo eso. Si está seguro, repita con forzar=true."
+                        f"deshace todo eso. {aviso}Si está seguro, repita con forzar=true."
                     ),
                     "code": "extracto_con_dependencias",
                 }

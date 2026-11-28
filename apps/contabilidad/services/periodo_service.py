@@ -130,6 +130,16 @@ def asientos_sin_movimiento_bancario(corte) -> list[str]:
     )
 
 
+def contar_asientos_de_movimientos(movimientos) -> int:
+    """Cuantos asientos tienen como origen alguno de esos movimientos del extracto (ids o subconsulta)."""
+    app, modelo = ORIGEN_MOVIMIENTO_BANCARIO
+    return AsientoContable.objects.filter(
+        documento_origen_app=app,
+        documento_origen_modelo=modelo,
+        documento_origen_id__in=movimientos,
+    ).count()
+
+
 def exigir_sin_cierre_anual(anio: int) -> None:
     from apps.contabilidad.services.cierre_anual_service import CierreAnualService
 

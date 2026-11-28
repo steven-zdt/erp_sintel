@@ -10,7 +10,10 @@ from apps.bancos.models import (
     MovimientoBancarioAplicacion,
     TransaccionBancaria,
 )
-from apps.bancos.services.crud_service import TransaccionBancariaCRUDService
+from apps.bancos.services.crud_service import (
+    ExtractoBancarioCRUDService,
+    TransaccionBancariaCRUDService,
+)
 from apps.bancos.services.importers import get_importer_for
 from apps.bancos.services.importers.base import (
     StatementBalanceError,
@@ -121,10 +124,17 @@ class ExtractoBancarioBusinessService:
                 transaccion__extracto=extracto
             ).count()
             if n_conciliadas or n_aplicaciones:
+                n_asientos = ExtractoBancarioCRUDService.asientos_enlazados(extracto)
+                aviso = (
+                    f"Ademas, {n_asientos} asiento(s) contable(s) quedaran sin su movimiento bancario "
+                    "(no se borran). "
+                    if n_asientos
+                    else ""
+                )
                 raise ValidationError(
                     f"Este extracto ya tiene {n_conciliadas} transaccion(es) conciliada(s) y {n_aplicaciones} "
                     "aplicacion(es) registrada(s). Reprocesar borraria esas transacciones y "
-                    "sus vinculos. Si estas seguro, reintenta con forzar=true."
+                    f"sus vinculos. {aviso}Si estas seguro, reintenta con forzar=true."
                 )
 
         nombre_archivo = getattr(extracto.archivo_s3, "name", "") or ""

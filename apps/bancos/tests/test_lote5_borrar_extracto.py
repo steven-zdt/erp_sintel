@@ -43,6 +43,66 @@ def test_extracto_con_conciliadas_exige_forzar(api_admin, extracto):
     assert not ExtractoBancario.objects.filter(pk=extracto.pk).exists()
 
 
+# --- 2026-11-28: la advertencia dice cuantos asientos quedan sin su movimiento ------------------
+
+
+def _asiento_del_movimiento(tx):
+    from apps.contabilidad.models import AsientoContable
+
+    return AsientoContable.objects.create(
+        numero=f"ASI-L5-{tx.pk}",
+        fecha=tx.fecha,
+        descripcion="x",
+        estado="APROBADO",
+        documento_origen_app="bancos",
+        documento_origen_modelo="TransaccionBancaria",
+        documento_origen_id=tx.pk,
+    )
+
+
+def _pedir(api, accion, extracto, **datos):
+    if accion == "eliminar":
+        sufijo = "?forzar=true" if datos.get("forzar") else ""
+        return api.delete(f"{EXT}{extracto.uuid}/{sufijo}")
+    ExtractoBancario.objects.filter(pk=extracto.pk).update(archivo_s3="extracto.csv")
+    return api.post(f"{EXT}{extracto.uuid}/procesar/")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("accion", ["eliminar", "reprocesar"])
+def test_la_advertencia_cuenta_los_asientos_enlazados(api_admin, extracto, accion):
+    for conciliado in (True, True, False):
+        tx = _tx(extracto, conciliado)
+        if conciliado:
+            _asiento_del_movimiento(tx)
+
+    resp = _pedir(api_admin, accion, extracto)
+
+    assert resp.status_code == 422, resp.content
+    texto = resp.content.decode()
+    assert "2 asiento(s) contable(s)" in texto and "forzar=true" in texto
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("accion", ["eliminar", "reprocesar"])
+def test_sin_asientos_la_advertencia_no_los_menciona(api_admin, extracto, accion):
+    _tx(extracto, True)
+
+    resp = _pedir(api_admin, accion, extracto)
+
+    assert resp.status_code == 422, resp.content
+    assert "asiento" not in resp.content.decode()
+
+
+@pytest.mark.django_db
+def test_forzar_el_borrado_conserva_los_asientos(api_admin, extracto):
+    asiento = _asiento_del_movimiento(_tx(extracto, True))
+
+    assert _pedir(api_admin, "eliminar", extracto, forzar=True).status_code == 204
+    asiento.refresh_from_db()
+    assert asiento.documento_origen_id
+
+
 # --- 2026-11-12: eliminar un extracto ya trabajado deshace lo que dependia de el ---------------
 
 
