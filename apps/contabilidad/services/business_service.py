@@ -428,6 +428,13 @@ class ContabilidadBusinessService:
             anterior.documento_origen_modelo,
             anterior.documento_origen_id,
         )
+        if origen[:2] == periodo_service.ORIGEN_MOVIMIENTO_BANCARIO:
+            raise ValidationError(
+                {
+                    "asiento": "No se genera a partir del movimiento bancario: elimínelo y regístrelo de nuevo. "
+                    "No se eliminó nada."
+                }
+            )
         estado_anterior, fecha_anterior = anterior.estado, anterior.fecha
         tipo_id, consecutivo = anterior.tipo_comprobante_ref_id, anterior.numero_comprobante
 
@@ -1166,6 +1173,8 @@ class ContabilidadBusinessService:
         borrados = 0
         pares = set(con_origen.values_list("documento_origen_app", "documento_origen_modelo"))
         for app, modelo in pares:
+            if (app, modelo) == periodo_service.ORIGEN_MOVIMIENTO_BANCARIO:
+                continue  # no se generan de nuevo: el informe avisa los que queden sin movimiento
             try:
                 clase = django_apps.get_model(app, modelo)
             except LookupError:

@@ -28,6 +28,7 @@ from apps.contabilidad.models import (
 )
 from apps.contabilidad.services import estados_financieros as ef
 from apps.contabilidad.services import informe_service
+from apps.contabilidad.services.business_service import ContabilidadBusinessService
 from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor
 
 ASIENTOS = "/api/v1/contabilidad/asientos-contables/"
@@ -405,6 +406,61 @@ class TestPagosConFechaDistinta:
         _pago(dt.date(2026, 11, 6), ENERO, conciliado, estado="REVERSADO")
 
         assert informe_service.pagos_con_fecha_distinta(FIN_ENERO) == []
+
+
+def _del_movimiento(asiento, extracto, modelo="TransaccionBancaria"):
+    """Enlaza el asiento con un movimiento del extracto y devuelve el movimiento."""
+    movimiento = TransaccionBancaria.objects.create(
+        extracto=extracto, fecha=asiento.fecha, descripcion="TRASLADO", valor=D(-50), saldo=D(0)
+    )
+    with periodo_cerrado_autorizado():
+        AsientoContable.objects.filter(pk=asiento.pk).update(
+            documento_origen_app="bancos",
+            documento_origen_modelo=modelo,
+            documento_origen_id=movimiento.pk,
+        )
+    return movimiento
+
+
+@pytest.mark.django_db
+class TestAsientoDeMovimientoBancario:
+    """Decision del usuario 2026-11-28 (CTB-08, opcion A): ningun extractor genera de nuevo estos asientos."""
+
+    def test_no_se_depura_aunque_desaparezca_el_movimiento(self, conciliado):
+        asiento = AsientoContable.objects.get(numero="LD-1")
+        _del_movimiento(asiento, conciliado).delete()
+
+        assert ContabilidadBusinessService.depurar_asientos_sin_documento() == 0
+        assert AsientoContable.objects.filter(pk=asiento.pk).exists()
+
+    def test_el_de_una_aplicacion_que_se_quito_si_se_depura(self, conciliado):
+        asiento = AsientoContable.objects.get(numero="LD-1")
+        _del_movimiento(asiento, conciliado, modelo="MovimientoBancarioAplicacion")
+
+        assert ContabilidadBusinessService.depurar_asientos_sin_documento() == 1
+        assert not AsientoContable.objects.filter(pk=asiento.pk).exists()
+
+    def test_el_informe_avisa_el_que_quedo_sin_movimiento(self, api_admin, conciliado):
+        movimiento = _del_movimiento(AsientoContable.objects.get(numero="LD-1"), conciliado)
+        assert _tipos(informe_service.naturaleza(FIN_ENERO), "aviso") == []
+
+        movimiento.delete()
+
+        informe = informe_service.naturaleza(FIN_ENERO)
+        assert _tipos(informe, "aviso") == ["asiento_sin_movimiento_bancario"]
+        assert "LD-1" in informe["excepciones"][0]["detalle"]
+        assert _aprobar(api_admin).status_code == 200  # avisa, no impide
+        assert _tipos(informe_service.naturaleza(dt.date(2025, 12, 31)), "aviso") == []
+
+    def test_no_se_genera_de_nuevo_y_no_se_borra(self, api_admin, conciliado):
+        asiento = AsientoContable.objects.get(numero="LD-1")
+        _del_movimiento(asiento, conciliado)
+
+        resp = api_admin.post(f"{ASIENTOS}{asiento.uuid}/recrear/")
+
+        assert resp.status_code == 422, resp.content
+        assert "movimiento bancario" in str(resp.data)
+        assert AsientoContable.objects.filter(pk=asiento.pk).exists()
 
 
 @pytest.mark.django_db

@@ -13,11 +13,19 @@ from django.db.models import Q, Sum
 from rest_framework.exceptions import ValidationError
 
 from apps.contabilidad.guarda import reapertura_autorizada
-from apps.contabilidad.models import BitacoraPeriodo, MovimientoContable, PeriodoContable
+from apps.contabilidad.models import (
+    AsientoContable,
+    BitacoraPeriodo,
+    MovimientoContable,
+    PeriodoContable,
+)
 
 MOTIVO_MINIMO = 10
 CUENTAS_BANCARIAS = ("1110", "1120")  # bancos y cuentas de ahorro del PUC
 TOLERANCIA_CONCILIACION = Decimal("1.00")
+# Asientos registrados a partir de un movimiento del extracto (a mano o por script). Ningun extractor los genera de
+# nuevo, y procesar o eliminar un extracto cambia sus movimientos: no se depuran (decision del usuario 2026-11-28).
+ORIGEN_MOVIMIENTO_BANCARIO = ("bancos", "TransaccionBancaria")
 
 
 def exigir_motivo(campo: str, motivo: Any) -> str:
@@ -100,6 +108,26 @@ def bloqueos_conciliacion(periodo) -> list[dict[str, Any]]:
             "saldo_extractos": f"{extractos:.2f}",
         }
     ]
+
+
+def asientos_sin_movimiento_bancario(corte) -> list[str]:
+    """Numeros de los asientos hasta el `corte` cuyo movimiento del extracto ya no existe."""
+    if not django_apps.is_installed("apps.bancos"):
+        return []
+    from apps.bancos.models import TransaccionBancaria
+
+    app, modelo = ORIGEN_MOVIMIENTO_BANCARIO
+    return list(
+        AsientoContable.objects.filter(
+            documento_origen_app=app,
+            documento_origen_modelo=modelo,
+            documento_origen_id__isnull=False,
+            fecha__lte=corte,
+        )
+        .exclude(documento_origen_id__in=TransaccionBancaria.objects.values("pk"))
+        .order_by("fecha", "numero")
+        .values_list("numero", flat=True)
+    )
 
 
 def exigir_sin_cierre_anual(anio: int) -> None:

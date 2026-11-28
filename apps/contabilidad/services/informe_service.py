@@ -183,6 +183,18 @@ def excepciones(periodo, corte: date) -> list[dict[str, Any]]:
     resultado.extend(_efectivo_negativo(corte))
     if periodo.estado == "CERRADO":
         resultado.extend(_pendientes_del_cierre(periodo, corte))
+    huerfanos = periodo_service.asientos_sin_movimiento_bancario(corte)
+    if huerfanos:
+        resultado.append(
+            _excepcion(
+                "asiento_sin_movimiento_bancario",
+                AVISO,
+                f"{len(huerfanos)} asiento(s) cuyo movimiento bancario ya no existe (el extracto se elimino o se "
+                f"proceso de nuevo): {', '.join(huerfanos[:5])}{' y otros' if len(huerfanos) > 5 else ''}. "
+                "Revisarlos contra el extracto.",
+                len(huerfanos),
+            )
+        )
     pagos = pagos_con_fecha_distinta(corte)
     if pagos:
         otro_mes = sum(p["cruza_mes"] for p in pagos)
