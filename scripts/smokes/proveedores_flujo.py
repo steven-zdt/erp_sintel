@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 
 from django.apps import apps
+from django.utils import timezone
 
 TAG = "PRVSMK"
 PRV = "/api/v1/proveedores/"
@@ -61,6 +62,7 @@ def _limpiar():
             proveedor__razon_social__startswith=TAG
         ),
         lambda: _m("proveedores.CuentasPagar").filter(proveedor__razon_social__startswith=TAG),
+        lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("proveedores.Representante").filter(proveedor__razon_social__startswith=TAG),
         lambda: _m("contabilidad.ConfiguracionRetenciones").filter(nit_tercero__startswith="963"),
         lambda: _m("proveedores.Proveedor").filter(razon_social__startswith=TAG),
@@ -140,7 +142,34 @@ def run(ctx):
         _m("proveedores.Proveedor").filter(razon_social__startswith=TAG).count() == 0,
     )
 
+    # Una compra cargada antes de registrar a su proveedor queda enlazada y con su deuda al registrarlo.
+    compra = _m("facturas.Factura").create(
+        numero=f"{TAG}-C1",
+        consecutivo=1,
+        tipo="FE",
+        estado="ACEPTADA",
+        naturaleza="COMPRA",
+        fecha_emision=timezone.now(),
+        emisor_nit=jur["numero_documento"],
+        emisor_razon_social=jur["razon_social"],
+        receptor_nit="901000000",
+        receptor_razon_social=f"{TAG} Empresa",
+        subtotal=1000,
+        total=1000,
+    )
     r = api("POST", PRV, admin, json=jur)
+    compra.refresh_from_db()
+    deuda = _m("proveedores.CuentasPagar").filter(factura_uuid=compra.uuid).first()
+    chk(
+        "la compra pendiente queda enlazada y con cuenta por pagar",
+        str(compra.proveedor_uuid) == _json(r).get("uuid")
+        and deuda is not None
+        and deuda.saldo == 1000,
+        f"{compra.proveedor_uuid} {deuda}",
+    )
+    # Se retira para que las comprobaciones siguientes partan de un proveedor sin deudas.
+    _m("proveedores.CuentasPagar").filter(factura_uuid=compra.uuid).delete()
+    compra.delete()
     chk(
         "crear JURIDICA con representante -> 201",
         r.status_code == 201,

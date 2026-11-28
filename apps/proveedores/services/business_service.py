@@ -2,6 +2,7 @@
 Business Service for Proveedores v3.5 - Business Logic & orchestration.
 """
 
+import logging
 import re
 from decimal import Decimal
 
@@ -16,6 +17,8 @@ from ..models import Proveedor, Representante
 from .crud_service import ProveedorCRUDService, RepresentanteCRUDService
 from .plantilla_service import GobernanzaProveedor, reglas_de_snapshot, resolver, snapshot
 from .selectors import ProveedorSelector, RepresentanteSelector
+
+logger = logging.getLogger(__name__)
 
 # Campos del proveedor que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
 AJUSTES_DESDE_RUT = (
@@ -71,7 +74,11 @@ def validar_cuenta_gasto_predeterminada(codigo: str | None) -> str:
     )
     if not cuenta:
         raise ValidationError(
-            {"cuenta_gasto_predeterminada": [f"La cuenta {codigo} no existe en el catalogo contable."]}
+            {
+                "cuenta_gasto_predeterminada": [
+                    f"La cuenta {codigo} no existe en el catalogo contable."
+                ]
+            }
         )
     if not cuenta["activa"]:
         raise ValidationError(
@@ -359,7 +366,49 @@ class ProveedorBusinessService:
             )
             RepresentanteCRUDService().create(proveedor.id, rep_payload)
 
+        self.vincular_compras_pendientes(proveedor)
         return proveedor
+
+    @staticmethod
+    def vincular_compras_pendientes(proveedor) -> int:
+        """
+        Enlaza al proveedor las compras ya cargadas con su NIT que no tenian proveedor y, a las que no tienen pagos,
+        les crea la cuenta por pagar con las reglas de `materializar_al_cargar` (D-P6). Decision del usuario
+        2026-11-28. Devuelve cuantas enlazo; un fallo con una factura nunca bloquea el registro del proveedor.
+        """
+        from apps.facturas.models import Factura
+        from apps.facturas.services.business_service import clean_nit
+        from apps.facturas.services.crud_service import FacturaCRUDService
+
+        # Misma identidad que al cargar la factura: solo documentos NIT, sin el digito de verificacion.
+        nit = clean_nit(proveedor.numero_documento)
+        if proveedor.tipo_documento != "NIT" or not nit:
+            return 0
+        sin_proveedor = Factura.objects.filter(
+            naturaleza=Factura.Naturaleza.COMPRA, proveedor_uuid__isnull=True
+        )
+        propias = [
+            pk
+            for pk, emisor in sin_proveedor.values_list("pk", "emisor_nit")
+            if clean_nit(emisor) == nit
+        ]
+        enlazadas = 0
+        for factura in Factura.objects.filter(pk__in=propias).order_by("fecha_emision", "pk"):
+            try:
+                with transaction.atomic():
+                    FacturaCRUDService.actualizar(factura, {"proveedor_uuid": proveedor.uuid})
+                    # Con pagos ya anotados en la factura, la deuda no se asume: queda en la lista unificada.
+                    if (
+                        factura.estado_pago == Factura.EstadoPago.NO_PAGADA
+                        and not factura.valor_pagado
+                    ):
+                        CuentasPagarBusinessService.materializar_al_cargar(factura)
+                enlazadas += 1
+            except Exception:
+                logger.exception(
+                    "[proveedores] no se pudo enlazar la compra %s al proveedor", factura.numero
+                )
+        return enlazadas
 
     def actualizar_proveedor(self, proveedor, data):
         """Orquesta la actualización de un proveedor con validaciones.
