@@ -70,194 +70,137 @@
         });
     }
     
+    // Importes exactos: se suman en centavos para que la verificacion no dependa del redondeo de los flotantes.
+    const centavos = (v) => Math.round(Number(v || 0) * 100);
+    const importe = (v) => new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        .format(Number(v || 0));
+    const DEUDORAS = ['1', '5', '6', '7']; // clases cuyo saldo es debito
+
     window.Sintel.Contabilidad.ReporteUI = {
         gridBalance: null,
+        tablaLista: false,
+        cargado: false,
 
         init: function() {
-            const container = document.getElementById('ui-contabilidad-reporte');
-            if (!container) return;
+            if (!document.getElementById('ui-contabilidad-reporte')) return;
 
             this.initDefaultDates();
-            this.setupEvents();
-
-            // Esperar a que el grid esté listo antes de inicializar Tabulator
-            requestAnimationFrame(() => {
-                setTimeout(() => {
-                    this.initGridBalance();
-                    this.cargarReportes();
-                }, 100);
+            document.getElementById('btn-generar-reportes')?.addEventListener('click', () => this.cargarReportes());
+            document.getElementById('btn-exportar-balance')?.addEventListener('click', () => {
+                this.gridBalance?.download('csv', 'balance_de_prueba.csv', { delimiter: ';', bom: true });
             });
+            // Se consulta al abrir la pestana, no en cada carga del escritorio.
+            const abrir = () => {
+                if (!this.cargado) this.cargarReportes();
+                else if (this.tablaLista) this.gridBalance.redraw(true); // antes de construirse no se puede
+            };
+            document.getElementById('contabilidad-reportes-tab')?.addEventListener('shown.bs.tab', abrir);
         },
 
         initDefaultDates: function() {
-            const now = new Date();
-            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1);
-            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-
-            document.getElementById('reporte-fecha-inicio').value = firstDay.toISOString().split('T')[0];
-            document.getElementById('reporte-fecha-fin').value = lastDay.toISOString().split('T')[0];
-        },
-
-        setupEvents: function() {
-            const btn = document.getElementById('btn-generar-reportes');
-            if (btn) {
-                btn.addEventListener('click', () => {
-                    this.cargarReportes();
-                });
-            }
+            const hoy = new Date();
+            const iso = (f) => [f.getFullYear(), String(f.getMonth() + 1).padStart(2, '0'),
+                String(f.getDate()).padStart(2, '0')].join('-');
+            document.getElementById('reporte-fecha-inicio').value = iso(new Date(hoy.getFullYear(), 0, 1));
+            document.getElementById('reporte-fecha-fin').value = iso(hoy);
         },
 
         initGridBalance: function() {
-            const container = document.getElementById('grid-balance-prueba');
-            if (!container) return;
-
-            this.gridBalance = new Tabulator("#grid-balance-prueba", {
+            if (this.gridBalance || !document.getElementById('grid-balance-prueba')) return Promise.resolve();
+            const dinero = (titulo, campo, conTotal) => ({
+                title: titulo, field: campo, hozAlign: 'right', headerHozAlign: 'right', minWidth: 140,
+                sorter: 'number', formatter: (celda) => importe(celda.getValue()),
+                ...(conTotal ? {
+                    bottomCalc: (valores) => valores.reduce((s, v) => s + centavos(v), 0) / 100,
+                    bottomCalcFormatter: (celda) => importe(celda.getValue()),
+                } : {}),
+            });
+            this.gridBalance = new Tabulator('#grid-balance-prueba', {
                 data: [],
-                layout: "fitColumns",
-                placeholder: "No hay datos para el periodo seleccionado",
+                layout: 'fitDataStretch',
+                maxHeight: '60vh',
+                placeholder: 'No hay movimientos ni saldos hasta esa fecha',
                 columns: [
-                    {title: "Cuenta", field: "cuenta_codigo", width: 120, headerFilter: "input"},
-                    {title: "Nombre de Cuenta", field: "cuenta_nombre", widthGrow: 3, headerFilter: "input"},
-                    {title: "Saldo Anterior", field: "saldo_anterior", hozAlign: "right", formatter: "money", 
-                     formatterParams: {symbol: "$", precision: 0, thousand: ".", decimal: ","}},
-                    {title: "Débitos", field: "debitos", hozAlign: "right", formatter: "money", 
-                     formatterParams: {symbol: "$", precision: 0, thousand: ".", decimal: ","}},
-                    {title: "Créditos", field: "creditos", hozAlign: "right", formatter: "money", 
-                     formatterParams: {symbol: "$", precision: 0, thousand: ".", decimal: ","}},
-                    {title: "Nuevo Saldo", field: "nuevo_saldo", hozAlign: "right", formatter: "money", 
-                     formatterParams: {symbol: "$", precision: 0, thousand: ".", decimal: ","},
-                     bottomCalc: "sum", bottomCalcFormatter: "money", bottomCalcFormatterParams: {symbol: "$", precision: 0}},
+                    { title: 'Cuenta', field: 'codigo', minWidth: 100, headerFilter: 'input' },
+                    { title: 'Nombre de la cuenta', field: 'nombre', minWidth: 220, headerFilter: 'input',
+                      formatter: 'plaintext' },
+                    dinero('Saldo anterior', 'saldo_anterior', false),
+                    dinero('Débitos', 'debito', true),
+                    dinero('Créditos', 'credito', true),
+                    dinero('Nuevo saldo', 'nuevo_saldo', false),
                 ],
             });
+            return new Promise((listo) => this.gridBalance.on('tableBuilt', () => {
+                this.tablaLista = true;
+                listo();
+            }));
         },
 
         cargarReportes: async function() {
-            // DISABLED: Modulo de reportes no activo en esta vista. Reactivar cuando se habilite el tab Reportes.
-            return;
-
-            /* eslint-disable no-unreachable */
-            const start = document.getElementById('reporte-fecha-inicio').value;
-            const end = document.getElementById('reporte-fecha-fin').value;
-
-            if (!start || !end) {
-                if (window.UIManager) window.UIManager.notifyError("Seleccione ambas fechas");
+            const inicio = document.getElementById('reporte-fecha-inicio').value;
+            const fin = document.getElementById('reporte-fecha-fin').value;
+            if (!inicio || !fin || inicio > fin) {
+                window.UIManager.notifyError('Elige un rango de fechas válido.');
                 return;
             }
-
+            const boton = document.getElementById('btn-generar-reportes');
+            boton.disabled = true;
+            this.cargado = true;
             try {
-                if (window.UIManager) window.UIManager.showLoading();
-                
-                // Cargar Balance y P&G en paralelo
-                const [dataBalance, dataPG] = await Promise.all([
-                    window.Sintel.Contabilidad.ReporteAPI.getBalancePrueba(start, end),
-                    window.Sintel.Contabilidad.ReporteAPI.getEstadoResultados(start, end)
+                await this.initGridBalance();
+                const [balance, resultados] = await Promise.all([
+                    window.Sintel.Contabilidad.ReporteAPI.getBalancePrueba(inicio, fin),
+                    window.Sintel.Contabilidad.ReporteAPI.getEstadoResultados(inicio, fin),
                 ]);
-
-                if (this.gridBalance) {
-                    this.gridBalance.setData(dataBalance);
-                }
-                
-                this.renderEstadoResultados(dataPG);
-
-                if (window.UIManager) window.UIManager.notifySuccess("Reportes generados correctamente");
+                await this.gridBalance.setData(balance);
+                this.renderVerificacion(balance);
+                this.renderEstadoResultados(resultados);
             } catch (error) {
-                console.error("Error en ReporteUI:", error);
-                if (window.UIManager) window.UIManager.notifyError("Error al procesar los reportes financieros");
+                this.cargado = false;
+                console.error('Error en ReporteUI:', error);
+                window.UIManager.notifyError('No se pudieron generar los reportes. Intenta de nuevo.');
             } finally {
-                if (window.UIManager) window.UIManager.hideLoading();
+                boton.disabled = false;
             }
-            /* eslint-enable no-unreachable */
+        },
+
+        renderVerificacion: function(filas) {
+            const caja = document.getElementById('reporte-verificacion');
+            if (!caja) return;
+            const suma = (f) => filas.reduce((s, fila) => s + f(fila), 0);
+            const signo = (fila) => (DEUDORAS.includes(fila.codigo.charAt(0)) ? 1 : -1);
+            const movimientos = suma((f) => centavos(f.debito) - centavos(f.credito));
+            const anterior = suma((f) => signo(f) * centavos(f.saldo_anterior));
+            const nuevo = suma((f) => signo(f) * centavos(f.nuevo_saldo));
+            const cuadra = movimientos === 0 && anterior === 0 && nuevo === 0;
+            caja.className = 'badge ' + (cuadra ? 'text-bg-success' : 'text-bg-danger');
+            caja.textContent = cuadra
+                ? `Cuadra · ${filas.length} cuentas`
+                : `No cuadra: movimientos ${importe(movimientos / 100)}, saldo anterior ${importe(anterior / 100)}, `
+                    + `nuevo saldo ${importe(nuevo / 100)}`;
         },
 
         renderEstadoResultados: function(data) {
-            const container = document.getElementById('container-estado-resultados');
-            if (!container || !data || !data.detalle) return;
-            
-            const margen = ((data.utilidad_neta / (data.total_ingresos || 1)) * 100).toFixed(1);
-            const utilidadClass = data.utilidad_neta >= 0 ? 'text-success' : 'text-danger';
-            
-            let html = `
-                <div class="row g-3 mb-4">
-                    <div class="col-md-4">
-                        <div class="card border-0 shadow-sm overflow-hidden">
-                            <div class="card-body p-4 bg-success bg-opacity-10 border-start border-4 border-success">
-                                <p class="text-success text-uppercase small fw-bold mb-1">Ingresos Operacionales</p>
-                                <h2 class="fw-bold mb-0">${this.formatMoney(data.total_ingresos)}</h2>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card border-0 shadow-sm overflow-hidden">
-                            <div class="card-body p-4 bg-danger bg-opacity-10 border-start border-4 border-danger">
-                                <p class="text-danger text-uppercase small fw-bold mb-1">Costos y Gastos</p>
-                                <h2 class="fw-bold mb-0">${this.formatMoney(data.total_costos + data.total_gastos)}</h2>
-                                <div class="mt-2 text-muted x-small">
-                                    <span>Cos: ${this.formatMoney(data.total_costos)}</span> • 
-                                    <span>Gas: ${this.formatMoney(data.total_gastos)}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-4">
-                        <div class="card border-0 shadow-sm overflow-hidden">
-                            <div class="card-body p-4 bg-primary bg-opacity-10 border-start border-4 border-primary">
-                                <p class="text-primary text-uppercase small fw-bold mb-1">Resultado del Ejercicio</p>
-                                <h2 class="fw-bold mb-0 ${utilidadClass}">${this.formatMoney(data.utilidad_neta)}</h2>
-                                <p class="mb-0 mt-2 small text-muted">Margen Neto: <strong>${margen}%</strong></p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="card border-0 shadow-sm">
-                    <div class="card-header bg-white py-3 border-0">
-                        <h6 class="mb-0 fw-bold"><i class="bi bi-list-check me-2"></i>Estructura de Resultados NIIF</h6>
-                    </div>
-                    <div class="card-body p-0">
-                        <div class="table-responsive">
-                            <table class="table table-hover table-borderless mb-0 align-middle">
-                                <thead class="bg-light">
-                                    <tr>
-                                        <th class="ps-4" style="width: 100px;">Cuenta</th>
-                                        <th>Descripción</th>
-                                        <th class="text-end pe-4" style="width: 200px;">Monto Total</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    ${data.detalle.map(d => `
-                                        <tr class="${d.codigo.length === 1 ? 'table-light fw-bold border-top' : ''}">
-                                            <td class="ps-4">${escapeHtml(d.codigo)}</td>
-                                            <td>${escapeHtml(d.nombre)}</td>
-                                            <td class="text-end pe-4">${this.formatMoney(d.total)}</td>
-                                        </tr>
-                                    `).join('')}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            `;
-            
-            container.innerHTML = html;
-        },
-
-        formatMoney: function(amount) {
-            // BUG (2026-09-12, hallazgo T-5): sin este guard, una clave
-            // ausente en la respuesta del API (no solo en 0, sino no
-            // presente) llegaba aqui como undefined y renderizaba el string
-            // literal "NaN" en las tarjetas de Ingresos/Costos/Utilidad del
-            // Estado de Resultados.
-            const value = (amount === null || amount === undefined || amount === '' || isNaN(amount))
-                ? 0 : amount;
-            // T-1/T-2: delega a la SSoT de formateo de moneda (dom-utils.js).
-            if (window.DOMUtils && typeof window.DOMUtils.formatCurrency === 'function') {
-                return window.DOMUtils.formatCurrency(value, { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-            }
-            return new Intl.NumberFormat('es-CO', {
-                style: 'currency',
-                currency: 'COP',
-                maximumFractionDigits: 0
-            }).format(value);
+            const contenedor = document.getElementById('container-estado-resultados');
+            if (!contenedor || !data?.totales) return;
+            const celda = (v) => `<td class="text-end text-nowrap">${escapeHtml(importe(v))}</td>`;
+            const renglon = (etiqueta, valor, clase) =>
+                `<tr class="${clase}"><td colspan="2">${escapeHtml(etiqueta)}</td>${celda(valor)}</tr>`;
+            const grupo = (titulo, filas, total) =>
+                `<tr class="table-light fw-bold"><td colspan="3">${escapeHtml(titulo)}</td></tr>`
+                + (filas || []).map((f) => `<tr><td class="text-nowrap">${escapeHtml(f.codigo)}</td>`
+                    + `<td>${escapeHtml(f.nombre)}</td>${celda(f.valor)}</tr>`).join('')
+                + renglon(`Total ${titulo.toLowerCase()}`, total, 'fw-semibold');
+            const t = data.totales;
+            contenedor.innerHTML = '<div class="card border-0 shadow-sm"><div class="card-body p-0">'
+                + '<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0">'
+                + '<thead><tr><th>Cuenta</th><th>Descripción</th><th class="text-end">Valor</th></tr></thead><tbody>'
+                + grupo('Ingresos', data.ingresos, t.ingresos)
+                + grupo('Costos', data.costos, t.costos)
+                + renglon('Utilidad bruta', t.utilidad_bruta, 'table-secondary fw-bold')
+                + grupo('Gastos', data.gastos, t.gastos)
+                + renglon('Utilidad (pérdida) neta', t.utilidad_neta, 'table-primary fw-bold')
+                + '</tbody></table></div></div></div>';
         }
     };
 

@@ -857,11 +857,9 @@ def balance_prueba_selector(fecha_inicio: Any, fecha_fin: Any):
     }
 
     resultado = []
-    # Usamos todas las cuentas que tienen movimientos en el periodo o saldo anterior
-    # Por simplicidad en esta v1, iteramos sobre las del periodo
-    # TODO: Unir ambos QuerySets para cubrir cuentas con saldo pero sin movimiento
-
-    for codigo, item in acumulado_periodo.items():
+    # Todas las cuentas con movimientos en el periodo O con saldo anterior: sin las segundas el balance no cuadra.
+    for codigo in codigos_todos:
+        item = acumulado_periodo.get(codigo, {"debito": Decimal("0"), "credito": Decimal("0")})
         ant = anteriores_map.get(
             codigo, {"total_debe_ant": Decimal("0"), "total_haber_ant": Decimal("0")}
         )
@@ -873,7 +871,7 @@ def balance_prueba_selector(fecha_inicio: Any, fecha_fin: Any):
         credito_p = item["credito"]
 
         # Determinar naturaleza por primer digito
-        naturaleza = "D" if codigo[0] in ["1", "5", "6"] else "C"
+        naturaleza = "D" if codigo[0] in ["1", "5", "6", "7"] else "C"
 
         if naturaleza == "D":
             saldo_ant = debito_ant - credito_ant
@@ -881,6 +879,9 @@ def balance_prueba_selector(fecha_inicio: Any, fecha_fin: Any):
         else:
             saldo_ant = credito_ant - debito_ant
             nuevo_saldo = saldo_ant + credito_p - debito_p
+
+        if not saldo_ant and not debito_p and not credito_p:
+            continue  # cuenta ya saldada antes del periodo y sin movimiento
 
         cuenta_obj = cuentas_map.get(codigo)
         resultado.append(

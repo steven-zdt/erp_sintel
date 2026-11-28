@@ -65,10 +65,11 @@
     <div class="tab-pane fade show active" id="panel-balance" role="tabpanel">
       <div class="card border-0 shadow-sm">
         <div class="card-header bg-white py-3 border-0 d-flex justify-content-between align-items-center">
-          <h6 class="mb-0 fw-bold">Detalle de Saldos y Movimientos</h6>
-          <div class="d-flex gap-2">
-            <button class="btn btn-sm btn-outline-secondary border-0" onclick="window.Sintel.Contabilidad.ReporteUI.gridBalance.download('xlsx', 'Balance_Prueba.xlsx')">
-              <i class="bi bi-file-earmark-excel me-1"></i> Exportar
+          <h6 class="mb-0 fw-bold">Detalle de saldos y movimientos</h6>
+          <div class="d-flex flex-wrap align-items-center gap-2">
+            <span id="reporte-verificacion" class="badge" role="status"></span>
+            <button type="button" id="btn-exportar-balance" class="btn btn-sm btn-outline-secondary">
+              <i class="bi bi-download me-1"></i>Exportar CSV
             </button>
           </div>
         </div>
