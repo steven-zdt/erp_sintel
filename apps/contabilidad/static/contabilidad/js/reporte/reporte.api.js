@@ -32,6 +32,15 @@
         },
 
         /**
+         * Obtiene las conciliaciones internas (libro contra cada módulo) a una fecha
+         * @param {string} corte - Formato YYYY-MM-DD
+         */
+        getConciliaciones: function(corte) {
+            const url = `/api/v1/contabilidad/asientos-contables/reporte-conciliaciones/?corte=${corte}`;
+            return _get(url, 'Error al obtener las conciliaciones');
+        },
+
+        /**
          * Obtiene el Estado de Resultados (P&G)
          * @param {string} fechaInicio - Formato YYYY-MM-DD
          * @param {string} fechaFin - Formato YYYY-MM-DD

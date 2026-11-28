@@ -40,6 +40,7 @@ from apps.contabilidad.api.serializers import (
     CierreAnualSerializer,
     ClasificarRetencionesInputSerializer,
     ClasificarRetencionesOutputSerializer,
+    ConciliacionesInputSerializer,
     ConfiguracionRetencionesDetailSerializer,
     ConfiguracionRetencionesListSerializer,
     ContabilizarManualInputSerializer,
@@ -82,6 +83,7 @@ from apps.contabilidad.models import (
     TipoComprobante,
 )
 from apps.contabilidad.services import (
+    conciliaciones_service,
     estados_financieros,
     estados_financieros_export,
     informe_service,
@@ -709,6 +711,28 @@ class AsientoContableViewSet(
         # Serialización de salida
         output = EstadoResultadosOutputSerializer(resultado)
         return Response(output.data, status=status.HTTP_200_OK)
+
+    @extend_schema(parameters=[ConciliacionesInputSerializer], responses={200: OpenApiTypes.OBJECT})
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-conciliaciones",
+        permission_classes=[IsAuthenticated],
+    )
+    def reporte_conciliaciones(self, request):
+        """
+        Cada saldo que lleva un modulo (bancos, cartera, cuentas por pagar, activos fijos) contra el mayor.
+        GET /api/v1/contabilidad/asientos-contables/reporte-conciliaciones/?corte=YYYY-MM-DD
+        De uso interno y solo lectura: muestra las diferencias, no las ajusta.
+        """
+        entrada = ConciliacionesInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        return Response(
+            estados_financieros.a_json(
+                conciliaciones_service.conciliaciones(entrada.validated_data["corte"])
+            ),
+            status=status.HTTP_200_OK,
+        )
 
     @extend_schema(
         parameters=[SituacionFinancieraInputSerializer], responses={200: OpenApiTypes.OBJECT}

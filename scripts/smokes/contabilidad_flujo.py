@@ -532,6 +532,7 @@ def run(ctx):
     for sufijo in (
         "reporte/",
         "reporte-balance-prueba/",
+        "reporte-conciliaciones/",
         "reporte-estado-resultados/",
         "reporte-retenciones/",
         "reporte-auxiliar-terceros/",

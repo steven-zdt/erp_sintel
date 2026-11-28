@@ -677,6 +677,12 @@ class SituacionFinancieraInputSerializer(serializers.Serializer):
     )
 
 
+class ConciliacionesInputSerializer(serializers.Serializer):
+    """Conciliaciones internas a una fecha de corte."""
+
+    corte = serializers.DateField()
+
+
 class AprobarAsientosMesInputSerializer(serializers.Serializer):
     """Aprobacion masiva de los asientos en BORRADOR de un mes. Sin `confirmar` solo muestra lo que se aprobaria."""
 

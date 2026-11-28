@@ -8,6 +8,7 @@ REPORTES = [
     "reporte-estado-resultados",
     "reporte-situacion-financiera",
     "reporte-flujo-efectivo",
+    "reporte-conciliaciones",
 ]
 BASE = "/api/v1/contabilidad/asientos-contables/"
 RANGO = {"fecha_inicio": "2026-01-01", "fecha_fin": "2026-12-31", "corte": "2026-12-31"}

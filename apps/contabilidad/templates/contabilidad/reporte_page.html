@@ -55,6 +55,12 @@
           <i class="bi bi-pie-chart me-2"></i>Pérdidas y ganancias
         </button>
       </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link rounded-pill px-4 border-0 shadow-sm" id="tab-conciliaciones"
+                data-bs-toggle="pill" data-bs-target="#panel-conciliaciones" type="button" role="tab">
+          <i class="bi bi-check2-square me-2"></i>Conciliaciones
+        </button>
+      </li>
     </ul>
   </div>
 
@@ -84,6 +90,26 @@
       <div id="container-estado-resultados">
          <!-- El JS inyectará el contenido aquí -->
          {% include 'core/partials/ui/loading_state.html' with entity="estado de resultados" %}
+      </div>
+    </div>
+
+    <!-- Panel: Conciliaciones internas -->
+    <div class="tab-pane fade" id="panel-conciliaciones" role="tabpanel">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header bg-white py-3 border-0 d-flex flex-wrap justify-content-between gap-2">
+          <div>
+            <h6 class="mb-0 fw-bold">Libro contra cada módulo, a la fecha «Hasta»</h6>
+            <p class="small text-muted mb-0">Uso interno: cada diferencia se revisa contra sus documentos; nada se ajusta solo.</p>
+          </div>
+          <button type="button" id="btn-exportar-conciliaciones" class="btn btn-sm btn-outline-secondary align-self-start">
+            <i class="bi bi-download me-1"></i>Exportar CSV
+          </button>
+        </div>
+        <div class="card-body p-0">
+          <div id="container-conciliaciones">
+            {% include 'core/partials/ui/loading_state.html' with entity="conciliaciones" %}
+          </div>
+        </div>
       </div>
     </div>
 

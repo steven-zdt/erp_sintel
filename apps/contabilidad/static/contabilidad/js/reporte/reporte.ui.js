@@ -80,6 +80,7 @@
         gridBalance: null,
         tablaLista: false,
         cargado: false,
+        conciliaciones: null,
 
         init: function() {
             if (!document.getElementById('ui-contabilidad-reporte')) return;
@@ -88,6 +89,9 @@
             document.getElementById('btn-generar-reportes')?.addEventListener('click', () => this.cargarReportes());
             document.getElementById('btn-exportar-balance')?.addEventListener('click', () => {
                 this.gridBalance?.download('csv', 'balance_de_prueba.csv', { delimiter: ';', bom: true });
+            });
+            document.getElementById('btn-exportar-conciliaciones')?.addEventListener('click', () => {
+                this.exportarConciliaciones();
             });
             // Se consulta al abrir la pestana, no en cada carga del escritorio.
             const abrir = () => {
@@ -148,13 +152,15 @@
             this.cargado = true;
             try {
                 await this.initGridBalance();
-                const [balance, resultados] = await Promise.all([
+                const [balance, resultados, conciliaciones] = await Promise.all([
                     window.Sintel.Contabilidad.ReporteAPI.getBalancePrueba(inicio, fin),
                     window.Sintel.Contabilidad.ReporteAPI.getEstadoResultados(inicio, fin),
+                    window.Sintel.Contabilidad.ReporteAPI.getConciliaciones(fin),
                 ]);
                 await this.gridBalance.setData(balance);
                 this.renderVerificacion(balance);
                 this.renderEstadoResultados(resultados);
+                this.renderConciliaciones(conciliaciones);
             } catch (error) {
                 this.cargado = false;
                 console.error('Error en ReporteUI:', error);
@@ -178,6 +184,64 @@
                 ? `Cuadra · ${filas.length} cuentas`
                 : `No cuadra: movimientos ${importe(movimientos / 100)}, saldo anterior ${importe(anterior / 100)}, `
                     + `nuevo saldo ${importe(nuevo / 100)}`;
+        },
+
+        renderConciliaciones: function(data) {
+            const contenedor = document.getElementById('container-conciliaciones');
+            if (!contenedor || !data?.partidas) return;
+            this.conciliaciones = data;
+            const celda = (v) => `<td class="text-end text-nowrap">${v === null ? '—' : escapeHtml(importe(v))}</td>`;
+            const sello = (p) => {
+                if (p.cuadra === null) return '<span class="badge text-bg-secondary">Sin comparar</span>';
+                return p.cuadra ? '<span class="badge text-bg-success">Cuadra</span>'
+                    : '<span class="badge text-bg-warning">Revisar</span>';
+            };
+            const tabla = (cabecera, cuerpo) => '<div class="table-responsive">'
+                + '<table class="table table-sm table-hover align-middle mb-0"><thead><tr>' + cabecera
+                + '</tr></thead><tbody>' + cuerpo + '</tbody></table></div>';
+            const columnas = '<th class="text-end">Libro</th><th class="text-end">Módulo</th>'
+                + '<th class="text-end">Diferencia</th>';
+            const resumen = tabla('<th>Concepto</th>' + columnas + '<th>Estado</th>', data.partidas.map((p) =>
+                `<tr><td>${escapeHtml(p.nombre)}<div class="small text-muted">Cuentas ${escapeHtml(p.cuentas)}</div></td>`
+                + celda(p.libro) + celda(p.modulo) + celda(p.diferencia) + `<td>${sello(p)}</td></tr>`).join(''));
+            const detalle = data.partidas.filter((p) => p.nota || p.detalle.length).map((p) => {
+                const filas = p.detalle.map((d) => `<tr><td class="text-nowrap">${escapeHtml(d.referencia || '—')}</td>`
+                    + `<td>${escapeHtml(d.nombre)}</td>` + celda(d.libro) + celda(d.modulo) + celda(d.diferencia)
+                    + '</tr>').join('');
+                const titulo = escapeHtml(p.nombre)
+                    + (p.detalle.length ? ` · ${p.detalle.length} diferencia(s)` : '');
+                return `<details class="border-top px-3 py-2"><summary class="fw-semibold small">${titulo}</summary>`
+                    + (p.nota ? `<p class="small text-muted my-2">${escapeHtml(p.nota)}</p>` : '')
+                    + (filas ? tabla('<th>Documento o cuenta</th><th>Nombre</th>' + columnas, filas) : '')
+                    + '</details>';
+            }).join('');
+            contenedor.innerHTML = resumen + detalle;
+        },
+
+        exportarConciliaciones: function() {
+            const data = this.conciliaciones;
+            if (!data) {
+                window.UIManager.notifyError('Genera los reportes antes de exportar.');
+                return;
+            }
+            // Un texto que empieza por =, +, - o @ se abriria como formula en la hoja de calculo.
+            const texto = (v) => {
+                const s = String(v ?? '');
+                return `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`;
+            };
+            const numero = (v) => (v === null ? '' : String(v));
+            const lineas = [['Concepto', 'Documento o cuenta', 'Nombre', 'Libro', 'Módulo', 'Diferencia'].join(';')];
+            data.partidas.forEach((p) => {
+                lineas.push([texto(p.nombre), texto(p.cuentas), texto('Total'), numero(p.libro), numero(p.modulo),
+                    numero(p.diferencia)].join(';'));
+                p.detalle.forEach((d) => lineas.push([texto(p.nombre), texto(d.referencia), texto(d.nombre),
+                    numero(d.libro), numero(d.modulo), numero(d.diferencia)].join(';')));
+            });
+            const enlace = document.createElement('a');
+            enlace.href = URL.createObjectURL(new Blob(['\ufeff' + lineas.join('\r\n')], { type: 'text/csv' }));
+            enlace.download = `conciliaciones_${data.corte}.csv`;
+            enlace.click();
+            setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
         },
 
         renderEstadoResultados: function(data) {
