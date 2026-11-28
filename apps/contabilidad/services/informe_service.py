@@ -17,12 +17,17 @@ from typing import Any
 
 from django.apps import apps as django_apps
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from apps.contabilidad.cierre import sin_cierre
-from apps.contabilidad.models import AsientoContable, MovimientoContable, PeriodoContable
+from apps.contabilidad.models import (
+    AsientoContable,
+    CuentaContable,
+    MovimientoContable,
+    PeriodoContable,
+)
 from apps.contabilidad.services import periodo_service
 
 APRUEBA, ANULA, REAPERTURA = "APRUEBA_INFORME", "ANULA_INFORME", "REAPERTURA"
@@ -31,6 +36,26 @@ VIGENTE, SIN_APROBACION, DESACTUALIZADA = "VIGENTE", "SIN_APROBACION", "DESACTUA
 PRELIMINAR, DEFINITIVO = "PRELIMINAR", "DEFINITIVO"
 NOMBRE_MINIMO = 3
 SIN_DATO = "No registrado"
+# Cuentas de las clases 1 y 2 cuyo saldo normal es el contrario al de su clase (deterioros, depreciacion y amortizacion
+# acumuladas) o que muestran una posicion neta (IVA 2408). El efectivo (11) tiene su propia excepcion.
+SALDO_EN_CUALQUIER_SENTIDO = (
+    "11",
+    "1299",
+    "1399",
+    "1499",
+    "1592",
+    "1596",
+    "1597",
+    "1598",
+    "1599",
+    "1698",
+    "1699",
+    "1798",
+    "1899",
+    "2408",
+)
+# Cuentas por cobrar, proveedores, cuentas por pagar y obligaciones laborales: su auxiliar es por tercero.
+GRUPOS_CON_TERCERO = ("13", "22", "23", "25")
 
 
 def huella(corte: date) -> str:
@@ -131,6 +156,76 @@ def _partida_doble(corte: date) -> list[dict]:
     ]
 
 
+def _saldos_contrarios(corte: date) -> list[dict]:
+    """Activos en credito o pasivos en debito: suele ser un pago sin su causacion o una cuenta mal elegida."""
+    filas = (
+        MovimientoContable.objects.filter(
+            asiento__estado="APROBADO",
+            asiento__fecha__lte=corte,
+            cuenta_codigo__regex=r"^[12]",
+        )
+        .values("cuenta_codigo")
+        .annotate(debe=Sum("debe"), haber=Sum("haber"))
+        .order_by("cuenta_codigo")
+    )
+    contrarios = []
+    for fila in filas:
+        codigo, saldo = fila["cuenta_codigo"], fila["debe"] - fila["haber"]
+        if codigo.startswith(SALDO_EN_CUALQUIER_SENTIDO):
+            continue
+        if (codigo[0] == "1" and saldo < 0) or (codigo[0] == "2" and saldo > 0):
+            lado = "debito" if saldo > 0 else "credito"
+            contrarios.append(f"{codigo} ({lado} {abs(saldo):,.2f})")
+    if not contrarios:
+        return []
+    return [
+        _excepcion(
+            "saldo_contrario_naturaleza",
+            AVISO,
+            f"{len(contrarios)} cuenta(s) con saldo contrario a su naturaleza al {corte:%d/%m/%Y}: "
+            f"{_primeros(contrarios)}. Revisarlas contra su auxiliar.",
+            len(contrarios),
+        )
+    ]
+
+
+def _sin_tercero(corte: date) -> list[dict]:
+    """Movimientos del año sin NIT en cuentas que se llevan por tercero (o que la cuenta marca como obligatorio)."""
+    exigen = list(
+        CuentaContable.objects.filter(exige_tercero=True).values_list("codigo", flat=True)
+    )
+    filas = list(
+        MovimientoContable.objects.filter(
+            Q(cuenta_codigo__regex=rf"^({'|'.join(GRUPOS_CON_TERCERO)})")
+            | Q(cuenta_codigo__in=exigen),
+            Q(tercero_nit__isnull=True) | Q(tercero_nit=""),
+            sin_cierre(),
+            asiento__estado="APROBADO",
+            asiento__fecha__range=(date(corte.year, 1, 1), corte),
+        )
+        .values("cuenta_codigo")
+        .annotate(cantidad=Count("id"))
+        .order_by("-cantidad", "cuenta_codigo")
+    )
+    if not filas:
+        return []
+    total = sum(f["cantidad"] for f in filas)
+    cuentas = [f"{f['cuenta_codigo']} ({f['cantidad']})" for f in filas]
+    return [
+        _excepcion(
+            "movimientos_sin_tercero",
+            AVISO,
+            f"{total} movimiento(s) del año sin tercero en cuentas por cobrar, por pagar u obligaciones laborales: "
+            f"{_primeros(cuentas)}. El auxiliar por tercero y la informacion exogena quedan incompletos.",
+            total,
+        )
+    ]
+
+
+def _primeros(textos: list[str], maximo: int = 5) -> str:
+    return ", ".join(textos[:maximo]) + (" y otras" if len(textos) > maximo else "")
+
+
 def _pendientes_del_cierre(periodo, corte: date) -> list[dict]:
     """Lo que solo se exige a un periodo cerrado: meses anteriores cerrados, sin borradores ni documentos fuera."""
     from apps.contabilidad.services.business_service import ContabilidadBusinessService
@@ -181,6 +276,8 @@ def excepciones(periodo, corte: date) -> list[dict[str, Any]]:
         for bloqueo in periodo_service.bloqueos_conciliacion(periodo):
             resultado.append(_excepcion(bloqueo["tipo"], CRITICA, bloqueo["detalle"]))
     resultado.extend(_efectivo_negativo(corte))
+    resultado.extend(_saldos_contrarios(corte))
+    resultado.extend(_sin_tercero(corte))
     if periodo.estado == "CERRADO":
         resultado.extend(_pendientes_del_cierre(periodo, corte))
     huerfanos = periodo_service.asientos_sin_movimiento_bancario(corte)
