@@ -372,35 +372,74 @@ def _ajustes_apertura_por_asiento(dia: date) -> list[dict]:
     return list(por_asiento.values())
 
 
-def _aportes_en_especie(inicio: date, fin: date) -> Decimal:
-    """Altas de propiedad, planta y equipo del periodo cuya contrapartida es patrimonio y que NO movieron efectivo.
+# Rubros del patrimonio que son aportes de los socios; el resto (36 y 37) son resultados.
+RUBROS_PATRIMONIO_APORTADO = (
+    "capital_emitido",
+    "superavit_capital",
+    "superavit_revaluacion",
+    "otras_reservas",
+)
 
-    Son transacciones no monetarias (Seccion 7 de NIIF para las Pymes): no se presentan como adquisicion de PPE en
-    actividades de inversion ni como aporte recibido en financiacion, sino que se revelan por separado. Un asiento
-    cuenta como aporte en especie si acredita una cuenta de patrimonio (clase 3), debita PPE (clase 15) y no toca
-    ninguna cuenta de efectivo (clase 11).
+
+def _movimientos_patrimonio(inicio: date, fin: date) -> dict:
+    """Los asientos del periodo que mueven el patrimonio SIN efectivo, separados por naturaleza.
+
+    - `sin_efectivo`: altas de PPE (clase 15) cuya contrapartida es patrimonio (clase 3) sin tocar efectivo (clase 11).
+      Son transacciones no monetarias (Seccion 7 de NIIF para las Pymes): ni inversion ni financiacion; se revelan.
+    - `reclasificaciones`: asientos con TODAS sus lineas en el patrimonio, salvo los que mueven el resultado del
+      ejercicio (clase 36: es el traslado del resultado, que el balance ya presenta como ganancia acumulada).
+
+    No incluye el cierre anual ni los "Ajuste de apertura" del primer dia (forman parte del saldo inicial).
+    Devuelve {"ppe": valor, "sin_efectivo": [asiento], "reclasificaciones": [asiento]} con asiento =
+    {numero, descripcion, saldos} y en `saldos` solo las cuentas de patrimonio.
     """
-    candidatos = set(
-        MovimientoContable.objects.filter(
-            asiento__estado=APROBADO,
-            asiento__fecha__gte=inicio,
-            asiento__fecha__lte=fin,
-            cuenta_codigo__startswith="3",
-            haber__gt=0,
-        ).values_list("asiento_id", flat=True)
-    )
-    if not candidatos:
-        return CERO
-    lineas: dict[int, list[tuple[str, Decimal]]] = defaultdict(list)
-    for asiento_id, codigo, debe in MovimientoContable.objects.filter(
-        asiento_id__in=candidatos
-    ).values_list("asiento_id", "cuenta_codigo", "debe"):
-        lineas[asiento_id].append((codigo or "", debe or CERO))
-    total = CERO
-    for movimientos in lineas.values():
-        if any(codigo.startswith("11") for codigo, _debe in movimientos):
+    del_periodo = MovimientoContable.objects.filter(
+        sin_cierre(),
+        asiento__estado=APROBADO,
+        asiento__fecha__gte=inicio,
+        asiento__fecha__lte=fin,
+    ).exclude(asiento__fecha=inicio, asiento__descripcion__icontains=MARCA_AJUSTE_APERTURA)
+    candidatos = del_periodo.filter(cuenta_codigo__startswith="3").values("asiento_id")
+    asientos: dict[int, dict] = {}
+    for fila in (
+        MovimientoContable.objects.filter(asiento_id__in=candidatos)
+        .values("asiento_id", "asiento__numero", "asiento__descripcion", "cuenta_codigo")
+        .annotate(debe=Sum("debe"), haber=Sum("haber"))
+        .order_by("asiento__fecha", "asiento__numero", "cuenta_codigo")
+    ):
+        asiento = asientos.setdefault(
+            fila["asiento_id"],
+            {
+                "numero": fila["asiento__numero"] or "",
+                "descripcion": fila["asiento__descripcion"] or "",
+                "saldos": {},
+            },
+        )
+        asiento["saldos"][fila["cuenta_codigo"] or ""] = (
+            fila["debe"] or CERO,
+            fila["haber"] or CERO,
+        )
+    resultado = {"ppe": CERO, "sin_efectivo": [], "reclasificaciones": []}
+    for asiento in asientos.values():
+        codigos = list(asiento["saldos"])
+        if any(c.startswith("11") for c in codigos):
             continue
-        total += sum((debe for codigo, debe in movimientos if codigo.startswith("15")), CERO)
+        patrimonio = {c: v for c, v in asiento["saldos"].items() if c.startswith("3")}
+        ppe = sum((d for c, (d, _h) in asiento["saldos"].items() if c.startswith("15")), CERO)
+        if ppe and any(h for _d, h in patrimonio.values()):
+            resultado["ppe"] += ppe
+            resultado["sin_efectivo"].append({**asiento, "saldos": patrimonio})
+        elif len(patrimonio) == len(codigos) and not any(c.startswith("36") for c in codigos):
+            resultado["reclasificaciones"].append({**asiento, "saldos": patrimonio})
+    return resultado
+
+
+def _aportado(asientos: list[dict]) -> Decimal:
+    """Credito neto de esos asientos a las cuentas de patrimonio aportado."""
+    total = CERO
+    for asiento in asientos:
+        valores = _rubros_patrimonio(asiento["saldos"])
+        total += sum((valores.get(c, CERO) for c in RUBROS_PATRIMONIO_APORTADO), CERO)
     return total
 
 
@@ -613,6 +652,27 @@ def _aviso_presentado(columna: str, anio: int) -> str:
 SALDO_SIN_CONCILIAR = "Saldo de bancos en negativo sin conciliar"
 
 
+def _aviso_apertura(que: str, corte: date, valores: dict[str, Decimal]) -> str | None:
+    """De donde sale una cifra tomada del asiento de saldos iniciales, y si coincide con lo presentado y firmado."""
+    if corte != _corte_saldos() or not _libro_sin_historia() or not any(valores.values()):
+        return None
+    texto = f"{que} ({corte:%d/%m/%Y}) sale del asiento de saldos iniciales del libro (no hay movimientos anteriores)"
+    presentado = estados_presentados(corte.year)
+    if not presentado or presentado.get("corte") != corte.isoformat() or not presentado.get("esf"):
+        return texto + "."
+    firmados = _desde_presentado(presentado["esf"])[0]
+    distintos = [
+        etiqueta
+        for clave, etiqueta, *_ in RUBROS_ESF
+        if abs(firmados.get(clave, CERO) - valores.get(clave, CERO)) >= CENTAVO
+    ]
+    if distintos:
+        return (
+            texto + f"; difiere de los estados presentados y firmados en: {', '.join(distintos)}."
+        )
+    return texto + "; sus rubros coinciden con los estados financieros presentados y firmados."
+
+
 def situacion_financiera(
     corte: date,
     comparar_con: date | None = None,
@@ -776,6 +836,13 @@ def situacion_financiera(
         )
     if fuente_prev == PRESENTADO:
         advertencias.append(_aviso_presentado("comparativa", comparar_con.year))
+    for que, dia, valores, origen in (
+        ("La columna actual", corte, actual, fuente),
+        ("La columna comparativa", comparar_con, previo, fuente_prev),
+    ):
+        aviso = _aviso_apertura(que, dia, valores) if origen == ERP else None
+        if aviso:
+            advertencias.append(aviso)
     if totales_previo and fuente_prev == PRESENTADO:
         dif_prev = (
             totales_previo["ACTIVO"] - totales_previo["PASIVO"] - totales_previo["PATRIMONIO"]
@@ -1046,9 +1113,10 @@ def _componentes_patrimonio(valores: dict[str, Decimal]) -> dict[str, Decimal]:
 def cambios_patrimonio(fecha_inicio: date, fecha_fin: date) -> dict:
     """Estado de Cambios en el Patrimonio del periodo, desde el mismo libro que el balance.
 
-    Filas: saldo inicial, ajustes a los saldos de apertura (asientos "Ajuste de apertura" del primer dia, sin efectivo),
-    resultado del periodo, traslados y otros movimientos (aportes, dividendos, traslado de la utilidad anterior) y saldo
-    final. `verificacion` compara el patrimonio final con activos menos pasivos del balance.
+    Filas, una por concepto: saldo inicial, ajustes a los saldos de apertura (asientos "Ajuste de apertura" del primer
+    dia, sin efectivo), resultado del periodo, traslado del resultado anterior, PPE reconocida contra el patrimonio,
+    reclasificaciones internas, aportes/distribuciones/otros y saldo final (las intermedias solo si hubo).
+    `verificacion` compara el patrimonio final con activos menos pasivos del balance.
     """
     previo = fecha_inicio - timedelta(days=1)
     base, _, _, f_base = _esf(previo)
@@ -1066,6 +1134,27 @@ def cambios_patrimonio(fecha_inicio: date, fecha_fin: date) -> dict:
             "total": sum(valores.values(), CERO),
         }
 
+    def componentes(saldos):
+        return _componentes_patrimonio(_rubros_patrimonio(saldos))
+
+    def desglose(asientos):
+        salida = []
+        for a in asientos:
+            valores = componentes(a["saldos"])
+            salida.append(
+                {
+                    "numero": a["numero"],
+                    "descripcion": a["descripcion"],
+                    "valores": valores,
+                    "total": sum(valores.values(), CERO),
+                }
+            )
+        return salida
+
+    def suma(asientos):
+        partes = [componentes(a["saldos"]) for a in asientos]
+        return {c: sum((p[c] for p in partes), CERO) for c in claves}
+
     en_resultado = {c: (resultado if c == "ganancias_ejercicio" else CERO) for c in claves}
     ajustes = fila(
         "ajustes_apertura",
@@ -1073,24 +1162,36 @@ def cambios_patrimonio(fecha_inicio: date, fecha_fin: date) -> dict:
         {c: c_ini[c] - c_base[c] for c in claves},
     )
     # Cada ajuste de apertura, por comprobante: un renglon global no permite identificar su causa.
-    ajustes["detalle"] = [
-        {
-            "numero": a["numero"],
-            "descripcion": a["descripcion"],
-            "valores": _componentes_patrimonio(_rubros_patrimonio(a["saldos"])),
-            "total": sum(_componentes_patrimonio(_rubros_patrimonio(a["saldos"])).values(), CERO),
-        }
-        for a in _ajustes_apertura_por_asiento(fecha_inicio)
-    ]
+    ajustes["detalle"] = desglose(_ajustes_apertura_por_asiento(fecha_inicio))
+    # Al cambiar de año, lo que habia como resultado del ejercicio pasa a ganancias acumuladas (con o sin asiento).
+    anterior = c_ini["ganancias_ejercicio"] if previo.year < fecha_fin.year else CERO
+    traslado = dict.fromkeys(claves, CERO)
+    traslado["ganancias_ejercicio"] = -anterior
+    traslado["ganancias_acumuladas"] = anterior
+    propios = _movimientos_patrimonio(fecha_inicio, fecha_fin)
+    sin_efectivo = suma(propios["sin_efectivo"])
+    reclasificado = suma(propios["reclasificaciones"])
+    explicado = (en_resultado, traslado, sin_efectivo, reclasificado)
+    resto = {c: c_fin[c] - c_ini[c] - sum((e[c] for e in explicado), CERO) for c in claves}
     filas = [
         fila("saldo_inicial", f"Saldo al {previo:%d/%m/%Y}", c_base),
         ajustes,
         fila("resultado_periodo", "Resultado del periodo", en_resultado),
-        fila(
-            "otros_movimientos",
-            "Aportes, traslado de resultados y otros movimientos",
-            {c: c_fin[c] - c_ini[c] - en_resultado[c] for c in claves},
-        ),
+    ]
+    if anterior:
+        etiqueta = "Traslado del resultado del año anterior a ganancias acumuladas"
+        filas.append(fila("traslado_resultado", etiqueta, traslado))
+    if propios["sin_efectivo"]:
+        etiqueta = "Propiedad, planta y equipo reconocida contra el patrimonio (sin efectivo)"
+        filas.append(fila("reconocimiento_sin_efectivo", etiqueta, sin_efectivo))
+    if propios["reclasificaciones"]:
+        reclasificaciones = fila(
+            "reclasificaciones", "Reclasificaciones dentro del patrimonio", reclasificado
+        )
+        reclasificaciones["detalle"] = desglose(propios["reclasificaciones"])
+        filas.append(reclasificaciones)
+    filas += [
+        fila("otros_movimientos", "Aportes, distribuciones y otros movimientos", resto),
         fila("saldo_final", f"Saldo al {fecha_fin:%d/%m/%Y}", c_fin),
     ]
     activos = pasivos = patrimonio = CERO
@@ -1106,6 +1207,13 @@ def cambios_patrimonio(fecha_inicio: date, fecha_fin: date) -> dict:
     advertencias = []
     if SIN_DATOS in (f_base, f_final):
         advertencias.append(_aviso_sin_datos("el balance de este periodo"))
+    if f_base == PRESENTADO:
+        advertencias.append(
+            f"El saldo inicial ({previo.year}) sale de los estados financieros PRESENTADOS y firmados: el libro del "
+            "ERP no tiene ese detalle."
+        )
+    elif f_base == ERP and (aviso := _aviso_apertura("El saldo inicial", previo, base)):
+        advertencias.append(aviso)
     return {
         "fecha_inicio": fecha_inicio.isoformat(),
         "fecha_fin": fecha_fin.isoformat(),
@@ -1141,7 +1249,12 @@ def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal
             no_monetarios += debe - haber
         if codigo.startswith(DEPRECIACION_PPE_PREFIJOS):
             depreciacion_ppe += debe - haber
-    aportes_en_especie = _aportes_en_especie(inicio, fin)
+    propios = _movimientos_patrimonio(inicio, fin)
+    sin_efectivo = propios["ppe"]
+    # Parte de la PPE sin efectivo que quedo como aporte de los socios (el resto fue contra resultados), y lo que las
+    # reclasificaciones internas pasaron a patrimonio aportado: ninguna de las dos es un flujo de financiacion.
+    en_aportado = min(sin_efectivo, max(CERO, _aportado(propios["sin_efectivo"])))
+    reclasificado = _aportado(propios["reclasificaciones"])
 
     valores = {
         "utilidad_ejercicio": utilidad,
@@ -1157,25 +1270,23 @@ def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal
         "var_impuestos": delta("pasivos_impuestos_corrientes", "pasivos_impuestos_diferidos"),
         "var_beneficios_empleados": delta("beneficios_empleados"),
         "var_otros_pasivos_corrientes": delta("otros_pasivos_no_financieros_corrientes"),
-        # La PPE se presenta neta de depreciacion: lo comprado = variacion neta + depreciacion del periodo. Los aportes
-        # en especie no se pagaron con efectivo: se descuentan aqui y del aporte patrimonial, y se revelan aparte.
-        "adquisicion_ppe": -(
-            delta("propiedades_planta_equipo") + depreciacion_ppe - aportes_en_especie
-        ),
+        # La PPE se presenta neta de depreciacion: lo comprado = variacion neta + depreciacion del periodo. La PPE
+        # reconocida contra el patrimonio no se pago con efectivo: se descuenta aqui y del patrimonio, y se revela.
+        "adquisicion_ppe": -(delta("propiedades_planta_equipo") + depreciacion_ppe - sin_efectivo),
         "var_inversiones": -delta("inversiones_sociedades"),
         "var_otros_activos_no_corrientes": -delta("otros_activos", "activos_impuestos_diferidos"),
         "var_obligaciones_financieras": delta(
             "otros_pasivos_financieros_corrientes", "otros_pasivos_financieros_no_corrientes"
         ),
-        "aportes_patrimonio": delta(
-            "capital_emitido", "superavit_capital", "superavit_revaluacion", "otras_reservas"
-        )
-        - aportes_en_especie,
+        "aportes_patrimonio": delta(*RUBROS_PATRIMONIO_APORTADO) - en_aportado - reclasificado,
         # Lo que el patrimonio cambio por encima de la utilidad y de los aportes: dividendos, ajustes de periodos
         # anteriores, etc.
-        "distribucion_utilidades": delta("ganancias_acumuladas", "ganancias_ejercicio") - utilidad,
+        "distribucion_utilidades": delta("ganancias_acumuladas", "ganancias_ejercicio")
+        - utilidad
+        - (sin_efectivo - en_aportado)
+        + reclasificado,
         # Fuera de las actividades del flujo (no esta en LINEAS_FLUJO): solo para revelarlo.
-        "no_monetarias_aportes_especie": aportes_en_especie,
+        "no_monetarias_ppe": sin_efectivo,
     }
 
     # El saldo real (con signo), no el presentado: si el banco quedo en sobregiro, el flujo debe cerrar en negativo.
@@ -1183,6 +1294,56 @@ def _flujo_periodo(inicio: date, fin: date) -> tuple[dict[str, Decimal], Decimal
         return saldos.get("efectivo_neto_real", saldos.get("efectivo", CERO))
 
     return valores, efectivo_real(antes), efectivo_real(despues), fuente
+
+
+def _conciliacion_apertura(inicio: date, fin: date) -> list[dict]:
+    """Rubros de activo y pasivo cuyo saldo inicial del flujo difiere del balance al dia anterior: saldo del balance,
+    ajustes de apertura (con sus asientos), saldo inicial, saldo final y variacion que usa el flujo."""
+    asientos = _ajustes_apertura_por_asiento(inicio)
+    if not asientos:
+        return []
+    previo = inicio - timedelta(days=1)
+    base = _esf(previo)[0]
+    ajustado = _esf(previo, ajustes_apertura_de=inicio)[0]
+    final = _esf(fin)[0]
+    filas = []
+    for clave, etiqueta, seccion, *_ in RUBROS_ESF:
+        antes, inicial = base.get(clave, CERO), ajustado.get(clave, CERO)
+        if seccion == PATRIMONIO or antes == inicial:
+            continue
+        signo = 1 if seccion in (ACTIVO_CORRIENTE, ACTIVO_NO_CORRIENTE) else -1
+        detalle = []
+        for asiento in asientos:
+            valor = sum(
+                (
+                    signo * (debe - haber)
+                    for codigo, (debe, haber) in asiento["saldos"].items()
+                    if _clave_para(codigo, _PREFIJOS_ESF, RUBRO_POR_CLASE_ESF)[0] == clave
+                ),
+                CERO,
+            )
+            if valor:
+                detalle.append(
+                    {
+                        "numero": asiento["numero"],
+                        "descripcion": asiento["descripcion"],
+                        "valor": _q(valor),
+                    }
+                )
+        saldo_final = final.get(clave, CERO)
+        filas.append(
+            {
+                "clave": clave,
+                "etiqueta": etiqueta,
+                "saldo_balance": _q(antes),
+                "ajustes": _q(inicial - antes),
+                "saldo_inicial": _q(inicial),
+                "saldo_final": _q(saldo_final),
+                "variacion": _q(saldo_final - inicial),
+                "asientos": detalle,
+            }
+        )
+    return filas
 
 
 def flujo_efectivo(
@@ -1246,6 +1407,25 @@ def flujo_efectivo(
         )
 
     diferencia = (final - inicial) - neto
+    avisos_fuente = []
+    for columna, origen, desde, hasta in (
+        ("actual", fuente, fecha_inicio, fecha_fin),
+        ("comparativa", fuente_prev, comparar_inicio, comparar_fin),
+    ):
+        if origen != PRESENTADO:
+            continue
+        # Si el balance final es la apertura del libro, la columna mezcla las dos fuentes y se dice asi.
+        apertura = _aviso_apertura(
+            f"El balance final de la columna {columna}", hasta, _esf(hasta)[0]
+        )
+        if apertura:
+            avisos_fuente += [
+                f"La columna {columna} ({desde.year}) combina los estados financieros PRESENTADOS y firmados (saldo "
+                "inicial y resultados) con el libro del ERP.",
+                apertura,
+            ]
+        else:
+            avisos_fuente.append(_aviso_presentado(columna, desde.year))
     resumen = {
         "flujo_neto": fila(
             "flujo_neto",
@@ -1271,23 +1451,18 @@ def flujo_efectivo(
         # Transacciones que no movieron efectivo: se revelan fuera de las actividades (Seccion 7.18).
         "no_monetarias": [
             {
-                "clave": "aportes_especie",
-                "etiqueta": "Propiedad, planta y equipo recibida del socio (aporte en especie)",
-                "valor": _q(actual["no_monetarias_aportes_especie"]),
+                "clave": "ppe_contra_patrimonio",
+                "etiqueta": "Propiedad, planta y equipo reconocida contra el patrimonio",
+                "valor": _q(actual["no_monetarias_ppe"]),
             }
         ]
-        if actual.get("no_monetarias_aportes_especie")
+        if actual.get("no_monetarias_ppe")
         else [],
+        # Del balance al cierre anterior al saldo del que parte el flujo (con los ajustes de apertura).
+        "conciliacion_apertura": _conciliacion_apertura(fecha_inicio, fecha_fin),
         "verificacion": {"cuadra": abs(diferencia) < CENTAVO, "diferencia": _q(diferencia)},
         "fuentes": {"actual": fuente, "comparativo": fuente_prev},
-        "advertencias": [
-            _aviso_presentado(col, anio)
-            for col, fte, anio in (
-                ("actual", fuente, fecha_inicio.year),
-                ("comparativa", fuente_prev, comparar_inicio.year if comparar_inicio else None),
-            )
-            if fte == PRESENTADO
-        ]
+        "advertencias": avisos_fuente
         + (
             [
                 f"Sin balance al inicio de {sin_comparativo} (ni en el libro ni presentado) no se presenta el "
@@ -1366,6 +1541,18 @@ NOTAS_DEFINICION = [
     (15, "Gastos de ventas", (), ("gastos_ventas",)),
     (16, "Gastos financieros y otros gastos", (), ("gastos_financieros", "otros_gastos")),
 ]
+
+
+# Notas que juntan rubros distintos: cada uno va en su bloque con subtotal. La 8 no lleva total (sumar lo que se debe
+# con los anticipos y saldos a favor no significa nada).
+BLOQUES_NOTAS = {
+    8: (
+        ("pasivos_impuestos_corrientes", "Impuestos por pagar (pasivo)"),
+        ("activos_impuestos_corrientes", "Anticipos y saldos a favor (activo)"),
+    ),
+    16: (("gastos_financieros", "Gastos financieros"), ("otros_gastos", "Otros gastos")),
+}
+NOTAS_SIN_TOTAL = {8}
 
 
 def _cartera_por_tercero(corte: date) -> list[dict]:
@@ -1520,6 +1707,32 @@ def notas_estados_financieros(
                 "valor_anterior": _q(total_prev) if comparar_con else None,
             },
         }
+        if numero in BLOQUES_NOTAS:
+            cuentas, cuentas_prev, valores, valores_prev = (
+                (cuentas_esf, cuentas_esf_prev, esf, esf_prev)
+                if rubros_esf
+                else (cuentas_er, cuentas_er_prev, er, er_prev)
+            )
+            nota["bloques"] = [
+                {
+                    "clave": clave,
+                    "etiqueta": etiqueta,
+                    "filas": _filas_nota(
+                        cuentas.get(clave, []),
+                        cuentas_prev.get(clave, []) if comparar_con else None,
+                        nombres,
+                    ),
+                    "total": {
+                        "valor": _q(valores.get(clave, CERO)),
+                        "valor_anterior": _q(valores_prev.get(clave, CERO))
+                        if comparar_con
+                        else None,
+                    },
+                }
+                for clave, etiqueta in BLOQUES_NOTAS[numero]
+            ]
+            if numero in NOTAS_SIN_TOTAL:
+                nota["total"] = None
         if str(numero) in detalle_presentado:
             # Desglose de la nota presentada y firmada (el libro no lo tiene: apertura resumida / ano sin detalle).
             nota["detalle_presentado"] = [

@@ -72,9 +72,15 @@
     // Los cuatro estados principales van en pestanas; las notas se agrupan en una sola.
     const estados = paquete.tablas.filter((t) => !t.rotulo);
     const principales = estados.slice(0, 4);
-    const notas = estados.slice(4);
+    // Los anexos (conciliacion del saldo inicial) se muestran bajo el flujo, no en las notas.
+    const anexos = estados.filter((t) => t.anexo);
+    const notas = estados.slice(4).filter((t) => !t.anexo);
     $('ctb-ef-informe').innerHTML = aviso(paquete);
     const secciones = principales.map((t) => ({ nombre: t.titulo.replace('Estado de ', ''), html: tabla(t) }));
+    if (anexos.length) {
+      const flujo = secciones[secciones.length - 1];
+      flujo.html = '<div class="d-grid gap-3">' + flujo.html + anexos.map(tabla).join('') + '</div>';
+    }
     secciones.push({
       nombre: 'Notas',
       html: '<div class="d-grid gap-3">' + notas.map(tabla).join('') + '</div>',

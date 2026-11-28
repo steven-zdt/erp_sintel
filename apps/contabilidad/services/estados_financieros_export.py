@@ -9,7 +9,7 @@ Paquete: Situacion Financiera al `corte`, Resultados, Cambios en el Patrimonio y
 from __future__ import annotations
 
 import io
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
@@ -158,7 +158,8 @@ def _resultados(inicio: date, corte: date, comparativo: bool) -> dict:
     return _tabla("Estado de Resultados", periodo, columnas, filas, r["advertencias"])
 
 
-def _flujo(inicio: date, corte: date, comparativo: bool) -> dict:
+def _flujo(inicio: date, corte: date, comparativo: bool) -> list[dict]:
+    """El estado de flujos y, si hubo ajustes de apertura, su anexo de conciliacion."""
     r = ef.flujo_efectivo(inicio, corte, comparativo=comparativo)
     comp = bool(r["comparar_inicio"])
     columnas = [("Concepto", TEXTO), ("Valor", MONEDA)]
@@ -181,16 +182,62 @@ def _flujo(inicio: date, corte: date, comparativo: bool) -> dict:
     filas.append((LINEA, celdas(r["resumen"]["efectivo_inicial"])))
     filas.append((TOTAL, celdas(r["resumen"]["efectivo_final"])))
     periodo = f"Del {_fecha(r['fecha_inicio'])} al {_fecha(r['fecha_fin'])} · método indirecto"
-    return _tabla(
+    estado = _tabla(
         "Estado de Flujos de Efectivo",
         periodo,
         columnas,
         filas,
         [
             _verificacion(r["verificacion"], "El flujo neto contra el cambio real del efectivo"),
+            *[
+                f"Transacción sin efectivo (fuera del flujo): {t['etiqueta']}, {_moneda(t['valor'])}."
+                for t in r["no_monetarias"]
+            ],
             *r.get("advertencias", []),
         ],
     )
+    return [estado, *_conciliacion(r)]
+
+
+def _de_asiento(detalle: dict) -> str:
+    """Renglon de detalle de un asiento: numero y descripcion, recortada."""
+    descripcion = " ".join(detalle["descripcion"].split())
+    if len(descripcion) > 110:
+        descripcion = descripcion[:107].rstrip() + "..."
+    return f"— {detalle['numero']}: {descripcion}"
+
+
+def _conciliacion(r: dict) -> list[dict]:
+    """Anexo del flujo: del balance al cierre anterior al saldo del que parte (solo si hubo ajustes de apertura)."""
+    if not r["conciliacion_apertura"]:
+        return []
+    previo = date.fromisoformat(r["fecha_inicio"]) - timedelta(days=1)
+    columnas = [
+        ("Rubro", TEXTO),
+        (f"Balance al {previo:%d/%m/%Y}", MONEDA),
+        ("Ajustes de apertura", MONEDA),
+        ("Saldo inicial del flujo", MONEDA),
+        (f"Saldo al {_fecha(r['fecha_fin'])}", MONEDA),
+        ("Variación en el flujo", MONEDA),
+    ]
+    claves = ("saldo_balance", "ajustes", "saldo_inicial", "saldo_final", "variacion")
+    filas = []
+    for f in r["conciliacion_apertura"]:
+        filas.append((SUBTOTAL, [f["etiqueta"], *[f[c] for c in claves]]))
+        filas += [
+            (LINEA, [_de_asiento(a), None, a["valor"], None, None, None]) for a in f["asientos"]
+        ]
+    tabla = _tabla(
+        "Conciliación del saldo inicial del flujo",
+        "Anexo del Estado de Flujos de Efectivo",
+        columnas,
+        filas,
+        [
+            "El flujo parte del saldo inicial ya ajustado. Los ajustes de apertura no movieron efectivo en el periodo "
+            "y requieren soporte."
+        ],
+    )
+    return [{**tabla, "anexo": True}]
 
 
 def _patrimonio(inicio: date, corte: date) -> dict:
@@ -211,6 +258,10 @@ def _patrimonio(inicio: date, corte: date) -> dict:
             else LINEA
         )
         filas.append((estilo, [f["etiqueta"], *[f["valores"][c] for c in claves], f["total"]]))
+        filas += [
+            (LINEA, [_de_asiento(d), *[d["valores"][c] for c in claves], d["total"]])
+            for d in f.get("detalle", [])
+        ]
     periodo = f"Del {_fecha(r['fecha_inicio'])} al {_fecha(r['fecha_fin'])}"
     return _tabla(
         "Estado de Cambios en el Patrimonio",
@@ -236,16 +287,22 @@ def _notas(corte: date, comparativo: bool) -> list[dict]:
         columnas = [("Cuenta", TEXTO), ("Descripción", TEXTO), ("Valor", MONEDA)]
         if comp:
             columnas.append(("Año anterior", MONEDA))
+
+        def renglon(primera, segunda, f, comp=comp):
+            return [primera, segunda, f["valor"]] + ([f["valor_anterior"]] if comp else [])
+
         filas = []
-        for f in n["filas"]:
-            fila = [f["codigo"], f["descripcion"], f["valor"]]
-            if comp:
-                fila.append(f["valor_anterior"])
-            filas.append((LINEA, fila))
-        total = ["", "Total", n["total"]["valor"]]
-        if comp:
-            total.append(n["total"]["valor_anterior"])
-        filas.append((TOTAL, total))
+        for bloque in n.get("bloques") or [{"filas": n["filas"]}]:
+            if "etiqueta" in bloque:
+                filas.append(
+                    (ENCABEZADO, [bloque["etiqueta"], None, None] + ([None] if comp else []))
+                )
+            filas += [(LINEA, renglon(f["codigo"], f["descripcion"], f)) for f in bloque["filas"]]
+            if "total" in bloque:
+                subtotal = renglon("", f"Subtotal {bloque['etiqueta'].lower()}", bloque["total"])
+                filas.append((SUBTOTAL, subtotal))
+        if n["total"]:
+            filas.append((TOTAL, renglon("", "Total", n["total"])))
         if n.get("terceros"):
             filas.append(
                 (ENCABEZADO, ["Cartera por tercero", None, None] + ([None] if comp else []))
@@ -321,7 +378,7 @@ def construir(corte: date, *, comparativo: bool = True) -> dict:
         _situacion(corte, comparativo),
         _resultados(inicio, corte, comparativo),
         _patrimonio(inicio, corte),
-        _flujo(inicio, corte, comparativo),
+        *_flujo(inicio, corte, comparativo),
         *_notas(corte, comparativo),
     ]
     informe = ef.naturaleza_informe(corte)

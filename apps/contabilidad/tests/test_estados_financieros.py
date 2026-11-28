@@ -430,7 +430,6 @@ def test_las_notas_salen_de_las_cuentas_y_concilian_con_los_estados(datos_2025):
         5: "16026000.00",
         6: "30617920.00",
         7: "2190000.00",
-        8: "7977000.00",  # incluye los anticipos y saldos a favor (1355), no solo el pasivo
         9: "7800000.00",
         12: "267779000.70",
         13: "122000768.65",
@@ -444,6 +443,15 @@ def test_las_notas_salen_de_las_cuentas_y_concilian_con_los_estados(datos_2025):
         assert nota["total"]["valor"] == D(total), numero
         # Cada nota concilia: sus filas suman su total (a diferencia de la nota 8 del PDF, que sumaba 8.482.000).
         assert sum(f["valor"] for f in nota["filas"]) == nota["total"]["valor"], numero
+    # La nota 8 no suma lo que se debe con los saldos a favor (1355): un bloque y un subtotal por cada lado.
+    pasivo, activo = _nota(r, 8)["bloques"]
+    assert _nota(r, 8)["total"] is None
+    assert (pasivo["total"]["valor"], activo["total"]["valor"]) == (D("7910000.00"), D("67000.00"))
+    financieros, otros = _nota(r, 16)["bloques"]
+    assert (financieros["total"]["valor"], otros["total"]["valor"]) == (
+        D("1700000.00"),
+        D("798700.00"),
+    )
     # La nota 10 incluye el resultado del ejercicio: capital 25.000.000 + acumuladas 49.006.738,99 + utilidad del año.
     # Su total DEBE ser el patrimonio del estado de situacion financiera (si no, la nota no concilia con el balance).
     assert _nota(r, 10)["total"]["valor"] == D("74006738.99") + UTILIDAD_2025
