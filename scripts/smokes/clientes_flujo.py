@@ -417,6 +417,11 @@ def run(ctx):
 
     # ------------------------------------------------------------------ cartera
     chk("anonimo cartera -> 401", api("GET", CAR).status_code == 401)
+    r = api("GET", CAR + "edades/", visor)
+    chk("VISOR cartera por edades -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    for corte in ("zz", str(HOY + dt.timedelta(days=1))):
+        r = api("GET", f"{CAR}edades/?corte={corte}", admin)
+        chk(f"cartera por edades corte {corte} -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
     ob = {
         "cliente": cn_id,
         "numero_factura": f"{TAG}-OB1",

@@ -2,6 +2,7 @@
 ViewSet para Clientes - Tabulator Implementation + HTMX Offcanvas
 """
 
+import json
 import logging
 
 from django.db.models import Prefetch, Q
@@ -751,6 +752,33 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         data = CarteraSelector.get_cartera_kpis_facturas_venta()
         data["pagos_no_gestionados"] = pagos_no_gestionados_activo()
         return Response(data)
+
+    @extend_schema(
+        parameters=[
+            OpenApiParameter(
+                "corte",
+                str,
+                description="AAAA-MM-DD; por defecto hoy, acotado al ejercicio de trabajo.",
+            )
+        ],
+        responses={200: dict},
+    )
+    @action(detail=False, methods=["get"], url_path="edades")
+    def edades(self, request):
+        """
+        GET .../cartera/edades/?corte= -- Cartera por edades: saldo de cada cliente por dias de atraso a esa fecha.
+        """
+        from django.utils import timezone
+
+        from apps.clientes.services import cartera_edades_service
+        from apps.core.ejercicios import fecha_referencia
+
+        corte = self._fecha_param(request, "corte") or fecha_referencia()
+        if corte > timezone.localdate():
+            raise ValidationError({"corte": ["La fecha de corte no puede ser futura."]})
+        # Importes como texto exacto: un float perderia centavos.
+        resultado = cartera_edades_service.edades(corte)
+        return Response(json.loads(json.dumps(resultado, default=str)))
 
     @extend_schema(
         parameters=[

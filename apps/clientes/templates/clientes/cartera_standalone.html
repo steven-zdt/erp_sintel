@@ -12,6 +12,9 @@
       <button type="button" class="btn btn-primary btn-sm" id="cartera-btn-estado-cuenta">
         <i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Estado de cuenta de un cliente
       </button>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="cartera-btn-edades">
+        <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>Cartera por edades
+      </button>
       <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-cartera" title="Actualizar" aria-label="Actualizar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>
@@ -71,6 +74,25 @@
       <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
     <div class="offcanvas-body"></div>
+  </div>
+  {# Cartera por edades: lo llena clientes.cartera.edades.js #}
+  <div class="offcanvas offcanvas-end" tabindex="-1" id="cartera-offcanvas-edades" aria-labelledby="cartera-offcanvas-edades-titulo" style="--bs-offcanvas-width:560px;">
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title h5" id="cartera-offcanvas-edades-titulo">Cartera por edades</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+    </div>
+    <div class="offcanvas-body">
+      <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+        <div>
+          <label class="form-label small mb-1" for="cartera-edades-corte">Saldos a la fecha</label>
+          <input type="date" class="form-control form-control-sm" id="cartera-edades-corte">
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-sm" id="cartera-edades-csv" disabled>
+          <i class="bi bi-download me-1" aria-hidden="true"></i>Exportar CSV
+        </button>
+      </div>
+      <div id="cartera-edades-resultado" aria-live="polite"></div>
+    </div>
   </div>
   {# Comprobantes de pago del correo: los llena clientes.cartera.soportes.js #}
   <div class="offcanvas offcanvas-end" tabindex="-1" id="cartera-offcanvas-soportes" aria-labelledby="cartera-offcanvas-soportes-titulo" style="--bs-offcanvas-width:480px;">

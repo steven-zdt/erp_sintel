@@ -7,7 +7,6 @@ asientos de ajuste.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
@@ -17,6 +16,7 @@ from django.db.models import Max, Q, Sum
 
 from apps.contabilidad.models import MovimientoContable
 from apps.contabilidad.services import activos_service, periodo_service
+from apps.core.saldos import saldos_al_corte
 
 CERO = Decimal("0.00")
 CUENTAS_CARTERA = ("1305",)
@@ -106,22 +106,13 @@ def _mayor_por_tercero(prefijos, corte: date, signo: int) -> dict:
 
 
 def _modulo_por_tercero(documentos, pagos, llave_pago: str, tercero: str, corte: date) -> dict:
-    """Saldo de cada tercero en el modulo al corte: el saldo actual de sus documentos emitidos hasta el corte, mas lo
-    que se les pago despues."""
-    posteriores = defaultdict(
-        lambda: CERO,
-        pagos.filter(fecha__gt=corte)
-        .values_list(llave_pago)
-        .annotate(total=Sum("monto"))
-        .values_list(llave_pago, "total"),
-    )
+    """Saldo de cada tercero en el modulo al corte."""
+    documento, razon = f"{tercero}__numero_documento", f"{tercero}__razon_social"
     saldos: dict = {}
-    for doc in documentos.filter(
-        Q(fecha_emision__lte=corte) | Q(fecha_emision__isnull=True)
-    ).values("id", "saldo", f"{tercero}__numero_documento", f"{tercero}__razon_social"):
-        saldo = saldos.setdefault(_nit(doc[f"{tercero}__numero_documento"]), [CERO, ""])
-        saldo[0] += doc["saldo"] + posteriores[doc["id"]]
-        saldo[1] = saldo[1] or doc[f"{tercero}__razon_social"] or ""
+    for doc in saldos_al_corte(documentos, pagos, llave_pago, corte, documento, razon):
+        saldo = saldos.setdefault(_nit(doc[documento]), [CERO, ""])
+        saldo[0] += doc["saldo_corte"]
+        saldo[1] = saldo[1] or doc[razon] or ""
     return saldos
 
 
