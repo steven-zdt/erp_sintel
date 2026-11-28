@@ -209,7 +209,8 @@
                     + `<td>${escapeHtml(d.nombre)}</td>` + celda(d.libro) + celda(d.modulo) + celda(d.diferencia)
                     + '</tr>').join('');
                 const titulo = escapeHtml(p.nombre)
-                    + (p.detalle.length ? ` · ${p.detalle.length} diferencia(s)` : '');
+                    + (p.detalle.length
+                        ? ` · ${p.detalle.length} ${p.cuadra === null ? 'cuenta(s)' : 'diferencia(s)'}` : '');
                 return `<details class="border-top px-3 py-2"><summary class="fw-semibold small">${titulo}</summary>`
                     + (p.nota ? `<p class="small text-muted my-2">${escapeHtml(p.nota)}</p>` : '')
                     + (filas ? tabla('<th>Documento o cuenta</th><th>Nombre</th>' + columnas, filas) : '')

@@ -14,14 +14,21 @@ from types import SimpleNamespace
 from django.apps import apps as django_apps
 from django.db.models import Max, Q, Sum
 
-from apps.contabilidad.models import MovimientoContable
+from apps.contabilidad.models import CuentaContable, MovimientoContable, Retencion
 from apps.contabilidad.services import activos_service, periodo_service
+from apps.core.corte_saldos import fecha_corte_saldos_iniciales, fecha_local
 from apps.core.saldos import saldos_al_corte
 
 CERO = Decimal("0.00")
 CUENTAS_CARTERA = ("1305",)
 # Lo que el modulo de Cuentas por pagar lleva: proveedores, costos y gastos por pagar y prestamos de socios.
 CUENTAS_POR_PAGAR = ("22", "2335", "235510")
+CUENTAS_NOMINA = ("2505",)
+CUENTAS_RETENCIONES_PRACTICADAS = ("2365", "2367", "2368")
+CUENTAS_RETENCIONES_A_FAVOR = ("135515", "135517", "135518")
+# Saldos que ningun modulo lleva completos (planilla de seguridad social y causacion de prestaciones).
+CUENTAS_SIN_AUXILIAR = ("2370", "2510", "2515", "2520", "2525")
+SIN_DOCUMENTO = None
 NOTA_AUXILIAR = (
     "El saldo del módulo al corte es su saldo actual más los {pagos} posteriores al corte; las retenciones y notas "
     "registradas después del corte no se devuelven."
@@ -38,6 +45,29 @@ def conciliaciones(corte: date) -> dict:
         partidas.append(_cuentas_por_pagar(corte))
     if django_apps.is_installed("apps.inventario"):
         partidas.extend(_activos(corte))
+    if django_apps.is_installed("apps.empleados"):
+        partidas.append(_nomina(corte))
+    partidas.append(
+        _retenciones(
+            corte,
+            "retenciones_por_pagar",
+            "Retenciones practicadas (por pagar)",
+            CUENTAS_RETENCIONES_PRACTICADAS,
+            "COMPRA",
+            -1,
+        )
+    )
+    partidas.append(
+        _retenciones(
+            corte,
+            "retenciones_a_favor",
+            "Retenciones que practican los clientes",
+            CUENTAS_RETENCIONES_A_FAVOR,
+            "VENTA",
+            1,
+        )
+    )
+    partidas.append(_sin_auxiliar(corte))
     return {"corte": corte, "partidas": partidas}
 
 
@@ -86,14 +116,19 @@ def _nit(valor) -> str:
     return "".join(c for c in str(valor or "").split("-")[0] if c.isalnum()).upper()
 
 
-def _mayor_por_tercero(prefijos, corte: date, signo: int) -> dict:
+def _movimientos(prefijos, corte: date):
+    """Lineas aprobadas hasta el corte en las cuentas que empiezan por `prefijos`."""
     en_cuentas = Q()
     for prefijo in prefijos:
         en_cuentas |= Q(cuenta_codigo__startswith=prefijo)
+    return MovimientoContable.objects.filter(
+        en_cuentas, asiento__estado="APROBADO", asiento__fecha__lte=corte
+    )
+
+
+def _mayor_por_tercero(prefijos, corte: date, signo: int) -> dict:
     filas = (
-        MovimientoContable.objects.filter(
-            en_cuentas, asiento__estado="APROBADO", asiento__fecha__lte=corte
-        )
+        _movimientos(prefijos, corte)
         .values("tercero_nit")
         .annotate(razon=Max("tercero_razon_social"), debe=Sum("debe"), haber=Sum("haber"))
     )
@@ -175,6 +210,233 @@ def _cuentas_por_pagar(corte: date) -> dict:
             corte,
         ),
         "pagos",
+    )
+
+
+def _mayor_por_documento(prefijos, corte: date, signo: int) -> dict:
+    """{(app, modelo, id): saldo} segun el documento que origino cada asiento; None para los que no tienen."""
+    campos = (
+        "asiento__documento_origen_app",
+        "asiento__documento_origen_modelo",
+        "asiento__documento_origen_id",
+    )
+    filas = (
+        _movimientos(prefijos, corte).values(*campos).annotate(debe=Sum("debe"), haber=Sum("haber"))
+    )
+    saldos: dict = {}
+    for fila in filas:
+        llave = tuple(fila[c] for c in campos)
+        llave = llave if all(llave) else SIN_DOCUMENTO
+        saldos[llave] = saldos.get(llave, CERO) + signo * (fila["debe"] - fila["haber"])
+    return saldos
+
+
+def _por_documento(clave, nombre, cuentas, libro: dict, modulo: dict, etiqueta, nota) -> dict:
+    """Partida comparada documento por documento; `etiqueta(llave)` da (referencia, nombre)."""
+    detalle = []
+    for llave in set(libro) | set(modulo):
+        en_libro, en_modulo = libro.get(llave, CERO), modulo.get(llave, CERO)
+        if en_libro == en_modulo:
+            continue
+        referencia, descripcion = (
+            ("", "Asientos sin documento de origen") if llave is SIN_DOCUMENTO else etiqueta(llave)
+        )
+        detalle.append(
+            {
+                "referencia": referencia,
+                "nombre": descripcion,
+                "libro": en_libro,
+                "modulo": en_modulo,
+                "diferencia": en_libro - en_modulo,
+            }
+        )
+    detalle.sort(key=lambda d: (-abs(d["diferencia"]), d["referencia"], d["nombre"]))
+    return _partida(
+        clave,
+        nombre,
+        cuentas,
+        sum(libro.values(), CERO),
+        sum(modulo.values(), CERO),
+        nota,
+        detalle,
+    )
+
+
+def _nomina(corte: date) -> dict:
+    """Nominas aprobadas hasta el corte que aun no se habian pagado, por periodo."""
+    from apps.contabilidad.integracion.extractores.nomina import NOMINA_APROBADA
+    from apps.empleados.models import Devengo, PeriodoNomina
+
+    modulo: dict = {}
+    aprobadas = Devengo.objects.filter(
+        NOMINA_APROBADA, anulado=False, fecha_pago__lte=corte
+    ).select_related("periodo")
+    for devengo in aprobadas:
+        periodo = devengo.periodo
+        if devengo.estado_pago == "PAGADO" or (periodo and periodo.estado in ("PAGADO", "CERRADO")):
+            pagada_en = devengo.fecha_pago_real or (
+                (periodo.fecha_pago_real or periodo.fecha_pago) if periodo else devengo.fecha_pago
+            )
+            if pagada_en <= corte:
+                continue
+        llave = ("PeriodoNomina", periodo.id) if periodo else ("Devengo", devengo.id)
+        modulo[llave] = modulo.get(llave, CERO) + devengo.neto_pagar
+
+    mayor = _mayor_por_documento(CUENTAS_NOMINA, corte, -1)
+    periodo_de = dict(
+        Devengo.objects.filter(
+            id__in=[k[2] for k in mayor if k and k[:2] == ("empleados", "Devengo")]
+        ).values_list("id", "periodo_id")
+    )
+    libro: dict = {}
+    for origen, saldo in mayor.items():
+        llave = SIN_DOCUMENTO
+        if origen and origen[0] == "empleados":
+            _, modelo, pk = origen
+            if modelo == "Devengo" and periodo_de.get(pk):
+                llave = ("PeriodoNomina", periodo_de[pk])
+            else:
+                llave = (modelo, pk)
+        libro[llave] = libro.get(llave, CERO) + saldo
+
+    def etiqueta(llave):
+        modelo, pk = llave
+        if modelo == "PeriodoNomina":
+            periodo = PeriodoNomina.objects.filter(id=pk).first()
+            if periodo:
+                return (
+                    periodo.fecha_pago.isoformat(),
+                    periodo.nombre or f"Periodo {periodo.periodo_mes}",
+                )
+        elif modelo == "Devengo":
+            devengo = Devengo.objects.filter(id=pk).select_related("empleado").first()
+            if devengo:
+                return devengo.fecha_pago.isoformat(), devengo.empleado.nombre_completo
+        return str(pk), f"{modelo} que ya no existe"
+
+    return _por_documento(
+        "nomina",
+        "Nómina por pagar",
+        CUENTAS_NOMINA,
+        libro,
+        modulo,
+        etiqueta,
+        "El módulo cuenta las nóminas aprobadas hasta el corte que no se habían pagado a esa fecha.",
+    )
+
+
+def _documentos(llaves) -> dict:
+    """{(app, modelo, id): documento} de los que existen, con una consulta por modelo."""
+    ids: dict = {}
+    for app, modelo, pk in llaves:
+        ids.setdefault((app, modelo), []).append(pk)
+    encontrados: dict = {}
+    for (app, modelo), pks in ids.items():
+        try:
+            clase = django_apps.get_model(app, modelo)
+        except LookupError:
+            continue
+        for documento in clase.objects.filter(id__in=pks):
+            encontrados[(app, modelo, documento.id)] = documento
+    return encontrados
+
+
+def _retenciones(corte: date, clave, nombre, cuentas, naturaleza: str, signo: int) -> dict:
+    """Retenciones registradas sobre facturas, notas y documentos soporte contra sus cuentas del mayor."""
+    # Una anulada sin fila de reverso nunca existio; la pareja original + reverso se suma sola.
+    filas = list(
+        Retencion.objects.filter(
+            naturaleza=naturaleza, documento_origen_app__in=("facturas", "gastos")
+        )
+        .exclude(reversada=True, retencion_reversada_por__isnull=True)
+        .order_by()
+        .values_list("documento_origen_app", "documento_origen_modelo", "documento_origen_id")
+        .annotate(total=Sum("monto"))
+    )
+    inicio = fecha_corte_saldos_iniciales()
+    documentos = _documentos([fila[:3] for fila in filas])
+    modulo: dict = {}
+    for app, modelo, pk, total in filas:
+        llave = (app, modelo, pk)
+        documento = documentos.get(llave)
+        if documento is None:
+            continue
+        fecha = fecha_local(
+            getattr(documento, "fecha_emision", None) or getattr(documento, "fecha", None)
+        )
+        # Lo anterior al corte de saldos ya viene resumido en la apertura.
+        if fecha and inicio < fecha <= corte:
+            modulo[llave] = total
+
+    mayor = _mayor_por_documento(cuentas, corte, signo)
+    # El ajuste de una retencion informada despues de causar la venta apunta a la retencion: se lleva a su factura.
+    ajustes = [k[2] for k in mayor if k and k[:2] == ("contabilidad", "Retencion")]
+    origen_de = {
+        pk: origen
+        for pk, *origen in Retencion.objects.filter(id__in=ajustes).values_list(
+            "id", "documento_origen_app", "documento_origen_modelo", "documento_origen_id"
+        )
+    }
+    libro: dict = {}
+    for llave, saldo in mayor.items():
+        if llave and llave[:2] == ("contabilidad", "Retencion") and llave[2] in origen_de:
+            llave = tuple(origen_de[llave[2]])
+        libro[llave] = libro.get(llave, CERO) + saldo
+
+    contraparte = "receptor_razon_social" if naturaleza == "VENTA" else "emisor_razon_social"
+    documentos |= _documentos([k for k in libro if k and k not in documentos])
+
+    def etiqueta(llave):
+        documento = documentos.get(llave)
+        if documento is None:
+            return f"{llave[1]} {llave[2]}", "Documento que ya no existe"
+        numero = getattr(documento, "numero", None) or getattr(documento, "numero_documento", None)
+        return (
+            str(numero or f"{llave[1]} {llave[2]}"),
+            getattr(documento, contraparte, "") or str(documento._meta.verbose_name),
+        )
+
+    return _por_documento(
+        clave,
+        nombre,
+        cuentas,
+        libro,
+        modulo,
+        etiqueta,
+        "El módulo suma las retenciones de facturas, notas y documentos soporte posteriores al corte de saldos. Los "
+        "saldos de apertura, pagos o ajustes registrados sin documento aparecen como diferencia.",
+    )
+
+
+def _sin_auxiliar(corte: date) -> dict:
+    filas = (
+        _movimientos(CUENTAS_SIN_AUXILIAR, corte)
+        .values("cuenta_codigo")
+        .annotate(debe=Sum("debe"), haber=Sum("haber"))
+        .order_by("cuenta_codigo")
+    )
+    saldos = {f["cuenta_codigo"]: f["haber"] - f["debe"] for f in filas}
+    nombres = dict(CuentaContable.objects.filter(codigo__in=saldos).values_list("codigo", "nombre"))
+    detalle = [
+        {
+            "referencia": codigo,
+            "nombre": nombres.get(codigo, ""),
+            "libro": saldo,
+            "modulo": None,
+            "diferencia": None,
+        }
+        for codigo, saldo in saldos.items()
+        if saldo
+    ]
+    return _partida(
+        "seguridad_social_prestaciones",
+        "Seguridad social y prestaciones sociales",
+        CUENTAS_SIN_AUXILIAR,
+        sum(saldos.values(), CERO),
+        None,
+        "Ningún módulo lleva el pago de la planilla ni la causación de prestaciones: revisar contra la PILA y la "
+        "liquidación de prestaciones. Un saldo negativo es un pago mayor que lo causado.",
+        detalle,
     )
 
 

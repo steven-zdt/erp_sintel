@@ -1,15 +1,18 @@
 """Conciliaciones internas (plan post-auditoria, Fase 11): el saldo de cada modulo contra el mayor al corte."""
 
 import itertools
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal as D
 
 import pytest
 
 from apps.bancos.models import CuentaBancaria, ExtractoBancario
 from apps.clientes.models import Cartera, Cliente, PagoCliente
-from apps.contabilidad.models import AsientoContable, MovimientoContable
+from apps.contabilidad.models import AsientoContable, MovimientoContable, Retencion
 from apps.contabilidad.services.conciliaciones_service import conciliaciones
+from apps.empleados.models import Devengo, PeriodoNomina
+from apps.empleados.tests.test_lote5_anular_pagada import _devengo
+from apps.facturas.models import Factura
 from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor
 
 pytestmark = pytest.mark.django_db
@@ -106,10 +109,160 @@ def test_activos_y_depreciacion_vienen_del_auxiliar():
     assert _partida(CORTE, "depreciacion")["cuadra"] is True
 
 
+def _con_origen(fecha, lineas, app, modelo, pk):
+    _asiento(fecha, lineas)
+    ultimo = AsientoContable.objects.latest("id")
+    AsientoContable.objects.filter(id=ultimo.id).update(
+        documento_origen_app=app, documento_origen_modelo=modelo, documento_origen_id=pk
+    )
+
+
+def test_la_nomina_por_pagar_es_la_aprobada_sin_pagar_al_corte():
+    pagada = _devengo("PAGADO")
+    pagada.periodo = PeriodoNomina.objects.create(
+        periodo_mes="2026-01",
+        fecha_inicio=date(2026, 1, 1),
+        fecha_fin=date(2026, 1, 31),
+        fecha_pago=date(2026, 1, 20),
+        fecha_pago_real=date(2026, 4, 2),
+        estado="PAGADO",
+    )
+    pagada.save()
+    sin_aprobar = Devengo.objects.create(
+        empleado=pagada.empleado,
+        contrato=pagada.contrato,
+        periodo_mes="2026-02",
+        fecha_pago=date(2026, 2, 20),
+        salario_base=D("10"),
+        salud_empleado=D("0"),
+        pension_empleado=D("0"),
+        neto_pagar=D("10"),
+        estado_pago="PENDIENTE",
+    )
+    neto = pagada.neto_pagar
+    _con_origen(
+        date(2026, 1, 20),
+        [("510506", neto, 0, ""), ("250505", 0, neto, "")],
+        "empleados",
+        "Devengo",
+        pagada.id,
+    )
+
+    # Al corte aun no se habia pagado (el pago real es de abril).
+    antes = _partida(CORTE, "nomina")
+    assert (antes["libro"], antes["modulo"], antes["cuadra"]) == (neto, neto, True)
+
+    _con_origen(
+        date(2026, 4, 2),
+        [("250505", neto, 0, ""), ("111005", 0, neto, "")],
+        "empleados",
+        "PeriodoNomina",
+        pagada.periodo_id,
+    )
+    pagado = _partida(date(2026, 4, 30), "nomina")
+    assert (pagado["libro"], pagado["modulo"], pagado["detalle"]) == (0, 0, [])
+
+    _asiento(date(2026, 3, 5), [("510506", 7, 0, ""), ("250505", 0, 7, "")])
+    con_manual = _partida(CORTE, "nomina")
+    assert [(d["nombre"], d["diferencia"]) for d in con_manual["detalle"]] == [
+        ("Asientos sin documento de origen", 7)
+    ]
+    assert sin_aprobar.neto_pagar == 10  # una nomina sin aprobar no es deuda
+
+
+def _factura_compra(numero, emision):
+    return Factura.objects.create(
+        numero=numero,
+        consecutivo=next(_contador),
+        naturaleza="COMPRA",
+        fecha_emision=datetime(emision.year, emision.month, emision.day, 12, tzinfo=UTC),
+        emisor_nit="900700700",
+        emisor_razon_social="Proveedor Retenido",
+        receptor_nit="901000000",
+        receptor_razon_social="Empresa",
+        subtotal=D("1000"),
+        total=D("1000"),
+    )
+
+
+def _retencion(factura, monto, tipo="RETEFUENTE", **campos):
+    return Retencion.objects.create(
+        tipo=tipo,
+        porcentaje=D("2.5"),
+        base=D("1000"),
+        monto=D(monto),
+        naturaleza="COMPRA",
+        documento_origen_app="facturas",
+        documento_origen_modelo="Factura",
+        documento_origen_id=factura.id,
+        **campos,
+    )
+
+
+def test_las_retenciones_se_comparan_por_documento():
+    contabilizada = _factura_compra("R-1", date(2026, 2, 1))
+    _retencion(contabilizada, 25)
+    _retencion(contabilizada, 99, "RETEICA", reversada=True)  # anulada: nunca existio
+    sin_asiento = _factura_compra("R-2", date(2026, 2, 2))
+    _retencion(sin_asiento, 11)
+    _retencion(_factura_compra("R-VIEJA", date(2025, 6, 1)), 500)  # ya esta en la apertura
+    _retencion(_factura_compra("R-ABRIL", date(2026, 4, 1)), 600)  # despues del corte
+    _con_origen(
+        date(2026, 2, 1),
+        [("519595", 25, 0, ""), ("236540", 0, 25, "")],
+        "facturas",
+        "Factura",
+        contabilizada.id,
+    )
+
+    partida = _partida(CORTE, "retenciones_por_pagar")
+
+    assert (partida["libro"], partida["modulo"], partida["diferencia"]) == (25, 36, -11)
+    assert [(d["referencia"], d["nombre"], d["diferencia"]) for d in partida["detalle"]] == [
+        ("R-2", "Proveedor Retenido", -11)
+    ]
+
+
+def test_el_ajuste_de_una_retencion_posterior_cuenta_en_su_factura():
+    factura = _factura_compra("R-3", date(2026, 2, 3))
+    retencion = _retencion(factura, 8)
+    _con_origen(
+        date(2026, 3, 1),
+        [("519595", 8, 0, ""), ("236540", 0, 8, "")],
+        "contabilidad",
+        "Retencion",
+        retencion.id,
+    )
+    assert _partida(CORTE, "retenciones_por_pagar")["cuadra"] is True
+
+
+def test_seguridad_social_y_prestaciones_se_listan_sin_comparar():
+    _asiento(date(2026, 2, 1), [("510570", 40, 0, ""), ("237005", 0, 40, "")])
+    _asiento(date(2026, 2, 2), [("510530", 30, 0, ""), ("251005", 0, 30, "")])
+
+    partida = _partida(CORTE, "seguridad_social_prestaciones")
+
+    assert (partida["libro"], partida["modulo"], partida["cuadra"]) == (70, None, None)
+    assert [(d["referencia"], d["libro"]) for d in partida["detalle"]] == [
+        ("237005", 40),
+        ("251005", 30),
+    ]
+
+
 def test_la_api_exige_el_corte(api_admin):
     url = "/api/v1/contabilidad/asientos-contables/reporte-conciliaciones/"
     assert api_admin.get(url).status_code == 400
     respuesta = api_admin.get(url, {"corte": "2026-03-31"})
     assert respuesta.status_code == 200
     claves = [p["clave"] for p in respuesta.json()["partidas"]]
-    assert claves == ["bancos", "cartera", "cuentas_por_pagar", "activos_fijos", "depreciacion"]
+    assert claves == [
+        "bancos",
+        "cartera",
+        "cuentas_por_pagar",
+        "activos_fijos",
+        "depreciacion",
+        "nomina",
+        "retenciones_por_pagar",
+        "retenciones_a_favor",
+        "seguridad_social_prestaciones",
+    ]
