@@ -47,8 +47,8 @@
     return '<span class="erp-badge ' + cfg[0] + '" title="' + ayuda + '"><i class="bi ' + cfg[1] + '"></i>' + escapeHtml(cfg[2]) + '</span>';
   }
 
-  function renderFechaCierre(value) {
-    if (!value) return '<span class="text-muted small">Sin cerrar</span>';
+  function renderFechaCierre(value, row) {
+    if (!value || row.estado !== 'CERRADO') return '<span class="text-muted small">Sin cerrar</span>';
     return '<span class="small">' + fmtFecha(value) + '</span>';
   }
 
@@ -57,14 +57,18 @@
       ? '<button type="button" class="btn btn-outline-warning btn-cerrar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
         '" title="Cerrar período" aria-label="Cerrar período"><i class="bi bi-lock"></i></button>'
       : '';
+    // Un período cerrado no se borra (lo impide el libro): primero se reabre desde su detalle.
+    var eliminarBtn = row.estado !== 'CERRADO'
+      ? '<button type="button" class="btn btn-outline-danger btn-eliminar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
+        '" title="Eliminar" aria-label="Eliminar período"><i class="bi bi-trash"></i></button>'
+      : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-periodo" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
       '<button type="button" class="btn btn-outline-secondary btn-editar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Editar" aria-label="Editar período"><i class="bi bi-pencil"></i></button>' +
       cerrarBtn +
-      '<button type="button" class="btn btn-outline-danger btn-eliminar-periodo solo-admin" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Eliminar" aria-label="Eliminar período"><i class="bi bi-trash"></i></button>' +
+      eliminarBtn +
       '</div>';
   }
 
@@ -73,7 +77,7 @@
     { data: 'fecha_inicio', title: 'Desde', render: function (v) { return fmtFecha(v); } },
     { data: 'fecha_fin', title: 'Hasta', render: function (v) { return fmtFecha(v); } },
     { data: null, title: 'Estado', render: renderEstado },
-    { data: 'fecha_cierre', title: 'Cerrado el', render: function (v) { return renderFechaCierre(v); } },
+    { data: 'fecha_cierre', title: 'Cerrado el', render: function (v, type, row) { return renderFechaCierre(v, row); } },
     { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
@@ -101,7 +105,9 @@
 
   function htmxLoad(url, offcanvasId) {
     if (typeof htmx === 'undefined') return;
-    htmx.ajax('GET', url, { target: '#offcanvas-container-periodo', swap: 'innerHTML' })
+    // settle:0ms: si el panel se muestra antes de que HTMX acomode los atributos, el foco no entra
+    // y «Escape» no lo cierra a partir de la segunda apertura.
+    htmx.ajax('GET', url, { target: '#offcanvas-container-periodo', swap: 'innerHTML settle:0ms' })
       .then(() => showOffcanvas(offcanvasId));
   }
 

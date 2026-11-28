@@ -10,7 +10,7 @@
   </div>
 
   <!-- Toolbar -- sin buscador propio: DataTables trae su buscador nativo -->
-  <div class="d-flex align-items-center gap-2 mb-3" id="toolbar-contabilidad-asiento">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="toolbar-contabilidad-asiento">
     <select id="filter-estado-asiento" class="form-select form-select-sm" style="width: auto;">
       <option value="">Todos los estados</option>
       <option value="BORRADOR">Borrador</option>
@@ -33,7 +33,8 @@
               hx-get="/api/v1/contabilidad/asientos-contables/render-offcanvas/crear/"
               hx-target="#offcanvas-container-asiento"
               hx-swap="innerHTML"
-              hx-indicator="#spinner">
+              hx-indicator="#spinner"
+              hx-on::after-request="if(event.detail.successful){ window.Sintel?.Core?.mostrarOffcanvasSeguro('offcanvas-asiento-crear'); }">
         <i class="bi bi-plus-lg me-1"></i>Nuevo asiento
       </button>
     </div>

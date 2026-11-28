@@ -155,31 +155,30 @@
       btnGuardar.addEventListener('click', guardarCuenta);
     }
     
-    function cargarCuentasPadre() {
+    // El plan tiene mas cuentas que una pagina: se recorren todas, o la cuenta padre guardada no aparece.
+    async function cargarCuentasPadre() {
       const selectPadre = document.getElementById('select-cuenta-padre');
-      const currentPadreId = '{% if cuenta and cuenta.cuenta_padre_id %}{{ cuenta.cuenta_padre_id }}{% endif %}';
-      
-      fetch('/api/v1/contabilidad/cuentas-contables/?page_size=100', {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'same-origin'
-      })
-      .then(response => response.json())
-      .then(data => {
-        const cuentas = data.results || data;
-        if (Array.isArray(cuentas)) {
-          cuentas.forEach(c => {
-            if (cuentaId !== String(c.id)) {
-              const option = document.createElement('option');
-              option.value = c.id;
-              option.textContent = `${c.codigo} - ${c.nombre}`;
-              if (String(c.id) === currentPadreId) option.selected = true;
-              selectPadre.appendChild(option);
-            }
-          });
+      const currentPadreId = '{{ cuenta.cuenta_padre|default_if_none:"" }}';
+      try {
+        let url = '/api/v1/contabilidad/cuentas-contables/?page_size=500';
+        const cuentas = [];
+        while (url) {
+          const response = await fetch(url, { credentials: 'same-origin' });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const data = await response.json();
+          cuentas.push(...(data.results || data));
+          const siguiente = data.next ? new URL(data.next, window.location.origin) : null;
+          url = siguiente ? siguiente.pathname + siguiente.search : null;
         }
-      })
-      .catch(err => console.error('[Contabilidad] Error al cargar cuentas padre:', err));
+        cuentas.forEach(c => {
+          if (cuentaId === String(c.id)) return;
+          const elegida = String(c.id) === currentPadreId;
+          selectPadre.add(new Option(`${c.codigo} - ${c.nombre}`, c.id, elegida, elegida));
+        });
+        selectPadre.dataset.loaded = 'true';
+      } catch (err) {
+        console.error('[Contabilidad] Error al cargar cuentas padre:', err);
+      }
     }
     
     function guardarCuenta() {
@@ -191,10 +190,13 @@
         nombre: document.getElementById('input-nombre').value.trim(),
         tipo: document.getElementById('select-tipo').value,
         descripcion: document.getElementById('input-descripcion').value.trim(),
-        cuenta_padre: document.getElementById('select-cuenta-padre').value || null,
         activa: document.getElementById('select-activa').value === 'true',
         exige_tercero: document.getElementById('select-exige-tercero').value === 'true'
       };
+      
+      // Sin la lista completa no se sabe qué quiere el usuario: no enviarla conserva la cuenta padre guardada.
+      const selectPadre = document.getElementById('select-cuenta-padre');
+      if (selectPadre.dataset.loaded === 'true') payload.cuenta_padre = selectPadre.value || null;
       
       if (!payload.codigo || !payload.nombre || !payload.tipo) {
         if (feedback) {
@@ -243,7 +245,8 @@
         btnGuardar.disabled = false;
         btnGuardar.innerHTML = originalHtml;
         if (feedback) {
-          const errMsg = err.data?.detail || err.data?.error || JSON.stringify(err.data) || 'Error al guardar';
+          // Un 422 trae un texto por campo
+          const errMsg = err.data?.detail || err.data?.message || Object.values(err.data || {}).flat().join(' ') || 'Error al guardar';
           feedback.textContent = errMsg;
           feedback.classList.remove('d-none');
         }

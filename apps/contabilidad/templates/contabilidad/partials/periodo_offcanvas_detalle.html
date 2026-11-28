@@ -47,17 +47,17 @@
         <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.fecha_fin|default:'---' }}</div>
       </div>
       
-      {% if periodo.fecha_cierre %}
+      {% if periodo.estado == 'CERRADO' and periodo.fecha_cierre %}
       <div class="col-md-6">
         <label class="form-label small fw-bold text-muted">Fecha de Cierre</label>
-        <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.fecha_cierre }}</div>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.fecha_cierre|slice:":10" }}</div>
       </div>
       {% endif %}
       
-      {% if periodo.cerrado_por %}
+      {% if periodo.estado == 'CERRADO' and periodo.cerrado_por_nombre %}
       <div class="col-md-6">
         <label class="form-label small fw-bold text-muted">Cerrado Por</label>
-        <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.cerrado_por }}</div>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.cerrado_por_nombre }}</div>
       </div>
       {% endif %}
       
@@ -124,7 +124,7 @@
       {% if periodo.created_at %}
       <div class="col-12">
         <label class="form-label small fw-bold text-muted">Fecha de Creación</label>
-        <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.created_at }}</div>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ periodo.created_at|slice:":10" }}</div>
       </div>
       {% endif %}
     </div>

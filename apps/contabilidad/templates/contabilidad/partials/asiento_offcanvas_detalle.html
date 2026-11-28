@@ -161,8 +161,8 @@
                 </td>
                 <td colspan="3" class="text-muted small">
                   Diferencia:
-                  {% if asiento.total_debe != asiento.total_haber %}
-                    {{ asiento.total_debe|add:asiento.total_haber|floatformat:"2g" }}
+                  {% if diferencia %}
+                    ${{ diferencia|floatformat:"2g" }}
                   {% else %}
                     $0,00
                   {% endif %}
@@ -206,7 +206,7 @@
       {% if asiento.created_at %}
       <div class="col-12">
         <label class="form-label small fw-bold text-muted">Fecha de Creación</label>
-        <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.created_at }}</div>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.created_at|slice:":10" }}</div>
       </div>
       {% endif %}
     </div>
@@ -218,20 +218,3 @@
     </div>
   </div>
 </div>
-
-<script>
-(function() {
-  var el = document.getElementById('offcanvas-asiento-detalle');
-  if (!el) { console.error('[Contabilidad] offcanvas-asiento-detalle no encontrado'); return; }
-  // UIManager gestiona dispose + backdrops + show (AGENTS.md §26, ui-management.md §2)
-  if (window.UIManager && typeof window.UIManager.handleOffcanvas === 'function') {
-    window.UIManager.handleOffcanvas(el, 'show');
-  } else if (window.bootstrap && window.bootstrap.Offcanvas) {
-    var prev = window.bootstrap.Offcanvas.getInstance(el);
-    if (prev) prev.dispose();
-    document.querySelectorAll('.offcanvas-backdrop').forEach(function(b) { b.remove(); });
-    document.body.style.overflow = '';
-    new window.bootstrap.Offcanvas(el).show();
-  }
-})();
-</script>

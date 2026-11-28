@@ -68,10 +68,8 @@
         
         <div class="col-md-6">
           <label class="form-label fw-bold">Número de comprobante</label>
-          <input type="text" class="form-control" id="input-numero-comprobante" 
-                 placeholder="Ej: FVE-001-00012345"
-                 value="">
-          <small class="text-muted">Opcional: Número del documento relacionado</small>
+          <div class="form-control-plaintext bg-light p-2 rounded">Se asigna al aprobar</div>
+          <small class="text-muted">Consecutivo del tipo elegido; sin tipo, el de Comprobante de Diario</small>
         </div>
 
         <div class="col-12 mt-4"><h6 class="text-primary border-bottom pb-2 small fw-bold">MOVIMIENTOS CONTABLES</h6></div>
@@ -79,7 +77,7 @@
         {# Tabla de movimientos - Se gestiona dinámicamente vía JavaScript #}
         <div class="col-12">
           <div class="table-responsive" style="max-height: 400px;">
-            <table class="table table-sm table-bordered" id="table-movimientos">
+            <table class="table table-sm table-bordered" id="table-movimientos" style="min-width: 620px;">
               <thead class="table-light sticky-top">
                 <tr>
                   <th width="30">#</th>

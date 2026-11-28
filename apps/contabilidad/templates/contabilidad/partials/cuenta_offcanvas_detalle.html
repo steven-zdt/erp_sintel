@@ -49,8 +49,8 @@
       <div class="col-md-6">
         <label class="form-label small fw-bold text-muted">Cuenta Padre</label>
         <div class="form-control-plaintext bg-light p-2 rounded">
-          {% if cuenta.cuenta_padre %}
-            Cuenta asignada
+          {% if padre %}
+            {{ padre.codigo }} · {{ padre.nombre }}
           {% else %}
             Ninguna (cuenta raíz)
           {% endif %}
@@ -91,7 +91,7 @@
       {% if cuenta.created_at %}
       <div class="col-12">
         <label class="form-label small fw-bold text-muted">Fecha de Creación</label>
-        <div class="form-control-plaintext bg-light p-2 rounded">{{ cuenta.created_at }}</div>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ cuenta.created_at|slice:":10" }}</div>
       </div>
       {% endif %}
     </div>

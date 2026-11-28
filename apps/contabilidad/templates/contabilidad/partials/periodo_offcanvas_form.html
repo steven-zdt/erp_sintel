@@ -44,13 +44,13 @@
         <div class="col-md-6">
           <label class="form-label fw-bold">Desde <span class="text-danger">*</span></label>
           <input type="date" class="form-control" id="input-fecha-inicio" name="fecha_inicio" required
-                 value="{% if periodo and periodo.fecha_inicio %}{{ periodo.fecha_inicio|date:'Y-m-d' }}{% endif %}">
+                 value="{{ periodo.fecha_inicio|default:'' }}">
         </div>
         
         <div class="col-md-6">
           <label class="form-label fw-bold">Hasta <span class="text-danger">*</span></label>
           <input type="date" class="form-control" id="input-fecha-fin" name="fecha_fin" required
-                 value="{% if periodo and periodo.fecha_fin %}{{ periodo.fecha_fin|date:'Y-m-d' }}{% endif %}">
+                 value="{{ periodo.fecha_fin|default:'' }}">
         </div>
         
         <div class="col-12">

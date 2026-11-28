@@ -598,8 +598,8 @@ def _er(desde: date, hasta: date):
 
 def _aviso_sin_datos(que: str) -> str:
     return (
-        f"No hay datos de {que}: es anterior al corte de saldos iniciales y de ese periodo solo se tienen los "
-        "estados presentados de cierre de ano."
+        f"No hay datos para {que}: es anterior al corte de saldos iniciales y de ese periodo solo se tienen los "
+        "estados presentados de cierre de año."
     )
 
 

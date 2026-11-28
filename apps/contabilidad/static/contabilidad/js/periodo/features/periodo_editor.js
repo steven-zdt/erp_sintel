@@ -14,7 +14,6 @@
 
   const MOD = '[periodo.editor]';
   const OFFCANVAS_CONTAINER_ID = '#offcanvas-container-periodo';
-  const ERROR_CONTAINER_ID = '#error-container-periodo';
 
   /**
    * Recolecta los datos del formulario y los convierte a objeto JSON
@@ -53,10 +52,7 @@
     }
   }
 
-  /**
-   * Maneja el guardado de un periodo (crear o actualizar)
-   * ⚠️ Error Boundary: Errores delegados a UIManager
-   */
+  /** Maneja el guardado de un periodo (crear o actualizar) */
   async function handleSave(mode, btn) {
     const formId = mode === 'create' ? '#form-periodo-contable-crear' : '#form-periodo-contable-editar';
     const offcanvasId = mode === 'create' ? '#offcanvas-periodo-contable-crear' : '#offcanvas-periodo-contable-editar';
@@ -95,20 +91,8 @@
         w.SintelFeedback.success(mode === 'create' ? 'Periodo creado correctamente' : 'Periodo actualizado correctamente');
       }
     } catch (error) {
-      // ⚠️ Error Boundary: Delegar manejo de errores a UIManager
       console.error(MOD, 'Error guardando periodo:', error);
-      
-      if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-        const errorDetail = {
-          xhr: {
-            status: error.status || 500,
-            responseText: typeof error === 'string' ? error : JSON.stringify(error)
-          }
-        };
-        w.UIManager.handleError(errorDetail, MOD, { errorContainerSelector: ERROR_CONTAINER_ID });
-      } else if (w.SintelFeedback) {
-        w.SintelFeedback.error('Error al guardar el periodo. Por favor, intente nuevamente.');
-      }
+      w.SintelFeedback?.error(textoDeError(error));
     } finally {
       if (btn) btn.disabled = false;
     }
@@ -117,11 +101,26 @@
   /** Texto de un error de la API, para mostrarlo tal cual */
   function textoDeError(error) {
     const datos = error.data || {};
-    const detalle = datos.detail || datos.motivo || datos.excepcion_conciliacion || datos.preparado_por ||
-      datos.periodo ||
-      datos.estado || datos.anio || datos.message || error.message || 'No se pudo completar la operación.';
+    // Un 422 trae un texto por campo; un 409 o un 400, `message` o `detail`
+    const porCampo = Object.entries(datos)
+      .filter(([campo]) => campo !== 'bloqueos' && campo !== 'error')
+      .flatMap(([, valor]) => [].concat(valor))
+      .filter((valor) => typeof valor === 'string')
+      .join(' ');
+    const detalle = datos.detail || datos.message || porCampo || error.message || 'No se pudo completar la operación.';
     const bloqueos = (datos.bloqueos || []).map((b) => b.detalle).filter(Boolean);
     return [].concat(detalle, bloqueos).join(' ');
+  }
+
+  /** Pide un texto en un diálogo. Devuelve null si el usuario cancela o cierra el diálogo. */
+  async function pedirTexto(opciones) {
+    const respuesta = await w.Swal.fire(Object.assign({
+      input: 'textarea',
+      showCancelButton: true,
+      cancelButtonText: 'Cancelar',
+      reverseButtons: true,
+    }, opciones));
+    return respuesta.isConfirmed ? String(respuesta.value || '').trim() : null;
   }
 
   /**
@@ -136,11 +135,15 @@
       const bloqueos = (error.data && error.data.bloqueos) || [];
       const soloBanco = bloqueos.length && bloqueos.every((b) => String(b.tipo) === 'conciliacion_bancaria');
       if (!soloBanco) throw error;
-      const motivo = prompt(
-        bloqueos.map((b) => b.detalle).join(' ') +
-        '\n\nPara cerrar de todas formas escriba el motivo de la excepción (mínimo 10 caracteres):'
-      );
-      if (!motivo) return false;
+      const motivo = await pedirTexto({
+        title: 'Los bancos no cuadran',
+        text: bloqueos.map((b) => b.detalle).join(' '),
+        icon: 'warning',
+        inputLabel: 'Motivo para cerrar de todas formas (mínimo 10 caracteres)',
+        confirmButtonText: 'Cerrar con excepción',
+        inputValidator: (v) => (String(v || '').trim().length < 10 ? 'Explique el motivo (mínimo 10 caracteres).' : undefined),
+      });
+      if (motivo === null) return false;
       await w.PeriodoAPI.cerrar(id, Object.assign({}, data, { excepcion_conciliacion: motivo }));
       return true;
     }
@@ -213,10 +216,7 @@
     }
   }
 
-  /**
-   * Maneja el cierre de un periodo
-   * ⚠️ Error Boundary: Errores delegados a UIManager
-   */
+  /** Maneja el cierre de un periodo */
   async function handleCerrar(id) {
     if (!id) {
       console.error(MOD, 'ID de periodo requerido');
@@ -228,7 +228,13 @@
       return;
     }
 
-    const observaciones = prompt('Ingrese observaciones sobre el cierre del periodo (opcional):');
+    const observaciones = await pedirTexto({
+      title: 'Cerrar período',
+      text: 'Un período cerrado no admite asientos nuevos hasta que se reabra indicando el motivo.',
+      inputLabel: 'Observaciones del cierre (opcional)',
+      confirmButtonText: 'Cerrar período',
+    });
+    if (observaciones === null) return;
     const data = observaciones ? { observaciones: observaciones } : {};
 
     try {
@@ -244,31 +250,12 @@
         w.SintelFeedback.success('Periodo cerrado correctamente');
       }
     } catch (error) {
-      // ⚠️ Error Boundary: Delegar manejo de errores a UIManager
       console.error(MOD, 'Error cerrando periodo:', error);
-      if (error.data && w.SintelFeedback) {
-        w.SintelFeedback.error(textoDeError(error)); // dice qué impide cerrar
-        return;
-      }
-      
-      if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-        const errorDetail = {
-          xhr: {
-            status: error.status || 500,
-            responseText: typeof error === 'string' ? error : JSON.stringify(error)
-          }
-        };
-        w.UIManager.handleError(errorDetail, MOD, { errorContainerSelector: ERROR_CONTAINER_ID });
-      } else if (w.SintelFeedback) {
-        w.SintelFeedback.error('Error al cerrar el periodo. Por favor, intente nuevamente.');
-      }
+      w.SintelFeedback?.error(textoDeError(error)); // dice qué impide cerrar
     }
   }
 
-  /**
-   * Maneja la eliminación de un periodo
-   * ⚠️ Error Boundary: Errores delegados a UIManager
-   */
+  /** Maneja la eliminación de un periodo */
   async function handleDelete(id) {
     if (!id) {
       console.error(MOD, 'ID de periodo requerido');
@@ -295,18 +282,7 @@
     } catch (error) {
       // ⚠️ Error Boundary: Delegar manejo de errores a UIManager
       console.error(MOD, 'Error eliminando periodo:', error);
-      
-      if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-        const errorDetail = {
-          xhr: {
-            status: error.status || 500,
-            responseText: typeof error === 'string' ? error : JSON.stringify(error)
-          }
-        };
-        w.UIManager.handleError(errorDetail, MOD, { errorContainerSelector: ERROR_CONTAINER_ID });
-      } else if (w.SintelFeedback) {
-        w.SintelFeedback.error('Error al eliminar el periodo. Por favor, intente nuevamente.');
-      }
+      w.SintelFeedback?.error(textoDeError(error));
     }
   }
 

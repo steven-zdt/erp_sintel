@@ -86,11 +86,15 @@
       ? '<button type="button" class="btn btn-outline-success btn-aprobar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
         '" title="Aprobar: ya cuenta en los reportes" aria-label="Aprobar asiento"><i class="bi bi-check-circle"></i></button>'
       : '';
+    // Solo un borrador se edita; uno aprobado se corrige generandolo de nuevo o eliminandolo.
+    var editarBtn = row.estado === 'BORRADOR'
+      ? '<button type="button" class="btn btn-outline-secondary btn-editar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
+        '" title="Editar" aria-label="Editar asiento"><i class="bi bi-pencil"></i></button>'
+      : '';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-ver-asiento" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
-      '<button type="button" class="btn btn-outline-secondary btn-editar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
-      '" title="Editar" aria-label="Editar asiento"><i class="bi bi-pencil"></i></button>' +
+      editarBtn +
       aprobarBtn +
       '<button type="button" class="btn btn-outline-danger btn-eliminar-asiento solo-admin" data-uuid="' + escapeHtml(row.uuid) +
       '" title="Eliminar" aria-label="Eliminar asiento"><i class="bi bi-trash"></i></button>' +
@@ -133,7 +137,9 @@
 
   function htmxLoad(url, offcanvasId) {
     if (typeof htmx === 'undefined') return;
-    htmx.ajax('GET', url, { target: '#offcanvas-container-asiento', swap: 'innerHTML' })
+    // settle:0ms: si el panel se muestra antes de que HTMX acomode los atributos, el foco no entra
+    // y «Escape» no lo cierra a partir de la segunda apertura.
+    htmx.ajax('GET', url, { target: '#offcanvas-container-asiento', swap: 'innerHTML settle:0ms' })
       .then(() => showOffcanvas(offcanvasId));
   }
 

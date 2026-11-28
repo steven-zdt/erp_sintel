@@ -181,42 +181,8 @@
         w.SintelFeedback.success('Cuenta eliminada correctamente');
       }
     } catch (error) {
-      // ⚠️ Error Boundary: Delegar manejo de errores a ErrorHandler o UIManager
       console.error(MOD, 'Error eliminando cuenta:', error);
-      
-      // ⚠️ v2.60: Manejo estructurado de errores de DRF
-      if (error && typeof error === 'object' && 'status' in error && 'data' in error) {
-        // Construir un objeto XHR simulado para ErrorHandler.show()
-        if (w.ErrorHandler && typeof w.ErrorHandler.show === 'function') {
-          const mockXHR = {
-            status: error.status,
-            statusText: error.status === 422 ? 'Unprocessable Entity' : 'Error',
-            response: JSON.stringify(error.data),
-            responseText: JSON.stringify(error.data)
-          };
-          w.ErrorHandler.show(mockXHR);
-        } else if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-          const errorDetail = {
-            xhr: {
-              status: error.status,
-              responseText: JSON.stringify(error.data)
-            }
-          };
-          w.UIManager.handleError(errorDetail, MOD, { errorContainerSelector: ERROR_CONTAINER_ID });
-        } else if (w.SintelFeedback) {
-          w.SintelFeedback.error(error.data?.message || error.data?.detail || 'Error al eliminar la cuenta.');
-        }
-      } else if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-        const errorDetail = {
-          xhr: {
-            status: error.status || 500,
-            responseText: typeof error === 'string' ? error : JSON.stringify(error)
-          }
-        };
-        w.UIManager.handleError(errorDetail, MOD, { errorContainerSelector: ERROR_CONTAINER_ID });
-      } else if (w.SintelFeedback) {
-        w.SintelFeedback.error('Error al eliminar la cuenta. Por favor, intente nuevamente.');
-      }
+      w.UIManager?.handleError(error, MOD);
     }
   }
 

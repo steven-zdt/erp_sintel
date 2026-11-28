@@ -305,9 +305,12 @@
       numero: d.querySelector('#input-numero')?.value?.trim() || null,
       fecha: d.querySelector('#input-fecha')?.value || null,
       estado: d.querySelector('#select-estado')?.value || 'BORRADOR',
-      descripcion: d.querySelector('#input-descripcion')?.value?.trim() || '',
-      tipo_comprobante_id: d.querySelector('#select-tipo-comprobante')?.value || null
+      descripcion: d.querySelector('#input-descripcion')?.value?.trim() || ''
     };
+
+    // Sin la lista cargada no se sabe qué quiere el usuario: no enviarlo conserva el tipo guardado.
+    const selectTipo = form.querySelector('#select-tipo-comprobante');
+    if (selectTipo?.dataset.loaded === 'true') data.tipo_comprobante_id = selectTipo.value || null;
 
     // Recoleccionar movimientos
     const movimientos = [];
@@ -509,15 +512,13 @@
       }
     });
 
-    // El offcanvas de edicion se inyecta por HTMX DESPUES de que init() ya corrio
-    // (el guard impide re-ejecutar init), por lo que loadInitialMovimientos() del
-    // init no ve el #movimientos-data recien insertado. Repoblar en cada apertura
-    // del offcanvas de edicion garantiza que las lineas (y sus valores tributarios)
-    // se carguen siempre. loadInitialMovimientos limpia el tbody antes, es idempotente.
+    // Los paneles se inyectan por HTMX despues de init(): los tipos de comprobante y las
+    // lineas del asiento (con sus valores tributarios) se cargan en cada apertura.
+    // loadInitialMovimientos limpia el tbody antes, es idempotente.
     d.addEventListener('show.bs.offcanvas', (ev) => {
-      if (ev.target && ev.target.id === 'offcanvas-asiento-editar') {
-        loadInitialMovimientos();
-      }
+      const id = ev.target?.id;
+      if (id === 'offcanvas-asiento-crear' || id === 'offcanvas-asiento-editar') loadTiposComprobante();
+      if (id === 'offcanvas-asiento-editar') loadInitialMovimientos();
     });
   }
 
@@ -607,7 +608,6 @@
     d.body.dataset.asientoEditorInitialized = 'true';
 
     attachEditorListeners();
-    loadTiposComprobante();
     loadInitialMovimientos();
   }
 
@@ -627,6 +627,10 @@
         option.selected = String(tipo.id) === String(current);
         select.appendChild(option);
       });
+      // El tipo guardado puede estar inactivo: se conserva
+      if (current && !items.some(tipo => String(tipo.id) === String(current))) {
+        select.add(new Option('Tipo actual (inactivo)', current, true, true));
+      }
       select.dataset.loaded = 'true';
     } catch (err) {
       console.warn(MOD, 'No se pudieron cargar tipos de comprobante:', err);

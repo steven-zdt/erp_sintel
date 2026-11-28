@@ -51,7 +51,7 @@
 
     destroy: async function (uuid) {
       const res = await w.Sintel.Core.Http.request('DELETE', BASE + uuid + '/');
-      if (!res.ok) throw new Error('Error ' + res.status);
+      if (!res.ok) throw res; // conserva el motivo que envía el servidor
     },
 
     agregarLinea: async function (uuid, data) {

@@ -102,7 +102,9 @@
 
   function htmxLoad(url, offcanvasId) {
     if (typeof htmx === 'undefined') return;
-    htmx.ajax('GET', url, { target: '#offcanvas-container-cuentas', swap: 'innerHTML' })
+    // settle:0ms: si el panel se muestra antes de que HTMX acomode los atributos, el foco no entra
+    // y «Escape» no lo cierra a partir de la segunda apertura.
+    htmx.ajax('GET', url, { target: '#offcanvas-container-cuentas', swap: 'innerHTML settle:0ms' })
       .then(() => showOffcanvas(offcanvasId));
   }
 

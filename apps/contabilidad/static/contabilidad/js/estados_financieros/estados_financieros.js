@@ -151,7 +151,7 @@
         + '<td class="small">' + esc(s.requerido) + '</td>'
         + '<td><span class="badge ' + (s.estado === 'CARGADO' ? 'text-bg-success' : 'text-bg-warning') + '">' + esc(s.estado) + '</span></td>'
         + '<td class="small">' + archivos + '</td>'
-        + '<td><button type="button" class="btn btn-outline-primary btn-sm ctb-sop-subir" data-uuid="' + esc(s.uuid) + '">'
+        + '<td><button type="button" class="btn btn-outline-primary btn-sm ctb-sop-subir solo-escritura" data-uuid="' + esc(s.uuid) + '">'
         + '<i class="bi bi-upload me-1"></i>Subir</button></td></tr>';
     }).join('');
   }

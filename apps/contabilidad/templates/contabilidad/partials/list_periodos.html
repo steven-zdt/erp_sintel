@@ -10,7 +10,7 @@
   </div>
 
   <!-- Toolbar -- sin buscador propio: DataTables trae su buscador nativo -->
-  <div class="d-flex align-items-center gap-2 mb-3" id="toolbar-contabilidad-periodos">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="toolbar-contabilidad-periodos">
     <select id="filter-estado-periodo" class="form-select form-select-sm" style="width: auto;">
       <option value="">Todos los estados</option>
       <option value="ABIERTO">Abiertos</option>
@@ -30,7 +30,8 @@
               hx-get="/api/v1/contabilidad/periodos-contables/render-offcanvas/crear/"
               hx-target="#offcanvas-container-periodo"
               hx-swap="innerHTML"
-              hx-indicator="#spinner">
+              hx-indicator="#spinner"
+              hx-on::after-request="if(event.detail.successful){ window.Sintel?.Core?.mostrarOffcanvasSeguro('offcanvas-periodo-contable-crear'); }">
         <i class="bi bi-plus-lg me-1"></i>Nuevo período
       </button>
     </div>

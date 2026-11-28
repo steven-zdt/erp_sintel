@@ -89,7 +89,8 @@
         errorMessage = response.data.join(', ');
       } else if (typeof response.data === 'object') {
         // ⚠️ v2.60: Si data es un objeto de errores de validación (DRF), aplanarlo
-        const errorFields = Object.keys(response.data);
+        // detail_code es el código del error, no un campo que el usuario deba corregir
+        const errorFields = Object.keys(response.data).filter(field => field !== 'detail_code');
         const errorMessages = errorFields.map(field => {
           const fieldErrors = Array.isArray(response.data[field]) 
             ? response.data[field].join(', ')

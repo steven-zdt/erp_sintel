@@ -37,7 +37,7 @@
         <div class="col-md-4">
           <label class="form-label fw-bold">Fecha <span class="text-danger">*</span></label>
           <input type="date" class="form-control" id="input-fecha" required
-                 value="{% if asiento.fecha %}{{ asiento.fecha|date:'Y-m-d' }}{% endif %}">
+                 value="{{ asiento.fecha|default:'' }}">
         </div>
         
         <div class="col-md-4">
@@ -78,7 +78,7 @@
         {# Tabla de movimientos - Se gestiona dinámicamente vía JavaScript #}
         <div class="col-12">
           <div class="table-responsive" style="max-height: 400px;">
-            <table class="table table-sm table-bordered" id="table-movimientos">
+            <table class="table table-sm table-bordered" id="table-movimientos" style="min-width: 620px;">
               <thead class="table-light sticky-top">
                 <tr>
                   <th width="30">#</th>
@@ -225,6 +225,3 @@
 
 {# ⚠️ v2.61: Cargar datos de movimientos para el editor JS #}
 {{ asiento.movimientos|json_script:"movimientos-data" }}
-
-{# ⚠️ v2.61: Cargar módulo JS específico para editar #}
-<script src="{% static 'contabilidad/js/asiento/features/asiento_editor.js' %}"></script>

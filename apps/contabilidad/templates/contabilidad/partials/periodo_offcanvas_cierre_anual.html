@@ -58,13 +58,15 @@
         </table>
       </div>
 
-      {% if request.user.rol == "ADMIN" %}
+      {% if request.user.rol == "ADMIN" and puede_generar %}
+      {% if previa.bloqueos %}
       <div class="mb-2">
         <label class="form-label small fw-bold text-muted" for="ctb-anual-excepcion">
           Excepción de conciliación bancaria (solo si ese es el único pendiente; mínimo 10 caracteres)
         </label>
         <textarea class="form-control form-control-sm" id="ctb-anual-excepcion" rows="2"></textarea>
       </div>
+      {% endif %}
       <div class="alert alert-danger d-none py-2" id="ctb-anual-error" role="alert"></div>
       <button type="button" class="btn btn-primary btn-sm" id="ctb-anual-confirmar" data-anio="{{ previa.anio }}">
         Generar el cierre de {{ previa.anio }}

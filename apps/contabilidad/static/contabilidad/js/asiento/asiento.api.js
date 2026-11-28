@@ -102,8 +102,7 @@
       if (!id) throw new Error('ID de asiento requerido');
       const response = await w.Sintel.Core.Http.request('DELETE', `${API_BASE}${id}/`);
       if (!response.ok) {
-        const msg = response.data?.message || response.data?.detail || response.data?.error || `HTTP ${response.status}`;
-        throw new Error(msg);
+        throw response; // conserva el motivo que envía el servidor
       }
     },
 

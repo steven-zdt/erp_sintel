@@ -103,7 +103,7 @@
       
       const response = await w.Sintel.Core.Http.request('DELETE', `${API_BASE}${id}/`);
       if (!response.ok) {
-        throw new Error(`Error ${response.status}: ${response.statusText}`);
+        throw response; // conserva el motivo que envía el servidor
       }
     },
 

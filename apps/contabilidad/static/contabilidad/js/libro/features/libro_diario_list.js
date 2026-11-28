@@ -342,9 +342,11 @@
       ev.preventDefault();
       const uuid = btn.dataset.uuid;
       if (!uuid || typeof htmx === 'undefined') return;
+      // settle:0ms: si el panel se muestra antes de que HTMX acomode los atributos, el foco no entra
+      // y «Escape» no lo cierra a partir de la segunda apertura.
       htmx.ajax('GET', `${ASIENTOS_API_URL}${uuid}/render-offcanvas/detalle/`, {
         target: '#offcanvas-container-libro-diario',
-        swap: 'innerHTML',
+        swap: 'innerHTML settle:0ms',
       }).then(function () {
         const offcanvasEl = d.getElementById('offcanvas-asiento-detalle');
         if (offcanvasEl) {

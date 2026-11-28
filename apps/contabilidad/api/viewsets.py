@@ -345,7 +345,7 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
             cuenta = get_cuenta_by_identifier(cuenta_identifier)
             serializer = self.get_serializer(cuenta)
             return Response(
-                {"cuenta": serializer.data},
+                {"cuenta": serializer.data, "padre": cuenta.cuenta_padre},
                 template_name="contabilidad/partials/cuenta_offcanvas_detalle.html",
             )
         except Exception as e:
@@ -960,8 +960,12 @@ class AsientoContableViewSet(
             asiento = get_asiento_by_identifier(uuid)
 
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
+            # Los totales viajan como texto: la plantilla no puede restarlos.
+            diferencia = abs(
+                (asiento.total_debe or Decimal("0")) - (asiento.total_haber or Decimal("0"))
+            )
             return Response(
-                {"asiento": serializer.data},
+                {"asiento": serializer.data, "diferencia": diferencia},
                 template_name="contabilidad/partials/asiento_offcanvas_detalle.html",
             )
         except Exception as e:
@@ -1341,8 +1345,13 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
                 data={"anio": request.query_params.get("anio") or timezone.localdate().year - 1}
             )
             entrada.is_valid(raise_exception=True)
+            previa = CierreAnualService.vista_previa(entrada.validated_data["anio"])
             return Response(
-                {"previa": CierreAnualService.vista_previa(entrada.validated_data["anio"])},
+                {
+                    "previa": previa,
+                    # Solo se ofrece generar si lo que falta admite una excepcion justificada.
+                    "puede_generar": all(b.get("autorizable") for b in previa["bloqueos"]),
+                },
                 template_name="contabilidad/partials/periodo_offcanvas_cierre_anual.html",
             )
         except Exception as e:

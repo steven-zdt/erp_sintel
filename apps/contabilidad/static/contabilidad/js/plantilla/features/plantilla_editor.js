@@ -185,7 +185,7 @@
       reloadList();
     } catch (err) {
       console.error(MOD, err);
-      showError('No se pudo eliminar la plantilla.');
+      showApiError(err, 'No se pudo eliminar la plantilla.');
     }
   }
 
