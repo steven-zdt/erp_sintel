@@ -243,6 +243,28 @@ class TestEliminarAsiento:
 
 @pytest.mark.django_db
 class TestPeriodoCierre:
+    NUEVO = {"periodo": "2098-01", "fecha_inicio": "2098-01-01", "fecha_fin": "2098-01-31"}
+
+    def test_no_se_crea_un_periodo_ya_cerrado(self, api_admin, db):
+        resp = api_admin.post(PERIODOS, {**self.NUEVO, "estado": "CERRADO"}, format="json")
+
+        assert resp.status_code == 422, resp.content
+        assert not PeriodoContable.objects.exists()
+
+    def test_al_crear_no_se_escriben_los_campos_del_cierre(self, api_admin, db):
+        resp = api_admin.post(
+            PERIODOS, {**self.NUEVO, "fecha_cierre": "2098-02-01T00:00:00Z"}, format="json"
+        )
+
+        assert resp.status_code == 201, resp.content
+        periodo = PeriodoContable.objects.get()
+        assert (periodo.estado, periodo.fecha_cierre) == ("ABIERTO", None)
+
+    def test_se_crea_tambien_enviando_un_formulario(self, api_admin, db):
+        resp = api_admin.post(PERIODOS, self.NUEVO, format="multipart")
+
+        assert resp.status_code == 201, resp.content
+
     def test_patch_cerrado_cierra_con_checklist_y_registra_quien(
         self, api_admin, usuario_admin, periodo, despues_del_periodo
     ):

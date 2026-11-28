@@ -37,7 +37,7 @@
           <label class="form-label fw-bold">Estado</label>
           <select class="form-select" id="select-estado" name="estado">
             <option value="ABIERTO" {% if not periodo or periodo.estado == 'ABIERTO' %}selected{% endif %}>Abierto</option>
-            <option value="CERRADO" {% if periodo and periodo.estado == 'CERRADO' %}selected{% endif %}>Cerrado</option>
+            {% if periodo %}<option value="CERRADO" {% if periodo.estado == 'CERRADO' %}selected{% endif %}>Cerrado</option>{% endif %}
           </select>
         </div>
         

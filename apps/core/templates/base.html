@@ -29,7 +29,11 @@
     
     <!-- CSRF Token para JavaScript -->
     <meta name="csrf-token" content="{{ csrf_token }}">
-    
+
+    {# HTMX acomoda lo cargado de inmediato: los paneles se muestran enseguida y, con la espera de 20 ms que #}
+    {# trae por defecto, desde la segunda apertura el foco no entraba y «Escape» no los cerraba. #}
+    <meta name="htmx-config" content='{"defaultSettleDelay":0}'>
+
     {% block extra_head %}{% endblock %}
     
     <!-- Include de assets comunes (opcional) -->

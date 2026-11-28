@@ -173,7 +173,8 @@
             } else if (typeof obj === 'object' && obj !== null) {
               // Si es un objeto, procesar cada propiedad
               for (const key in obj) {
-                if (obj.hasOwnProperty(key)) {
+                // detail_code es el código del error, no un campo que el usuario deba corregir
+                if (obj.hasOwnProperty(key) && key !== 'detail_code') {
                   const value = obj[key];
                   const newPrefix = prefix ? `${prefix}.${key}` : (CLAVES_GENERALES.includes(key) ? '' : key);
                   

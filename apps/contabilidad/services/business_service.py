@@ -789,9 +789,21 @@ class ContabilidadBusinessService:
 
     @transaction.atomic
     def crear_periodo(self, payload: dict[str, Any]) -> dict[str, Any]:
-        """Crea un periodo validando solapamientos."""
+        """Crea un periodo ABIERTO validando solapamientos.
+
+        Cerrar solo se hace con `cerrar_periodo` (checklist previo y bitacora): un periodo no nace cerrado,
+        y los campos del cierre no se escriben al crearlo.
+        """
+        payload = {k: v for k, v in payload.items() if k in self.CAMPOS_PERIODO_EDITABLES}
         periodo_val = payload.get("periodo")
         from apps.contabilidad.models import PeriodoContable
+
+        if payload.get("estado") == "CERRADO":
+            raise ValidationError(
+                {
+                    "estado": "Un periodo se crea abierto: se cierra despues, con los controles de cierre."
+                }
+            )
 
         if PeriodoContable.objects.filter(periodo=periodo_val).exists():
             raise ValidationError({"periodo": f"El periodo {periodo_val} ya existe."})

@@ -34,6 +34,27 @@ def test_la_siembra_deja_los_16_soportes_pendientes():
     )
 
 
+def test_los_textos_desfasados_se_actualizan_sin_pisar_lo_editado():
+    from importlib import import_module
+
+    from django.apps import apps as django_apps
+
+    siembra = import_module("apps.contabilidad.migrations.0007_sembrar_soportes_contables")
+    cambio = import_module("apps.contabilidad.migrations.0013_actualizar_textos_soportes")
+    SoporteContable.objects.filter(codigo__in=["SOP-10", "SOP-16"]).delete()
+    siembra.sembrar(django_apps, None)
+    SoporteContable.objects.filter(codigo="SOP-16").update(ajuste="Texto editado a mano")
+
+    cambio.actualizar(django_apps, None)
+
+    pila = SoporteContable.objects.get(codigo="SOP-10")
+    assert pila.ajuste == cambio.VIGENTE["SOP-10"]["ajuste"] and pila.valor is None
+    assert SoporteContable.objects.get(codigo="SOP-16").ajuste == "Texto editado a mano"
+    cambio.restaurar(django_apps, None)
+    pila.refresh_from_db()
+    assert pila.ajuste == cambio.SEMBRADO["SOP-10"]["ajuste"]
+
+
 def test_subir_y_descargar_un_soporte(api_admin, api_visor, soporte):
     lista = api_admin.get(BASE).json()
     fila = next(s for s in lista if s["codigo"] == "SOP-T1")
