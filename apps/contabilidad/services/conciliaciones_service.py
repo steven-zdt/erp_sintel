@@ -75,7 +75,7 @@ def conciliaciones(corte: date) -> dict:
     return {"corte": corte, "partidas": partidas}
 
 
-def _partida(clave, nombre, cuentas, libro, modulo, nota="", detalle=()) -> dict:
+def _partida(clave, nombre, cuentas, libro, modulo, nota="", detalle=(), sugerencias=()) -> dict:
     diferencia = None if modulo is None else libro - modulo
     return {
         "clave": clave,
@@ -87,6 +87,7 @@ def _partida(clave, nombre, cuentas, libro, modulo, nota="", detalle=()) -> dict
         "cuadra": None if diferencia is None else not diferencia,
         "nota": nota,
         "detalle": list(detalle),
+        "sugerencias": list(sugerencias),
     }
 
 
@@ -96,6 +97,7 @@ def _bancos(corte: date) -> dict:
     libro = periodo_service.saldo_bancos(corte)
     extractos = None
     detalle: list = []
+    sugerencias: list = []
     if (corte + timedelta(days=1)).month == corte.month:
         nota = "Solo se compara al último día de un mes."
     else:
@@ -109,7 +111,7 @@ def _bancos(corte: date) -> dict:
             asientos = conciliacion_bancaria.asientos_de_banco(
                 _movimientos(periodo_service.CUENTAS_BANCARIAS, corte)
             )
-            detalle = conciliacion_bancaria.partidas(corte, asientos)
+            detalle, sugerencias = conciliacion_bancaria.partidas(corte, asientos)
             if detalle:
                 nota = f"{nota} {NOTA_PARTIDAS}".strip()
     return _partida(
@@ -120,6 +122,7 @@ def _bancos(corte: date) -> dict:
         extractos,
         nota,
         detalle,
+        sugerencias,
     )
 
 

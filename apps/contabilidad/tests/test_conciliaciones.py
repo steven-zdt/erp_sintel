@@ -411,3 +411,41 @@ def test_los_movimientos_pequenos_se_suman_y_la_cuenta_sin_extracto_se_nombra():
     agrupada = next(n for n in partidas if "2 movimientos de menos de 1,000" in n)
     assert partidas[agrupada] == -12
     assert partidas["Falta el extracto de 03/2026: Cuenta 2"] == 800
+
+
+def _sugerencias(corte=CORTE):
+    _partidas_banco(corte)
+    return _partida(corte, "bancos")["sugerencias"]
+
+
+def test_sugiere_la_pareja_del_mismo_valor_sin_conciliarla():
+    _extracto("0", "-5000", [(20, "TRANSFERENCIA", "-5000")])
+    _banco(date(2026, 3, 8), D("-4999.60"), "Pago registrado antes")
+
+    (pareja,) = _sugerencias()
+
+    assert (pareja["dias"], pareja["alternativas"]) == (12, 0)
+    assert (pareja["libro"], pareja["extracto"]) == (D("-4999.60"), -5000)
+    assert pareja["descripcion_extracto"] == "TRANSFERENCIA"
+    assert len(_partidas_banco()) == 2
+
+
+def test_entre_varias_opciones_sugiere_la_mas_cercana_y_lo_dice():
+    _extracto("0", "-3000", [(20, "TRANSFERENCIA", "-3000")])
+    _banco(date(2026, 3, 2), -3000, "Lejano")
+    _banco(date(2026, 3, 18), -3000, "Cercano")
+
+    (pareja,) = _sugerencias()
+
+    assert (pareja["descripcion_libro"], pareja["alternativas"]) == ("Cercano", 1)
+
+
+def test_no_sugiere_valores_lejanos_de_signo_contrario_ni_menores():
+    _extracto("0", "0", [(2, "VIEJO", "-7000")], mes=2)
+    _extracto("0", "0", [(5, "ENTRADA", "8000"), (6, "OTRO VALOR", "-9002"), (7, "CHICO", "-500")])
+    _banco(date(2026, 3, 20), -7000, "A mas de un mes")
+    _banco(date(2026, 3, 5), -8000, "Signo contrario")
+    _banco(date(2026, 3, 6), -9000, "Dos pesos de diferencia")
+    _banco(date(2026, 3, 8), -500, "Menor")
+
+    assert _sugerencias() == []

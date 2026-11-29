@@ -4,12 +4,14 @@ Partidas que componen la diferencia entre el libro y los extractos (plan post-au
 Cada asiento de bancos y cada movimiento de extracto aparece una sola vez, de modo que las partidas siempre suman la
 diferencia total. Un asiento y un movimiento se emparejan solo por un dato registrado (el origen del asiento, la
 aplicacion hecha en Bancos o la referencia TX del asiento) o por tener la misma fecha y el mismo valor.
+
+Las parejas sugeridas (mismo valor, fechas cercanas) son una ayuda para revisar: no emparejan ni quitan partidas.
 """
 
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -22,6 +24,8 @@ from apps.core.corte_saldos import fecha_corte_saldos_iniciales
 CERO = Decimal("0.00")
 # Los movimientos sin asiento por debajo de este valor (intereses diarios) se listan sumados: es solo presentacion.
 MOVIMIENTO_MENOR = Decimal("1000.00")
+# Distancia maxima entre el asiento y el movimiento de una pareja sugerida.
+DIAS_SUGERENCIA = 31
 # Referencia que dejan los asientos registrados a partir de un movimiento sin documento: "TX-<id> ...".
 REFERENCIA_TX = re.compile(r"^TX-(\d+)\b")
 APLICACIONES_VENTA = ("FACTURA_VENTA", "CARTERA")
@@ -33,9 +37,9 @@ PAGOS = (
 )
 
 
-def partidas(corte: date, asientos: list[dict]) -> list[dict]:
+def partidas(corte: date, asientos: list[dict]) -> tuple[list[dict], list[dict]]:
     """
-    Detalle de la diferencia de bancos al `corte` (fin de mes).
+    Detalle de la diferencia de bancos al `corte` (fin de mes) y parejas sugeridas entre lo que quedo sin emparejar.
 
     `asientos` son los de cuentas bancarias hasta el corte, uno por asiento: id, numero, fecha, descripcion, app,
     modelo, documento y valor (debe menos haber).
@@ -51,7 +55,7 @@ def partidas(corte: date, asientos: list[dict]) -> list[dict]:
         if historia < date(e.anio, e.mes, 1) <= corte
     ]
     if not extractos:
-        return []
+        return [], []
     inicio = date(extractos[0].anio, extractos[0].mes, 1)
     movimientos = {
         t["id"]: t
@@ -63,9 +67,10 @@ def partidas(corte: date, asientos: list[dict]) -> list[dict]:
 
     resultado = _anteriores(inicio, extractos)
     resultado += _sin_cuadrar(corte, extractos, movimientos.values())
-    resultado += _emparejar(del_periodo, movimientos)
+    sin_emparejar, solo_libro, solo_extracto = _emparejar(del_periodo, movimientos)
+    resultado += sin_emparejar
     resultado.sort(key=lambda d: (-abs(d["diferencia"]), d["referencia"], d["nombre"]))
-    return resultado
+    return resultado, _sugerir(solo_libro, solo_extracto)
 
 
 def _linea(referencia: str, nombre: str, libro: Decimal, extracto: Decimal) -> dict:
@@ -208,9 +213,10 @@ def _grupos(enlaces: list[tuple[int, int]]) -> list[tuple[set, set]]:
     return list(grupos.values())
 
 
-def _emparejar(asientos: dict, movimientos: dict) -> list[dict]:
-    """Lo que no queda emparejado entre el libro y los extractos."""
+def _emparejar(asientos: dict, movimientos: dict) -> tuple[list[dict], list[dict], list[dict]]:
+    """Partidas sin emparejar y, de ellas, los asientos y los movimientos que quedaron solos."""
     resultado = []
+    solo_libro = []
     usados_a: set = set()
     usados_t: set = set()
     for del_grupo_a, del_grupo_t in _grupos(_enlaces(asientos, movimientos)):
@@ -239,6 +245,7 @@ def _emparejar(asientos: dict, movimientos: dict) -> list[dict]:
         if iguales:
             iguales.pop()
             continue
+        solo_libro.append(asiento)
         resultado.append(
             _linea(
                 f"{asiento['fecha'].isoformat()} {asiento['numero']}",
@@ -248,6 +255,7 @@ def _emparejar(asientos: dict, movimientos: dict) -> list[dict]:
             )
         )
     sueltos = [m for iguales in libres.values() for m in iguales]
+    solo_extracto = list(sueltos)
     menores = [m for m in sueltos if abs(m["valor"]) < MOVIMIENTO_MENOR]
     if len(menores) > 1:
         sueltos = [m for m in sueltos if abs(m["valor"]) >= MOVIMIENTO_MENOR]
@@ -267,6 +275,54 @@ def _emparejar(asientos: dict, movimientos: dict) -> list[dict]:
                 movimiento["valor"],
             )
         )
+    return resultado, solo_libro, solo_extracto
+
+
+def _sugerir(asientos: list[dict], movimientos: list[dict]) -> list[dict]:
+    """
+    Parejas de un asiento y un movimiento sueltos con el mismo valor (hasta la tolerancia) y fechas cercanas.
+
+    Cada uno aparece en una sola pareja, la mas cercana; `alternativas` cuenta las otras que tambien eran posibles.
+    """
+    tolerancia = periodo_service.TOLERANCIA_CONCILIACION
+    por_valor: dict = defaultdict(list)
+    for movimiento in movimientos:
+        if abs(movimiento["valor"]) >= MOVIMIENTO_MENOR:
+            por_valor[int(movimiento["valor"])].append(movimiento)
+
+    candidatas = []
+    for a in asientos:
+        entero = int(a["valor"])
+        for t in (t for v in (entero - 1, entero, entero + 1) for t in por_valor.get(v, ())):
+            dias = abs((t["fecha"] - a["fecha"]).days)
+            distancia = abs(a["valor"] - t["valor"])
+            if dias <= DIAS_SUGERENCIA and distancia <= tolerancia and a["valor"] * t["valor"] > 0:
+                candidatas.append((dias, distancia, a["fecha"], a["id"], t["id"], a, t))
+
+    de_asiento = Counter(c[3] for c in candidatas)
+    de_movimiento = Counter(c[4] for c in candidatas)
+    usados_a: set = set()
+    usados_t: set = set()
+    resultado = []
+    for dias, _, _, asiento_id, movimiento_id, a, t in sorted(candidatas, key=lambda c: c[:5]):
+        if asiento_id in usados_a or movimiento_id in usados_t:
+            continue
+        usados_a.add(asiento_id)
+        usados_t.add(movimiento_id)
+        resultado.append(
+            {
+                "asiento": a["numero"],
+                "fecha_libro": a["fecha"],
+                "descripcion_libro": a["descripcion"],
+                "libro": a["valor"],
+                "fecha_extracto": t["fecha"],
+                "descripcion_extracto": t["descripcion"],
+                "extracto": t["valor"],
+                "dias": dias,
+                "alternativas": de_asiento[asiento_id] + de_movimiento[movimiento_id] - 2,
+            }
+        )
+    resultado.sort(key=lambda s: (s["alternativas"] > 0, s["dias"], -abs(s["libro"]), s["asiento"]))
     return resultado
 
 

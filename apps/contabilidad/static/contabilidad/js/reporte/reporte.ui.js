@@ -204,6 +204,24 @@
             const resumen = tabla('<th>Concepto</th>' + columnas + '<th>Estado</th>', data.partidas.map((p) =>
                 `<tr><td>${escapeHtml(p.nombre)}<div class="small text-muted">Cuentas ${escapeHtml(p.cuentas)}</div></td>`
                 + celda(p.libro) + celda(p.modulo) + celda(p.diferencia) + `<td>${sello(p)}</td></tr>`).join(''));
+            const lado = (fecha, texto) => `<td><div class="text-nowrap">${escapeHtml(fecha)}</div>`
+                + `<div class="small text-muted">${escapeHtml(texto)}</div></td>`;
+            const sugeridas = (p) => {
+                if (!p.sugerencias?.length) return '';
+                const filas = p.sugerencias.map((s) => '<tr>'
+                    + lado(`${s.fecha_libro} ${s.asiento}`, s.descripcion_libro)
+                    + lado(s.fecha_extracto, s.descripcion_extracto) + celda(s.libro) + celda(s.extracto)
+                    + `<td class="text-end">${Number(s.dias)}</td>`
+                    + `<td class="text-end">${s.alternativas ? Number(s.alternativas) : 'Ninguna'}</td></tr>`).join('');
+                return '<details class="border-top px-3 py-2" data-sugerencias><summary class="fw-semibold small">'
+                    + `${escapeHtml(p.nombre)} · ${p.sugerencias.length} pareja(s) sugerida(s) para revisar</summary>`
+                    + '<p class="small text-muted my-2">No están conciliadas y siguen contadas en las partidas. Tienen el '
+                    + 'mismo valor (hasta $1) y fechas cercanas; confirma cada una contra su soporte.</p>'
+                    + tabla('<th>En el libro</th><th>En el extracto</th><th class="text-end">Libro</th>'
+                        + '<th class="text-end">Extracto</th><th class="text-end">Días</th>'
+                        + '<th class="text-end">Otras opciones</th>', filas)
+                    + '</details>';
+            };
             const detalle = data.partidas.filter((p) => p.nota || p.detalle.length).map((p) => {
                 const filas = p.detalle.map((d) => `<tr><td class="text-nowrap">${escapeHtml(d.referencia || '—')}</td>`
                     + `<td>${escapeHtml(d.nombre)}</td>` + celda(d.libro) + celda(d.modulo) + celda(d.diferencia)
@@ -218,7 +236,7 @@
                 return `<details class="border-top px-3 py-2"><summary class="fw-semibold small">${titulo}</summary>`
                     + (p.nota ? `<p class="small text-muted my-2">${escapeHtml(p.nota)}</p>` : '')
                     + (filas ? tabla(encabezado, filas) : '')
-                    + '</details>';
+                    + '</details>' + sugeridas(p);
             }).join('');
             contenedor.innerHTML = resumen + detalle;
         },
@@ -242,6 +260,14 @@
                 p.detalle.forEach((d) => lineas.push([texto(p.nombre), texto(d.referencia), texto(d.nombre),
                     numero(d.libro), numero(d.modulo), numero(d.diferencia)].join(';')));
             });
+            const parejas = data.partidas.flatMap((p) => p.sugerencias || []);
+            if (parejas.length) {
+                lineas.push('', ['Parejas sugeridas (no conciliadas)', 'Asiento', 'Fecha libro', 'Descripción libro',
+                    'Libro', 'Fecha extracto', 'Descripción extracto', 'Extracto', 'Días', 'Otras opciones'].join(';'));
+                parejas.forEach((s) => lineas.push(['', texto(s.asiento), texto(s.fecha_libro),
+                    texto(s.descripcion_libro), numero(s.libro), texto(s.fecha_extracto),
+                    texto(s.descripcion_extracto), numero(s.extracto), s.dias, s.alternativas].join(';')));
+            }
             const enlace = document.createElement('a');
             enlace.href = URL.createObjectURL(new Blob(['\ufeff' + lineas.join('\r\n')], { type: 'text/csv' }));
             enlace.download = `conciliaciones_${data.corte}.csv`;
