@@ -1,6 +1,7 @@
 """Flujo web de la Fase 1: login por sesion, workspace, logout y reset de contrasena."""
 
 import re
+from collections import Counter
 
 import pytest
 from django.core import mail
@@ -96,3 +97,16 @@ def test_paginas_error_renderizan(client, usuario_admin):
     client.force_login(usuario_admin)
     resp = client.get("/no-existe/")
     assert resp.status_code == 404
+
+
+def test_workspace_carga_una_sola_vez_los_scripts_de_pantalla(client, usuario_admin, empresa):
+    """Un script de pantalla cargado dos veces registra dos veces sus clics (doble consulta o doble guardado)."""
+    client.force_login(usuario_admin)
+    html = client.get("/").content.decode()
+
+    rutas = re.findall(r'<script[^>]+src="([^"]+)"', html)
+    de_pantalla = [r for r in rutas if "/features/" in r or r.endswith(".ui.js")]
+
+    assert any(r.endswith("reporte.ui.js") for r in de_pantalla)
+    assert any(r.endswith("proyectos_editor.js") for r in de_pantalla)
+    assert sorted(r for r, veces in Counter(de_pantalla).items() if veces > 1) == []

@@ -383,7 +383,7 @@ pero ninguna pagina lo usaba todavia.
   {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_cuentas.html' %}{% endif %}
   {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_asientos.html' %}{% endif %}
   {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_periodos.html' %}{% endif %}
-  {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_reportes.html' %}{% endif %}
+  {# Los scripts de Reportes los carga contabilidad/reporte_page.html: cargarlos otra vez duplicaba cada clic. #}
   {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_retenciones.html' %}{% endif %}
   {% if "contabilidad" in modulos %}{% include 'contabilidad/partials/assets_plantillas.html' %}{% endif %}
   {% if "inventario" in modulos %}{% include 'inventario/assets_inventario.html' %}{% endif %}

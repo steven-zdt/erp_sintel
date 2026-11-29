@@ -25,11 +25,8 @@
 <script src="{% static 'inventario/js/features/inventario_movimiento_facturas.js' %}"></script>
 <script src="{% static 'inventario/js/inventario.plantillas.js' %}"></script>
 
-{# Dependencias de Proyectos para integración con Timeline (v3.9.7) -- solo si la app esta migrada #}
-{% if "proyectos" in modulos %}
-<script src="{% static 'proyectos/js/proyectos.api.js' %}"></script>
-<script src="{% static 'proyectos/js/features/proyectos_editor.js' %}"></script>
-{% endif %}
+{# La integracion con Proyectos usa sus scripts, que carga proyectos/assets_proyectos.html: repetirlos aqui #}
+{# duplicaba cada «Continuar» del editor de proyectos. #}
 
 {# Reinicialización HTMX para Offcanvas #}
 <script>
