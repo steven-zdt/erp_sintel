@@ -86,6 +86,52 @@ class TestAsientos:
         assert 'value="2026-01-15"' in html
 
 
+class TestOrigenDelAsiento:
+    def _detalle(self, admin, asiento, **origen):
+        AsientoContable.objects.filter(pk=asiento.pk).update(**origen)
+        return _html(admin, f"{ASIENTOS}{asiento.uuid}/render-offcanvas/detalle/")
+
+    def test_dice_de_que_documento_viene(self, semillas, admin):
+        cuenta = CuentaContable.objects.get(codigo="111005")
+        html = self._detalle(
+            admin,
+            _borrador(),
+            documento_origen_app="contabilidad",
+            documento_origen_modelo="CuentaContable",
+            documento_origen_id=cuenta.pk,
+        )
+
+        assert "Documento de origen" in html
+        assert f"{CuentaContable._meta.verbose_name}: {cuenta}" in html
+
+    def test_avisa_si_el_documento_ya_no_existe(self, semillas, admin):
+        html = self._detalle(
+            admin,
+            _borrador(),
+            documento_origen_app="facturas",
+            documento_origen_modelo="Factura",
+            documento_origen_id=987654,
+        )
+
+        assert "987654: ya no existe" in html
+
+    def test_un_origen_que_no_es_un_documento_guardado_no_falla(self, semillas, admin):
+        html = self._detalle(
+            admin,
+            _borrador(),
+            documento_origen_app="contabilidad",
+            documento_origen_modelo="CierreAnual",
+            documento_origen_id=2026,
+        )
+
+        assert "CierreAnual 2026" in html
+
+    def test_un_asiento_manual_no_muestra_origen(self, semillas, admin):
+        html = _html(admin, f"{ASIENTOS}{_borrador().uuid}/render-offcanvas/detalle/")
+
+        assert "Documento de origen" not in html
+
+
 class TestCuentas:
     def test_editar_y_ver_conservan_la_cuenta_padre(self, semillas, admin):
         padre = CuentaContable.objects.get(codigo="1105")

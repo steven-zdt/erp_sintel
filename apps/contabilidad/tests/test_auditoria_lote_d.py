@@ -487,6 +487,23 @@ class TestPantalla:
         assert "ctb-aprobar-confirmar" not in html
         assert "Sin resolver" in html and "FC-1" in html
 
+    def test_los_pagos_de_otro_mes_se_pueden_ver_solos(self, usuario_admin, conciliado):
+        _pago(dt.date(2026, 11, 6), ENERO, conciliado)
+        _pago(dt.date(2026, 1, 20), ENERO, conciliado, factura="FC-2")
+
+        html = self._html(usuario_admin)
+
+        assert "Ver solo los de otro mes (1)" in html
+        assert "#ctb-solo-otro-mes:checked) tbody tr:not(.table-warning)" in html
+
+    def test_sin_pagos_de_otro_mes_no_hay_filtro(self, usuario_admin, conciliado):
+        _pago(dt.date(2026, 1, 20), ENERO, conciliado)
+
+        html = self._html(usuario_admin)
+
+        assert "Pagos con fecha distinta" in html
+        assert "ctb-solo-otro-mes" not in html
+
     def test_aprobado_ofrece_anular(self, api_admin, usuario_admin, conciliado):
         _aprobar(api_admin)
 

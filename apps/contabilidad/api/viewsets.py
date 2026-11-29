@@ -1429,6 +1429,7 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
                 reapertura = periodo_service.vista_reapertura(periodo)
             informe = informe_service.naturaleza(periodo.fecha_fin)
             informe["pagos"] = informe_service.pagos_con_fecha_distinta(periodo.fecha_fin)
+            informe["pagos_otro_mes"] = sum(p["cruza_mes"] for p in informe["pagos"])
             puede_aprobar = (
                 periodo.estado == "CERRADO"
                 and informe["aprobacion"] != informe_service.VIGENTE

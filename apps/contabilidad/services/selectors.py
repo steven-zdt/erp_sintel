@@ -11,6 +11,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from django.apps import apps as django_apps
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Exists, Max, OuterRef, Q, Sum
 
@@ -519,6 +520,27 @@ def _get_por_uuid(qs, modelo, identifier: Any):
 
 def get_asiento_by_identifier(identifier: Any) -> AsientoContable:
     return _get_por_uuid(AsientoContableSelector.get_qs_detail(), AsientoContable, identifier)
+
+
+def descripcion_documento_origen(asiento) -> str | None:
+    """El documento del que viene el asiento, en palabras, para llegar al origen del dato."""
+    app, modelo, pk = (
+        asiento.documento_origen_app,
+        asiento.documento_origen_modelo,
+        asiento.documento_origen_id,
+    )
+    if not (app and modelo and pk):
+        return None
+    try:
+        clase = django_apps.get_model(app, modelo)
+    except LookupError:
+        # Origenes que no son un documento guardado (cierre anual).
+        return f"{modelo} {pk}"
+    nombre = str(clase._meta.verbose_name)
+    documento = clase.objects.filter(pk=pk).first()
+    if documento is None:
+        return f"{nombre} n.º {pk}: ya no existe"
+    return f"{nombre}: {documento}"
 
 
 def get_cuenta_by_identifier(identifier: Any) -> CuentaContable:

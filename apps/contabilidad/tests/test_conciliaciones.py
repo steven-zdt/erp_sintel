@@ -449,3 +449,30 @@ def test_no_sugiere_valores_lejanos_de_signo_contrario_ni_menores():
     _banco(date(2026, 3, 8), -500, "Menor")
 
     assert _sugerencias() == []
+
+
+def test_cada_partida_con_asiento_lleva_como_abrirlo():
+    _extracto("0", "-290", [(5, "CUOTA", "-290")])
+    _banco(date(2026, 3, 9), -4000, "Pago que el banco no muestra")
+
+    partida = _partida(CORTE, "bancos")
+
+    asiento = AsientoContable.objects.get(descripcion="Pago que el banco no muestra")
+    uuids = {d["nombre"].split(":")[0]: d["asiento_uuid"] for d in partida["detalle"]}
+    assert uuids["En el libro y sin movimiento en el extracto"] == str(asiento.uuid)
+    assert uuids["En el extracto y sin asiento"] is None
+
+
+def test_las_relacionadas_y_las_parejas_sugeridas_tambien_llevan_el_asiento():
+    uno, _ = _extracto("0", "-3700", [(4, "SALIDA UNO", "-2000"), (6, "SALIDA DOS", "-1700")])
+    _banco(date(2026, 3, 4), -1500, f"TX-{uno.id} parte pagada")
+    _banco(date(2026, 3, 20), -1700, "Registrado otro dia")
+
+    partida = _partida(CORTE, "bancos")
+
+    enlazada = next(d for d in partida["detalle"] if d["nombre"].startswith("Relacionados"))
+    parte = AsientoContable.objects.get(descripcion=f"TX-{uno.id} parte pagada")
+    assert enlazada["asiento_uuid"] == str(parte.uuid)
+    (pareja,) = _partida(CORTE, "bancos")["sugerencias"]
+    otro = AsientoContable.objects.get(descripcion="Registrado otro dia")
+    assert pareja["asiento_uuid"] == str(otro.uuid)

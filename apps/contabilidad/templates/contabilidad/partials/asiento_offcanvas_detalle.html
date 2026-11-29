@@ -181,6 +181,12 @@
       {% endif %}
       
       <div class="col-12 mt-3"><h6 class="text-primary border-bottom pb-2 small fw-bold">Trazabilidad</h6></div>
+      {% if asiento.documento_origen %}
+      <div class="col-12">
+        <label class="form-label small fw-bold text-muted">Documento de origen</label>
+        <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.documento_origen }}</div>
+      </div>
+      {% endif %}
       <div class="col-md-6">
         <label class="form-label small fw-bold text-muted">Creado por</label>
         <div class="form-control-plaintext bg-light p-2 rounded">{{ asiento.creado_por_nombre|default:'Sin registro (integración automática o histórico)' }}</div>

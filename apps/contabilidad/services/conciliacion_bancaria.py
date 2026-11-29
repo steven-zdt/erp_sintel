@@ -41,8 +41,8 @@ def partidas(corte: date, asientos: list[dict]) -> tuple[list[dict], list[dict]]
     """
     Detalle de la diferencia de bancos al `corte` (fin de mes) y parejas sugeridas entre lo que quedo sin emparejar.
 
-    `asientos` son los de cuentas bancarias hasta el corte, uno por asiento: id, numero, fecha, descripcion, app,
-    modelo, documento y valor (debe menos haber).
+    `asientos` son los de cuentas bancarias hasta el corte, uno por asiento: id, uuid, numero, fecha, descripcion,
+    app, modelo, documento y valor (debe menos haber). Las lineas con un asiento llevan su uuid para abrirlo.
     """
     from apps.bancos.models import ExtractoBancario, TransaccionBancaria
 
@@ -73,8 +73,11 @@ def partidas(corte: date, asientos: list[dict]) -> tuple[list[dict], list[dict]]
     return resultado, _sugerir(solo_libro, solo_extracto)
 
 
-def _linea(referencia: str, nombre: str, libro: Decimal, extracto: Decimal) -> dict:
+def _linea(
+    referencia: str, nombre: str, libro: Decimal, extracto: Decimal, asiento: dict | None = None
+) -> dict:
     return {
+        "asiento_uuid": str(asiento["uuid"]) if asiento else None,
         "referencia": referencia,
         "nombre": nombre,
         "libro": libro,
@@ -232,7 +235,7 @@ def _emparejar(asientos: dict, movimientos: dict) -> tuple[list[dict], list[dict
             f"Relacionados que no suman igual ({len(del_grupo_a)} asiento(s), "
             f"{len(del_grupo_t)} movimiento(s)): {primero['numero']} {primero['descripcion']}"
         )
-        resultado.append(_linea(fecha.isoformat(), nombre, libro, extracto))
+        resultado.append(_linea(fecha.isoformat(), nombre, libro, extracto, primero))
 
     libres: dict = defaultdict(list)
     for pk, movimiento in movimientos.items():
@@ -252,6 +255,7 @@ def _emparejar(asientos: dict, movimientos: dict) -> tuple[list[dict], list[dict
                 f"En el libro y sin movimiento en el extracto: {asiento['descripcion']}",
                 asiento["valor"],
                 CERO,
+                asiento,
             )
         )
     sueltos = [m for iguales in libres.values() for m in iguales]
@@ -312,6 +316,7 @@ def _sugerir(asientos: list[dict], movimientos: list[dict]) -> list[dict]:
         resultado.append(
             {
                 "asiento": a["numero"],
+                "asiento_uuid": str(a["uuid"]),
                 "fecha_libro": a["fecha"],
                 "descripcion_libro": a["descripcion"],
                 "libro": a["valor"],
@@ -330,6 +335,7 @@ def asientos_de_banco(movimientos) -> list[dict]:
     """Un renglon por asiento a partir de las lineas de cuentas bancarias (`MovimientoContable`)."""
     campos = {
         "id": "asiento_id",
+        "uuid": "asiento__uuid",
         "numero": "asiento__numero",
         "fecha": "asiento__fecha",
         "descripcion": "asiento__descripcion",

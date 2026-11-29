@@ -99,6 +99,29 @@
                 else if (this.tablaLista) this.gridBalance.redraw(true); // antes de construirse no se puede
             };
             document.getElementById('contabilidad-reportes-tab')?.addEventListener('shown.bs.tab', abrir);
+            document.getElementById('container-conciliaciones')?.addEventListener('click', (ev) => {
+                const boton = ev.target.closest('[data-ver-asiento]');
+                if (boton) this.verAsiento(boton.dataset.verAsiento);
+            });
+        },
+
+        // El detalle del asiento se carga en un contenedor propio (el de la pestana Asientos esta oculto aqui) y
+        // solo puede haber uno en la pagina: se vacia el otro antes, y este al cerrarlo.
+        verAsiento: async function(uuid) {
+            const contenedor = document.getElementById('offcanvas-container-reporte-asiento');
+            if (!contenedor || !window.htmx) return;
+            const otro = document.getElementById('offcanvas-container-asiento');
+            if (otro) otro.innerHTML = '';
+            await window.htmx.ajax('GET',
+                `/api/v1/contabilidad/asientos-contables/${encodeURIComponent(uuid)}/render-offcanvas/detalle/`,
+                { target: '#offcanvas-container-reporte-asiento', swap: 'innerHTML' });
+            const panel = contenedor.querySelector('#offcanvas-asiento-detalle');
+            if (!panel) {
+                window.UIManager.notifyError('No se pudo abrir el asiento.');
+                return;
+            }
+            panel.addEventListener('hidden.bs.offcanvas', () => { contenedor.innerHTML = ''; }, { once: true });
+            window.Sintel.Core.mostrarOffcanvasSeguro(panel);
         },
 
         initDefaultDates: function() {
@@ -204,12 +227,14 @@
             const resumen = tabla('<th>Concepto</th>' + columnas + '<th>Estado</th>', data.partidas.map((p) =>
                 `<tr><td>${escapeHtml(p.nombre)}<div class="small text-muted">Cuentas ${escapeHtml(p.cuentas)}</div></td>`
                 + celda(p.libro) + celda(p.modulo) + celda(p.diferencia) + `<td>${sello(p)}</td></tr>`).join(''));
-            const lado = (fecha, texto) => `<td><div class="text-nowrap">${escapeHtml(fecha)}</div>`
-                + `<div class="small text-muted">${escapeHtml(texto)}</div></td>`;
+            const verAsiento = (uuid) => (uuid ? '<button type="button" class="btn btn-link btn-sm p-0" '
+                + `data-ver-asiento="${escapeHtml(uuid)}">Ver asiento</button>` : '');
+            const lado = (fecha, texto, uuid) => `<td><div class="text-nowrap">${escapeHtml(fecha)}</div>`
+                + `<div class="small text-muted">${escapeHtml(texto)}</div>${verAsiento(uuid)}</td>`;
             const sugeridas = (p) => {
                 if (!p.sugerencias?.length) return '';
                 const filas = p.sugerencias.map((s) => '<tr>'
-                    + lado(`${s.fecha_libro} ${s.asiento}`, s.descripcion_libro)
+                    + lado(`${s.fecha_libro} ${s.asiento}`, s.descripcion_libro, s.asiento_uuid)
                     + lado(s.fecha_extracto, s.descripcion_extracto) + celda(s.libro) + celda(s.extracto)
                     + `<td class="text-end">${Number(s.dias)}</td>`
                     + `<td class="text-end">${s.alternativas ? Number(s.alternativas) : 'Ninguna'}</td></tr>`).join('');
@@ -223,7 +248,8 @@
                     + '</details>';
             };
             const detalle = data.partidas.filter((p) => p.nota || p.detalle.length).map((p) => {
-                const filas = p.detalle.map((d) => `<tr><td class="text-nowrap">${escapeHtml(d.referencia || '—')}</td>`
+                const filas = p.detalle.map((d) => `<tr><td class="text-nowrap">${escapeHtml(d.referencia || '—')}`
+                    + `${d.asiento_uuid ? `<div>${verAsiento(d.asiento_uuid)}</div>` : ''}</td>`
                     + `<td>${escapeHtml(d.nombre)}</td>` + celda(d.libro) + celda(d.modulo) + celda(d.diferencia)
                     + '</tr>').join('');
                 const bancos = p.clave === 'bancos';

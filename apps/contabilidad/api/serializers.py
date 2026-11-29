@@ -37,6 +37,7 @@ from apps.contabilidad.services.selectors import (
     PERIODO_LIST_FIELDS,
     PLANTILLA_DETAIL_FIELDS,
     PLANTILLA_LIST_FIELDS,
+    descripcion_documento_origen,
 )
 
 
@@ -345,10 +346,12 @@ class AsientoContableDetailSerializer(serializers.ModelSerializer):
     aprobado_por_nombre = serializers.SerializerMethodField()
     creado_por_nombre = serializers.SerializerMethodField()
     tiene_documento = serializers.SerializerMethodField()
+    documento_origen = serializers.SerializerMethodField()
 
     class Meta:
         model = AsientoContable
         fields = tuple(ASIENTO_DETAIL_FIELDS) + (
+            "documento_origen",
             "aprobado_por_nombre",
             "movimientos",
             "tipo_comprobante_ref",
@@ -380,6 +383,10 @@ class AsientoContableDetailSerializer(serializers.ModelSerializer):
     def get_tiene_documento(self, obj) -> bool:
         """Si viene de un documento se puede generar de nuevo."""
         return obj.documento_origen_id is not None
+
+    def get_documento_origen(self, obj) -> str | None:
+        """Que documento origino el asiento (None si no tiene)."""
+        return descripcion_documento_origen(obj)
 
     @staticmethod
     def _nombre(perfil) -> str | None:

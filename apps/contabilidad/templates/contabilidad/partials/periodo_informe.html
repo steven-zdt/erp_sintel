@@ -24,8 +24,15 @@
   {% endif %}
 
   {% if informe.pagos %}
-  <details class="border rounded p-3 mb-2">
+  <details class="border rounded p-3 mb-2" id="ctb-pagos-fecha">
     <summary class="fw-bold small">Pagos con fecha distinta a la del banco ({{ informe.pagos|length }})</summary>
+    {% if informe.pagos_otro_mes %}
+    <style>#ctb-pagos-fecha:has(#ctb-solo-otro-mes:checked) tbody tr:not(.table-warning) { display: none; }</style>
+    <div class="form-check form-switch small mt-2">
+      <input class="form-check-input" type="checkbox" role="switch" id="ctb-solo-otro-mes">
+      <label class="form-check-label" for="ctb-solo-otro-mes">Ver solo los de otro mes ({{ informe.pagos_otro_mes }})</label>
+    </div>
+    {% endif %}
     <div class="table-responsive mt-2" style="max-height: 300px;">
       <table class="table table-sm small mb-0">
         <thead>
