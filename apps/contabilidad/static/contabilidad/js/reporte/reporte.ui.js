@@ -75,12 +75,35 @@
     const importe = (v) => new Intl.NumberFormat('es-CO', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
         .format(Number(v || 0));
     const DEUDORAS = ['1', '5', '6', '7']; // clases cuyo saldo es debito
+    // Conciliaciones cuyo detalle es por documento del tercero: de ahi se abre el auxiliar de ese tercero.
+    const POR_TERCERO = ['cartera', 'cuentas_por_pagar'];
+
+    // CSV: un texto que empieza por =, +, - o @ se abriria como formula en la hoja de calculo.
+    const textoCsv = (v) => {
+        const s = String(v ?? '');
+        return `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`;
+    };
+    const numeroCsv = (v) => (v === null || v === undefined ? '' : String(v));
+    const descargarCsv = (nombre, lineas) => {
+        const enlace = document.createElement('a');
+        enlace.href = URL.createObjectURL(new Blob(['﻿' + lineas.join('\r\n')], { type: 'text/csv' }));
+        enlace.download = nombre;
+        enlace.click();
+        setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+    };
+    // Primer mensaje de una respuesta de error de la API, venga como venga anidado.
+    const mensajeDe = (data) => {
+        if (typeof data === 'string') return data.length < 200 ? data : '';
+        return Object.values(data || {}).map(mensajeDe).find(Boolean) || '';
+    };
 
     window.Sintel.Contabilidad.ReporteUI = {
         gridBalance: null,
         tablaLista: false,
         cargado: false,
         conciliaciones: null,
+        auxiliar: null,
+        consultaAuxiliar: 0,
 
         init: function() {
             if (!document.getElementById('ui-contabilidad-reporte')) return;
@@ -102,6 +125,21 @@
             document.getElementById('container-conciliaciones')?.addEventListener('click', (ev) => {
                 const boton = ev.target.closest('[data-ver-asiento]');
                 if (boton) this.verAsiento(boton.dataset.verAsiento);
+                const auxiliar = ev.target.closest('[data-auxiliar-cuentas]');
+                if (auxiliar) {
+                    this.verAuxiliar(auxiliar.dataset.auxiliarCuentas, auxiliar.dataset.auxiliarTercero || '');
+                }
+            });
+            document.getElementById('container-auxiliar')?.addEventListener('click', (ev) => {
+                const boton = ev.target.closest('[data-ver-asiento]');
+                if (boton) this.verAsiento(boton.dataset.verAsiento);
+            });
+            document.getElementById('form-reporte-auxiliar')?.addEventListener('submit', (ev) => {
+                ev.preventDefault();
+                this.cargarAuxiliar();
+            });
+            document.getElementById('btn-exportar-auxiliar')?.addEventListener('click', () => {
+                this.exportarAuxiliar();
             });
         },
 
@@ -184,6 +222,7 @@
                 this.renderVerificacion(balance);
                 this.renderEstadoResultados(resultados);
                 this.renderConciliaciones(conciliaciones);
+                if (this.auxiliar) await this.cargarAuxiliar(); // sigue las fechas nuevas
             } catch (error) {
                 this.cargado = false;
                 console.error('Error en ReporteUI:', error);
@@ -224,8 +263,12 @@
                 + '</tr></thead><tbody>' + cuerpo + '</tbody></table></div>';
             const columnas = '<th class="text-end">Libro</th><th class="text-end">Módulo</th>'
                 + '<th class="text-end">Diferencia</th>';
+            const verAuxiliar = (cuentas, tercero) => '<button type="button" class="btn btn-link btn-sm p-0" '
+                + `data-auxiliar-cuentas="${escapeHtml(cuentas)}" data-auxiliar-tercero="${escapeHtml(tercero)}">`
+                + 'Ver auxiliar</button>';
             const resumen = tabla('<th>Concepto</th>' + columnas + '<th>Estado</th>', data.partidas.map((p) =>
-                `<tr><td>${escapeHtml(p.nombre)}<div class="small text-muted">Cuentas ${escapeHtml(p.cuentas)}</div></td>`
+                `<tr><td>${escapeHtml(p.nombre)}<div class="small text-muted">Cuentas ${escapeHtml(p.cuentas)}</div>`
+                + `${verAuxiliar(p.cuentas, '')}</td>`
                 + celda(p.libro) + celda(p.modulo) + celda(p.diferencia) + `<td>${sello(p)}</td></tr>`).join(''));
             const verAsiento = (uuid) => (uuid ? '<button type="button" class="btn btn-link btn-sm p-0" '
                 + `data-ver-asiento="${escapeHtml(uuid)}">Ver asiento</button>` : '');
@@ -250,8 +293,9 @@
             const detalle = data.partidas.filter((p) => p.nota || p.detalle.length).map((p) => {
                 const filas = p.detalle.map((d) => `<tr><td class="text-nowrap">${escapeHtml(d.referencia || '—')}`
                     + `${d.asiento_uuid ? `<div>${verAsiento(d.asiento_uuid)}</div>` : ''}</td>`
-                    + `<td>${escapeHtml(d.nombre)}</td>` + celda(d.libro) + celda(d.modulo) + celda(d.diferencia)
-                    + '</tr>').join('');
+                    + `<td>${escapeHtml(d.nombre)}`
+                    + (POR_TERCERO.includes(p.clave) ? `<div>${verAuxiliar(p.cuentas, d.referencia || '-')}</div>` : '')
+                    + '</td>' + celda(d.libro) + celda(d.modulo) + celda(d.diferencia) + '</tr>').join('');
                 const bancos = p.clave === 'bancos';
                 const unidad = p.cuadra === null ? 'cuenta(s)' : (bancos ? 'partida(s)' : 'diferencia(s)');
                 const titulo = escapeHtml(p.nombre)
@@ -273,32 +317,116 @@
                 window.UIManager.notifyError('Genera los reportes antes de exportar.');
                 return;
             }
-            // Un texto que empieza por =, +, - o @ se abriria como formula en la hoja de calculo.
-            const texto = (v) => {
-                const s = String(v ?? '');
-                return `"${(/^[=+\-@]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`;
-            };
-            const numero = (v) => (v === null ? '' : String(v));
             const lineas = [['Concepto', 'Documento o cuenta', 'Nombre', 'Libro', 'Módulo', 'Diferencia'].join(';')];
             data.partidas.forEach((p) => {
-                lineas.push([texto(p.nombre), texto(p.cuentas), texto('Total'), numero(p.libro), numero(p.modulo),
-                    numero(p.diferencia)].join(';'));
-                p.detalle.forEach((d) => lineas.push([texto(p.nombre), texto(d.referencia), texto(d.nombre),
-                    numero(d.libro), numero(d.modulo), numero(d.diferencia)].join(';')));
+                lineas.push([textoCsv(p.nombre), textoCsv(p.cuentas), textoCsv('Total'), numeroCsv(p.libro), numeroCsv(p.modulo),
+                    numeroCsv(p.diferencia)].join(';'));
+                p.detalle.forEach((d) => lineas.push([textoCsv(p.nombre), textoCsv(d.referencia), textoCsv(d.nombre),
+                    numeroCsv(d.libro), numeroCsv(d.modulo), numeroCsv(d.diferencia)].join(';')));
             });
             const parejas = data.partidas.flatMap((p) => p.sugerencias || []);
             if (parejas.length) {
                 lineas.push('', ['Parejas sugeridas (no conciliadas)', 'Asiento', 'Fecha libro', 'Descripción libro',
                     'Libro', 'Fecha extracto', 'Descripción extracto', 'Extracto', 'Días', 'Otras opciones'].join(';'));
-                parejas.forEach((s) => lineas.push(['', texto(s.asiento), texto(s.fecha_libro),
-                    texto(s.descripcion_libro), numero(s.libro), texto(s.fecha_extracto),
-                    texto(s.descripcion_extracto), numero(s.extracto), s.dias, s.alternativas].join(';')));
+                parejas.forEach((s) => lineas.push(['', textoCsv(s.asiento), textoCsv(s.fecha_libro),
+                    textoCsv(s.descripcion_libro), numeroCsv(s.libro), textoCsv(s.fecha_extracto),
+                    textoCsv(s.descripcion_extracto), numeroCsv(s.extracto), s.dias, s.alternativas].join(';')));
             }
-            const enlace = document.createElement('a');
-            enlace.href = URL.createObjectURL(new Blob(['\ufeff' + lineas.join('\r\n')], { type: 'text/csv' }));
-            enlace.download = `conciliaciones_${data.corte}.csv`;
-            enlace.click();
-            setTimeout(() => URL.revokeObjectURL(enlace.href), 1000);
+            descargarCsv(`conciliaciones_${data.corte}.csv`, lineas);
+        },
+
+        verAuxiliar: function(cuentas, tercero) {
+            document.getElementById('reporte-auxiliar-cuentas').value = cuentas;
+            document.getElementById('reporte-auxiliar-tercero').value = tercero;
+            const pestana = document.getElementById('tab-auxiliar');
+            window.bootstrap.Tab.getOrCreateInstance(pestana).show();
+            pestana.scrollIntoView({ block: 'nearest' });
+            this.cargarAuxiliar();
+        },
+
+        cargarAuxiliar: async function() {
+            const contenedor = document.getElementById('container-auxiliar');
+            const valor = (id) => document.getElementById(id).value.trim();
+            const filtros = {
+                cuentas: valor('reporte-auxiliar-cuentas'),
+                tercero: valor('reporte-auxiliar-tercero'),
+                fecha_inicio: valor('reporte-fecha-inicio'),
+                fecha_fin: valor('reporte-fecha-fin'),
+            };
+            const aviso = (texto, clase) => {
+                contenedor.innerHTML = `<p class="small text-center py-4 mb-0 ${clase}">${escapeHtml(texto)}</p>`;
+            };
+            const consulta = ++this.consultaAuxiliar; // una respuesta vieja no pisa a la nueva
+            this.auxiliar = null;
+            if (!filtros.cuentas) {
+                aviso('Escribe al menos una cuenta.', 'text-danger');
+                return;
+            }
+            aviso('Consultando…', 'text-muted');
+            let respuesta;
+            try {
+                respuesta = await window.Sintel.Contabilidad.ReporteAPI.getLibroAuxiliar(filtros);
+            } catch (error) {
+                console.error('Error en el libro auxiliar:', error);
+                respuesta = { ok: false };
+            }
+            if (consulta !== this.consultaAuxiliar) return;
+            if (!respuesta.ok) {
+                aviso(mensajeDe(respuesta.data) || 'No se pudo consultar el libro auxiliar.', 'text-danger');
+                return;
+            }
+            this.auxiliar = respuesta.data;
+            this.renderAuxiliar(respuesta.data);
+        },
+
+        renderAuxiliar: function(data) {
+            const dinero = (v, clase) => `<td class="text-end text-nowrap ${clase || ''}">`
+                + `${escapeHtml(importe(v))}</td>`;
+            const vacio = (v) => (Number(v) ? dinero(v) : '<td></td>');
+            const filas = data.movimientos.map((m) => '<tr>'
+                + `<td class="text-nowrap">${escapeHtml(m.fecha)}<div><button type="button" `
+                + `class="btn btn-link btn-sm p-0" data-ver-asiento="${escapeHtml(m.asiento_uuid)}">Ver asiento`
+                + '</button></div></td>'
+                + `<td class="small"><div class="text-nowrap">${escapeHtml(m.comprobante || m.asiento)}</div>`
+                + `<div class="text-muted">${escapeHtml(m.documento)}</div></td>`
+                + `<td class="small" title="${escapeHtml(m.cuenta_nombre)}">${escapeHtml(m.cuenta)}</td>`
+                + `<td class="small">${escapeHtml(m.tercero || (m.tercero_nit ? '' : 'Sin tercero'))}`
+                + `<div class="text-muted text-nowrap">${escapeHtml(m.tercero_nit)}</div></td>`
+                + `<td class="small" style="min-width: 220px;">${escapeHtml(m.descripcion)}</td>`
+                + vacio(m.debe) + vacio(m.haber) + dinero(m.saldo) + '</tr>').join('');
+            const total = (etiqueta, celdas) => `<tr class="table-light fw-semibold"><td colspan="5">${etiqueta}</td>`
+                + `${celdas}</tr>`;
+            const resumen = `${data.movimientos.length} movimiento(s) · saldo de naturaleza `
+                + `${data.naturaleza === 'DEBITO' ? 'débito' : 'crédito'}`;
+            document.getElementById('container-auxiliar').innerHTML = '<div class="table-responsive">'
+                + '<table class="table table-sm table-hover align-middle mb-0"><thead><tr><th>Fecha</th>'
+                + '<th>Comprobante</th><th>Cuenta</th><th>Tercero</th><th>Descripción</th>'
+                + '<th class="text-end">Débito</th><th class="text-end">Crédito</th><th class="text-end">Saldo</th>'
+                + '</tr></thead><tbody>'
+                + total('Saldo anterior', '<td></td><td></td>' + dinero(data.saldo_anterior))
+                + filas
+                + total(escapeHtml(resumen), dinero(data.total_debe) + dinero(data.total_haber)
+                    + dinero(data.saldo_final))
+                + '</tbody></table></div>';
+        },
+
+        exportarAuxiliar: function() {
+            const data = this.auxiliar;
+            if (!data) {
+                window.UIManager.notifyError('Consulta el auxiliar antes de exportar.');
+                return;
+            }
+            const lineas = [['Fecha', 'Asiento', 'Comprobante', 'Documento', 'Cuenta', 'Nombre de la cuenta',
+                'Documento del tercero', 'Tercero', 'Descripción', 'Débito', 'Crédito', 'Saldo'].join(';')];
+            const resumen = (texto, debe, haber, saldo) => [data.fecha_inicio, '', '', '', textoCsv(data.cuentas), '',
+                '', '', textoCsv(texto), numeroCsv(debe), numeroCsv(haber), numeroCsv(saldo)].join(';');
+            lineas.push(resumen('Saldo anterior', null, null, data.saldo_anterior));
+            data.movimientos.forEach((m) => lineas.push([m.fecha, textoCsv(m.asiento), textoCsv(m.comprobante),
+                textoCsv(m.documento), textoCsv(m.cuenta), textoCsv(m.cuenta_nombre), textoCsv(m.tercero_nit),
+                textoCsv(m.tercero), textoCsv(m.descripcion), numeroCsv(m.debe), numeroCsv(m.haber),
+                numeroCsv(m.saldo)].join(';')));
+            lineas.push(resumen('Totales y saldo final', data.total_debe, data.total_haber, data.saldo_final));
+            descargarCsv(`libro_auxiliar_${data.cuentas.replace(/[^0-9]+/g, '_')}_${data.fecha_fin}.csv`, lineas);
         },
 
         renderEstadoResultados: function(data) {

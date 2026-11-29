@@ -61,6 +61,12 @@
           <i class="bi bi-check2-square me-2"></i>Conciliaciones
         </button>
       </li>
+      <li class="nav-item" role="presentation">
+        <button class="nav-link rounded-pill px-4 border-0 shadow-sm" id="tab-auxiliar"
+                data-bs-toggle="pill" data-bs-target="#panel-auxiliar" type="button" role="tab">
+          <i class="bi bi-journal-text me-2"></i>Libro auxiliar
+        </button>
+      </li>
     </ul>
   </div>
 
@@ -108,6 +114,39 @@
         <div class="card-body p-0">
           <div id="container-conciliaciones">
             {% include 'core/partials/ui/loading_state.html' with entity="conciliaciones" %}
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel: Libro auxiliar -->
+    <div class="tab-pane fade" id="panel-auxiliar" role="tabpanel">
+      <div class="card border-0 shadow-sm">
+        <div class="card-header d-block bg-white py-3 border-0">
+          <h6 class="mb-0 fw-bold">Movimiento por movimiento, entre «Desde» y «Hasta»</h6>
+          <p class="small text-muted">Solo asientos aprobados. Cada línea abre su asiento y el documento del que viene.</p>
+          <form id="form-reporte-auxiliar" class="d-flex flex-wrap align-items-end gap-2" novalidate>
+            <div>
+              <label for="reporte-auxiliar-cuentas" class="form-label x-small text-uppercase fw-bold text-muted mb-1">Cuentas</label>
+              <input type="text" id="reporte-auxiliar-cuentas" class="form-control form-control-sm"
+                     placeholder="1305 o 22,2335" inputmode="numeric" autocomplete="off" />
+            </div>
+            <div>
+              <label for="reporte-auxiliar-tercero" class="form-label x-small text-uppercase fw-bold text-muted mb-1">Documento del tercero</label>
+              <input type="text" id="reporte-auxiliar-tercero" class="form-control form-control-sm"
+                     placeholder="Opcional; - = sin tercero" autocomplete="off" />
+            </div>
+            <button type="submit" id="btn-ver-auxiliar" class="btn btn-sm btn-primary">
+              <i class="bi bi-search me-1"></i>Ver auxiliar
+            </button>
+            <button type="button" id="btn-exportar-auxiliar" class="btn btn-sm btn-outline-secondary">
+              <i class="bi bi-download me-1"></i>Exportar CSV
+            </button>
+          </form>
+        </div>
+        <div class="card-body p-0">
+          <div id="container-auxiliar" aria-live="polite">
+            <p class="small text-muted text-center py-4 mb-0">Escribe una cuenta, o usa «Ver auxiliar» en Conciliaciones.</p>
           </div>
         </div>
       </div>

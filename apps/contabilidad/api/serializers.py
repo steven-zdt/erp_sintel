@@ -768,6 +768,33 @@ class ReporteFinancieroInputSerializer(serializers.Serializer):
         return data
 
 
+class LibroAuxiliarInputSerializer(ReporteFinancieroInputSerializer):
+    """Cuentas (y opcionalmente un tercero) del libro auxiliar; el rango, como en los demas reportes."""
+
+    cuentas = serializers.RegexField(
+        r"^\d{1,10}(\s*,\s*\d{1,10}){0,59}$",
+        help_text="Codigos o prefijos de cuenta separados por coma, p. ej. 22,2335.",
+        error_messages={"invalid": "Escriba codigos de cuenta separados por coma."},
+    )
+    tercero = serializers.RegexField(
+        r"^(-|[A-Za-z0-9][A-Za-z0-9. -]{0,29})$",
+        required=False,
+        help_text='Documento del tercero, o "-" para los movimientos sin tercero.',
+        error_messages={"invalid": 'Escriba el documento del tercero, o "-".'},
+    )
+
+    def validate_cuentas(self, valor):
+        return [c.strip() for c in valor.split(",")]
+
+    def validate(self, data):
+        data = super().validate(data)
+        if data["fecha_inicio"] > data["fecha_fin"]:
+            raise serializers.ValidationError(
+                {"fecha_fin": "La fecha final es anterior a la inicial."}
+            )
+        return data
+
+
 class BalancePruebaOutputSerializer(serializers.Serializer):
     """Estructura de una fila del Balance de Prueba."""
 
@@ -849,6 +876,37 @@ class RetencionesDeclaracionOutputSerializer(serializers.Serializer):
     practicadas = serializers.DictField(child=RetencionTipoSerializer())
     sufridas = serializers.DictField(child=RetencionTipoSerializer())
     cuadre = RetencionCuadreSerializer(many=True)
+
+
+class LibroAuxiliarMovimientoSerializer(serializers.Serializer):
+    fecha = serializers.DateField()
+    asiento_uuid = serializers.UUIDField()
+    asiento = serializers.CharField()
+    comprobante = serializers.CharField(allow_blank=True)
+    cuenta = serializers.CharField()
+    cuenta_nombre = serializers.CharField(allow_blank=True)
+    tercero_nit = serializers.CharField(allow_blank=True)
+    tercero = serializers.CharField(allow_blank=True)
+    descripcion = serializers.CharField(allow_blank=True)
+    documento = serializers.CharField(allow_blank=True)
+    debe = serializers.DecimalField(max_digits=18, decimal_places=2)
+    haber = serializers.DecimalField(max_digits=18, decimal_places=2)
+    saldo = serializers.DecimalField(max_digits=18, decimal_places=2)
+
+
+class LibroAuxiliarOutputSerializer(serializers.Serializer):
+    """Libro auxiliar de una o varias cuentas, con saldo corrido."""
+
+    fecha_inicio = serializers.DateField()
+    fecha_fin = serializers.DateField()
+    cuentas = serializers.CharField()
+    tercero = serializers.CharField(allow_blank=True)
+    naturaleza = serializers.CharField()
+    saldo_anterior = serializers.DecimalField(max_digits=18, decimal_places=2)
+    movimientos = LibroAuxiliarMovimientoSerializer(many=True)
+    total_debe = serializers.DecimalField(max_digits=18, decimal_places=2)
+    total_haber = serializers.DecimalField(max_digits=18, decimal_places=2)
+    saldo_final = serializers.DecimalField(max_digits=18, decimal_places=2)
 
 
 class AuxiliarTotalesSerializer(serializers.Serializer):

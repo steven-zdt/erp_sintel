@@ -126,7 +126,7 @@ def _bancos(corte: date) -> dict:
     )
 
 
-def _nit(valor) -> str:
+def nit_base(valor) -> str:
     """El documento sin digito de verificacion, puntos ni espacios: asi lo escriben distinto el libro y el maestro."""
     return "".join(c for c in str(valor or "").split("-")[0] if c.isalnum()).upper()
 
@@ -149,7 +149,7 @@ def _mayor_por_tercero(prefijos, corte: date, signo: int) -> dict:
     )
     saldos: dict = {}
     for fila in filas:
-        saldo = saldos.setdefault(_nit(fila["tercero_nit"]), [CERO, ""])
+        saldo = saldos.setdefault(nit_base(fila["tercero_nit"]), [CERO, ""])
         saldo[0] += signo * (fila["debe"] - fila["haber"])
         saldo[1] = saldo[1] or fila["razon"] or ""
     return saldos
@@ -160,7 +160,7 @@ def _modulo_por_tercero(documentos, pagos, llave_pago: str, tercero: str, corte:
     documento, razon = f"{tercero}__numero_documento", f"{tercero}__razon_social"
     saldos: dict = {}
     for doc in saldos_al_corte(documentos, pagos, llave_pago, corte, documento, razon):
-        saldo = saldos.setdefault(_nit(doc[documento]), [CERO, ""])
+        saldo = saldos.setdefault(nit_base(doc[documento]), [CERO, ""])
         saldo[0] += doc["saldo_corte"]
         saldo[1] = saldo[1] or doc[razon] or ""
     return saldos
@@ -475,7 +475,8 @@ def _activos(corte: date) -> list[dict]:
         _partida(
             "activos_fijos",
             "Activos fijos (costo)",
-            (activos_service.GRUPO_ACTIVOS,),
+            # Solo las cuentas de costo: el grupo 15 entero incluye la depreciacion.
+            tuple(c["cuenta"] for c in cuentas if c["cuenta"]) or (activos_service.GRUPO_ACTIVOS,),
             sum((c["mayor"] for c in cuentas), CERO),
             sum((c["auxiliar"] for c in cuentas), CERO),
             detalle=detalle,

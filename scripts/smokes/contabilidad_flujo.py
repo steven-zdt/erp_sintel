@@ -548,6 +548,16 @@ def run(ctx):
         ):
             r = api("GET", f"{ASIENTOS}{sufijo}{qs}", admin)
             chk(f"{sufijo}{qs}: sin 5xx", r.status_code < 500, f"{r.status_code} {r.text[:150]}")
+    auxiliar = f"{ASIENTOS}reporte-libro-auxiliar/?fecha_inicio=2097-01-01&fecha_fin=2097-12-31"
+    r = api("GET", f"{auxiliar}&cuentas=22,2335", visor)
+    chk(
+        "libro auxiliar -> 200 con saldo corrido",
+        r.status_code == 200 and "saldo_final" in r.json(),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    for qs in ("", "&cuentas=abc", "&cuentas=1305&tercero=%27"):
+        r = api("GET", f"{auxiliar}{qs}", admin)
+        chk(f"libro auxiliar {qs or 'sin cuentas'} -> rechazado", r.status_code in (400, 422), f"{r.status_code}")
     # clasificar el concepto de las retenciones (ADMIN; un rango sin retenciones no cambia nada)
     cls = f"{BASE}retenciones/clasificar/"
     r = api("POST", cls, admin, json={"concepto": "SERVICIOS", "porcentaje": "97.00"})

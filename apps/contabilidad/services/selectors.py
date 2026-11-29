@@ -25,6 +25,7 @@ from apps.contabilidad.models import (
     Retencion,
     TipoComprobante,
 )
+from apps.contabilidad.services.conciliaciones_service import nit_base
 from apps.core.ejercicios import aplicar_ejercicio
 
 # ============================================================================
@@ -541,6 +542,92 @@ def descripcion_documento_origen(asiento) -> str | None:
     if documento is None:
         return f"{nombre} n.º {pk}: ya no existe"
     return f"{nombre}: {documento}"
+
+
+SIN_TERCERO = "-"
+CLASES_DEUDORAS = "1567"
+# Cuentas del activo que restan (provisiones, depreciacion, amortizacion, agotamiento): naturaleza credito.
+ACTIVO_QUE_RESTA = ("1299", "1399", "1499", "1592", "1596", "1597", "1598", "1599", "1698", "1699")
+
+
+def libro_auxiliar_selector(
+    cuentas: list[str], fecha_inicio: date, fecha_fin: date, tercero: str | None = None
+) -> dict[str, Any]:
+    """
+    Libro auxiliar (Decreto 2270 de 2019, anexo 6, art. 8): cada movimiento aprobado de las cuentas que empiezan
+    por `cuentas`, con saldo anterior, saldo corrido y el asiento del que sale. Solo lectura.
+
+    `tercero` es el documento (sin importar puntos ni digito de verificacion) o "-" para lo que no tiene tercero.
+    El saldo sigue la naturaleza de la primera cuenta: debito en las clases 1, 5, 6 y 7; credito en las demas y
+    en las cuentas que restan del activo.
+    """
+    cero = Decimal("0.00")
+    en_cuentas = Q()
+    for cuenta in cuentas:
+        en_cuentas |= Q(cuenta_codigo__startswith=cuenta)
+    base = MovimientoContable.objects.filter(
+        en_cuentas, asiento__estado="APROBADO", asiento__fecha__lte=fecha_fin
+    )
+    if tercero == SIN_TERCERO:
+        base = base.filter(Q(tercero_nit__isnull=True) | Q(tercero_nit=""))
+    elif tercero:
+        buscado = nit_base(tercero)
+        escritos = base.exclude(tercero_nit=None).order_by().values_list("tercero_nit", flat=True)
+        base = base.filter(
+            tercero_nit__in=[n for n in escritos.distinct() if nit_base(n) == buscado]
+        )
+
+    deudora = cuentas[0][0] in CLASES_DEUDORAS and not cuentas[0].startswith(ACTIVO_QUE_RESTA)
+    signo = 1 if deudora else -1
+    antes = base.filter(asiento__fecha__lt=fecha_inicio).aggregate(d=Sum("debe"), h=Sum("haber"))
+    # `cero +`: sin movimientos anteriores, el signo credito dejaria un "-0.00".
+    saldo_anterior = saldo = cero + signo * ((antes["d"] or cero) - (antes["h"] or cero))
+
+    lineas = list(
+        base.filter(asiento__fecha__gte=fecha_inicio)
+        .select_related("asiento")
+        .order_by("asiento__fecha", "asiento_id", "orden", "id")
+    )
+    nombres = dict(
+        CuentaContable.objects.filter(codigo__in={m.cuenta_codigo for m in lineas}).values_list(
+            "codigo", "nombre"
+        )
+    )
+    movimientos, total_debe, total_haber = [], cero, cero
+    for linea in lineas:
+        asiento = linea.asiento
+        saldo += signo * (linea.debe - linea.haber)
+        total_debe += linea.debe
+        total_haber += linea.haber
+        movimientos.append(
+            {
+                "fecha": asiento.fecha,
+                "asiento_uuid": str(asiento.uuid),
+                "asiento": asiento.numero,
+                "comprobante": asiento.numero_comprobante or "",
+                "cuenta": linea.cuenta_codigo,
+                "cuenta_nombre": nombres.get(linea.cuenta_codigo, ""),
+                "tercero_nit": linea.tercero_nit or "",
+                "tercero": linea.tercero_razon_social or "",
+                "descripcion": linea.descripcion or asiento.descripcion or "",
+                "documento": asiento.documento_origen_numero or "",
+                "debe": linea.debe,
+                "haber": linea.haber,
+                "saldo": saldo,
+            }
+        )
+    return {
+        "fecha_inicio": fecha_inicio,
+        "fecha_fin": fecha_fin,
+        "cuentas": ", ".join(cuentas),
+        "tercero": tercero or "",
+        "naturaleza": "DEBITO" if signo == 1 else "CREDITO",
+        "saldo_anterior": saldo_anterior,
+        "movimientos": movimientos,
+        "total_debe": total_debe,
+        "total_haber": total_haber,
+        "saldo_final": saldo,
+    }
 
 
 def get_cuenta_by_identifier(identifier: Any) -> CuentaContable:

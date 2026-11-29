@@ -41,6 +41,16 @@
         },
 
         /**
+         * Obtiene el libro auxiliar. Devuelve la respuesta completa: el mensaje de un filtro inválido se muestra.
+         * @param {{cuentas: string, tercero: string, fecha_inicio: string, fecha_fin: string}} filtros
+         */
+        getLibroAuxiliar: function(filtros) {
+            const parametros = new URLSearchParams(Object.entries(filtros).filter(([, valor]) => valor));
+            return window.Sintel.Core.Http.get(
+                `/api/v1/contabilidad/asientos-contables/reporte-libro-auxiliar/?${parametros}`);
+        },
+
+        /**
          * Obtiene el Estado de Resultados (P&G)
          * @param {string} fechaInicio - Formato YYYY-MM-DD
          * @param {string} fechaFin - Formato YYYY-MM-DD

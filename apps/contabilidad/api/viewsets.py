@@ -50,6 +50,8 @@ from apps.contabilidad.api.serializers import (
     EstadoResultadosNiifInputSerializer,
     EstadoResultadosOutputSerializer,
     EstadosFinancierosExportInputSerializer,
+    LibroAuxiliarInputSerializer,
+    LibroAuxiliarOutputSerializer,
     LibroDiarioSerializer,
     LineaPlantillaSerializer,
     MovimientoContableDetailSerializer,
@@ -107,6 +109,7 @@ from apps.contabilidad.services.selectors import (
     get_documento_pendiente,
     get_libro_diario_periodo,
     get_periodo_by_identifier,
+    libro_auxiliar_selector,
     qs_facturas_pendientes,
     qs_gastos_pendientes,
     qs_inventario_movimientos_recientes_pendientes,
@@ -686,6 +689,25 @@ class AsientoContableViewSet(
             fecha_inicio=rango["fecha_inicio"], fecha_fin=rango["fecha_fin"]
         )
         return Response(AuxiliarTercerosOutputSerializer(resultado).data, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        parameters=[LibroAuxiliarInputSerializer], responses=LibroAuxiliarOutputSerializer
+    )
+    @action(
+        methods=["GET"],
+        detail=False,
+        url_path="reporte-libro-auxiliar",
+        permission_classes=[IsAuthenticated],
+    )
+    def reporte_libro_auxiliar(self, request):
+        """
+        Libro auxiliar: movimientos aprobados de unas cuentas, con saldo corrido y el asiento de cada uno.
+        GET /api/v1/contabilidad/asientos-contables/reporte-libro-auxiliar/?cuentas=1305&tercero=900123456
+        """
+        entrada = LibroAuxiliarInputSerializer(data=request.query_params)
+        entrada.is_valid(raise_exception=True)
+        resultado = libro_auxiliar_selector(**entrada.validated_data)
+        return Response(LibroAuxiliarOutputSerializer(resultado).data, status=status.HTTP_200_OK)
 
     @action(
         methods=["GET"],
