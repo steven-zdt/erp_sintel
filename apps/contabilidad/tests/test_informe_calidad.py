@@ -68,3 +68,23 @@ def test_tambien_cuenta_las_cuentas_que_exigen_tercero():
     )
     _asiento(date(2026, 2, 1), [("519505", 3, 0, ""), ("111005", 0, 3, "")])
     assert _avisos()["movimientos_sin_tercero"]["detalle"].count("519505 (1)") == 1
+
+
+def _conciliacion():
+    avisos = informe_service.naturaleza(CORTE)["excepciones"]
+    return [e for e in avisos if e["tipo"] == "diferencia_conciliacion"]
+
+
+def test_avisa_la_diferencia_entre_el_libro_y_un_modulo():
+    _asiento(date(2026, 2, 1), [("130505", 50, 0, "900"), ("413501", 0, 50, "900")])
+
+    (aviso,) = _conciliacion()
+
+    assert aviso["severidad"] == informe_service.AVISO and aviso["cantidad"] == 1
+    assert "50.00" in aviso["detalle"] and "31/03/2026" in aviso["detalle"]
+
+
+def test_sin_diferencias_no_hay_aviso_de_conciliacion():
+    _asiento(date(2026, 2, 1), [("519505", 9, 0, ""), ("111005", 0, 9, "")])
+
+    assert _conciliacion() == []

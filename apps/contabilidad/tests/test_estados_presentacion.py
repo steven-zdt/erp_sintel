@@ -173,3 +173,30 @@ def test_el_balance_y_el_patrimonio_dicen_de_donde_sale_el_comparativo():
     assert any("El balance final de la columna comparativa" in a for a in flujo["advertencias"])
     # Estas cifras no son las presentadas de 2025: se dice en que difieren en vez de darlas por firmadas.
     assert any("difiere de los estados presentados" in a for a in balance["advertencias"])
+
+
+@pytest.mark.parametrize(
+    ("cuenta", "linea", "es_activo"),
+    [
+        ("130505", "var_cuentas_por_cobrar", True),
+        ("143505", "var_inventarios", True),
+        ("135515", "var_otros_activos_corrientes", True),
+        ("120505", "var_inversiones", True),
+        ("220505", "var_cuentas_por_pagar", False),
+        ("240405", "var_impuestos", False),
+        ("250505", "var_beneficios_empleados", False),
+        ("281505", "var_otros_pasivos_corrientes", False),
+        ("210505", "var_obligaciones_financieras", False),
+    ],
+)
+def test_cada_variacion_del_flujo_es_el_cambio_de_su_rubro(cuenta, linea, es_activo):
+    _apertura()
+    # Sube el rubro contra el banco: un activo consume efectivo y un pasivo lo aporta.
+    debito, credito = (cuenta, "111005") if es_activo else ("111005", cuenta)
+    _asiento(date(2026, 4, 1), [(debito, 40, 0), (credito, 0, 40)])
+
+    r = ef.flujo_efectivo(INICIO, FIN, comparativo=False)
+
+    movidas = {clave: valor for clave, valor in _lineas(r).items() if valor}
+    assert movidas == {linea: D("-40") if es_activo else D("40")}
+    assert r["verificacion"]["cuadra"] is True

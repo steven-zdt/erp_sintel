@@ -107,6 +107,20 @@ class ActivosFijosTests(SintelTestCase):
         # El activo sin asiento ni cuenta queda aparte, no se le asigna una.
         self.assertEqual(por_cuenta[""]["auxiliar"], D("1200.00"))
 
+    def test_el_origen_decide_que_soportes_faltan(self):
+        self._completar_activo()
+        sin_tercero = {"proveedor_nit": "", "proveedor_nombre": "", "factura_numero": ""}
+        for origen, pide_proveedor in (
+            ("COMPRA", True),
+            ("FINANCIADO", True),
+            ("LEASING", True),
+            ("APORTE", False),
+        ):
+            ficha = FichaActivoFijo(origen=origen, **sin_tercero)
+            faltan = activos_service.faltantes(self.activo, ficha, "151605")
+            for dato in ("proveedor", "factura o contrato"):
+                self.assertEqual(dato in faltan, pide_proveedor, f"{origen}: {dato}")
+
     def test_ficha_completa_calcula_y_concilia(self):
         self._completar_activo()
         self._asiento("A-3", "151605", "1200", activo=self.activo)

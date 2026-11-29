@@ -28,7 +28,7 @@ from apps.contabilidad.models import (
     MovimientoContable,
     PeriodoContable,
 )
-from apps.contabilidad.services import periodo_service
+from apps.contabilidad.services import conciliaciones_service, periodo_service
 
 APRUEBA, ANULA, REAPERTURA = "APRUEBA_INFORME", "ANULA_INFORME", "REAPERTURA"
 CRITICA, AVISO = "critica", "aviso"
@@ -269,6 +269,31 @@ def _pendientes_del_cierre(periodo, corte: date) -> list[dict]:
     return resultado
 
 
+def _diferencias_conciliacion(corte: date) -> list[dict[str, Any]]:
+    """Aviso cuando el libro no coincide con el modulo que lleva ese saldo (plan post-auditoria, caso 18).
+
+    Es aviso y sin umbral: nadie ha definido que diferencia es inmaterial. Bancos no se repite aqui porque su
+    diferencia al fin del periodo ya es una excepcion critica.
+    """
+    distintas = [
+        p
+        for p in conciliaciones_service.conciliaciones(corte)["partidas"]
+        if p["cuadra"] is False and p["clave"] != "bancos"
+    ]
+    if not distintas:
+        return []
+    cifras = "; ".join(f"{p['nombre']} {p['diferencia']:,.2f}" for p in distintas)
+    return [
+        _excepcion(
+            "diferencia_conciliacion",
+            AVISO,
+            f"{len(distintas)} conciliacion(es) con diferencia entre el libro y su modulo al {corte:%d/%m/%Y} "
+            f"(libro menos modulo): {cifras}. Revisarlas en las conciliaciones internas.",
+            len(distintas),
+        )
+    ]
+
+
 def excepciones(periodo, corte: date) -> list[dict[str, Any]]:
     """Lo que impide (critica) o advierte (aviso) sobre el informe de `periodo` al `corte`."""
     resultado = _partida_doble(corte)
@@ -278,6 +303,7 @@ def excepciones(periodo, corte: date) -> list[dict[str, Any]]:
     resultado.extend(_efectivo_negativo(corte))
     resultado.extend(_saldos_contrarios(corte))
     resultado.extend(_sin_tercero(corte))
+    resultado.extend(_diferencias_conciliacion(corte))
     if periodo.estado == "CERRADO":
         resultado.extend(_pendientes_del_cierre(periodo, corte))
     huerfanos = periodo_service.asientos_sin_movimiento_bancario(corte)

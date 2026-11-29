@@ -388,7 +388,8 @@ class TestPagosConFechaDistinta:
         assert _aprobar(api_admin).status_code == 200
         informe = informe_service.naturaleza(FIN_ENERO)
         assert informe["definitivo"] is True
-        assert _tipos(informe, "aviso") == ["pago_fecha_distinta"]
+        # La deuda de este pago no tiene asiento: tambien avisa la conciliacion contra Cuentas por pagar.
+        assert _tipos(informe, "aviso") == ["diferencia_conciliacion", "pago_fecha_distinta"]
         assert api_admin.get(_url("informe")).data["pagos_fecha_distinta"] == pagos
 
     def test_la_misma_fecha_no_se_avisa(self, conciliado):

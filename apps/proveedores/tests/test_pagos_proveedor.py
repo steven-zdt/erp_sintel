@@ -549,3 +549,20 @@ class SimpleNamespaceProv:
         import uuid
 
         self.uuid = uuid.uuid4()
+
+
+def test_varios_pagos_completan_una_factura_y_cada_uno_deja_su_detalle():
+    cuenta = _cuenta(_proveedor(), _factura("PGP-VARIOS"))
+    for numero, valor in enumerate(("400.00", "350.00", "250.00"), start=1):
+        PagoProveedorService.registrar_pago(
+            aplicaciones=[_aplic(cuenta, valor)],
+            medio="transferencia",
+            referencia=f"TRX-V{numero}",
+        )
+
+    cuenta.refresh_from_db()
+    factura = Factura.objects.get(uuid=cuenta.factura_uuid)
+    assert (cuenta.valor_pagado, cuenta.saldo) == (Decimal("1000.00"), Decimal("0.00"))
+    assert (factura.valor_pagado, factura.estado_pago) == (Decimal("1000.00"), "PAGADA")
+    montos = PagoProveedor.objects.filter(cuenta_pagar=cuenta).values_list("monto", flat=True)
+    assert sorted(montos) == [Decimal("250.00"), Decimal("350.00"), Decimal("400.00")]

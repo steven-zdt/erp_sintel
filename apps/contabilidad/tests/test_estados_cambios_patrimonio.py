@@ -97,3 +97,26 @@ def test_la_api_del_estado_de_cambios_en_el_patrimonio(api_admin, api_visor, lib
     )
     assert api_visor.get(url).status_code == 200
     assert api_admin.get(f"{BASE}reporte-cambios-patrimonio/").status_code in (400, 422)
+
+
+def test_el_resultado_es_el_mismo_en_resultados_patrimonio_y_balance(libro_2026):
+    inicio, fin = date(2026, 1, 1), date(2026, 12, 31)
+    utilidad = ef.estado_resultados(inicio, fin)["utilidad_neta"]
+    patrimonio = ef.cambios_patrimonio(inicio, fin)
+    balance = ef.situacion_financiera(fin, comparativo=False)
+    del_balance = next(
+        f["valor"] for f in _recorrer(balance) if f.get("clave") == "ganancias_ejercicio"
+    )
+
+    assert utilidad == D("30")
+    assert _fila(patrimonio, "resultado_periodo")["total"] == utilidad == del_balance
+
+
+def _recorrer(nodo):
+    """Todos los diccionarios del reporte, a cualquier nivel."""
+    if isinstance(nodo, dict):
+        yield nodo
+        nodo = list(nodo.values())
+    if isinstance(nodo, list):
+        for hijo in nodo:
+            yield from _recorrer(hijo)
