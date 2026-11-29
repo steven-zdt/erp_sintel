@@ -3,7 +3,8 @@ Liquidaciones de prestaciones por empleado: prima de servicios, cesantias, vacac
 liquidacion definitiva, todas con la hoja oficial y segun el contrato del empleado.
 
 `preparar` calcula (sin escribir), `crear` guarda y `generar_lote` recorre los empleados activos
-para liquidar un mismo concepto a todos (primero se simula, despues se aplica).
+para liquidar un mismo concepto a todos (primero se simula, despues se aplica). `marcar_pagado`
+registra el pago y, en una definitiva, salda el prestamo del contrato.
 """
 
 from datetime import date, datetime
@@ -13,6 +14,7 @@ from django.db import transaction
 from django.utils.dateparse import parse_date
 from rest_framework.exceptions import ValidationError
 
+from apps.core.formatting import formatear_cop
 from apps.empleados.models import Contrato, Empleado, LiquidacionPrestacion, PlantillaLiquidacion
 from apps.empleados.services.business_service import NominaCalculationService
 from apps.empleados.services.liquidacion_formal import (
@@ -32,6 +34,37 @@ def _fecha(valor) -> date | None:
 
 
 class LiquidacionService:
+    @staticmethod
+    @transaction.atomic
+    def marcar_pagado(liquidacion: LiquidacionPrestacion) -> LiquidacionPrestacion:
+        """Registra el pago de una liquidacion. La definitiva salda el prestamo que descuenta.
+
+        Solo se paga si el prestamo del contrato sigue siendo el que se desconto al calcularla (si cambio,
+        hay que generarla de nuevo). Si la liquidacion no alcanzaba a cubrirlo (total negativo), queda
+        debiendo la diferencia.
+        """
+        liquidacion = LiquidacionPrestacion.objects.select_for_update().get(pk=liquidacion.pk)
+        if liquidacion.estado != "PROYECTADO":
+            raise ValidationError({"estado": "La liquidacion ya esta pagada."})
+        if liquidacion.tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
+            contrato = Contrato.objects.select_for_update().get(pk=liquidacion.contrato_id)
+            saldo, descontado = contrato.prestamos_empresa, liquidacion.otras_deducciones
+            if saldo != descontado:
+                raise ValidationError(
+                    {
+                        "prestamos": f"El prestamo del contrato ({formatear_cop(saldo)}) no es el que "
+                        f"descuenta esta liquidacion ({formatear_cop(descontado)}). Eliminela y "
+                        "generela de nuevo."
+                    }
+                )
+            sin_cubrir = min(max(-liquidacion.valor_total, Decimal("0")), descontado)
+            if saldo != sin_cubrir:
+                contrato.prestamos_empresa = sin_cubrir
+                contrato.save(update_fields=["prestamos_empresa", "updated_at"])
+        liquidacion.estado = "PAGADO"
+        liquidacion.save(update_fields=["estado", "updated_at"])
+        return liquidacion
+
     @staticmethod
     def preparar(
         contrato: Contrato,

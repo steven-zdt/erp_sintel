@@ -290,16 +290,16 @@
         this.disabled = true;
         this.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Guardando...';
         try {
-            const res = await window.Sintel.Core.Http.request('PATCH',
-                `/api/v1/empleados/liquidaciones-prestaciones/${uuid}/`,
-                { estado: 'PAGADO' });
+            const res = await window.Sintel.Core.Http.request('POST',
+                `/api/v1/empleados/liquidaciones-prestaciones/${uuid}/marcar-pagado/`);
             if (res.ok) {
                 window.UIManager?.notifySuccess('Liquidación marcada como Pagada');
                 const oc = document.getElementById('offcanvas-liquidacion-detalle');
                 if (oc && window.UIManager?.handleOffcanvas) window.UIManager.handleOffcanvas(oc, 'hide');
                 window.Sintel?.Empleados?.LiquidacionList?.reload();
             } else {
-                window.UIManager?.notifyError(res.data?.detail || 'Error al actualizar');
+                const motivo = res.data?.prestamos || res.data?.estado || res.data?.detail;
+                window.UIManager?.notifyError([].concat(motivo || 'Error al actualizar').join(' '));
                 this.disabled = false;
                 this.innerHTML = '<i class="bi bi-check2-all me-1"></i>Marcar Pagado';
             }

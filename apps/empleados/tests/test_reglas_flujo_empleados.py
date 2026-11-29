@@ -12,6 +12,7 @@ encontradas con scripts/smokes/empleados_flujo.py (heredadas del CRM):
 - Un empleado con liquidaciones no se elimina (mensaje explicito).
 - La cuota de prestamo de una nomina baja el saldo del contrato; editarla ajusta la diferencia y
   eliminarla o anularla la devuelve. Una cuota mayor que el saldo disponible no se guarda.
+- Pagar la liquidacion definitiva salda el prestamo que descuenta; si el prestamo cambio, no se paga.
 """
 
 from decimal import Decimal
@@ -454,3 +455,82 @@ class TestPrestamoDelContrato:
 
         assert resp.status_code == 200, resp.content
         assert api_admin.post(url, {**datos, "devengo_uuid": "no-es-uuid"}).status_code == 400
+
+
+LIQUIDACIONES = BASE + "liquidaciones-prestaciones/"
+
+
+@pytest.mark.django_db
+class TestLiquidacionSaldaElPrestamo:
+    @staticmethod
+    def _retirar(api, numero, saldo):
+        emp = _empleado(api, numero=numero)
+        con = _contrato(api, emp["id"], prestamos_empresa=saldo)
+        _nomina(api, emp["id"], con["id"])  # sin nominas no se genera la definitiva
+        retiro = {"estado": "RETIRADO", "motivo_retiro": "RENUNCIA", "fecha_retiro": "2026-06-30"}
+        resp = api.patch(f"{BASE}{emp['uuid']}/", retiro, format="json")
+        assert resp.status_code == 200, resp.content
+        liquidacion = LiquidacionPrestacion.objects.get(contrato_id=con["id"])
+        return liquidacion, f"{LIQUIDACIONES}{liquidacion.uuid}/marcar-pagado/"
+
+    def test_al_pagarla_el_prestamo_queda_en_cero_una_sola_vez(
+        self, api_admin, empresa, resolucion
+    ):
+        liquidacion, url = self._retirar(api_admin, "3001", "100000")
+        assert liquidacion.otras_deducciones == Decimal("100000")
+        assert liquidacion.contrato.prestamos_empresa == Decimal("100000")  # proyectada no salda
+
+        resp = api_admin.post(url)
+
+        assert resp.status_code == 200, resp.content
+        assert resp.json()["estado"] == "PAGADO"
+        assert Contrato.objects.get(pk=liquidacion.contrato_id).prestamos_empresa == Decimal("0")
+        assert api_admin.post(url).status_code in (400, 422)
+
+    def test_si_el_prestamo_cambio_despues_de_calcularla_no_se_paga(
+        self, api_admin, empresa, resolucion
+    ):
+        liquidacion, url = self._retirar(api_admin, "3002", "100000")
+        Contrato.objects.filter(pk=liquidacion.contrato_id).update(prestamos_empresa=150000)
+
+        resp = api_admin.post(url)
+
+        assert resp.status_code in (400, 422), resp.content
+        assert "generela de nuevo" in resp.content.decode()
+        liquidacion.refresh_from_db()
+        assert liquidacion.estado == "PROYECTADO"
+        assert liquidacion.contrato.prestamos_empresa == Decimal("150000")
+
+    def test_lo_que_la_liquidacion_no_cubre_se_sigue_debiendo(self, api_admin, empresa, resolucion):
+        liquidacion, url = self._retirar(api_admin, "3003", "90000000")
+        assert liquidacion.valor_total < 0
+
+        assert api_admin.post(url).status_code == 200
+
+        saldo = Contrato.objects.get(pk=liquidacion.contrato_id).prestamos_empresa
+        assert saldo == -liquidacion.valor_total
+
+    def test_una_prima_pagada_no_toca_el_prestamo(self, api_admin, empresa):
+        emp = _empleado(api_admin, numero="3004")
+        con = _contrato(api_admin, emp["id"], prestamos_empresa="100000")
+        prima = LiquidacionPrestacion.objects.create(
+            empleado_id=emp["id"],
+            contrato_id=con["id"],
+            tipo_liquidacion="PRIMA_SERVICIOS",
+            fecha_corte="2026-06-30",
+            dias_base_calculo=180,
+            base_salarial=Decimal("1500000"),
+            valor_total=Decimal("750000"),
+        )
+
+        assert api_admin.post(f"{LIQUIDACIONES}{prima.uuid}/marcar-pagado/").status_code == 200
+
+        assert Contrato.objects.get(pk=con["id"]).prestamos_empresa == Decimal("100000")
+
+    def test_solo_el_admin_marca_el_pago(self, api_admin, api_operador, empresa, resolucion):
+        liquidacion, url = self._retirar(api_admin, "3005", "100000")
+
+        assert api_operador.post(url).status_code == 403
+
+        liquidacion.refresh_from_db()
+        assert liquidacion.estado == "PROYECTADO"

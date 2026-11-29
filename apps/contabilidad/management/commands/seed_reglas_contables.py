@@ -572,6 +572,12 @@ REGLAS_DEFECTO = [
     },
     {
         "tipo_transaccion": "PAGO_LIQUIDACION",
+        "concepto": "LIQ_PRESTAMOS",
+        "cuenta_codigo": "136595",
+        "descripcion": "Prestamo al empleado descontado en la liquidacion",
+    },
+    {
+        "tipo_transaccion": "PAGO_LIQUIDACION",
         "concepto": "BANCOS_PAGO_NOMINA",
         "cuenta_codigo": "111005",
         "descripcion": "Salida de banco por liquidacion",

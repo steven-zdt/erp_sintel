@@ -2,7 +2,9 @@
 
 - `empleados.PeriodoNomina` PAGADO/CERRADO: DEBE 250505 (una linea por empleado, con su documento) /
   HABER 111005 por el neto de sus nominas pagadas.
-- `empleados.LiquidacionPrestacion` PAGADO: DEBE el gasto de cada prestacion / HABER 111005.
+- `empleados.LiquidacionPrestacion` PAGADO: DEBE el gasto de cada prestacion / HABER 111005 por lo
+  pagado y HABER 136595 por el prestamo que descuenta (hasta donde alcanzan las prestaciones). Si trae
+  salario, indemnizacion u otro descuento queda para revision manual.
 
 La fecha es la del pago real del periodo (o la planeada) y la del corte en la liquidacion, que no guarda
 fecha de pago.
@@ -123,10 +125,24 @@ class ExtractorLiquidaciones(AbstractExtractor):
             total = sum((li.monto for li in lineas), Decimal("0"))
             if total <= 0:
                 continue
-            if abs(total - liq.valor_total) > Decimal("1"):
+            prestamo = liq.otras_deducciones or Decimal("0")
+            otros = (
+                liq.salario_pendiente,
+                liq.horas_extras_pendientes,
+                liq.indemnizacion,
+                liq.deduccion_salud,
+                liq.deduccion_pension,
+            )
+            if abs(total - prestamo - liq.valor_total) > Decimal("1") or (prestamo and any(otros)):
                 continue  # trae otros conceptos (salario, indemnizacion, descuentos): revision manual
-            lineas.append(
-                LineaTransaccion(concepto="BANCOS_PAGO_NOMINA", monto=total, lado="HABER")
+            recuperado = min(prestamo, total)
+            lineas.extend(
+                LineaTransaccion(concepto=concepto, monto=valor, lado="HABER")
+                for concepto, valor in (
+                    ("LIQ_PRESTAMOS", recuperado),
+                    ("BANCOS_PAGO_NOMINA", total - recuperado),
+                )
+                if valor > 0
             )
             e = liq.empleado
             dtos.append(

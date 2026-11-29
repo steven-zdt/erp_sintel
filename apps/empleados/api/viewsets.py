@@ -2607,6 +2607,16 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         )
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 
+    @extend_schema(request=None, responses=LiquidacionPrestacionSerializer)
+    @action(detail=True, methods=["post"], url_path="marcar-pagado")
+    def marcar_pagado(self, request, uuid=None):
+        """Registra el pago de la liquidacion (la definitiva salda el prestamo del contrato)."""
+        liquidacion = LiquidacionService.marcar_pagado(self.get_object())
+        liquidacion = LiquidacionPrestacion.objects.select_related(
+            "empleado", "contrato", "plantilla"
+        ).get(pk=liquidacion.pk)
+        return Response(self.get_serializer(liquidacion).data)
+
     @action(
         detail=False,
         methods=["post"],

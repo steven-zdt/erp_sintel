@@ -133,3 +133,59 @@ class IdempotenciaNominaTests(SintelTestCase):
             sum(m.haber for m in asiento.movimientos.filter(cuenta_codigo="111005")),
             D("1000000.00"),
         )
+
+    def _liquidacion(self, **extra):
+        return LiquidacionPrestacion.objects.create(
+            empleado=self.empleado,
+            contrato=self.contrato,
+            tipo_liquidacion="LIQUIDACION_DEFINITIVA",
+            fecha_corte=self.hoy,
+            dias_base_calculo=180,
+            base_salarial=D("2000000.00"),
+            valor_prima=D("600000.00"),
+            valor_cesantias=D("400000.00"),
+            estado="PAGADO",
+            **extra,
+        )
+
+    def _lineas_liquidacion(self, liquidacion):
+        ContabilidadBusinessService().ejecutar_integracion_completa()
+        asiento = self._asientos("LiquidacionPrestacion", liquidacion.id).get()
+        return {
+            (m.cuenta_codigo, m.debe, m.haber, m.tercero_nit or "")
+            for m in asiento.movimientos.filter(cuenta_codigo__in=("136595", "111005"))
+        }
+
+    def test_el_prestamo_descontado_se_abona_a_la_deuda_y_el_banco_paga_el_neto(self):
+        liquidacion = self._liquidacion(
+            otras_deducciones=D("300000.00"), valor_total=D("700000.00")
+        )
+
+        self.assertEqual(
+            self._lineas_liquidacion(liquidacion),
+            {
+                ("136595", D("0"), D("300000.00"), "1033300013"),
+                ("111005", D("0"), D("700000.00"), "1033300013"),
+            },
+        )
+
+    def test_si_el_prestamo_supera_las_prestaciones_no_sale_dinero(self):
+        liquidacion = self._liquidacion(
+            otras_deducciones=D("1500000.00"), valor_total=D("-500000.00")
+        )
+
+        self.assertEqual(
+            self._lineas_liquidacion(liquidacion),
+            {("136595", D("0"), D("1000000.00"), "1033300013")},
+        )
+
+    def test_con_salario_pendiente_y_prestamo_queda_para_revision(self):
+        liquidacion = self._liquidacion(
+            salario_pendiente=D("100000.00"),
+            otras_deducciones=D("100000.00"),
+            valor_total=D("900000.00"),
+        )
+
+        ContabilidadBusinessService().ejecutar_integracion_completa()
+
+        self.assertFalse(self._asientos("LiquidacionPrestacion", liquidacion.id).exists())
