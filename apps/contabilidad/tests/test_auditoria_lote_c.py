@@ -419,7 +419,7 @@ def _cierre(api, **datos):
 
 def _reportes():
     siguiente = dt.date(2027, 1, 31)
-    return {
+    reportes = {
         "esf": ef.situacion_financiera(FIN),
         "esf_siguiente_totales": ef._saldos_esf(siguiente)[0],
         "er": ef.estado_resultados(INICIO, FIN),
@@ -428,6 +428,11 @@ def _reportes():
         "pyg": estado_resultados_selector(INICIO, FIN),
         "terceros": auxiliar_terceros_selector(INICIO, FIN),
     }
+    # La hora de emision no es un dato del libro: cambia si entre dos consultas cambia el minuto.
+    for reporte in reportes.values():
+        if isinstance(reporte, dict) and "informe" in reporte:
+            reporte["informe"]["rotulos"].pop("fecha_generacion")
+    return reportes
 
 
 def _saldo(codigo):
