@@ -17,6 +17,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.core.formatting import formatear_cop
 from apps.empleados.models import (
     Contrato,
     Devengo,
@@ -637,7 +638,8 @@ class DevengoBusinessService:
         Orquesta el procesamiento completo de un devengo (`historico=True`: nomina ya pagada, sin DIAN):
         - Validaciones de negocio
         - Calculos de nomina
-        - Prestamos: el descuento queda en la nomina (el saldo del contrato no cambia solo)
+        - Prestamos: la cuota baja el saldo del contrato (se devuelve al eliminar o anular) y no
+          puede superarlo
         - Persistencia
         """
         # Validaciones
@@ -740,7 +742,15 @@ class DevengoBusinessService:
 
         # Crear o actualizar — el @transaction.atomic del metodo ya cubre todo el bloque
         if instance:
+            # Solo un cambio de cuota o de contrato mueve el saldo: editar otro dato de una nomina
+            # anterior al descuento automatico no se lo aplica de golpe.
+            cambia_contrato = contrato.pk != instance.contrato_id
+            cambia_cuota = Decimal(str(prestamos)) != instance.prestamos
+            if cambia_contrato:
+                DevengoCRUDService.ajustar_prestamo(instance, Decimal("0"))
             devengo = DevengoCRUDService.actualizar_devengo(instance, data)
+            if cambia_contrato or cambia_cuota:
+                DevengoBusinessService._restar_cuota_prestamo(devengo)
         elif historico or not parametros_activos(contrato.tipo, contrato).flag(
             "naturaleza", "nomina_electronica"
         ):
@@ -878,7 +888,24 @@ class DevengoBusinessService:
             resolucion_activa.consecutivo = consecutivo_actual + 1
             resolucion_activa.save(update_fields=["consecutivo"])
 
+        # Una carga historica no: el saldo del contrato ya refleja lo que se descontó entonces.
+        if instance is None and not historico:
+            DevengoBusinessService._restar_cuota_prestamo(devengo)
+
         return devengo
+
+    @staticmethod
+    def _restar_cuota_prestamo(devengo: Devengo) -> None:
+        """Resta la cuota del saldo del contrato; si no alcanza, rechaza (la transaccion se deshace)."""
+        cuota = Decimal(str(devengo.prestamos or 0))
+        disponible = DevengoCRUDService.ajustar_prestamo(devengo, cuota)
+        if disponible < cuota:
+            raise ValidationError(
+                {
+                    "prestamos": f"El monto a descontar ({formatear_cop(cuota)}) supera el prestamo "
+                    f"disponible en el contrato ({formatear_cop(disponible)})."
+                }
+            )
 
     @staticmethod
     def _generar_xml_nomina_dian(
@@ -1088,8 +1115,6 @@ class DevengoBusinessService:
                 {"transmision": "La DIAN ya acepto el documento electronico; anule la nomina."}
             )
 
-        # El saldo de prestamo del contrato no se toca: crear o anular una nomina no lo descuenta,
-        # asi que "devolverlo" aqui lo inflaria.
         _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue eliminado.")
         return DevengoCRUDService.eliminar_devengo(devengo)
 

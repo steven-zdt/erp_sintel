@@ -168,6 +168,7 @@ class DevengoCRUDService:
         if devengo.anulado:
             raise ValueError("El desprendible ya esta anulado.")
 
+        DevengoCRUDService.ajustar_prestamo(devengo, Decimal("0"))
         devengo.anulado = True
         devengo.save(update_fields=["anulado"])
         logger.info(f"[DevengoCRUD] Anulado devengo ID={devengo.id}")
@@ -196,6 +197,7 @@ class DevengoCRUDService:
     @transaction.atomic
     def eliminar_devengo(devengo: Devengo) -> int:
         """Elimina un devengo y retorna su ID."""
+        DevengoCRUDService.ajustar_prestamo(devengo, Decimal("0"))
         devengo_id = devengo.id
         devengo.delete()
         logger.info(f"[DevengoCRUD] Eliminado devengo ID={devengo_id}")
@@ -203,17 +205,36 @@ class DevengoCRUDService:
 
     @staticmethod
     @transaction.atomic
-    def actualizar_prestamo_contrato(contrato: Contrato, monto_diferencia: Decimal):
-        """Actualiza el saldo de prestamo en un contrato."""
-        contrato.refresh_from_db()
-        prestamo_actual = Decimal(str(contrato.prestamos_empresa or 0))
-        nuevo_prestamo = max(Decimal("0"), prestamo_actual - monto_diferencia)
-        contrato.prestamos_empresa = nuevo_prestamo
-        contrato.save(update_fields=["prestamos_empresa"])
-        logger.info(
-            f"[DevengoCRUD] Prestamo actualizado: contrato {contrato.id}, "
-            f"diferencia={monto_diferencia}, nuevo_saldo={nuevo_prestamo}"
+    def ajustar_prestamo(devengo: Devengo, cuota: Decimal) -> Decimal:
+        """Deja restada del saldo de prestamo del contrato la `cuota` de esta nomina (0 la devuelve).
+
+        `prestamo_abonado` guarda lo realmente restado (nunca mas que el saldo): devolverlo es exacto y una
+        nomina que no resto nada (las anteriores a este campo) no infla el saldo. Devuelve lo que queda
+        restado; si es menor que `cuota`, el saldo no alcanzaba.
+        """
+        previo = (
+            Devengo.objects.select_for_update()
+            .values_list("prestamo_abonado", flat=True)
+            .get(pk=devengo.pk)
         )
+        contrato = Contrato.objects.select_for_update().get(pk=devengo.contrato_id)
+        disponible = contrato.prestamos_empresa + previo
+        abonado = min(max(Decimal(str(cuota or 0)), Decimal("0")), disponible)
+        if abonado == previo:
+            return abonado
+        contrato.prestamos_empresa = disponible - abonado
+        contrato.save(update_fields=["prestamos_empresa", "updated_at"])
+        devengo.prestamo_abonado = abonado
+        devengo.save(update_fields=["prestamo_abonado", "updated_at"])
+        logger.info(
+            "[DevengoCRUD] Prestamo del contrato %s: nomina %s resta %s (antes %s), saldo %s",
+            contrato.pk,
+            devengo.pk,
+            abonado,
+            previo,
+            contrato.prestamos_empresa,
+        )
+        return abonado
 
 
 class PeriodoNominaCRUDService:

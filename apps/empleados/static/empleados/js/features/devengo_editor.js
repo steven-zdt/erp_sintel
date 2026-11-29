@@ -222,6 +222,7 @@
             },
             values: {
                 contrato:               contrato.value,
+                devengo_uuid:           d.getElementById('devengo-uuid')?.value || '',
                 fecha_inicio:           fi,
                 fecha_fin:              ff,
                 fecha_pago:             fp,

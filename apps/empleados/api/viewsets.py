@@ -3,6 +3,7 @@ import contextlib
 import logging
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from uuid import UUID
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -1728,6 +1729,15 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
 
             if prestamos > 0:
                 prestamo_disponible = Decimal(str(contrato.prestamos_empresa or 0))
+                # Al editar, la cuota que esta nomina ya resto sigue disponible para ella.
+                editada = request.data.get("devengo_uuid")
+                if editada:
+                    prestamo_disponible += (
+                        Devengo.objects.filter(uuid=UUID(str(editada)), contrato=contrato)
+                        .values_list("prestamo_abonado", flat=True)
+                        .first()
+                        or 0
+                    )
                 if prestamos > prestamo_disponible:
                     return Response(
                         {

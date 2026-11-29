@@ -10,7 +10,8 @@ encontradas con scripts/smokes/empleados_flujo.py (heredadas del CRM):
 - Editar y borrar periodos es solo de ADMIN; un periodo cerrado solo admite observaciones.
 - Un empleado retirado no reescribe fecha ni motivo de retiro.
 - Un empleado con liquidaciones no se elimina (mensaje explicito).
-- Eliminar una nomina pendiente con descuento de prestamo funciona y no cambia el saldo del contrato.
+- La cuota de prestamo de una nomina baja el saldo del contrato; editarla ajusta la diferencia y
+  eliminarla o anularla la devuelve. Una cuota mayor que el saldo disponible no se guarda.
 """
 
 from decimal import Decimal
@@ -25,6 +26,7 @@ from apps.empleados.models import (
     PeriodoNomina,
     ResolucionDIAN,
 )
+from apps.empleados.services.eliminacion_definitiva import EliminacionDefinitivaService
 
 BASE = "/api/v1/empleados/"
 CONTRATOS = BASE + "contratos/"
@@ -335,17 +337,120 @@ class TestRetiroYEliminacion:
 
 
 @pytest.mark.django_db
-class TestEliminarNominaConPrestamo:
-    def test_elimina_y_no_toca_el_saldo_que_nunca_se_desconto(self, api_admin, empresa, resolucion):
-        emp = _empleado(api_admin, numero="1099")
-        con = _contrato(api_admin, emp["id"], prestamos_empresa="100000")
-        nomina = _nomina(api_admin, emp["id"], con["id"], prestamos="50000")
-        contrato = Contrato.objects.get(uuid=con["uuid"])
-        assert contrato.prestamos_empresa == Decimal("100000")  # crear la nomina no descuenta
+class TestPrestamoDelContrato:
+    @staticmethod
+    def _preparar(api, numero, saldo="100000", cuota="40000"):
+        emp = _empleado(api, numero=numero)
+        con = _contrato(api, emp["id"], prestamos_empresa=saldo)
+        nomina = _nomina(api, emp["id"], con["id"], prestamos=cuota)
+        return emp, con, nomina
+
+    @staticmethod
+    def _saldo(con):
+        return Contrato.objects.get(uuid=con["uuid"]).prestamos_empresa
+
+    def test_registrar_resta_y_eliminar_devuelve(self, api_admin, empresa, resolucion):
+        _, con, nomina = self._preparar(api_admin, "1099")
+        assert self._saldo(con) == Decimal("60000")
 
         resp = api_admin.delete(f"{DEVENGOS}{nomina['uuid']}/")
 
         assert resp.status_code in (200, 204), resp.content
         assert not Devengo.objects.filter(uuid=nomina["uuid"]).exists()
-        contrato.refresh_from_db()
-        assert contrato.prestamos_empresa == Decimal("100000")
+        assert self._saldo(con) == Decimal("100000")
+
+    def test_editar_ajusta_la_diferencia_y_otro_campo_no_toca_el_saldo(
+        self, api_admin, empresa, resolucion
+    ):
+        _, con, nomina = self._preparar(api_admin, "1100")
+        url = f"{DEVENGOS}{nomina['uuid']}/"
+
+        resp = api_admin.patch(url, {"prestamos": "70000"}, format="json")
+        assert resp.status_code == 200, resp.content
+        assert self._saldo(con) == Decimal("30000")
+
+        resp = api_admin.patch(url, {"observaciones": "sin cambio de cuota"}, format="json")
+        assert resp.status_code == 200, resp.content
+        assert self._saldo(con) == Decimal("30000")
+
+        resp = api_admin.patch(url, {"prestamos": "0"}, format="json")
+        assert resp.status_code == 200, resp.content
+        assert self._saldo(con) == Decimal("100000")
+
+    def test_anular_devuelve_una_sola_vez(self, api_admin, empresa, resolucion):
+        _, con, nomina = self._preparar(api_admin, "1101")
+        url = f"{DEVENGOS}{nomina['uuid']}/anular/"
+
+        assert api_admin.post(url).status_code == 200
+        assert self._saldo(con) == Decimal("100000")
+        assert api_admin.post(url).status_code in (400, 422)
+        assert self._saldo(con) == Decimal("100000")
+
+    def test_una_cuota_mayor_que_el_saldo_no_se_guarda(self, api_admin, empresa, resolucion):
+        emp = _empleado(api_admin, numero="1102")
+        con = _contrato(api_admin, emp["id"], prestamos_empresa="30000")
+        datos = {
+            "empleado": emp["id"],
+            "contrato": con["id"],
+            "periodo_mes": "2026-03",
+            "fecha_inicio": "2026-03-01",
+            "fecha_fin": "2026-03-15",
+            "fecha_pago": "2026-03-31",
+            "dias_laborados": "15",
+            "prestamos": "50000",
+        }
+
+        resp = api_admin.post(DEVENGOS, datos, format="json")
+
+        assert resp.status_code in (400, 422), resp.content
+        assert "prestamo disponible" in resp.content.decode()
+        assert not Devengo.objects.filter(empleado_id=emp["id"]).exists()
+        assert self._saldo(con) == Decimal("30000")
+        resolucion.refresh_from_db()
+        assert resolucion.consecutivo == resolucion.rango_desde  # no consumio numero de nomina
+
+    def test_editar_por_encima_del_saldo_no_cambia_nada(self, api_admin, empresa, resolucion):
+        _, con, nomina = self._preparar(api_admin, "1106")
+        url = f"{DEVENGOS}{nomina['uuid']}/"
+
+        resp = api_admin.patch(url, {"prestamos": "100001"}, format="json")
+
+        assert resp.status_code in (400, 422), resp.content
+        assert Devengo.objects.get(uuid=nomina["uuid"]).prestamos == Decimal("40000")
+        assert self._saldo(con) == Decimal("60000")
+        # el tope incluye lo que esta nomina ya resto
+        assert api_admin.patch(url, {"prestamos": "100000"}, format="json").status_code == 200
+        assert self._saldo(con) == Decimal("0")
+
+    def test_una_nomina_anterior_que_no_resto_nada_no_infla_el_saldo(
+        self, api_admin, empresa, resolucion
+    ):
+        _, con, nomina = self._preparar(api_admin, "1103")
+        Devengo.objects.filter(uuid=nomina["uuid"]).update(prestamo_abonado=0)
+
+        assert api_admin.delete(f"{DEVENGOS}{nomina['uuid']}/").status_code in (200, 204)
+
+        assert self._saldo(con) == Decimal("60000")
+
+    def test_la_eliminacion_definitiva_tambien_devuelve(self, api_admin, empresa, resolucion):
+        _, con, nomina = self._preparar(api_admin, "1104")
+
+        EliminacionDefinitivaService.nomina(
+            Devengo.objects.get(uuid=nomina["uuid"]), "Prueba de eliminacion definitiva"
+        )
+
+        assert self._saldo(con) == Decimal("100000")
+
+    def test_la_vista_previa_de_una_edicion_cuenta_la_cuota_ya_restada(
+        self, api_admin, empresa, resolucion
+    ):
+        _, con, nomina = self._preparar(api_admin, "1105", saldo="40000", cuota="40000")
+        contrato = Contrato.objects.get(uuid=con["uuid"])
+        datos = {"contrato": contrato.id, "dias_laborados": "15", "prestamos": "40000"}
+        url = DEVENGOS + "preview-calculo/"
+
+        assert api_admin.post(url, datos).status_code == 400  # nomina nueva: ya no queda saldo
+        resp = api_admin.post(url, {**datos, "devengo_uuid": nomina["uuid"]})
+
+        assert resp.status_code == 200, resp.content
+        assert api_admin.post(url, {**datos, "devengo_uuid": "no-es-uuid"}).status_code == 400

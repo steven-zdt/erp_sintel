@@ -23,6 +23,7 @@ from apps.empleados.models import (
     LiquidacionPrestacion,
     TransmisionNominaDIAN,
 )
+from apps.empleados.services.crud_service import DevengoCRUDService
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +87,7 @@ class EliminacionDefinitivaService:
         copia = _guardar_copia(
             f"nomina_{devengo.pk}", [devengo, *transmisiones, *asientos], motivo, perfil
         )
-        devengo.delete()
+        DevengoCRUDService.eliminar_devengo(devengo)
         logger.warning("[Empleados] %s elimino una nomina; copia %s", _correo(perfil), copia)
         return {"nominas": 1, "copia": copia}
 

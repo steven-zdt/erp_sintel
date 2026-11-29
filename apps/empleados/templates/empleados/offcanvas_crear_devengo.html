@@ -27,7 +27,7 @@
       {# FK al PeriodoNomina contenedor -- solo vincula, nunca fuerza dias_laborados. #}
       <input type="hidden" id="devengo-periodo-uuid" name="periodo"{% if periodo %} value="{{ periodo.uuid }}"{% endif %}>
       {# Presente solo en modo edicion -- activa hx-patch sobre esta nomina en vez de hx-post. #}
-      {% if devengo %}<input type="hidden" id="devengo-uuid" value="{{ devengo.uuid }}">{% endif %}
+      {% if devengo %}<input type="hidden" id="devengo-uuid" name="devengo_uuid" value="{{ devengo.uuid }}">{% endif %}
 
       {% if periodo %}
       <div class="alert alert-primary py-2 px-3 mb-3 small d-flex align-items-center">

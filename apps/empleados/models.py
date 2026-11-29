@@ -372,6 +372,13 @@ class Devengo(BaseModel):
     prestamos = models.DecimalField(
         max_digits=12, decimal_places=2, default=0, help_text="Préstamos descontados en COP"
     )
+    prestamo_abonado = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
+        help_text="Parte de la cuota restada del saldo de préstamo del contrato",
+    )
     descuentos_operativos = models.DecimalField(
         max_digits=12, decimal_places=2, default=0, help_text="Descuentos operativos varios en COP"
     )
