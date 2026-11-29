@@ -208,12 +208,16 @@
                 const filas = p.detalle.map((d) => `<tr><td class="text-nowrap">${escapeHtml(d.referencia || '—')}</td>`
                     + `<td>${escapeHtml(d.nombre)}</td>` + celda(d.libro) + celda(d.modulo) + celda(d.diferencia)
                     + '</tr>').join('');
+                const bancos = p.clave === 'bancos';
+                const unidad = p.cuadra === null ? 'cuenta(s)' : (bancos ? 'partida(s)' : 'diferencia(s)');
                 const titulo = escapeHtml(p.nombre)
-                    + (p.detalle.length
-                        ? ` · ${p.detalle.length} ${p.cuadra === null ? 'cuenta(s)' : 'diferencia(s)'}` : '');
+                    + (p.detalle.length ? ` · ${p.detalle.length} ${unidad}` : '');
+                const encabezado = bancos
+                    ? '<th>Fecha y asiento</th><th>Partida</th>' + columnas.replace('Módulo', 'Extracto')
+                    : '<th>Documento o cuenta</th><th>Nombre</th>' + columnas;
                 return `<details class="border-top px-3 py-2"><summary class="fw-semibold small">${titulo}</summary>`
                     + (p.nota ? `<p class="small text-muted my-2">${escapeHtml(p.nota)}</p>` : '')
-                    + (filas ? tabla('<th>Documento o cuenta</th><th>Nombre</th>' + columnas, filas) : '')
+                    + (filas ? tabla(encabezado, filas) : '')
                     + '</details>';
             }).join('');
             contenedor.innerHTML = resumen + detalle;

@@ -15,7 +15,7 @@ from django.apps import apps as django_apps
 from django.db.models import Max, Q, Sum
 
 from apps.contabilidad.models import CuentaContable, MovimientoContable, Retencion
-from apps.contabilidad.services import activos_service, periodo_service
+from apps.contabilidad.services import activos_service, conciliacion_bancaria, periodo_service
 from apps.core.corte_saldos import fecha_corte_saldos_iniciales, fecha_local
 from apps.core.saldos import saldos_al_corte
 
@@ -29,6 +29,10 @@ CUENTAS_RETENCIONES_A_FAVOR = ("135515", "135517", "135518")
 # Saldos que ningun modulo lleva completos (planilla de seguridad social y causacion de prestaciones).
 CUENTAS_SIN_AUXILIAR = ("2370", "2510", "2515", "2520", "2525")
 SIN_DOCUMENTO = None
+NOTA_PARTIDAS = (
+    "Las partidas suman la diferencia desde el primer extracto cargado. Un movimiento registrado dentro de un asiento "
+    "agrupado, sin enlace que lo diga, aparece por separado en el extracto y en el libro."
+)
 NOTA_AUXILIAR = (
     "El saldo del módulo al corte es su saldo actual más los {pagos} posteriores al corte; las retenciones y notas "
     "registradas después del corte no se devuelven."
@@ -91,6 +95,7 @@ def _bancos(corte: date) -> dict:
 
     libro = periodo_service.saldo_bancos(corte)
     extractos = None
+    detalle: list = []
     if (corte + timedelta(days=1)).month == corte.month:
         nota = "Solo se compara al último día de un mes."
     else:
@@ -101,6 +106,12 @@ def _bancos(corte: date) -> dict:
         else:
             mes = SimpleNamespace(fecha_fin=corte)
             nota = " ".join(b["detalle"] for b in periodo_service.bloqueos_conciliacion(mes))
+            asientos = conciliacion_bancaria.asientos_de_banco(
+                _movimientos(periodo_service.CUENTAS_BANCARIAS, corte)
+            )
+            detalle = conciliacion_bancaria.partidas(corte, asientos)
+            if detalle:
+                nota = f"{nota} {NOTA_PARTIDAS}".strip()
     return _partida(
         "bancos",
         "Bancos contra extractos",
@@ -108,6 +119,7 @@ def _bancos(corte: date) -> dict:
         libro,
         extractos,
         nota,
+        detalle,
     )
 
 

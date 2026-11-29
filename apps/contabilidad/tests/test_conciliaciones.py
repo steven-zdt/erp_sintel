@@ -3,10 +3,16 @@
 import itertools
 from datetime import UTC, date, datetime
 from decimal import Decimal as D
+from uuid import uuid4
 
 import pytest
 
-from apps.bancos.models import CuentaBancaria, ExtractoBancario
+from apps.bancos.models import (
+    CuentaBancaria,
+    ExtractoBancario,
+    MovimientoBancarioAplicacion,
+    TransaccionBancaria,
+)
 from apps.clientes.models import Cartera, Cliente, PagoCliente
 from apps.contabilidad.models import AsientoContable, MovimientoContable, Retencion
 from apps.contabilidad.services.conciliaciones_service import conciliaciones
@@ -28,6 +34,16 @@ def _asiento(fecha, lineas, estado="APROBADO"):
         MovimientoContable.objects.create(
             asiento=asiento, cuenta_codigo=cuenta, debe=D(debe), haber=D(haber), tercero_nit=nit
         )
+
+
+def _aplicar(transaccion, tipo, referencia, monto):
+    MovimientoBancarioAplicacion.objects.create(
+        transaccion=transaccion,
+        tipo_referencia=tipo,
+        referencia_uuid=referencia,
+        monto_aplicado=D(monto),
+        fecha_aplicacion=transaccion.fecha,
+    )
 
 
 def _partida(corte, clave):
@@ -266,3 +282,132 @@ def test_la_api_exige_el_corte(api_admin):
         "retenciones_a_favor",
         "seguridad_social_prestaciones",
     ]
+
+
+def _extracto(saldo_inicial, saldo_final, movimientos, mes=3, numero="1"):
+    cuenta, _ = CuentaBancaria.objects.get_or_create(
+        numero=numero, defaults={"nombre": f"Cuenta {numero}", "banco": "BANCOLOMBIA"}
+    )
+    extracto = ExtractoBancario.objects.create(
+        cuenta=cuenta,
+        anio=2026,
+        mes=mes,
+        saldo_inicial=D(saldo_inicial),
+        saldo_final=D(saldo_final),
+    )
+    return [
+        TransaccionBancaria.objects.create(
+            extracto=extracto,
+            fecha=date(2026, mes, dia),
+            descripcion=nombre,
+            valor=D(valor),
+            saldo=0,
+        )
+        for dia, nombre, valor in movimientos
+    ]
+
+
+def _banco(fecha, valor, descripcion="conciliacion", origen=None):
+    """Asiento que mueve el banco en `valor` (negativo = sale plata)."""
+    debe, haber = (valor, 0) if valor > 0 else (0, -valor)
+    _asiento(fecha, [("111005", debe, haber, ""), ("519505", haber, debe, "")])
+    ultimo = AsientoContable.objects.latest("id")
+    cambios = {"descripcion": descripcion}
+    if origen:
+        campos = ("documento_origen_app", "documento_origen_modelo", "documento_origen_id")
+        cambios.update(zip(campos, origen, strict=True))
+    AsientoContable.objects.filter(id=ultimo.id).update(**cambios)
+
+
+def _partidas_banco(corte=CORTE):
+    partida = _partida(corte, "bancos")
+    assert sum(d["diferencia"] for d in partida["detalle"]) == (partida["diferencia"] or 0)
+    return {d["nombre"]: d["diferencia"] for d in partida["detalle"]}
+
+
+def test_las_partidas_de_bancos_suman_la_diferencia():
+    # El saldo inicial del extracto es 1.000 y el libro traia 990.
+    _banco(date(2025, 12, 31), 990, "Saldos iniciales")
+    _extracto("1000", "5710", [(2, "ABONO", "5000"), (5, "CUOTA", "-290")])
+    _banco(date(2026, 3, 2), 5000, "Cobro registrado")
+    _banco(date(2026, 3, 9), -4000, "Pago que el banco no muestra")
+
+    partidas = _partidas_banco()
+
+    assert sorted(partidas.values()) == [-4000, -10, 290]
+    nombres = " | ".join(partidas)
+    assert "anterior al primer extracto" in nombres
+    assert "sin movimiento en el extracto: Pago que el banco no muestra" in nombres
+    assert "sin asiento: CUOTA" in nombres
+    assert "Cobro registrado" not in nombres
+
+
+def test_la_referencia_del_asiento_solo_enlaza_el_movimiento_de_su_fecha():
+    uno, dos = _extracto("0", "-3000", [(4, "SALIDA UNO", "-2000"), (6, "SALIDA DOS", "-1000")])
+    _banco(date(2026, 3, 4), -1500, f"TX-{uno.id} parte pagada")
+    _banco(date(2026, 3, 20), -700, f"TX-{dos.id} otra fecha")
+
+    partidas = _partidas_banco()
+
+    enlazada = next(n for n in partidas if n.startswith("Relacionados"))
+    assert "(1 asiento(s), 1 movimiento(s))" in enlazada and partidas[enlazada] == 500
+    assert sorted(partidas.values()) == [-700, 500, 1000]
+
+
+def test_el_origen_del_asiento_enlaza_el_movimiento():
+    (tx,) = _extracto("0", "-2000", [(4, "SALIDA", "-2000")])
+    origen = ("bancos", "TransaccionBancaria", tx.id)
+    _banco(date(2026, 3, 10), -2000, "Registrado otro dia", origen)
+
+    assert _partidas_banco() == {}
+
+
+def test_un_movimiento_que_paga_dos_facturas_queda_emparejado():
+    (tx,) = _extracto("0", "3000", [(4, "ABONO DOS FACTURAS", "3000")])
+    cliente = _tercero(Cliente, "900111222", "Cliente Uno")
+    for numero, valor in (("FV-1", 1000), ("FV-2", 2000)):
+        cartera = Cartera.objects.create(
+            cliente=cliente,
+            numero_factura=numero,
+            factura_uuid=uuid4(),
+            fecha_emision=date(2026, 3, 1),
+            fecha_vencimiento=date(2026, 4, 1),
+            valor_total=D(valor),
+        )
+        pago = PagoCliente.objects.create(cartera=cartera, fecha=tx.fecha, monto=D(valor))
+        _aplicar(tx, "FACTURA_VENTA", cartera.factura_uuid, valor)
+        _banco(tx.fecha, valor, numero, ("clientes", "PagoCliente", pago.id))
+
+    assert _partidas_banco() == {}
+
+
+def test_la_nomina_aplicada_en_parte_se_muestra_junta():
+    (tx,) = _extracto("0", "-1500", [(15, "TRANSFERENCIA", "-1500")])
+    devengo = _devengo("PAGADO")
+    devengo.periodo = PeriodoNomina.objects.create(
+        periodo_mes="2026-03",
+        fecha_inicio=date(2026, 3, 1),
+        fecha_fin=date(2026, 3, 15),
+        fecha_pago=date(2026, 3, 15),
+        estado="PAGADO",
+    )
+    devengo.save()
+    _aplicar(tx, "NOMINA", devengo.uuid, 1500)
+    origen = ("empleados", "PeriodoNomina", devengo.periodo_id)
+    _banco(date(2026, 3, 16), -4000, "Pago de nomina", origen)
+
+    partidas = _partidas_banco()
+
+    (nombre,) = partidas
+    assert nombre.startswith("Relacionados") and partidas[nombre] == -2500
+
+
+def test_los_movimientos_pequenos_se_suman_y_la_cuenta_sin_extracto_se_nombra():
+    _extracto("0", "12", [(1, "INTERESES", "5"), (2, "INTERESES", "7")])
+    _extracto("800", "800", [], mes=2, numero="2")
+
+    partidas = _partidas_banco()
+
+    agrupada = next(n for n in partidas if "2 movimientos de menos de 1,000" in n)
+    assert partidas[agrupada] == -12
+    assert partidas["Falta el extracto de 03/2026: Cuenta 2"] == 800
