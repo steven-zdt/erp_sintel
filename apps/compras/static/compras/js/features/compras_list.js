@@ -1399,7 +1399,10 @@
 
     d.body.addEventListener('htmx:beforeCleanupElement', (evt) => {
         const el = evt?.detail?.elt;
-        if (el && el.classList && el.classList.contains('offcanvas')) {
+        // Solo los paneles de Compras: el workspace carga todos los modulos en la misma pagina.
+        const propios = '#offcanvas-container-compras, #offcanvas-container-plantillas, '
+            + '#offcanvas-container-compras-facturas';
+        if (el?.classList?.contains('offcanvas') && el.closest(propios)) {
             try {
                 if (w.bootstrap?.Offcanvas) {
                     const instance = w.bootstrap.Offcanvas.getInstance(el);

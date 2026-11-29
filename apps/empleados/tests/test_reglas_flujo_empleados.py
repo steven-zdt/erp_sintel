@@ -10,6 +10,7 @@ encontradas con scripts/smokes/empleados_flujo.py (heredadas del CRM):
 - Editar y borrar periodos es solo de ADMIN; un periodo cerrado solo admite observaciones.
 - Un empleado retirado no reescribe fecha ni motivo de retiro.
 - Un empleado con liquidaciones no se elimina (mensaje explicito).
+- Eliminar una nomina pendiente con descuento de prestamo funciona y no cambia el saldo del contrato.
 """
 
 from decimal import Decimal
@@ -331,3 +332,20 @@ class TestRetiroYEliminacion:
         assert resp.status_code == 409, resp.content
         assert "liquidaciones" in resp.json()["detail"]
         assert Empleado.objects.filter(pk=empleado.pk).exists()
+
+
+@pytest.mark.django_db
+class TestEliminarNominaConPrestamo:
+    def test_elimina_y_no_toca_el_saldo_que_nunca_se_desconto(self, api_admin, empresa, resolucion):
+        emp = _empleado(api_admin, numero="1099")
+        con = _contrato(api_admin, emp["id"], prestamos_empresa="100000")
+        nomina = _nomina(api_admin, emp["id"], con["id"], prestamos="50000")
+        contrato = Contrato.objects.get(uuid=con["uuid"])
+        assert contrato.prestamos_empresa == Decimal("100000")  # crear la nomina no descuenta
+
+        resp = api_admin.delete(f"{DEVENGOS}{nomina['uuid']}/")
+
+        assert resp.status_code in (200, 204), resp.content
+        assert not Devengo.objects.filter(uuid=nomina["uuid"]).exists()
+        contrato.refresh_from_db()
+        assert contrato.prestamos_empresa == Decimal("100000")

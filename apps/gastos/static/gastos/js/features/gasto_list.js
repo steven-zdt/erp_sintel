@@ -651,7 +651,8 @@
 
     d.body.addEventListener('htmx:beforeCleanupElement', (evt) => {
         const el = evt?.detail?.elt;
-        if (el && el.classList && el.classList.contains('offcanvas')) {
+        // Solo los paneles de Gastos: el workspace carga todos los modulos en la misma pagina.
+        if (el?.classList?.contains('offcanvas') && el.closest('#offcanvas-container-gastos')) {
             try {
                 if (w.bootstrap?.Offcanvas) {
                     const instance = w.bootstrap.Offcanvas.getInstance(el);

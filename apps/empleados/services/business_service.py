@@ -637,7 +637,7 @@ class DevengoBusinessService:
         Orquesta el procesamiento completo de un devengo (`historico=True`: nomina ya pagada, sin DIAN):
         - Validaciones de negocio
         - Calculos de nomina
-        - Actualizacion de prestamos
+        - Prestamos: el descuento queda en la nomina (el saldo del contrato no cambia solo)
         - Persistencia
         """
         # Validaciones
@@ -1065,7 +1065,7 @@ class DevengoBusinessService:
     @staticmethod
     @transaction.atomic
     def eliminar_devengo(devengo: Devengo) -> int:
-        """Elimina un devengo y revierte prestamos si aplica.
+        """Elimina un devengo pendiente.
 
         Una nomina aprobada/pagada, de un periodo ya aprobado/pagado/cerrado o con documento
         electronico aceptado por la DIAN es evidencia contable: no se elimina, se anula.
@@ -1088,13 +1088,8 @@ class DevengoBusinessService:
                 {"transmision": "La DIAN ya acepto el documento electronico; anule la nomina."}
             )
 
-        # Revertir prestamo si existe
-        if devengo.prestamos and devengo.prestamos > 0 and devengo.contrato:
-            ContratoCRUDService.actualizar_prestamo_contrato(
-                devengo.contrato,
-                -devengo.prestamos,  # Sumar de vuelta (negativo del descuento)
-            )
-
+        # El saldo de prestamo del contrato no se toca: crear o anular una nomina no lo descuenta,
+        # asi que "devolverlo" aqui lo inflaria.
         _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue eliminado.")
         return DevengoCRUDService.eliminar_devengo(devengo)
 
