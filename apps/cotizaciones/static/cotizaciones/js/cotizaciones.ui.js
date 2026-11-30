@@ -173,17 +173,16 @@
   }
 
   // ── Maquina de estados (2026-09-25) ──────────────────────────────────
-  // BORRADOR->ENVIADA (generar-pdf, gated por PDF exitoso)->APROBADA|
-  // RECHAZADA (con motivo obligatorio) -- endpoints reales ya existentes
-  // en CotizacionViewSet, ver business_service.py::cambiar_estado().
+  // BORRADOR->ENVIADA (generar-pdf, gated por PDF exitoso)->RECHAZADA (con
+  // motivo obligatorio). La aprobacion del cliente esta mas abajo.
 
   /**
-   * POST generico a un endpoint de transicion de estado (aprobar/rechazar).
+   * POST rechazar/.
    */
-  function _cambiarEstado(uuid, accion, payload) {
+  function _rechazar(uuid, payload) {
     var api = w.Sintel.Cotizaciones.api;
     if (!api) return;
-    var url = accion === 'aprobar' ? api.aprobarUrl(uuid) : api.rechazarUrl(uuid);
+    var url = api.rechazarUrl(uuid);
     var headers = typeof api.getHeaders === 'function' ? api.getHeaders() : { 'Content-Type': 'application/json' };
 
     fetch(url, { method: 'POST', headers: headers, credentials: 'same-origin', body: JSON.stringify(payload || {}) })
@@ -194,16 +193,15 @@
         });
       })
       .then(function () {
-        var msg = accion === 'aprobar' ? 'Cotizacion aprobada correctamente.' : 'Cotizacion rechazada correctamente.';
         if (w.UIManager && typeof w.UIManager.notifySuccess === 'function') {
-          w.UIManager.notifySuccess(msg);
+          w.UIManager.notifySuccess('Cotizacion rechazada correctamente.');
         }
         if (w.Sintel.Cotizaciones.table && typeof w.Sintel.Cotizaciones.table.refresh === 'function') {
           w.Sintel.Cotizaciones.table.refresh();
         }
       })
       .catch(function (err) {
-        console.error(MOD + ' Error cambiando estado (' + accion + '):', err);
+        console.error(MOD + ' Error rechazando cotizacion:', err);
         if (w.UIManager && typeof w.UIManager.handleError === 'function') {
           w.UIManager.handleError(err);
         } else if (w.UIManager && typeof w.UIManager.notifyError === 'function') {
@@ -267,18 +265,138 @@
     }
   }
 
-  /**
-   * Aprobar (ENVIADA -> APROBADA).
-   */
-  function confirmarAprobar(uuid) {
-    var doAprobar = function () { _cambiarEstado(uuid, 'aprobar', {}); };
+  // ── Aprobacion del cliente (2026-11-30) ──────────────────────────────
+  // Los formularios viven en el panel de detalle (partials/aprobacion_cliente.html):
+  // POST aprobar-cliente/ (BORRADOR|ENVIADA -> APROBADA) y soportes-aprobacion/.
 
+  function _mensajeDeError(data) {
+    var textos = [];
+    (function recorrer(valor) {
+      if (typeof valor === 'string') textos.push(valor);
+      else if (valor && typeof valor === 'object') Object.keys(valor).forEach(function (k) { recorrer(valor[k]); });
+    })(data);
+    return textos.join(' ') || 'No se pudo guardar.';
+  }
+
+  function enviarFormularioAprobacion(form) {
+    var api = w.Sintel.Cotizaciones.api;
+    if (!api) return;
+    var error = form.querySelector('[data-cot-error]');
+    var boton = form.querySelector('button[type="submit"]');
+    var archivo = form.querySelector('input[type="file"]');
+    var tipo = form.querySelector('select[name="tipo"]');
+    var mostrar = function (texto) {
+      error.textContent = texto;
+      error.classList.toggle('d-none', !texto);
+    };
+    mostrar('');
+    // Elegir el tipo sin adjuntar el archivo dejaria creer que el documento quedo guardado.
+    if (tipo.value && !archivo.files.length) return mostrar('Selecciona el archivo del documento.');
+    if (!tipo.value && archivo.files.length) return mostrar('Indica qué documento estás anexando.');
+
+    var datos = new FormData(form);
+    if (!archivo.files.length) datos.delete('archivo');
+    var headers = Object.assign({}, api.getHeaders());
+    delete headers['Content-Type']; // el navegador pone el multipart con su separador
+    var esAprobacion = form.dataset.cotForm === 'aprobar';
+    boton.disabled = true;
+
+    fetch(form.dataset.url, { method: 'POST', headers: headers, credentials: 'same-origin', body: datos })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (!r.ok) throw data;
+          return data;
+        });
+      })
+      .then(function () {
+        if (w.UIManager && typeof w.UIManager.notifySuccess === 'function') {
+          w.UIManager.notifySuccess(esAprobacion ? 'Cotización aprobada por el cliente.' : 'Documento anexado.');
+        }
+        if (w.Sintel.Cotizaciones.table) w.Sintel.Cotizaciones.table.refresh();
+        w.htmx.ajax('GET', api.offcanvasDetalleUrl(form.dataset.uuid), { target: '#' + OFFCANVAS_ID, swap: 'innerHTML' });
+      })
+      .catch(function (err) {
+        console.error(MOD + ' Error en la aprobacion del cliente:', err);
+        boton.disabled = false;
+        mostrar(_mensajeDeError(err));
+      });
+  }
+
+  // ── Factura de venta (el ERP no las emite: se asocia una ya cargada) ──
+
+  function _cambiarFactura(uuid, url, cuerpo, mensaje) {
+    var api = w.Sintel.Cotizaciones.api;
+    fetch(url, { method: 'POST', headers: api.getHeaders(), credentials: 'same-origin', body: JSON.stringify(cuerpo) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (data) {
+          if (!r.ok) throw { ok: false, status: r.status, data: data };
+        });
+      })
+      .then(function () {
+        if (w.UIManager && typeof w.UIManager.notifySuccess === 'function') w.UIManager.notifySuccess(mensaje);
+        if (w.Sintel.Cotizaciones.table) w.Sintel.Cotizaciones.table.refresh();
+        w.htmx.ajax('GET', api.offcanvasDetalleUrl(uuid), { target: '#' + OFFCANVAS_ID, swap: 'innerHTML' });
+      })
+      .catch(function (err) {
+        console.error(MOD + ' Error con la factura de venta:', err);
+        if (w.UIManager && typeof w.UIManager.handleError === 'function') w.UIManager.handleError(err);
+      });
+  }
+
+  function _confirmar(texto, titulo, hacer) {
     if (w.UIManager && typeof w.UIManager.confirm === 'function') {
-      w.UIManager.confirm('La cotizacion pasara a estado Aprobada.', 'Aprobar cotizacion?')
-        .then(function (ok) { if (ok) doAprobar(); });
-    } else if (w.confirm('Aprobar esta cotizacion?')) {
-      doAprobar();
+      w.UIManager.confirm(texto, titulo).then(function (ok) { if (ok) hacer(); });
+    } else if (w.confirm(texto)) {
+      hacer();
     }
+  }
+
+  function confirmarAsociarFactura(uuid, facturaUuid, numero) {
+    _confirmar('La factura ' + numero + ' quedará asociada a esta cotización.', 'Asociar factura?', function () {
+      var api = w.Sintel.Cotizaciones.api;
+      _cambiarFactura(uuid, api.vincularFacturaUrl(uuid), { factura_uuid: facturaUuid }, 'Factura ' + numero + ' asociada.');
+    });
+  }
+
+  function confirmarQuitarFactura(uuid, numero) {
+    _confirmar('La cotización dejará de estar asociada a la factura ' + numero + '. Sigue aprobada.', 'Quitar la factura?', function () {
+      var api = w.Sintel.Cotizaciones.api;
+      _cambiarFactura(uuid, api.desvincularFacturaUrl(uuid), {}, 'Factura ' + numero + ' desasociada.');
+    });
+  }
+
+  function _mostrarListaFacturas() {
+    var lista = d.getElementById('cot-factura-lista');
+    if (!lista || lista.classList.contains('d-none')) return;
+    lista.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    var buscar = lista.querySelector('[data-cot-buscar-factura]');
+    if (buscar) buscar.focus({ preventScroll: true });
+  }
+
+  // ── Requisicion de compra (opcional): se crea y se consulta en Compras ──
+
+  function _abrirEnCompras(url) {
+    var enlace = d.querySelector('#nav a[data-tab="compras"]');
+    if (!enlace) {
+      if (w.showError) w.showError('Tu usuario no tiene acceso a Compras.');
+      return;
+    }
+    hideOffcanvas();
+    // Esperar a que cierre el panel de la cotizacion antes de cambiar de modulo.
+    setTimeout(function () {
+      enlace.click();
+      var pestana = d.getElementById('subtab-requisiciones-btn');
+      if (pestana) pestana.click();
+      w.htmx.ajax('GET', url, { target: '#offcanvas-container-requisiciones', swap: 'innerHTML' });
+    }, 350);
+  }
+
+  function generarRequisicion(uuid) {
+    _abrirEnCompras('/api/v1/compras/requisiciones/render-offcanvas/crear/?cotizacion=' + encodeURIComponent(uuid));
+  }
+
+  function verRequisicion(uuid) {
+    _abrirEnCompras('/api/v1/compras/requisiciones/render-offcanvas/detalle/?uuid=' + encodeURIComponent(uuid));
   }
 
   /**
@@ -339,7 +457,7 @@
         },
       }).then(function (result) {
         if (result.isConfirmed) {
-          _cambiarEstado(uuid, 'rechazar', { motivo: result.value.trim() });
+          _rechazar(uuid, { motivo: result.value.trim() });
         }
       });
       return;
@@ -354,7 +472,7 @@
       }
       return;
     }
-    _cambiarEstado(uuid, 'rechazar', { motivo: motivo });
+    _rechazar(uuid, { motivo: motivo });
   }
 
   /**
@@ -365,6 +483,58 @@
     // Guard global: solo ejecutar una vez
     if (_eventsBound) return;
     _eventsBound = true;
+
+    // Panel de detalle: aprobacion del cliente, factura de venta, requisicion y proyecto.
+    d.addEventListener('submit', function (e) {
+      var form = e.target.closest('form[data-cot-form]');
+      if (!form) return;
+      e.preventDefault();
+      enviarFormularioAprobacion(form);
+    });
+    d.addEventListener('click', function (e) {
+      var boton = e.target.closest('[data-cot-accion]');
+      if (!boton) return;
+      var accion = boton.dataset.cotAccion;
+      if (accion === 'abrir-aprobacion') {
+        var bloque = d.getElementById('cot-aprobar-form');
+        if (!bloque) return;
+        bloque.classList.remove('d-none');
+        bloque.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        bloque.querySelector('input[name="fecha_aprobacion"]').focus({ preventScroll: true });
+        return;
+      }
+      if (accion === 'abrir-factura') {
+        var lista = d.getElementById('cot-factura-lista');
+        if (lista) lista.classList.remove('d-none');
+        _mostrarListaFacturas();
+        return;
+      }
+      if (accion === 'asociar-factura') {
+        confirmarAsociarFactura(boton.dataset.uuid, boton.dataset.factura, boton.dataset.numero);
+        return;
+      }
+      if (accion === 'quitar-factura') {
+        confirmarQuitarFactura(boton.dataset.uuid, boton.dataset.numero);
+        return;
+      }
+      if (accion === 'generar-requisicion') {
+        generarRequisicion(boton.dataset.uuid);
+        return;
+      }
+      if (accion === 'ver-requisicion') {
+        verRequisicion(boton.dataset.requisicion);
+        return;
+      }
+      hideOffcanvas();
+      if (accion === 'crear-proyecto') confirmarCrearProyecto(boton.dataset.uuid);
+    });
+    d.addEventListener('input', function (e) {
+      if (!e.target.matches('[data-cot-buscar-factura]')) return;
+      var texto = e.target.value.trim().toLowerCase();
+      e.target.parentElement.querySelectorAll('[data-cot-factura]').forEach(function (fila) {
+        fila.classList.toggle('d-none', fila.textContent.toLowerCase().indexOf(texto) === -1);
+      });
+    });
 
     // Delegación de eventos para el botón confirmar eliminación
     d.addEventListener('click', function (e) {
@@ -378,6 +548,8 @@
       var target = evt.detail.target;
       if (target && target.id === OFFCANVAS_ID) {
         showOffcanvas();
+        // Abierto desde la lista para asociar la factura: llevar a la lista cuando el panel ya se ve.
+        setTimeout(_mostrarListaFacturas, 400);
         // Bind forms dentro del offcanvas (cada formulario chequea si ya esta bound).
         // form-cotizacion-crear/-editar removidos (auditoria de
         // modernizacion, 2026-08-27): sus templates
@@ -403,9 +575,9 @@
     confirmarEliminar: confirmarEliminar,
     ejecutarEliminar: ejecutarEliminar,
     confirmarEnviar: confirmarEnviar,
-    confirmarAprobar: confirmarAprobar,
     confirmarRechazar: confirmarRechazar,
-    confirmarCrearProyecto: confirmarCrearProyecto
+    confirmarCrearProyecto: confirmarCrearProyecto,
+    generarRequisicion: generarRequisicion
   };
 
 })(window, document);

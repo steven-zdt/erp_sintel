@@ -44,10 +44,32 @@
       this.bindEvents();
       this.calculateTotals();
       this._initialized = true;
+      // Guardar antes de que carguen los items los borraria: el servidor quita los que no llegan.
+      this._itemsListos = !uuid;
+
+      var self = this;
+      var btnPdf = d.getElementById('btn-pdf-cot');
+      this._guardado = null;
+      if (btnPdf) {
+        // El PDF sale de lo guardado: con cambios pendientes no se descarga una version vieja.
+        btnPdf.onclick = function (ev) {
+          if (self._guardado === null || self._guardado === self.retrato()) return;
+          ev.preventDefault();
+          if (w.UIManager) w.UIManager.notifyError('Hay cambios sin guardar: guarda la cotización y descarga el PDF desde la lista');
+        };
+      }
 
       if (uuid) {
         this.loadItems(uuid);
       }
+    },
+
+    /** Valores actuales del formulario, para saber si hay cambios sin guardar. */
+    retrato: function () {
+      var campos = d.querySelectorAll('#cot-editor-body input, #cot-editor-body select, #cot-editor-body textarea');
+      return JSON.stringify(Array.prototype.map.call(campos, function (el) {
+        return el.type === 'checkbox' ? el.checked : el.value;
+      }));
     },
 
     /**
@@ -141,6 +163,7 @@
       fetch(this._api.itemsUrl + '?cotizacion_id=' + uuid + '&page_size=200', { headers: headers })
         .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
         .then(function (data) {
+          if (data.next) return Promise.reject(new Error('hay mas items de los que caben en una carga'));
           var items = data.results || data;
           items.forEach(function (item) {
             self.addRow(item.tipo_item, {
@@ -154,10 +177,14 @@
               utilidad: parseFloat(item.porcentaje_utilidad) || 0,
             });
           });
+          self._itemsListos = true;
+          self.mostrarUtilidadComun();
           self.calculateTotals();
+          self._guardado = self.retrato();
         })
         .catch(function (err) {
           console.warn(MOD + ' No se pudieron cargar los items:', err);
+          if (w.UIManager) w.UIManager.notifyError('No se pudieron cargar los ítems. Cierra y vuelve a abrir la cotización antes de guardar.');
         });
     },
 
@@ -178,6 +205,7 @@
         if (e.target.classList.contains('item-calc')) {
           var row = e.target.closest('tr');
           self.calculateRow(row);
+          if (e.target.classList.contains('item-utilidad')) self.mostrarUtilidadComun();
         }
       });
 
@@ -242,8 +270,10 @@
           var el = d.getElementById(id);
           if(el) {
               el.addEventListener('input', function() { 
-                  // Si cambia la utilidad global o el IVA global, recalculamos todas las filas
-                  if(id === 'cot-utilidad-global' || id === 'cot-iva') {
+                  // La utilidad global solo se copia a los items cuando la persona la escribe aqui
+                  if (id === 'cot-utilidad-global') {
+                      self.aplicarUtilidadGlobal();
+                  } else if (id === 'cot-iva') {
                       self.recalculateAllRows();
                   } else {
                       self.calculateTotals(); 
@@ -251,12 +281,18 @@
               });
 
               // Validar que si queda vacío, asuma el valor base garantizado
-              if (id === 'cot-iva' || id === 'cot-utilidad-global') {
+              if (id === 'cot-iva') {
                 el.addEventListener('blur', function() {
                   if (this.value === "") {
-                    this.value = (id === 'cot-iva') ? "19.00" : "20.00";
+                    this.value = "19.00";
                     self.recalculateAllRows();
                   }
+                });
+              }
+              // Dejarla vacia no cambia ningun item: solo vuelve a mostrar lo que tienen
+              if (id === 'cot-utilidad-global') {
+                el.addEventListener('blur', function() {
+                  if (this.value === "") self.mostrarUtilidadComun();
                 });
               }
           }
@@ -282,6 +318,27 @@
         this.calculateTotals();
     },
 
+    /** Accion manual: la utilidad escrita arriba pasa a todos los items. */
+    aplicarUtilidadGlobal: function () {
+      var valor = d.getElementById('cot-utilidad-global').value;
+      if (valor === '' || !(parseFloat(valor) >= 0)) return;
+      d.querySelectorAll('.item-row .item-utilidad').forEach(function (el) {
+        el.value = valor;
+      });
+      this.recalculateAllRows();
+    },
+
+    /** El campo de arriba muestra la utilidad comun de los items, o «Por ítem» si difieren. */
+    mostrarUtilidadComun: function () {
+      var campo = d.getElementById('cot-utilidad-global');
+      var valores = Array.prototype.map.call(d.querySelectorAll('.item-row .item-utilidad'), function (el) {
+        return el.value;
+      });
+      if (!campo || !valores.length) return;
+      var iguales = valores.every(function (v) { return v !== '' && parseFloat(v) === parseFloat(valores[0]); });
+      campo.value = iguales ? valores[0] : '';
+    },
+
     addRow: function (tipo, data) {
       data = data || {};
       var tbody = d.getElementById('seccion-' + tipo);
@@ -305,6 +362,7 @@
         <td><input type="number" class="form-control form-control-sm border-0 bg-transparent text-center item-calc item-cantidad" min="0"></td>
         <td><input type="text" class="form-control form-control-sm border-0 bg-transparent text-center item-unidad"></td>
         <td><input type="number" class="form-control form-control-sm border-0 bg-transparent text-end item-calc item-costo"></td>
+        <td><input type="number" class="form-control form-control-sm border-0 bg-transparent text-end item-calc item-utilidad" min="0" step="0.01" aria-label="Utilidad % del ítem"></td>
         <td class="text-end fw-semibold px-2 item-v-unitario" style="font-size:0.75rem; color:#666;">$ 0</td>
         <td class="text-end fw-bold px-2 item-valor-total">$ 0</td>
         <td class="text-center">
@@ -318,7 +376,9 @@
         referencia: data.referencia || '',
         cantidad: data.cantidad || 1,
         unidad: data.unidad || 'UND',
-        costo: data.costo || 0
+        costo: data.costo || 0,
+        // La guardada del item; una fila nueva toma la escrita arriba (vacia si los items difieren)
+        utilidad: data.utilidad !== undefined ? data.utilidad : d.getElementById('cot-utilidad-global').value
       };
       Object.keys(valores).forEach(function (campo) {
         row.querySelector('.item-' + campo).value = valores[campo];
@@ -328,6 +388,7 @@
       
       row.querySelector('.btn-remove-row').addEventListener('click', function () {
         row.remove();
+        CotizacionEditor.mostrarUtilidadComun();
         CotizacionEditor.calculateTotals();
       });
 
@@ -347,12 +408,12 @@
       }
       var costoBase = utils ? utils.parseFloatSafe(row.querySelector('.item-costo').value) : (parseFloat(row.querySelector('.item-costo').value) || 0);
       
-      var utilGlobal = utils ? utils.parseFloatSafe(d.getElementById('cot-utilidad-global').value) : (parseFloat(d.getElementById('cot-utilidad-global').value) || 0);
+      var utilidadItem = parseFloat(row.querySelector('.item-utilidad').value) || 0;
       var ivaGlobal = this.ivaPct();
 
       // NUEVA FÓRMULA SOLICITADA (Transparente para el cliente):
       // 1. Aplicar utilidad: Valor Unitario (Costo Ajustado) = Costo Base * (1 + %Utilidad)
-      var precioVenta = costoBase * (1 + (utilGlobal / 100));
+      var precioVenta = costoBase * (1 + (utilidadItem / 100));
       
       // 2. Subtotal por línea = Valor Unitario * Cantidad
       var subtotalLinea = precioVenta * cant;
@@ -364,7 +425,6 @@
 
       row.dataset.vUnitario = precioVenta;
       row.dataset.valorTotal = subtotalLinea;
-      row.dataset.utilidad = utilGlobal;
       row.dataset.iva = ivaGlobal;
 
       this.calculateTotals();
@@ -541,7 +601,6 @@
         iva_porcentaje: self.ivaPct(),
         // Modalidad explicita: sin AIU los % se envian en 0 (no quedan cobrandose ocultos).
         aplica_aiu: self.aiuActivo(),
-        aiu_mostrar_desglose: self.aiuActivo() && !!d.getElementById('cot-aiu-desglose')?.checked,
         porcentaje_aiu_admin: self.aiuActivo() ? parseFloat(d.getElementById('cot-aiu-admin')?.value || 0) : 0,
         porcentaje_aiu_imprevistos: self.aiuActivo() ? parseFloat(d.getElementById('cot-aiu-imprevistos')?.value || 0) : 0,
         porcentaje_aiu_utilidad: self.aiuActivo() ? parseFloat(d.getElementById('cot-aiu-utilidad')?.value || 0) : 0,
@@ -567,6 +626,22 @@
           return;
       }
 
+      // «Valida hasta» solo se envia si la persona lo cambio; si no, el servidor lo calcula.
+      var vence = d.getElementById('cot-fecha-vencimiento');
+      if (vence && vence.value && vence.value !== vence.defaultValue) payload.fecha_vencimiento = vence.value;
+
+      var sinUtilidad = Array.prototype.find.call(d.querySelectorAll('.item-row .item-utilidad'), function (el) {
+        return !(parseFloat(el.value) >= 0);
+      });
+      if (!this._itemsListos || sinUtilidad) {
+          if (w.UIManager) w.UIManager.notifyError(sinUtilidad
+            ? 'Escribe la utilidad % de cada ítem (puede ser 0)'
+            : 'Los ítems de la cotización no han cargado: no se guardó');
+          if (spinner) spinner.classList.add('d-none');
+          sinUtilidad?.focus();
+          return;
+      }
+
       d.querySelectorAll('.item-row').forEach(function (row, idx) {
         var itemData = {
           tipo_item: row.dataset.tipo,
@@ -576,7 +651,7 @@
           cantidad: utils ? utils.parseFloatSafe(row.querySelector('.item-cantidad').value) : parseFloat(row.querySelector('.item-cantidad').value),
           unidad: row.querySelector('.item-unidad').value,
           costo_unitario: utils ? utils.parseFloatSafe(row.querySelector('.item-costo').value) : parseFloat(row.querySelector('.item-costo').value),
-          porcentaje_utilidad: parseFloat(row.dataset.utilidad || 0),
+          porcentaje_utilidad: parseFloat(row.querySelector('.item-utilidad').value),
           orden: idx + 1
         };
         if (row.dataset.id) {

@@ -81,6 +81,31 @@ class CotizacionFacturaService:
             qs = qs.filter(fecha_emision__date__lte=hasta)
         return list(qs.order_by("fecha_emision", "id"))
 
+    @classmethod
+    def facturas_disponibles(cls, cotizacion: Cotizacion) -> list[dict]:
+        """Facturas de venta que una persona puede asociar a esta cotizacion: sin cotizacion y, si la
+        cotizacion identifica al cliente, solo las suyas. Primero las de valor mas parecido."""
+        doc = _documento_de(cotizacion)
+        filas = []
+        for fac in cls.facturas_sin_cotizacion():
+            if _digitos(doc) and not _mismo_documento(doc, fac.receptor_nit):
+                continue
+            diferencia = (fac.total or CERO) - (cotizacion.total_con_impuestos or CERO)
+            filas.append(
+                {
+                    "uuid": str(fac.uuid),
+                    "numero": fac.numero,
+                    "fecha": cls._fecha(fac),
+                    "cliente": fac.receptor_razon_social,
+                    "total": fac.total,
+                    "diferencia": abs(diferencia),
+                    "signo": "-" if diferencia < 0 else "+",
+                    "igual": abs(diferencia) <= TOLERANCIA_EXACTA,
+                }
+            )
+        filas.sort(key=lambda f: (f["diferencia"], -(f["fecha"].toordinal() if f["fecha"] else 0)))
+        return filas
+
     @staticmethod
     def _fecha(factura) -> date | None:
         f = factura.fecha_emision
@@ -326,6 +351,10 @@ class CotizacionFacturaService:
         fac.cotizacion_uuid = cot.uuid
         fac.cotizacion_numero = cot.numero_cotizacion
         fac.save(update_fields=["cotizacion_uuid", "cotizacion_numero", "updated_at"])
+        # La venta de esa factura queda cruzada con la misma cotizacion.
+        from apps.ventas.services.crud_service import VentaCRUDService
+
+        VentaCRUDService.heredar_cotizacion(fac)
         fac.cambio_en_cotizacion = cls.completar_datos(cot, fac, corregir=corregir_cliente)
         return fac
 
@@ -452,6 +481,9 @@ class CotizacionFacturaService:
         fac = Factura.objects.select_for_update().get(pk=factura.pk)
         if not fac.cotizacion_uuid:
             raise ValidationError({"factura": ["La factura no tiene cotización asociada."]})
+        from apps.ventas.services.crud_service import VentaCRUDService
+
+        VentaCRUDService.soltar_cotizacion(fac)
         fac.cotizacion_uuid = None
         fac.cotizacion_numero = None
         fac.save(update_fields=["cotizacion_uuid", "cotizacion_numero", "updated_at"])

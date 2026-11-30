@@ -1,0 +1,53 @@
+{# Factura de venta de una cotizacion aprobada. El ERP no emite facturas: se escoge una ya cargada en Facturas. Contexto: cotizacion, factura, facturas_disponibles y abrir_factura. Envio: cotizaciones.ui.js. #}
+{% if cotizacion.estado == 'APROBADA' %}
+<div id="cot-det-factura" class="mb-4">
+    <p class="erp-section"><i class="bi bi-receipt"></i>Factura de venta</p>
+    {% if factura %}
+    <div class="small d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <span>Asociada: <strong>{{ factura.numero }}</strong> · {{ factura.fecha_emision|date:"d/m/Y" }} · ${{ factura.total|floatformat:"0g" }}</span>
+        <button type="button" class="btn btn-link btn-sm p-0 solo-admin" data-cot-accion="quitar-factura"
+                data-uuid="{{ cotizacion.uuid }}" data-numero="{{ factura.numero }}">Quitar asociación</button>
+    </div>
+    {% else %}
+    <div class="small text-muted mb-2">Sin factura asociada. La cotización sigue aprobada: asóciala cuando la factura esté cargada en Facturas.</div>
+    <div id="cot-factura-lista" class="solo-admin {% if not abrir_factura %}d-none{% endif %}">
+        {% if facturas_disponibles %}
+        <input type="search" class="form-control form-control-sm mb-2" data-cot-buscar-factura
+               placeholder="Buscar por número, fecha o valor" aria-label="Buscar factura de venta">
+        <div class="table-responsive border rounded" style="max-height: 18rem">
+            <table class="table table-sm table-hover small align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Factura</th>
+                        <th>Fecha</th>
+                        {% if not cotizacion.cliente_id %}<th>Cliente</th>{% endif %}
+                        <th class="text-end">Total</th>
+                        <th class="text-end" title="Total de la factura frente al de la cotización">Diferencia</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in facturas_disponibles %}
+                    <tr data-cot-factura>
+                        <td class="fw-semibold">{{ f.numero }}</td>
+                        <td>{{ f.fecha|date:"d/m/Y" }}</td>
+                        {% if not cotizacion.cliente_id %}<td>{{ f.cliente }}</td>{% endif %}
+                        <td class="text-end erp-num">${{ f.total|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">{% if f.igual %}<span class="text-success">Mismo valor</span>{% else %}{{ f.signo }}${{ f.diferencia|floatformat:"0g" }}{% endif %}</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0" data-cot-accion="asociar-factura"
+                                    data-uuid="{{ cotizacion.uuid }}" data-factura="{{ f.uuid }}" data-numero="{{ f.numero }}">Asociar</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="form-text">Facturas de venta sin cotización{% if cotizacion.cliente_id %} de este cliente{% endif %}; primero las de valor más parecido.</div>
+        {% else %}
+        <div class="alert alert-light border small mb-0">No hay facturas de venta {% if cotizacion.cliente_id %}de este cliente {% endif %}sin cotización. Cuando la factura se cargue en Facturas, aparecerá aquí.</div>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endif %}

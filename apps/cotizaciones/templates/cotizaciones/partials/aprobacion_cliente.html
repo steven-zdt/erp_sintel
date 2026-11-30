@@ -1,0 +1,101 @@
+{# Aprobacion del cliente dentro del panel de detalle. Contexto: cotizacion, soportes, clientes_aprobacion (solo sin cliente) y abrir_aprobacion. Envio: cotizaciones.ui.js. #}
+{% if cotizacion.estado == 'BORRADOR' or cotizacion.estado == 'ENVIADA' %}
+<form id="cot-aprobar-form" class="card border-success mb-4 solo-admin {% if not abrir_aprobacion %}d-none{% endif %}"
+      data-cot-form="aprobar" data-uuid="{{ cotizacion.uuid }}"
+      data-url="/api/v1/cotizaciones/{{ cotizacion.uuid }}/aprobar-cliente/">
+    <div class="card-body">
+        <p class="erp-section"><i class="bi bi-patch-check"></i>Aprobación del cliente</p>
+        <div class="row g-3">
+            {% if not cotizacion.cliente_id %}
+            <div class="col-12">
+                <label class="form-label small" for="cot-aprob-cliente">Cliente que aprobó <span class="text-danger">*</span></label>
+                <select class="form-select form-select-sm" id="cot-aprob-cliente" name="cliente" required>
+                    <option value="">Selecciona el cliente…</option>
+                    {% for c in clientes_aprobacion %}<option value="{{ c.uuid }}">{{ c.razon_social }}</option>{% endfor %}
+                </select>
+                <div class="form-text">Esta cotización no tiene cliente registrado y, una vez aprobada, no se edita. Si no está en la lista, regístralo antes en Clientes.</div>
+            </div>
+            {% endif %}
+            <div class="col-md-4">
+                <label class="form-label small" for="cot-aprob-fecha">Fecha en que aprobó <span class="text-danger">*</span></label>
+                <input type="date" class="form-control form-control-sm" id="cot-aprob-fecha" name="fecha_aprobacion" max="{% now 'Y-m-d' %}" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small" for="cot-aprob-tipo">Documento del cliente</label>
+                <select class="form-select form-select-sm" id="cot-aprob-tipo" name="tipo">
+                    <option value="">Sin documento por ahora</option>
+                    <option value="APROBACION_ESCRITA">Aprobación escrita</option>
+                    <option value="ORDEN_COMPRA">Orden de compra del cliente</option>
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label small" for="cot-aprob-referencia">Número o referencia</label>
+                <input type="text" class="form-control form-control-sm" id="cot-aprob-referencia" name="referencia" maxlength="100" placeholder="Ej. número de la orden de compra">
+            </div>
+            <div class="col-12">
+                <label class="form-label small" for="cot-aprob-archivo">Archivo</label>
+                <input type="file" class="form-control form-control-sm" id="cot-aprob-archivo" name="archivo" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.eml,.msg">
+                <div class="form-text">PDF, imagen, Word, Excel o correo. Máximo 10 MB.</div>
+            </div>
+            <div class="col-12">
+                <label class="form-label small" for="cot-aprob-observacion">Observación</label>
+                <input type="text" class="form-control form-control-sm" id="cot-aprob-observacion" name="observacion" maxlength="500">
+            </div>
+        </div>
+        <div class="alert alert-danger small py-2 mt-3 mb-0 d-none" data-cot-error role="alert"></div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3">
+            <span class="small text-muted">La cotización quedará <strong>Aprobada</strong> y no se podrá editar ni volver atrás. La factura de venta se asocia después; no es requisito.</span>
+            <button type="submit" class="btn btn-success btn-sm"><i class="bi bi-check-circle me-1"></i>Confirmar aprobación</button>
+        </div>
+    </div>
+</form>
+{% elif cotizacion.estado == 'APROBADA' or soportes %}
+<div id="cot-det-aprobacion" class="mb-4">
+    <p class="erp-section"><i class="bi bi-patch-check"></i>Aprobación del cliente</p>
+    {% if cotizacion.fecha_aprobacion_cliente %}
+    <div class="small mb-2">Aprobada por el cliente el <strong>{{ cotizacion.fecha_aprobacion_cliente|date:"d/m/Y" }}</strong>.</div>
+    {% endif %}
+    <ul class="list-group list-group-flush small mb-2">
+        {% for s in soportes %}
+        <li class="list-group-item px-0 d-flex flex-wrap justify-content-between gap-2">
+            <span>{{ s.get_tipo_display }}{% if s.referencia %} · {{ s.referencia }}{% endif %}</span>
+            <a href="/api/v1/cotizaciones/{{ cotizacion.uuid }}/soportes-aprobacion/{{ s.uuid }}/descargar/" download>
+                <i class="bi bi-download me-1"></i>{{ s.nombre_original }}
+            </a>
+        </li>
+        {% empty %}
+        <li class="list-group-item px-0 text-muted">Sin aprobación escrita ni orden de compra anexada.</li>
+        {% endfor %}
+    </ul>
+
+    {% if cotizacion.estado == 'APROBADA' %}
+    <details class="mt-2 solo-admin">
+        <summary class="small text-primary" style="cursor:pointer"><i class="bi bi-paperclip me-1"></i>Anexar aprobación u orden de compra</summary>
+        <form class="row g-2 mt-1" data-cot-form="anexar" data-uuid="{{ cotizacion.uuid }}"
+              data-url="/api/v1/cotizaciones/{{ cotizacion.uuid }}/soportes-aprobacion/">
+            <div class="col-md-6">
+                <label class="form-label small" for="cot-anexo-tipo">Documento <span class="text-danger">*</span></label>
+                <select class="form-select form-select-sm" id="cot-anexo-tipo" name="tipo" required>
+                    <option value="">Selecciona…</option>
+                    <option value="APROBACION_ESCRITA">Aprobación escrita</option>
+                    <option value="ORDEN_COMPRA">Orden de compra del cliente</option>
+                </select>
+            </div>
+            <div class="col-md-6">
+                <label class="form-label small" for="cot-anexo-referencia">Número o referencia</label>
+                <input type="text" class="form-control form-control-sm" id="cot-anexo-referencia" name="referencia" maxlength="100">
+            </div>
+            <div class="col-12">
+                <label class="form-label small" for="cot-anexo-archivo">Archivo <span class="text-danger">*</span></label>
+                <input type="file" class="form-control form-control-sm" id="cot-anexo-archivo" name="archivo" accept=".pdf,.png,.jpg,.jpeg,.doc,.docx,.xls,.xlsx,.eml,.msg" required>
+                <div class="form-text">PDF, imagen, Word, Excel o correo. Máximo 10 MB.</div>
+            </div>
+            <div class="col-12">
+                <div class="alert alert-danger small py-2 mb-2 d-none" data-cot-error role="alert"></div>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-upload me-1"></i>Anexar</button>
+            </div>
+        </form>
+    </details>
+    {% endif %}
+</div>
+{% endif %}

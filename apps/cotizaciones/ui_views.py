@@ -10,6 +10,7 @@ from django.views.generic import TemplateView
 
 from .models import Cotizacion
 from .services import CotizacionSelector
+from .services.aprobacion_cliente_service import AprobacionClienteService
 from .services.business_service import CotizacionService
 
 
@@ -162,4 +163,8 @@ class CotizacionDetalleOffcanvasView(CotizacionTemplateView):
             except Cotizacion.DoesNotExist:
                 raise Http404("Cotizacion no encontrada") from None
             context["resumen"] = CotizacionService.resumen(context["cotizacion"])
+            context.update(AprobacionClienteService.contexto_detalle(context["cotizacion"]))
+            # El boton de la tabla abre el panel con el formulario de aprobacion ya desplegado.
+            context["abrir_aprobacion"] = bool(self.request.GET.get("aprobar"))
+            context["abrir_factura"] = bool(self.request.GET.get("facturar"))
         return context

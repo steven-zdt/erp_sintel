@@ -4,6 +4,8 @@ Modelos de Cotizaciones v2.62.0 - SINTEL FSD
 
 import uuid
 
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -14,6 +16,16 @@ from apps.cotizaciones.choices.ambito_plantilla import AMBITOS_PLANTILLA_COTIZAC
 
 def _cotizacion_anexo_upload_path(instance, filename):
     return f"cotizaciones/anexos/{filename}"
+
+
+# Aprobaciones y ordenes de compra de clientes: fuera de MEDIA_ROOT (nginx sirve /media/ sin
+# autenticacion); se descargan solo por el endpoint autenticado.
+soportes_aprobacion_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
+
+
+def _soportes_aprobacion_storage() -> FileSystemStorage:
+    """Callable para que la migracion no fije la ruta absoluta de PRIVATE_MEDIA_ROOT."""
+    return soportes_aprobacion_storage
 
 
 def _hoy():
@@ -188,13 +200,16 @@ class Cotizacion(BaseModel):
     fecha_emision = models.DateField(default=_hoy)
     fecha_vencimiento = models.DateField()
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.BORRADOR)
+    # La fecha en que el cliente aprobo (la escribe quien registra la aprobacion; no se infiere).
+    fecha_aprobacion_cliente = models.DateField(
+        null=True, blank=True, editable=False, verbose_name=_("Fecha de aprobacion del cliente")
+    )
 
     # DNA Financiero
     # Modalidad AIU (2026-11-18): con AIU, A/I/U van sobre el neto de los items y el IVA solo sobre la
     # utilidad (services/totales.py). Explicito: sin el, los % AIU se ignoran aunque vengan cargados.
     aplica_aiu = models.BooleanField(default=False)
-    # Opcional (2026-11-18): el PDF muestra A, I y U por separado. Por defecto no: la utilidad no
-    # aparece en la cotizacion (sale una sola linea AIU) y solo se ve el IVA sobre la utilidad.
+    # Sin uso desde el 2026-11-30: el PDF con AIU siempre discrimina A, I y U (columna historica).
     aiu_mostrar_desglose = models.BooleanField(default=False)
     porcentaje_aiu_admin = models.DecimalField(max_digits=5, decimal_places=2, default=0)
     porcentaje_aiu_imprevistos = models.DecimalField(max_digits=5, decimal_places=2, default=0)
@@ -242,6 +257,36 @@ class Cotizacion(BaseModel):
                 name="unique_numero_cotizacion_por_perfil",
             )
         ]
+
+
+class CotizacionSoporteAprobacion(BaseModel):
+    """Aprobacion escrita u orden de compra con la que el cliente acepto la cotizacion."""
+
+    class Tipo(models.TextChoices):
+        APROBACION_ESCRITA = "APROBACION_ESCRITA", _("Aprobación escrita")
+        ORDEN_COMPRA = "ORDEN_COMPRA", _("Orden de compra del cliente")
+
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, db_index=True, editable=False)
+    cotizacion = models.ForeignKey(
+        Cotizacion, related_name="soportes_aprobacion", on_delete=models.CASCADE
+    )
+    tipo = models.CharField(max_length=30, choices=Tipo.choices)
+    referencia = models.CharField(
+        max_length=100, blank=True, default="", verbose_name=_("Numero o referencia")
+    )
+    archivo = models.FileField(
+        upload_to="cotizaciones/aprobaciones/%Y/%m/",
+        storage=_soportes_aprobacion_storage,
+        max_length=255,
+    )
+    nombre_original = models.CharField(max_length=255)
+    subido_por = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+
+    class Meta(BaseModel.Meta):
+        db_table = "cotizaciones_soporte_aprobacion"
+        ordering = ["created_at"]
 
 
 class CotizacionItem(BaseModel):

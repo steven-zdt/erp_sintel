@@ -244,6 +244,7 @@ SPECTACULAR_SETTINGS = {
         "EstadoCorrelacionLoteEnum": "apps.bancos.models.CorrelacionLote.Estado",
         "EstadoTrasladoInventarioEnum": "apps.inventario.models.TrasladoInventario.Estado",
         "EstadoCotizacionEnum": "apps.cotizaciones.models.Cotizacion.Estado",
+        "TipoSoporteAprobacionEnum": "apps.cotizaciones.models.CotizacionSoporteAprobacion.Tipo",
         "EstadoFacturaEnum": "apps.facturas.models.Factura.Estado",
         "EstadoPagoFacturaEnum": "apps.facturas.models.Factura.EstadoPago",
         "NaturalezaFacturaEnum": "apps.facturas.models.Factura.Naturaleza",

@@ -13,7 +13,13 @@ from apps.core.api.utils import UUIDOrPKRelatedField
 from apps.empresa.models import Sede
 
 from ..configuracion.models import ConfiguracionCotizacion
-from ..models import Cotizacion, CotizacionItem, Producto, Servicio
+from ..models import (
+    Cotizacion,
+    CotizacionItem,
+    CotizacionSoporteAprobacion,
+    Producto,
+    Servicio,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -125,8 +131,10 @@ class CotizacionListSerializer(serializers.ModelSerializer):
 
     # DT-SEDE-04: sede para KPIs por sede
     sede_nombre = serializers.CharField(source="sede.nombre", read_only=True, allow_null=True)
-    # Anotado por el listado del dt (subconsulta a Facturas); sin anotar, None.
+    # Procesos abiertos, anotados por el listado del dt (procesos_service); sin anotar, None.
     factura_numero = serializers.CharField(read_only=True, default=None)
+    requisicion_numero = serializers.CharField(read_only=True, default=None)
+    proyecto_codigo = serializers.CharField(read_only=True, default=None)
 
     class Meta:
         model = Cotizacion
@@ -147,8 +155,51 @@ class CotizacionListSerializer(serializers.ModelSerializer):
             "created_at",
             "sede_nombre",  # DT-SEDE-04
             "factura_numero",
+            "requisicion_numero",
+            "proyecto_codigo",
         ]
         read_only_fields = fields
+
+
+class AprobacionClienteSerializer(serializers.Serializer):
+    """POST cotizaciones/{uuid}/aprobar-cliente/ (multipart si lleva documento)."""
+
+    fecha_aprobacion = serializers.DateField(help_text="Fecha en que el cliente aprobó")
+    tipo = serializers.ChoiceField(
+        choices=CotizacionSoporteAprobacion.Tipo.choices,
+        required=False,
+        allow_blank=True,
+        help_text="Obligatorio si se anexa archivo",
+    )
+    referencia = serializers.CharField(required=False, allow_blank=True, max_length=100)
+    observacion = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    archivo = serializers.FileField(required=False, allow_empty_file=True)
+    cliente = UUIDOrPKRelatedField(
+        queryset=Cliente.objects.filter(activo=True),
+        required=False,
+        allow_null=True,
+        help_text="Obligatorio si la cotización no tiene un cliente registrado",
+    )
+
+
+class SoporteAprobacionSerializer(serializers.ModelSerializer):
+    tipo_display = serializers.CharField(source="get_tipo_display", read_only=True)
+    subido_por = serializers.CharField(source="subido_por.user", read_only=True, default=None)
+    archivo = serializers.FileField(write_only=True, allow_empty_file=True)
+
+    class Meta:
+        model = CotizacionSoporteAprobacion
+        fields = [
+            "uuid",
+            "tipo",
+            "tipo_display",
+            "referencia",
+            "archivo",
+            "nombre_original",
+            "subido_por",
+            "created_at",
+        ]
+        read_only_fields = ["uuid", "nombre_original", "created_at"]
 
 
 class VincularFacturasSerializer(serializers.Serializer):
@@ -249,7 +300,6 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "fecha_emision",
             "fecha_vencimiento",
             "aplica_aiu",
-            "aiu_mostrar_desglose",
             "porcentaje_aiu_admin",
             "porcentaje_aiu_imprevistos",
             "porcentaje_aiu_utilidad",
@@ -273,9 +323,10 @@ class CotizacionSerializer(serializers.ModelSerializer):
             "codigo_unico",
             "total_con_impuestos",
             "estado_display",
-            "fecha_vencimiento",
             "sede_nombre",
         ]
+        # Opcional: sin el, el servicio lo calcula con los dias de validez del perfil
+        extra_kwargs = {"fecha_vencimiento": {"required": False}}
 
     def validate(self, attrs):
         """Debe haber un cliente registrado o un tercero con nombre.

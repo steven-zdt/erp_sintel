@@ -3,13 +3,13 @@
 <div class="offcanvas-header border-bottom py-3 px-4">
     <div class="d-flex align-items-center flex-wrap gap-2">
         <h5 class="offcanvas-title fw-semibold me-2">
-            <i class="bi bi-file-earmark-text text-primary me-2"></i>Cotización {{ cotizacion.numero_cotizacion }}
+            <i class="bi bi-file-earmark-text text-primary me-2"></i>Cotización {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion }}
         </h5>
         {# Estados: BORRADOR / ENVIADA / APROBADA / RECHAZADA / ARCHIVADA #}
         {% if cotizacion.estado == 'BORRADOR' %}
             <span class="erp-badge"><i class="bi bi-pencil-square"></i>Borrador</span>
         {% elif cotizacion.estado == 'ENVIADA' %}
-            <span class="erp-badge erp-badge--pending" title="Esperando la decisión desde el Centro de Aprobaciones"><i class="bi bi-hourglass-split"></i>Por aprobar</span>
+            <span class="erp-badge erp-badge--pending" title="Enviada: esperando la aprobación del cliente"><i class="bi bi-hourglass-split"></i>Por aprobar</span>
         {% elif cotizacion.estado == 'APROBADA' %}
             <span class="erp-badge erp-badge--ok"><i class="bi bi-check-circle-fill"></i>Aprobada</span>
         {% elif cotizacion.estado == 'RECHAZADA' %}
@@ -71,6 +71,10 @@
         {% endif %}
     </div>
 
+    {% include "cotizaciones/partials/aprobacion_cliente.html" %}
+    {% include "cotizaciones/partials/factura_venta.html" %}
+    {% include "cotizaciones/partials/procesos_cotizacion.html" %}
+
     {# ── Detalle por módulo ────────────────────────────────────── #}
     <p class="erp-section"><i class="bi bi-list-check"></i>Detalle de la propuesta</p>
     {% include "cotizaciones/partials/detalle_grupo.html" with tipo="PRODUCTO" titulo="Dispositivos" icono="bi-cpu" vacio="Sin dispositivos" %}
@@ -108,8 +112,24 @@
     </div>
 </div>
 
-<div class="offcanvas-footer p-3 bg-light border-top d-flex justify-content-end">
+<div class="offcanvas-footer p-3 bg-light border-top d-flex flex-wrap justify-content-end gap-2">
     <button type="button" class="btn btn-secondary btn-sm px-4" data-bs-dismiss="offcanvas">Cerrar</button>
+    {% if cotizacion.estado == 'BORRADOR' or cotizacion.estado == 'ENVIADA' %}
+    <button type="button" class="btn btn-success btn-sm solo-admin" data-cot-accion="abrir-aprobacion">
+        <i class="bi bi-check-circle me-1"></i>Marcar como aprobada por el cliente
+    </button>
+    {% elif cotizacion.estado == 'APROBADA' %}
+    {% if not proyecto %}
+    <button type="button" class="btn btn-outline-primary btn-sm solo-admin" data-cot-accion="crear-proyecto" data-uuid="{{ cotizacion.uuid }}">
+        <i class="bi bi-kanban me-1"></i>Crear proyecto
+    </button>
+    {% endif %}
+    {% if not factura %}
+    <button type="button" class="btn btn-primary btn-sm solo-admin" data-cot-accion="abrir-factura">
+        <i class="bi bi-receipt me-1"></i>Asociar factura de venta
+    </button>
+    {% endif %}
+    {% endif %}
 </div>
 
 <script>

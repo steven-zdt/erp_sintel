@@ -80,6 +80,8 @@
         .totales .t-etq { text-align: right; color: #6b7280; text-transform: uppercase; font-size: 7.5pt; }
         .totales .t-val { text-align: right; font-weight: bold; color: #333333; }
         .totales tr.aiu td { background-color: #f8f9fa; }
+        /* AIU lleva tres lineas mas (A, I, U): filas y firma compactas para no dejar la firma sola */
+        .totales-aiu td { padding-top: 3px; padding-bottom: 3px; }
         .totales .gran td { background-color: #0b2a4a; color: #ffffff; font-size: 10pt; font-weight: bold; border-bottom: 0; padding: 8px 10px; }
         .letras { font-size: 7.5pt; color: #6b7280; text-align: right; padding-top: 3px; }
 
@@ -148,7 +150,11 @@
                 <div class="caja-fila"><span class="etq">Fecha de emisión:</span> {{ cotizacion.fecha_emision|date:"d/m/Y" }}</div>
                 <div class="caja-fila"><span class="etq">Válida hasta:</span> <span class="bold azul">{{ cotizacion.fecha_vencimiento|date:"d/m/Y" }}</span></div>
                 {% if cotizacion.sede %}<div class="caja-fila"><span class="etq">Sede:</span> {{ cotizacion.sede.nombre }}</div>{% endif %}
-                {% if dias_totales > 0 %}<div class="caja-fila"><span class="etq">Ejecución:</span> {{ dias_totales }} {{ dias_totales|pluralize:"día,días" }} hábiles</div>{% endif %}
+                {% if dias_totales > 0 %}<div class="caja-fila"><span class="etq">Ejecución:</span> {{ dias_totales }} {{ dias_totales|pluralize:"día,días" }} {{ dias_totales|pluralize:"hábil,hábiles" }}</div>{% endif %}
+                {% if aprobacion %}
+                <div class="caja-fila"><span class="etq">Aprobada por el cliente:</span> <span class="bold azul">{{ aprobacion.fecha|date:"d/m/Y" }}</span></div>
+                {% for doc in aprobacion.documentos %}<div class="caja-fila"><span class="etq">{{ doc.tipo }}:</span> {{ doc.referencia|default:"anexada" }}</div>{% endfor %}
+                {% endif %}
             </td>
         </tr>
     </table>
@@ -189,20 +195,28 @@
     {% endfor %}
 
     <!-- Totales -->
-    <table class="totales" style="width: 60%; margin-left: 40%;">
-        {% if aplicar_aiu %}
-        {# AIU: los items van sin IVA (el IVA es solo sobre la utilidad); la utilidad no aparece salvo que se pida el desglose #}
+    <table class="totales{% if aplicar_aiu %} totales-aiu{% endif %}" style="width: 60%; margin-left: 40%;">
+        {% if segun_factura %}
+        {% if segun_factura.desglose %}
+        <tr class="aiu"><td class="t-etq">Diferencia según factura {{ segun_factura.numero }}</td><td class="t-val" width="38%">{{ segun_factura.signo }}${{ segun_factura.diferencia|format_cop }}</td></tr>
+        <tr>
+            <td class="t-etq">Subtotal (antes de IVA)</td>
+            <td class="t-val">${{ segun_factura.subtotal|format_cop }}</td>
+        </tr>
+        <tr>
+            <td class="t-etq">IVA según factura</td>
+            <td class="t-val">${{ segun_factura.iva|format_cop }}</td>
+        </tr>
+        {% endif %}
+        {% elif aplicar_aiu %}
+        {# AIU: los items van sin IVA (el IVA es solo sobre la utilidad); A, I y U siempre discriminados #}
         <tr>
             <td class="t-etq">Subtotal (sin IVA)</td>
             <td class="t-val" width="38%">${{ base_aiu|format_cop }}</td>
         </tr>
-        {% if aiu_mostrar_desglose %}
         <tr class="aiu"><td class="t-etq">Administración ({{ aiu_admin_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_administracion|format_cop }}</td></tr>
         <tr class="aiu"><td class="t-etq">Imprevistos ({{ aiu_imprevistos_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_imprevistos|format_cop }}</td></tr>
         <tr class="aiu"><td class="t-etq">Utilidad ({{ aiu_utilidad_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_utilidad|format_cop }}</td></tr>
-        {% else %}
-        <tr class="aiu"><td class="t-etq">AIU ({{ aiu_total_porcentaje|floatformat:"-2" }}%)</td><td class="t-val">${{ valor_aiu_total|format_cop }}</td></tr>
-        {% endif %}
         <tr>
             <td class="t-etq">IVA ({{ iva_porcentaje|floatformat:"-2" }}%) sobre la utilidad</td>
             <td class="t-val">${{ iva_valor|format_cop }}</td>
@@ -222,6 +236,8 @@
             <td class="right">${{ total_neto|format_cop }}</td>
         </tr>
     </table>
+
+    {% if segun_factura and not segun_factura.desglose %}<div class="letras">Valor según la factura {{ segun_factura.numero }}.</div>{% endif %}
 
     <!-- Cronograma -->
     {% if dias_totales > 0 and cronograma %}
@@ -263,12 +279,13 @@
         <tr>
             <td width="55%">
                 <div class="muted" style="font-size: 8pt;">Cordialmente,</div>
-                <div style="height: 0.9cm;">&nbsp;</div>
+                <div style="height: {% if aplicar_aiu %}0.4cm{% else %}0.9cm{% endif %};">&nbsp;</div>
                 <div class="firma-linea">
                     <div class="firma-nombre">{{ firmante.nombre }}</div>
                     <div class="firma-dato">{{ firmante.cargo }} · {{ empresa.razon_social }}</div>
                     {% if firmante.celular %}<div class="firma-dato">Cel. {{ firmante.celular }}</div>{% endif %}
-                    {% if firmante.correo %}<div class="firma-dato">{{ firmante.correo }}</div>{% endif %}
+                    {# los dos correos en una linea: una linea mas dejaba la firma sola en otra hoja #}
+                    {% if firmante.correo %}<div class="firma-dato">{{ firmante.correo }}{% if firmante.correo_alterno %} · Alterno: {{ firmante.correo_alterno }}{% endif %}</div>{% endif %}
                 </div>
             </td>
             <td width="45%">&nbsp;</td>

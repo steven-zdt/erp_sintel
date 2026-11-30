@@ -48,6 +48,10 @@ def _limpiar():
         .filter(cliente__razon_social__startswith=TAG)
         .values_list("codigo_unico", flat=True)
     )
+    for soporte in _m("cotizaciones.CotizacionSoporteAprobacion").filter(
+        cotizacion__uuid__in=uuids
+    ):
+        soporte.archivo.delete(save=False)
     consultas = [
         lambda: _m("approvals.SolicitudAprobacion").filter(objeto_uuid__in=uuids),
         # PLAN_SSOT_PAGOS_FACTURACION.md Fase 4 / hallazgo A7 (2026-10-30): el motor generico
@@ -466,6 +470,107 @@ def run(ctx):
         chk("DELETE en BORRADOR -> 204", api("DELETE", U2, admin).status_code == 204)
         chk("ya no existe", not Cot.filter(uuid=u2).exists())
         chk("DELETE de nuevo -> 404", api("DELETE", U2, admin).status_code == 404)
+
+    # ---- 7b. Aprobacion por el cliente con orden de compra, desde BORRADOR ----
+    utilidades = ["0.00", "68.04"]
+    items = [_item(porcentaje_utilidad=u, orden=n) for n, u in enumerate(utilidades, 1)]
+    r = api("POST", COT, admin, json={**cuerpo, "items": items})
+    u3 = _json(r).get("uuid")
+    if u3:
+        U3 = f"{COT}{u3}/"
+        cambios = [{"id": i["id"], "descripcion": f"{TAG} editado"} for i in _json(r)["items"]]
+        r = api("PATCH", U3, admin, json={"items": cambios})
+        quedan = sorted(i.get("porcentaje_utilidad") for i in _json(r).get("items", []))
+        chk("editar sin enviar utilidad la conserva", quedan == utilidades, quedan)
+
+        pdf = ("oc-ctzsmk.pdf", b"%PDF-1.4 CTZSMK orden de compra", "application/pdf")
+        datos = {"fecha_aprobacion": str(HOY), "tipo": "ORDEN_COMPRA", "referencia": f"{TAG}-OC"}
+        r = api("POST", U3 + "aprobar-cliente/", visor, data=datos, files={"archivo": pdf})
+        chk("VISOR aprobar-cliente -> 403", r.status_code == 403, r.status_code)
+        r = api(
+            "POST",
+            U3 + "aprobar-cliente/",
+            admin,
+            data=datos,
+            files={"archivo": ("x.pdf", b"MZ no es pdf", "application/pdf")},
+        )
+        chk("aprobar con archivo falso -> 400", r.status_code == 400, r.text[:200])
+        chk("sigue en BORRADOR", Cot.get(uuid=u3).estado == "BORRADOR")
+        r = api("POST", U3 + "aprobar-cliente/", admin, data=datos, files={"archivo": pdf})
+        chk("aprobar-cliente con OC -> 200", r.status_code == 200, r.text[:300])
+        chk("estado APROBADA", _json(r).get("estado") == "APROBADA", _json(r).get("estado"))
+        r = api("GET", U3 + "soportes-aprobacion/", admin)
+        soportes = _json(r) if r.status_code == 200 else []
+        chk("un soporte anexado", len(soportes) == 1, r.text[:200])
+        if soportes:
+            d1 = api("GET", f"{U3}soportes-aprobacion/{soportes[0]['uuid']}/descargar/", admin)
+            chk(
+                "descarga el mismo archivo",
+                d1.status_code == 200 and d1.content == pdf[1],
+                d1.status_code,
+            )
+        r = api(
+            "POST",
+            U3 + "soportes-aprobacion/",
+            admin,
+            data={"tipo": "APROBACION_ESCRITA"},
+            files={"archivo": pdf},
+        )
+        chk("anexar despues -> 201", r.status_code == 201, r.text[:200])
+        r = api("GET", U3 + "render-offcanvas/detalle/", admin)
+        chk(
+            "panel: soportes y boton de factura (sin crear venta)",
+            "oc-ctzsmk.pdf" in r.text
+            and 'data-cot-accion="abrir-factura"' in r.text
+            and 'data-cot-accion="crear-venta"' not in r.text,
+            r.status_code,
+        )
+        cot3 = _m("cotizaciones.Cotizacion").select_related("cliente").get(uuid=U3.split("/")[-2])
+        r = api("GET", U3 + "render-offcanvas/detalle/", admin)
+        chk(
+            "panel: procesos y generar requisicion",
+            'id="cot-det-procesos"' in r.text and 'data-cot-accion="generar-requisicion"' in r.text,
+            r.status_code,
+        )
+        r = api(
+            "GET",
+            f"/api/v1/compras/requisiciones/render-offcanvas/crear/?cotizacion={cot3.uuid}",
+            admin,
+        )
+        chk(
+            "requisicion abre con la cotizacion puesta",
+            r.status_code == 200 and f'data-cotizacion-uuid="{cot3.uuid}"' in r.text,
+            r.status_code,
+        )
+        factura = _m("facturas.Factura").create(
+            numero=f"{TAG}-FV1",
+            consecutivo=1,
+            naturaleza="VENTA",
+            fecha_emision=dt.datetime.now(dt.UTC),
+            emisor_nit="900000000",
+            emisor_razon_social=TAG,
+            receptor_nit=cot3.cliente.numero_documento,
+            receptor_razon_social=cot3.cliente.razon_social,
+            total=cot3.total_con_impuestos,
+        )
+        try:
+            r = api("GET", U3 + "render-offcanvas/detalle/", admin)
+            chk("panel: lista la factura del cliente", str(factura.uuid) in r.text, r.status_code)
+            asociar = {"factura_uuid": str(factura.uuid)}
+            r = api("POST", U3 + "vincular-factura/", visor, json=asociar)
+            chk("VISOR asociar factura -> 403", r.status_code == 403, r.status_code)
+            r = api("POST", U3 + "vincular-factura/", admin, json=asociar)
+            chk("asociar factura -> 200", r.status_code == 200, r.text[:200])
+            r = api("GET", U3 + "render-offcanvas/detalle/", admin)
+            chk(
+                "panel: factura asociada",
+                f"{TAG}-FV1" in r.text and 'data-cot-accion="quitar-factura"' in r.text,
+                r.status_code,
+            )
+            r = api("POST", U3 + "desvincular-factura/", admin)
+            chk("quitar factura -> 200", r.status_code == 200, r.text[:200])
+        finally:
+            _m("facturas.Factura").filter(pk=factura.pk).delete()
 
     # ---- 8. Gobernanza (plantillas por tipo de cotizacion) ----
     PLT = COT + "plantillas/"

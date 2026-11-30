@@ -135,11 +135,29 @@ class CotizacionService:
             for c in cls.CAMPOS_AIU
         )
 
+    @staticmethod
+    def _validar_vencimiento(emision, vencimiento):
+        from rest_framework.exceptions import ValidationError
+
+        if vencimiento < emision:
+            raise ValidationError(
+                {
+                    "fecha_vencimiento": [
+                        "«Válida hasta» no puede ser anterior a la fecha de emisión."
+                    ]
+                }
+            )
+
     @classmethod
     def _build_header_fields(cls, configuracion, datos, reglas=None):
         dias_validez = int(getattr(configuracion, "dias_validez", 15) or 15)
         fecha_emision = cls._get_payload_value(datos, "fecha_emision", timezone.localdate())
-        fecha_vencimiento = fecha_emision + timedelta(days=dias_validez)
+        # El que escriba el usuario; sin el, emision + dias de validez del perfil
+        fecha_vencimiento = cls._get_payload_value(datos, "fecha_vencimiento", None)
+        if fecha_vencimiento:
+            cls._validar_vencimiento(fecha_emision, fecha_vencimiento)
+        else:
+            fecha_vencimiento = fecha_emision + timedelta(days=dias_validez)
 
         tipo_default = getattr(configuracion, "tipo_cotizacion_default", "MIXTO")
         iva_default = getattr(configuracion, "iva_porcentaje_default", Decimal("19.00"))
@@ -171,7 +189,6 @@ class CotizacionService:
                     getattr(configuracion, "aiu_utilidad_default", aiu_defecto["utilidad"]),
                 )
             ),
-            "aiu_mostrar_desglose": bool(datos.get("aiu_mostrar_desglose") or False),
             "dias_totales": int(datos.get("dias_totales") or 1),
             "dias_infraestructura": int(datos.get("dias_infraestructura") or 0),
             "dias_instalacion": int(datos.get("dias_instalacion") or 0),
@@ -455,7 +472,6 @@ class CotizacionService:
             "fecha_emision",
             "iva_porcentaje",
             "aplica_aiu",
-            "aiu_mostrar_desglose",
             "porcentaje_aiu_admin",
             "porcentaje_aiu_imprevistos",
             "porcentaje_aiu_utilidad",
@@ -477,10 +493,14 @@ class CotizacionService:
                 else:
                     update_data[field] = val
 
-        # El vencimiento deriva de la emision y de los dias de validez del perfil
-        if "fecha_emision" in update_data or "configuracion" in update_data:
-            config = update_data.get("configuracion") or instance.configuracion
-            emision = update_data.get("fecha_emision") or instance.fecha_emision
+        # Vencimiento: el que escriba el usuario. Si no lo manda, solo se recalcula cuando cambia la
+        # emision o el perfil (emision + dias de validez); guardar sin cambiarlos no lo toca.
+        config = update_data.get("configuracion") or instance.configuracion
+        emision = update_data.get("fecha_emision") or instance.fecha_emision
+        if datos.get("fecha_vencimiento"):
+            cls._validar_vencimiento(emision, datos["fecha_vencimiento"])
+            update_data["fecha_vencimiento"] = datos["fecha_vencimiento"]
+        elif emision != instance.fecha_emision or config != instance.configuracion:
             dias_validez = int(getattr(config, "dias_validez", 15) or 15)
             update_data["fecha_vencimiento"] = emision + timedelta(days=dias_validez)
 
@@ -1019,8 +1039,9 @@ class CotizacionService:
         """
         from rest_framework.exceptions import ValidationError
 
-        from apps.proyectos.models import Proyecto
         from apps.proyectos.services.business_service import orchestrate_create_proyecto
+
+        from .procesos_service import codigo_proyecto, proyecto_de
 
         cotizacion = Cotizacion.objects.select_related("cliente").filter(pk=instance.pk).first()
         if not cotizacion:
@@ -1046,11 +1067,12 @@ class CotizacionService:
                 }
             )
 
-        codigo_derivado = f"PRJ-COT-{cotizacion.codigo_unico or cotizacion.numero_cotizacion}"
-        existente = Proyecto.objects.filter(codigo=codigo_derivado).first()
+        # Tambien cuenta el proyecto vinculado desde Proyectos: no se crea un segundo.
+        existente = proyecto_de(cotizacion)
         if existente:
             return existente
 
+        codigo_derivado = codigo_proyecto(cotizacion)
         valor_servicios = sum((item.subtotal_linea or Decimal("0")) for item in items_servicio)
 
         data = {

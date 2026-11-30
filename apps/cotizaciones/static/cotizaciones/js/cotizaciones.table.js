@@ -83,7 +83,10 @@
   var TIPO_MAP = { PRODUCTOS: 'Productos', SERVICIOS: 'Servicios', MIXTO: 'Mixto' };
 
   function renderNumero(data, type, row) {
+    // Las creadas en el ERP guardan como numero solo el consecutivo («1»): se muestra su codigo (STS…).
+    // Las importadas conservan su numero original.
     var num = row.numero_cotizacion || '—';
+    if (/^\d+$/.test(num) && row.codigo_unico) num = row.codigo_unico;
     var tipoLabel = TIPO_MAP[row.tipo_cotizacion] || row.tipo_cotizacion;
     var tipoHtml = tipoLabel ? '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtml(tipoLabel) + '</span>' : '';
     return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(num) + '</div>' +
@@ -127,8 +130,8 @@
 
   // Maquina de estados real (Cotizacion.Estado.TRANSICIONES_VALIDAS,
   // business_service.py): BORRADOR->ENVIADA (gated por PDF, endpoint
-  // generar-pdf/), ENVIADA->APROBADA|RECHAZADA (endpoints aprobar/
-  // rechazar/). Solo se exponen aqui las transiciones habituales --
+  // generar-pdf/), BORRADOR|ENVIADA->APROBADA por decision del cliente
+  // (aprobar-cliente/, formulario en el panel de detalle) y ENVIADA->RECHAZADA.
   // volver-a-borrador/archivar quedan disponibles por API.
   function renderAcciones(data, type, row) {
     var uuid = row.uuid || '';
@@ -147,14 +150,26 @@
 
     if (estado === 'BORRADOR') {
       html += '<button class="btn btn-outline-primary btn-send-cotizacion" data-uuid="' + u + '" title="Enviar al cliente (genera el PDF)" aria-label="Enviar al cliente"><i class="bi bi-send"></i></button>';
-    } else if (estado === 'ENVIADA') {
-      html += '<button class="btn btn-outline-success btn-approve-cotizacion" data-uuid="' + u + '" title="El cliente la aprobó" aria-label="Marcar como aprobada"><i class="bi bi-check-circle"></i></button>';
+    }
+    if (estado === 'BORRADOR' || estado === 'ENVIADA') {
+      html += '<button class="btn btn-outline-success btn-approve-cotizacion solo-admin" data-uuid="' + u + '" title="Marcar como aprobada por el cliente" aria-label="Marcar como aprobada por el cliente"><i class="bi bi-check-circle"></i></button>';
+    }
+    if (estado === 'ENVIADA') {
       html += '<button class="btn btn-outline-danger btn-reject-cotizacion" data-uuid="' + u + '" title="El cliente la rechazó" aria-label="Marcar como rechazada"><i class="bi bi-x-circle"></i></button>';
     }
 
     // G8-01: una cotizacion APROBADA con servicios se convierte en proyecto desde la pantalla.
     if (estado === 'APROBADA') {
-      html += '<button class="btn btn-outline-primary btn-proyecto-cotizacion solo-admin" data-uuid="' + u + '" title="Crear proyecto con los servicios" aria-label="Crear proyecto"><i class="bi bi-kanban"></i></button>';
+      html += '<button class="btn btn-outline-success btn-soporte-cotizacion solo-admin" data-uuid="' + u + '" title="Aprobación u orden de compra del cliente" aria-label="Anexar aprobación u orden de compra"><i class="bi bi-paperclip"></i></button>';
+      if (!row.factura_numero) {
+        html += '<button class="btn btn-outline-primary btn-factura-cotizacion solo-admin" data-uuid="' + u + '" title="Asociar factura de venta" aria-label="Asociar factura de venta"><i class="bi bi-receipt"></i></button>';
+      }
+      if (!row.requisicion_numero) {
+        html += '<button class="btn btn-outline-secondary btn-requisicion-cotizacion solo-escritura" data-uuid="' + u + '" title="Generar requisición de compra (opcional)" aria-label="Generar requisición de compra"><i class="bi bi-clipboard-plus"></i></button>';
+      }
+      if (!row.proyecto_codigo) {
+        html += '<button class="btn btn-outline-primary btn-proyecto-cotizacion solo-admin" data-uuid="' + u + '" title="Crear proyecto con los servicios" aria-label="Crear proyecto"><i class="bi bi-kanban"></i></button>';
+      }
     }
 
     // Eliminar: solo BORRADOR/ENVIADA (APROBADA/RECHAZADA/ARCHIVADA nunca admiten hard delete).
@@ -166,6 +181,19 @@
     return html;
   }
 
+  // Lo que cada cotizacion ha abierto: factura, requisicion de compra y proyecto.
+  function renderProcesos(data, type, row) {
+    var items = [
+      [row.factura_numero, 'bi-receipt', 'Factura'],
+      [row.requisicion_numero, 'bi-clipboard-check', 'Requisición'],
+      [row.proyecto_codigo, 'bi-kanban', 'Proyecto'],
+    ].filter(function (p) { return p[0]; });
+    if (!items.length) return '<span class="text-muted">—</span>';
+    return '<div class="d-flex flex-column align-items-start gap-1">' + items.map(function (p) {
+      return '<span class="erp-badge erp-badge--ok" title="' + p[2] + '"><i class="bi ' + p[1] + '"></i>' + escapeHtml(p[0]) + '</span>';
+    }).join('') + '</div>';
+  }
+
   var COLUMNS = [
     { data: null, title: 'Cotizacion', render: renderNumero },
     { data: null, title: 'Cliente', render: renderCliente },
@@ -173,7 +201,7 @@
     { data: null, title: 'Vence', render: renderVencimiento },
     { data: null, title: 'Estado', render: renderEstado },
     { data: 'total_con_impuestos', title: 'Total', className: 'text-end', render: function (v) { return renderTotal(v); } },
-    { data: 'factura_numero', title: 'Factura', render: function (v) { return v ? '<span class="erp-badge erp-badge--ok"><i class="bi bi-receipt"></i>' + escapeHtml(v) + '</span>' : '<span class="text-muted">—</span>'; } },
+    { data: 'factura_numero', title: 'Procesos', render: renderProcesos },
     { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAcciones },
   ];
 
@@ -305,10 +333,16 @@
         w.Sintel.Cotizaciones.ui.confirmarEnviar(uuid);
         return;
       } else if (btn.classList.contains('btn-approve-cotizacion')) {
-        w.Sintel.Cotizaciones.ui.confirmarAprobar(uuid);
-        return;
+        htmxUrl = api.offcanvasDetalleUrl(uuid) + '?aprobar=1';
+      } else if (btn.classList.contains('btn-soporte-cotizacion')) {
+        htmxUrl = api.offcanvasDetalleUrl(uuid);
+      } else if (btn.classList.contains('btn-factura-cotizacion')) {
+        htmxUrl = api.offcanvasDetalleUrl(uuid) + '?facturar=1';
       } else if (btn.classList.contains('btn-reject-cotizacion')) {
         w.Sintel.Cotizaciones.ui.confirmarRechazar(uuid);
+        return;
+      } else if (btn.classList.contains('btn-requisicion-cotizacion')) {
+        w.Sintel.Cotizaciones.ui.generarRequisicion(uuid);
         return;
       } else if (btn.classList.contains('btn-proyecto-cotizacion')) {
         w.Sintel.Cotizaciones.ui.confirmarCrearProyecto(uuid);

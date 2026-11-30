@@ -1,4 +1,5 @@
 import logging
+import uuid as uuid_lib
 
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
@@ -499,9 +500,37 @@ class RequisicionCompraViewSet(
             "plantillas": plantillas,
             "clientes": clientes,
         }
+        # «Generar requisicion» desde una cotizacion aprobada: el formulario abre con ella puesta.
+        cotizacion_uuid = request.query_params.get("cotizacion")
+        if cotizacion_uuid:
+            context.update(self._contexto_desde_cotizacion(cotizacion_uuid))
         return Response(
             context, template_name="compras/requisiciones/offcanvas_crear_requisicion.html"
         )
+
+    @staticmethod
+    def _contexto_desde_cotizacion(cotizacion_uuid: str) -> dict:
+        from apps.cotizaciones.models import Cotizacion
+        from apps.cotizaciones.services.procesos_service import proyecto_de
+
+        try:
+            valor = uuid_lib.UUID(cotizacion_uuid)
+        except ValueError:
+            valor = None
+        cotizacion = (
+            Cotizacion.objects.select_related("cliente")
+            .filter(uuid=valor, estado=Cotizacion.Estado.APROBADA)
+            .exclude(requisiciones_vinculadas__isnull=False)
+            .first()
+            if valor
+            else None
+        )
+        if cotizacion is None:
+            return {
+                "aviso_cotizacion": "La cotización no está disponible: debe estar aprobada y "
+                "no tener ya una requisición."
+            }
+        return {"cotizacion_inicial": cotizacion, "proyecto_inicial": proyecto_de(cotizacion)}
 
     @action(
         detail=False,

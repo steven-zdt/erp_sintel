@@ -1,0 +1,39 @@
+{# Seguimiento de los procesos de una cotizacion aprobada; ninguno es obligatorio. Contexto: cotizacion, requisiciones, proyecto, venta. Navegacion: cotizaciones.ui.js. #}
+{% if cotizacion.estado == 'APROBADA' %}
+<div id="cot-det-procesos" class="mb-4">
+    <p class="erp-section"><i class="bi bi-diagram-2"></i>Otros procesos <span class="badge text-bg-light fw-normal ms-1">Opcionales</span></p>
+    <ul class="list-group list-group-flush small">
+        <li class="list-group-item px-0">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+                <div>
+                    <div class="fw-semibold">Requisición de compra</div>
+                    {% for r in requisiciones %}
+                    <div>
+                        <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-cot-accion="ver-requisicion"
+                                data-requisicion="{{ r.requisicion.uuid }}">{{ r.requisicion.numero_documento }}</button>
+                        · {{ r.requisicion.get_estado_display }}
+                        {% if r.ordenes %}<span class="text-muted">· Orden de compra: {% for o in r.ordenes %}{{ o.numero_documento }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
+                    </div>
+                    {% empty %}
+                    <div class="text-muted">Sin requisición.</div>
+                    {% endfor %}
+                </div>
+                {% if not requisiciones %}
+                <button type="button" class="btn btn-outline-primary btn-sm py-0 solo-escritura" data-cot-accion="generar-requisicion"
+                        data-uuid="{{ cotizacion.uuid }}">Generar requisición</button>
+                {% endif %}
+            </div>
+        </li>
+        <li class="list-group-item px-0">
+            <div class="fw-semibold">Proyecto</div>
+            {% if proyecto %}<div>{{ proyecto.codigo|default:proyecto.nombre }} · {{ proyecto.estado_general_display }}</div>
+            {% else %}<div class="text-muted">Sin proyecto.</div>{% endif %}
+        </li>
+        <li class="list-group-item px-0">
+            <div class="fw-semibold">Venta</div>
+            {% if venta %}<div>{% if venta.factura_asociada %}{{ venta.factura_asociada.numero }} · {% endif %}{{ venta.get_estado_display }}</div>
+            {% else %}<div class="text-muted">Sin venta registrada.</div>{% endif %}
+        </li>
+    </ul>
+</div>
+{% endif %}

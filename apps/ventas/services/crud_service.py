@@ -8,6 +8,7 @@ import logging
 from decimal import Decimal
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.ventas.models import ItemVenta, ResolucionFacturacion, Venta
 from apps.ventas.services.plantilla_service import resolver, snapshot
@@ -230,6 +231,29 @@ class VentaCRUDService:
             factura.save(update_fields=["cotizacion_uuid", "cotizacion_numero", "updated_at"])
         logger.info("[VentaCRUD] Venta id=%s vinculada a Factura id=%s", venta.id, factura.id)
         return venta
+
+    @staticmethod
+    def heredar_cotizacion(factura) -> None:
+        """La venta de esta factura toma su cotizacion, si no tiene otra y ninguna venta vigente la usa.
+        Una venta anulada y sin factura no la retiene: la suelta para la venta facturada."""
+        uuid = factura.cotizacion_uuid
+        destino = Venta.objects.filter(factura_asociada_id=factura.pk, cotizacion_uuid=None)
+        if not uuid or not destino.exists():
+            return
+        ocupan = Venta.objects.filter(cotizacion_uuid=uuid)
+        anuladas = ocupan.filter(estado=Venta.Estado.ANULADA, factura_asociada=None)
+        if ocupan.count() != anuladas.count():
+            return
+        anuladas.update(cotizacion_uuid=None, updated_at=timezone.now())
+        destino.update(cotizacion_uuid=uuid, updated_at=timezone.now())
+
+    @staticmethod
+    def soltar_cotizacion(factura) -> None:
+        """Inverso de `heredar_cotizacion`; se llama antes de quitarle la cotizacion a la factura."""
+        if factura.cotizacion_uuid:
+            Venta.objects.filter(
+                factura_asociada_id=factura.pk, cotizacion_uuid=factura.cotizacion_uuid
+            ).update(cotizacion_uuid=None, updated_at=timezone.now())
 
     @staticmethod
     @transaction.atomic

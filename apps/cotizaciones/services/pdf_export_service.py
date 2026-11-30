@@ -1,5 +1,6 @@
 import base64
 import logging
+import unicodedata
 from decimal import Decimal
 from io import BytesIO
 
@@ -13,7 +14,7 @@ except ImportError:
     HAS_XHTML2PDF = False
     pisa = None
 
-from ..models import CotizacionItem
+from ..models import Cotizacion, CotizacionItem
 from .item_service import CotizacionItemSelector
 
 logger = logging.getLogger(__name__)
@@ -25,7 +26,8 @@ FIRMANTE = {
     "nombre": "Ing. Christian S. Domínguez",
     "cargo": "Ingeniero de Proyectos",
     "celular": "",
-    "correo": "",
+    "correo": "ceo@sintel.net.co",  # decision del usuario 2026-11-30: no el de facturacion
+    "correo_alterno": "sintel.technology@gmail.com",  # opcional: vacio no se imprime
 }
 
 # Capitulos del documento: (tipo de item, titulo, muestra marca/referencia).
@@ -59,6 +61,21 @@ CONDICIONES = (
         "La información de esta propuesta es confidencial. Los datos personales se tratan según la Ley 1581 de 2012 y sus decretos reglamentarios.",
     ),
 )
+
+
+def _texto_pdf(texto):
+    """La fuente del PDF (Helvetica, cp1252) dibuja un cuadro donde no tiene el caracter: guiones y
+    espacios especiales (llegan al pegar fichas tecnicas) se cambian por su equivalente."""
+    salida = []
+    for caracter in texto or "":
+        if not caracter.encode("cp1252", "ignore"):
+            categoria = unicodedata.category(caracter)
+            if categoria == "Pd" or caracter == "−":
+                caracter = "-"
+            else:
+                caracter = unicodedata.normalize("NFKC", caracter)
+        salida.append(caracter)
+    return "".join(salida)
 
 
 class CotizacionPDFExportService:
@@ -149,11 +166,10 @@ class CotizacionPDFExportService:
     @staticmethod
     def _condiciones_filas(cotizacion) -> list[list[dict]]:
         """Clausulas en pares (dos columnas); cada fila es atomica al paginar."""
-        dias = cotizacion.configuracion.dias_validez if cotizacion.configuracion_id else None
-        if not dias:
-            dias = (cotizacion.fecha_vencimiento - cotizacion.fecha_emision).days
+        # Sale de las fechas del documento, no de la plantilla: el usuario puede cambiar «Válida hasta».
+        dias = (cotizacion.fecha_vencimiento - cotizacion.fecha_emision).days
         validez = (
-            f"Esta propuesta es válida por {dias} días calendario, hasta el "
+            f"Esta propuesta es válida por {dias} {'día' if dias == 1 else 'días'} calendario, hasta el "
             f"{cotizacion.fecha_vencimiento:%d/%m/%Y}."
         )
         clausulas = [
@@ -161,6 +177,44 @@ class CotizacionPDFExportService:
             for titulo, texto in CONDICIONES
         ]
         return [clausulas[i : i + 2] for i in range(0, len(clausulas), 2)]
+
+    @staticmethod
+    def _aprobacion(cotizacion):
+        """Aprobacion registrada del cliente: fecha y documentos anexados (tipo y numero)."""
+        if (
+            cotizacion.estado != Cotizacion.Estado.APROBADA
+            or not cotizacion.fecha_aprobacion_cliente
+        ):
+            return None
+        documentos = []
+        for soporte in cotizacion.soportes_aprobacion.order_by("created_at", "id"):
+            documento = {"tipo": soporte.get_tipo_display(), "referencia": soporte.referencia}
+            if documento not in documentos:
+                documentos.append(documento)
+        return {"fecha": cotizacion.fecha_aprobacion_cliente, "documentos": documentos}
+
+    @staticmethod
+    def _segun_factura(cotizacion, total_calculado):
+        """Cotizaciones armadas desde su factura cuyo valor guardado no sale de los items (AIU o
+        descuento de la factura): el PDF lleva las cifras de esa factura y la diferencia a la vista."""
+        guardado = cotizacion.total_con_impuestos or Decimal("0")
+        if cotizacion.estado != Cotizacion.Estado.APROBADA or abs(total_calculado - guardado) <= 1:
+            return None
+        from apps.facturas.models import Factura
+
+        for factura in Factura.objects.filter(cotizacion_uuid=cotizacion.uuid).only(
+            "numero", "subtotal", "impuestos", "total"
+        ):
+            if abs(factura.total - guardado) <= 1:
+                return {
+                    "numero": factura.numero,
+                    "subtotal": factura.subtotal,
+                    "iva": factura.impuestos,
+                    "total": guardado,
+                    # solo se desglosa si la propia factura cuadra
+                    "desglose": abs(factura.subtotal + factura.impuestos - factura.total) <= 1,
+                }
+        return None
 
     @staticmethod
     def preparar_contexto(cotizacion, request=None):
@@ -174,6 +228,9 @@ class CotizacionPDFExportService:
         items_qs = CotizacionItemSelector.get_list(cotizacion.id)
 
         items = list(items_qs)
+        for item in items:  # solo en memoria: lo guardado no cambia
+            for campo in ("descripcion", "marca", "referencia", "unidad"):
+                setattr(item, campo, _texto_pdf(getattr(item, campo)))
         capitulos = []
         for tipo, titulo, con_referencia in _CAPITULOS:
             del_tipo = [i for i in items if i.tipo_item == tipo]
@@ -203,8 +260,16 @@ class CotizacionPDFExportService:
         v_utilidad = resumen["utilidad"]
         iva_valor = resumen["iva"]
         total = resumen["total"]
+        segun_factura = CotizacionPDFExportService._segun_factura(cotizacion, total)
+        if segun_factura:
+            total = segun_factura["total"]
+            diferencia = segun_factura["subtotal"] - subtotal
+            segun_factura["diferencia"] = abs(diferencia)
+            segun_factura["signo"] = "-" if diferencia < 0 else ""
 
         return {
+            "aprobacion": CotizacionPDFExportService._aprobacion(cotizacion),
+            "segun_factura": segun_factura,
             "cotizacion": cotizacion,
             # La plantilla usa empresa.razon_social/nit/direccion en cabecera y
             # pie; en el CRM nunca se pasaba (salian vacios).
@@ -234,10 +299,6 @@ class CotizacionPDFExportService:
             "subtotal_items": subtotal,
             "base_aiu": resumen["base"],
             "aplicar_aiu": aplicar_aiu,
-            # Por defecto la utilidad no aparece: una sola linea AIU (A + I + U).
-            "aiu_mostrar_desglose": bool(cotizacion.aiu_mostrar_desglose),
-            "aiu_total_porcentaje": aiu_admin_pct + aiu_imprevistos_pct + aiu_utilidad_pct,
-            "valor_aiu_total": v_admin + v_imprevistos + v_utilidad,
             "aiu_admin_porcentaje": aiu_admin_pct,
             "aiu_imprevistos_porcentaje": aiu_imprevistos_pct,
             "aiu_utilidad_porcentaje": aiu_utilidad_pct,

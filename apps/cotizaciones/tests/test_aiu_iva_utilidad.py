@@ -147,36 +147,20 @@ def test_crear_con_aiu_vincula_la_plantilla_y_calcula(api_admin, perfil, empresa
     assert contexto["capitulos"][0]["items"][0].subtotal_linea == Decimal("600000.00")
     assert contexto["capitulos"][0]["subtotal"] == Decimal("600000.00")
 
-    # Por defecto la utilidad no aparece: una linea AIU y el IVA sobre la utilidad
+    # A, I y U siempre discriminados, cada uno con su % y su valor, y el IVA sobre la utilidad
     from django.template.loader import render_to_string
 
     html = render_to_string("cotizaciones/pdf/formato_profesional.html", contexto)
     assert "714.000" not in html and "600.000" in html
-    assert "Utilidad (" not in html and "AIU (20%)" in html
-    assert "sobre la utilidad" in html
-    assert contexto["valor_aiu_total"] == Decimal("200000.00")
-
-    # Opcional: el desglose A / I / U
-    cot_obj = Cotizacion.objects.get(uuid=cot["uuid"])
-    cot_obj.aiu_mostrar_desglose = True
-    cot_obj.save(update_fields=["aiu_mostrar_desglose"])
-    html = render_to_string(
-        "cotizaciones/pdf/formato_profesional.html",
-        CotizacionPDFExportService.preparar_contexto(cot_obj),
-    )
-    assert "Utilidad (5%)" in html and "Administración (10%)" in html
-
-
-@pytest.mark.django_db
-def test_desglose_se_guarda_por_api(api_admin, perfil):
-    r = api_admin.post(
-        COTIZACIONES, _cuerpo(perfil, **AIU_EJEMPLO, aiu_mostrar_desglose=True), format="json"
-    )
-    assert r.status_code == 201, r.content
-    assert r.json()["aiu_mostrar_desglose"] is True
-    uuid = r.json()["uuid"]
-    r = api_admin.patch(f"{COTIZACIONES}{uuid}/", {"aiu_mostrar_desglose": False}, format="json")
-    assert r.status_code == 200 and r.json()["aiu_mostrar_desglose"] is False
+    for etiqueta, valor in (
+        ("Administración (10%)", "100.000"),
+        ("Imprevistos (5%)", "50.000"),
+        ("Utilidad (5%)", "50.000"),
+        ("IVA (19%) sobre la utilidad", "9.500"),
+    ):
+        fila = html[html.index(etiqueta) :].split("</tr>")[0]
+        assert f"${valor}" in fila
+    assert "AIU (20%)" not in html
 
 
 @pytest.mark.django_db

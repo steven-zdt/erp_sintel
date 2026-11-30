@@ -602,6 +602,27 @@
 
             renderCotizacionesVinculadas(offcanvasEl, form);
 
+            // Abierto con «Generar requisición» desde una cotizacion: llega ya vinculada, con sus items.
+            var inicial = form.dataset;
+            if (inicial.proyectoUuid) {
+                renderProyectoVinculado(offcanvasEl, inicial.proyectoUuid, inicial.proyectoNombre);
+            }
+            if (inicial.cotizacionUuid && !form._cotizacionesVinculadas.length) {
+                var origen = {
+                    uuid: inicial.cotizacionUuid,
+                    numero: inicial.cotizacionNumero,
+                    cliente: inicial.cotizacionCliente,
+                };
+                form._cotizacionesVinculadas.push(origen);
+                renderCotizacionesVinculadas(offcanvasEl, form);
+                API.cotizaciones.get(origen.uuid).then(function(detalle) {
+                    agregarItemsDesdeCotizacion(form, origen.uuid, origen.numero, detalle);
+                }).catch(function(err) {
+                    console.warn('[RequisicionEditor] No se pudo sincronizar items desde la cotización:', err);
+                    w.UIManager?.notifyError?.('No se pudieron traer los items; usa "Sincronizar Cotización".');
+                });
+            }
+
             // Panel manual "Sincronizar Cotización" (junto a Agregar Item).
             var btnSincronizarCot = offcanvasEl.querySelector('#btn-sincronizar-cotizacion');
             var panelSincronizarCot = offcanvasEl.querySelector('#sincronizar-cotizacion-panel');

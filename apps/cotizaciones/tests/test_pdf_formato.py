@@ -46,6 +46,8 @@ def test_pdf_agrupa_en_capitulos_y_trae_condiciones(empresa, factory_cliente):
     titulos = [c["titulo"] for fila in contexto["condiciones_filas"] for c in fila]
     assert "Garantías" in titulos and "Normatividad técnica" in titulos
     assert contexto["fecha_larga"] == "30 de marzo de 2026"
+    assert contexto["firmante"]["correo"] == "ceo@sintel.net.co"
+    assert contexto["firmante"]["correo_alterno"] == "sintel.technology@gmail.com"
 
     pdf = CotizacionPDFExportService.generar_pdf_publico(cotizacion)
     assert pdf.startswith(b"%PDF")

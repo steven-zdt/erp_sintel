@@ -5,10 +5,11 @@ ViewSets para Cotizaciones v2.62.0 - SINTEL FSD
 import logging
 from decimal import Decimal
 
-from django.http import HttpResponse
+from django.http import FileResponse, HttpResponse
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
@@ -28,16 +29,19 @@ from ..services import (
     ProductoServiceMixin,
     ServicioServiceMixin,
 )
+from ..services.aprobacion_cliente_service import AprobacionClienteService
 from ..services.business_service import CotizacionService
 from ..services.factura_link_service import ORDEN_CONFIANZA, CotizacionFacturaService
 from ..services.selectors import CotizacionSelector
 from .serializers import (
+    AprobacionClienteSerializer,
     CotizacionItemSerializer,
     CotizacionListSerializer,
     CotizacionSerializer,
     CrearDesdeFacturasSerializer,
     ProductoSerializer,
     ServicioSerializer,
+    SoporteAprobacionSerializer,
     VincularFacturaSerializer,
     VincularFacturasSerializer,
 )
@@ -185,15 +189,9 @@ class CotizacionViewSet(
         filas ya cargadas por Tabulator, incompatible con paginacion
         server-side.
         """
-        from django.db.models import OuterRef, Subquery
+        from ..services.procesos_service import anotar_procesos
 
-        from apps.facturas.models import Factura
-
-        base_qs = self.get_qs_list().annotate(
-            factura_numero=Subquery(
-                Factura.objects.filter(cotizacion_uuid=OuterRef("uuid")).values("numero")[:1]
-            )
-        )
+        base_qs = anotar_procesos(self.get_qs_list())
 
         spec = DataTableSpec(
             fields_map={
@@ -327,7 +325,11 @@ class CotizacionViewSet(
     def render_offcanvas_detalle(self, request, **kwargs):
         cotizacion = self.get_object()
         return Response(
-            {"cotizacion": cotizacion, "resumen": CotizacionService.resumen(cotizacion)},
+            {
+                "cotizacion": cotizacion,
+                "resumen": CotizacionService.resumen(cotizacion),
+                **AprobacionClienteService.contexto_detalle(cotizacion),
+            },
             template_name="cotizaciones/offcanvas_detalle_cotizacion.html",
         )
 
@@ -364,6 +366,66 @@ class CotizacionViewSet(
     @action(detail=True, methods=["post"], url_path="aprobar")
     def aprobar(self, request, **kwargs):
         return self._cambiar_estado_action(Cotizacion.Estado.APROBADA, request)
+
+    @extend_schema(request=AprobacionClienteSerializer, responses={200: CotizacionSerializer})
+    @action(detail=True, methods=["post"], url_path="aprobar-cliente")
+    def aprobar_cliente(self, request, **kwargs):
+        """El cliente aprobó: la cotización (borrador o enviada) queda APROBADA, con su aprobación
+        escrita u orden de compra si se anexa."""
+        instance = self.get_object()
+        entrada = AprobacionClienteSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        cotizacion = AprobacionClienteService.registrar(
+            instance,
+            usuario=PerfilCRUDService.perfil_de(request.user),
+            **entrada.validated_data,
+        )
+        return Response(self.get_serializer(cotizacion).data)
+
+    @extend_schema(
+        methods=["get"], responses={200: SoporteAprobacionSerializer(many=True)}, filters=False
+    )
+    @extend_schema(
+        methods=["post"],
+        request=SoporteAprobacionSerializer,
+        responses={201: SoporteAprobacionSerializer},
+    )
+    @action(
+        detail=True,
+        methods=["get", "post"],
+        url_path="soportes-aprobacion",
+        pagination_class=None,
+    )
+    def soportes_aprobacion(self, request, **kwargs):
+        """Aprobaciones escritas y órdenes de compra del cliente de una cotización aprobada."""
+        instance = self.get_object()
+        if request.method == "GET":
+            filas = AprobacionClienteService.soportes(instance)
+            return Response(SoporteAprobacionSerializer(filas, many=True).data)
+        entrada = SoporteAprobacionSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        soporte = AprobacionClienteService.anexar(
+            instance,
+            usuario=PerfilCRUDService.perfil_de(request.user),
+            **entrada.validated_data,
+        )
+        return Response(SoporteAprobacionSerializer(soporte).data, status=status.HTTP_201_CREATED)
+
+    @extend_schema(responses={(200, "application/octet-stream"): bytes})
+    @action(
+        detail=True,
+        methods=["get"],
+        url_path=r"soportes-aprobacion/(?P<soporte_uuid>[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})/descargar",
+    )
+    def descargar_soporte_aprobacion(self, request, soporte_uuid=None, **kwargs):
+        """Descarga autenticada: el archivo vive fuera de /media/ y debe ser de esta cotización."""
+        instance = self.get_object()
+        soporte = AprobacionClienteService.soportes(instance).filter(uuid=soporte_uuid).first()
+        if soporte is None or not soporte.archivo.storage.exists(soporte.archivo.name):
+            raise NotFound("Soporte no encontrado para esta cotización.")
+        return FileResponse(
+            soporte.archivo.open("rb"), as_attachment=True, filename=soporte.nombre_original
+        )
 
     @action(detail=True, methods=["post"], url_path="rechazar")
     def rechazar(self, request, **kwargs):

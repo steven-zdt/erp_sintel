@@ -47,8 +47,14 @@
 
   <div class="offcanvas-body">
     <div id="form-requisicion-crear-feedback" class="alert alert-danger d-none mb-3" role="alert"></div>
+    {% if aviso_cotizacion %}<div class="alert alert-warning small" role="alert">{{ aviso_cotizacion }}</div>{% endif %}
 
-    <form id="requisicion-crear-form" data-mode="{{ mode }}" data-uuid="{% if instance %}{{ instance.uuid }}{% endif %}">
+    <form id="requisicion-crear-form" data-mode="{{ mode }}" data-uuid="{% if instance %}{{ instance.uuid }}{% endif %}"
+          {% if cotizacion_inicial %}data-cotizacion-uuid="{{ cotizacion_inicial.uuid }}"
+          data-cotizacion-numero="{{ cotizacion_inicial.codigo_unico|default:cotizacion_inicial.numero_cotizacion }}"
+          data-cotizacion-cliente="{{ cotizacion_inicial.cliente.razon_social }}"{% endif %}
+          {% if proyecto_inicial %}data-proyecto-uuid="{{ proyecto_inicial.uuid }}"
+          data-proyecto-nombre="{{ proyecto_inicial.nombre }}"{% endif %}>
       {% csrf_token %}
 
       {# ── Información General (PLAN_NUEVA_REQUISICION_FORMULARIO.md #3):  #}
@@ -89,7 +95,7 @@
             <select class="form-select" id="req-cliente" name="cliente" required>
               <option value="" disabled {% if not instance %}selected{% endif %}>Seleccione cliente...</option>
               {% for c in clientes %}
-                <option value="{{ c.uuid }}" {% if instance.cliente_id == c.id %}selected{% endif %}>
+                <option value="{{ c.uuid }}" {% if instance.cliente_id == c.id or cotizacion_inicial.cliente_id == c.id %}selected{% endif %}>
                   {{ c.razon_social }} ({{ c.numero_documento }})
                 </option>
               {% endfor %}

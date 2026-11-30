@@ -75,9 +75,10 @@
 
     // Maquina de estados (CotizacionViewSet, business_service.py::cambiar_estado())
     generarPdfUrl:  function (uuid) { return BASE + '/' + uuid + '/generar-pdf/'; },
-    aprobarUrl:     function (uuid) { return BASE + '/' + uuid + '/aprobar/'; },
     rechazarUrl:    function (uuid) { return BASE + '/' + uuid + '/rechazar/'; },
     convertirProyectoUrl: function (uuid) { return BASE + '/' + uuid + '/convertir-a-proyecto/'; },
+    vincularFacturaUrl: function (uuid) { return BASE + '/' + uuid + '/vincular-factura/'; },
+    desvincularFacturaUrl: function (uuid) { return BASE + '/' + uuid + '/desvincular-factura/'; },
 
     // URLs Configuracion
     configuracionUrl: BASE + '/configuracion/',
