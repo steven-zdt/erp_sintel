@@ -151,8 +151,9 @@
       </div>
       <div class="col-md-2 col-6">
         <label class="cot-lbl d-block" for="cot-iva" title="Impuesto que se suma al valor de la propuesta">IVA %</label>
-        <input type="number" class="form-control form-control-sm" id="cot-iva"
-          value="{{ cotizacion.iva_porcentaje|stringformat:'.2f'|default:'19.00' }}" min="0" max="100" step="0.01">
+        <input type="number" class="form-control form-control-sm{% if cotizacion.aplica_aiu %} cot-readonly{% endif %}" id="cot-iva"
+          value="{% if cotizacion.aplica_aiu %}19.00{% else %}{{ cotizacion.iva_porcentaje|stringformat:'.2f'|default:'19.00' }}{% endif %}" min="0" max="100" step="0.01"{% if cotizacion.aplica_aiu %} readonly{% endif %}>
+        <div class="form-text cot-solo-aiu{% if not cotizacion.aplica_aiu %} d-none{% endif %}" id="cot-iva-aiu-nota">Con AIU: 19 % fijo, solo sobre la utilidad.</div>
       </div>
       <div class="col-md-2 col-6">
         <label class="cot-lbl d-block" for="cot-utilidad-global" title="Lo que ganas sobre el costo: el precio unitario sale del costo más este porcentaje">Utilidad %</label>
@@ -161,7 +162,7 @@
       <div class="col-md-3 col-12">
         <div class="form-check form-switch mb-1">
           <input class="form-check-input" type="checkbox" id="cot-aplicar-aiu" {% if cotizacion.aplica_aiu %}checked{% endif %}>
-          <label class="form-check-label cot-lbl" for="cot-aplicar-aiu" title="Administración, Imprevistos y Utilidad sobre los ítems con IVA; el IVA va solo sobre la utilidad. Usa la plantilla «Cotización con AIU»">Aplicar AIU</label>
+          <label class="form-check-label cot-lbl" for="cot-aplicar-aiu" title="Administración, Imprevistos y Utilidad sobre el valor de los ítems (sin IVA); el IVA del 19 % va solo sobre la utilidad. Usa la plantilla «Cotización con AIU»">Aplicar AIU</label>
         </div>
         <div id="cot-aiu-fields" class="{% if not cotizacion.aplica_aiu %}d-none{% endif %}">
           <div class="input-group input-group-sm">
@@ -198,7 +199,7 @@
           <th class="text-center">Und.</th>
           <th class="text-end">Costo unitario</th>
           <th class="text-end">Precio unitario</th>
-          <th class="text-end" title="Con AIU, el valor ya trae el IVA incluido">Subtotal</th>
+          <th class="text-end">Subtotal</th>
           <th><span class="visually-hidden">Quitar</span></th>
         </tr>
       </thead>
@@ -231,7 +232,7 @@
 
       <div class="col-lg-6">
         <div class="erp-card-soft h-100 bg-white">
-          <p class="erp-section"><i class="bi bi-bar-chart-line"></i>Participación por rubro<span class="cot-solo-aiu{% if not cotizacion.aplica_aiu %} d-none{% endif %}">&nbsp;(con IVA)</span></p>
+          <p class="erp-section"><i class="bi bi-bar-chart-line"></i>Participación por rubro</p>
           <dl class="erp-dl mb-3">
             <div><dt>Equipos</dt><dd><span class="erp-num" id="indicador-valor-PRODUCTO">$0</span> <span class="erp-badge erp-badge--info ms-1" id="indicador-pct-PRODUCTO">0%</span></dd></div>
             <div><dt>Infraestructura</dt><dd><span class="erp-num" id="indicador-valor-MATERIAL">$0</span> <span class="erp-badge erp-badge--ok ms-1" id="indicador-pct-MATERIAL">0%</span></dd></div>
@@ -242,7 +243,7 @@
           <dl class="erp-sum">
             {% with oculto_aiu=cotizacion.aplica_aiu|yesno:",d-none" %}
             <div class="cot-solo-normal {{ cotizacion.aplica_aiu|yesno:'d-none,' }}"><dt>Subtotal neto</dt><dd class="erp-num" id="summary-subtotal-neto">$0</dd></div>
-            <div class="cot-solo-aiu {{ oculto_aiu }}"><dt>Subtotal (IVA incluido)</dt><dd class="erp-num" id="summary-base-aiu">$0</dd></div>
+            <div class="cot-solo-aiu {{ oculto_aiu }}"><dt>Subtotal (sin IVA)</dt><dd class="erp-num" id="summary-base-aiu">$0</dd></div>
             <div class="cot-solo-aiu {{ oculto_aiu }}"><dt>Administración</dt><dd class="erp-num" id="summary-aiu-admin">$0</dd></div>
             <div class="cot-solo-aiu {{ oculto_aiu }}"><dt>Imprevistos</dt><dd class="erp-num" id="summary-aiu-imprevistos">$0</dd></div>
             <div class="cot-solo-aiu {{ oculto_aiu }}"><dt>Utilidad</dt><dd class="erp-num" id="summary-aiu-utilidad">$0</dd></div>

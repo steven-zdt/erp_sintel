@@ -161,7 +161,7 @@
               <td>{{ item.descripcion }}</td>
               <td class="text-end erp-num">{{ item.cantidad|floatformat:"-2" }}</td>
               <td class="text-end erp-num">${{ item.precio_unitario|format_cop }}</td>
-              <td class="text-end erp-num">{{ item.porcentaje_iva|floatformat:"-2" }}%</td>
+              <td class="text-end erp-num">{% if venta.aplica_aiu %}<span class="text-muted" title="Venta AIU: el IVA va solo sobre la utilidad">—</span>{% else %}{{ item.porcentaje_iva|floatformat:"-2" }}%{% endif %}</td>
               <td class="text-end erp-num fw-semibold">${{ item.subtotal|format_cop }}</td>
             </tr>
             {% empty %}

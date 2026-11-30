@@ -176,7 +176,9 @@ def test_iva_y_aiu_por_defecto_vienen_de_la_plantilla(api_admin, perfil):
         "PRODUCTOS",
         impuestos={"iva_defecto_pct": 5, "aiu_admin_defecto_pct": 10, "aiu_maximo_pct": 12},
     )
-    r = api_admin.post(COTIZACIONES, _cuerpo(perfil, tipo_cotizacion="PRODUCTOS"), format="json")
+    # Sin AIU: con % AIU por defecto y sin la marca se deduciria AIU, que fija el IVA en 19
+    cuerpo = _cuerpo(perfil, tipo_cotizacion="PRODUCTOS", aplica_aiu=False)
+    r = api_admin.post(COTIZACIONES, cuerpo, format="json")
     assert r.status_code == 201, r.content
     assert Decimal(r.json()["iva_porcentaje"]) == 5
     assert Decimal(r.json()["porcentaje_aiu_admin"]) == 10
@@ -280,6 +282,8 @@ def test_exigencias_de_envio():
             return self.hay
 
     class _Cot:
+        aplica_aiu = False
+
         def __init__(self, hay, total):
             self.items = _Items(hay)
             self.total_con_impuestos = total

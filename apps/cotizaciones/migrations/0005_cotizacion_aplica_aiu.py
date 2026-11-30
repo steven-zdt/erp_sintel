@@ -45,7 +45,7 @@ def sembrar(apps, schema_editor):
         defaults={
             "ambito": "AIU",
             "descripcion": (
-                "Cotizaciones con AIU: A, I y U sobre los items con IVA; el IVA solo sobre la utilidad."
+                "Cotizaciones con AIU: A, I y U sobre el valor sin IVA; IVA 19 % solo sobre la utilidad."
             ),
             "parametros": _PARAMETROS,
             "activa": True,

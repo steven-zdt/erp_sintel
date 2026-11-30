@@ -29,7 +29,8 @@
   function escapeHtml(str) {
     var div = d.createElement('div');
     div.textContent = str == null ? '' : String(str);
-    return div.innerHTML;
+    // innerHTML no escapa comillas y el resultado tambien va dentro de atributos (title="...").
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   function fmtMoneda(v) {

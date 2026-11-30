@@ -327,7 +327,7 @@ class CotizacionViewSet(
     def render_offcanvas_detalle(self, request, **kwargs):
         cotizacion = self.get_object()
         return Response(
-            {"cotizacion": cotizacion},
+            {"cotizacion": cotizacion, "resumen": CotizacionService.resumen(cotizacion)},
             template_name="cotizaciones/offcanvas_detalle_cotizacion.html",
         )
 

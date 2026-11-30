@@ -176,13 +176,13 @@
                 {% if cap.con_referencia %}<td class="ref">{{ item.marca|default:"" }}{% if item.marca and item.referencia %}<br>{% endif %}{{ item.referencia|default:"" }}</td>{% endif %}
                 <td class="center">{{ item.cantidad|floatformat:"-2" }}</td>
                 <td class="center">{{ item.unidad|default:"UND" }}</td>
-                <td class="right">${{ item.unitario_mostrado|format_cop }}</td>
-                <td class="right bold">${{ item.total_mostrado|format_cop }}</td>
+                <td class="right">${{ item.precio_unitario_venta|format_cop }}</td>
+                <td class="right bold">${{ item.subtotal_linea|format_cop }}</td>
             </tr>
             {% endfor %}
             <tr class="sub">
                 <td colspan="{% if cap.con_referencia %}6{% else %}5{% endif %}" class="right">Subtotal {{ cap.titulo }}</td>
-                <td class="right">${{ cap.subtotal_mostrado|format_cop }}</td>
+                <td class="right">${{ cap.subtotal|format_cop }}</td>
             </tr>
         </tbody>
     </table>
@@ -191,9 +191,9 @@
     <!-- Totales -->
     <table class="totales" style="width: 60%; margin-left: 40%;">
         {% if aplicar_aiu %}
-        {# AIU: los items ya traen su IVA incluido; la utilidad no aparece salvo que se pida el desglose #}
+        {# AIU: los items van sin IVA (el IVA es solo sobre la utilidad); la utilidad no aparece salvo que se pida el desglose #}
         <tr>
-            <td class="t-etq">Subtotal</td>
+            <td class="t-etq">Subtotal (sin IVA)</td>
             <td class="t-val" width="38%">${{ base_aiu|format_cop }}</td>
         </tr>
         {% if aiu_mostrar_desglose %}

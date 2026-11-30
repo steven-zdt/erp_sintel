@@ -165,19 +165,18 @@ def run(ctx):
     if not uc:
         print("   sin cotizacion base: se omite el resto")
         return
-    # Sin la marca `aplica_aiu`, los % AIU deducen la modalidad AIU (regla 2026-11-18: A/I/U sobre
-    # los items CON IVA, IVA solo sobre la utilidad): 2 items x 3000 = 6000; con IVA 7140;
-    # A 10 % = 714; U 5 % = 357; IVA 19 % de 357 = 67,83 -> 8278,83
+    # Sin la marca `aplica_aiu`, los % AIU deducen la modalidad AIU (regla 2026-11-30: IVA solo sobre
+    # la utilidad): 2 items x 3000 = 6000; A 10 % = 600; U 5 % = 300; IVA 19 % de 300 = 57 -> 6957
     chk("estado BORRADOR", d.get("estado") == "BORRADOR", d.get("estado"))
     chk(
-        "total con AIU (IVA sobre la utilidad) = 8278.83",
-        d.get("total_con_impuestos") == "8278.83",
+        "total con AIU (IVA solo sobre la utilidad) = 6957.00",
+        d.get("total_con_impuestos") == "6957.00",
         d.get("total_con_impuestos"),
     )
     chk("modalidad AIU deducida", d.get("aplica_aiu") is True, d.get("aplica_aiu"))
 
     # Modalidad explicita: con la marca, plantilla «Cotizacion con AIU»; apagada, sin AIU
-    for marca, total, ambito in ((True, "8278.83", "AIU"), (False, "7140.00", None)):
+    for marca, total, ambito in ((True, "6957.00", "AIU"), (False, "7140.00", None)):
         r = api("POST", COT, admin, json={**cuerpo, "aplica_aiu": marca})
         dx = _json(r)
         chk(f"crear aplica_aiu={marca} -> 201", r.status_code == 201, r.text[:300])
@@ -207,6 +206,9 @@ def run(ctx):
         ("iva 500", {"iva_porcentaje": "500"}),
         ("aiu negativo", {"porcentaje_aiu_admin": "-1"}),
         ("aiu 200", {"porcentaje_aiu_utilidad": "200"}),
+        ("AIU con IVA 0", {"aplica_aiu": True, "iva_porcentaje": "0"}),
+        ("AIU con IVA 5", {"aplica_aiu": True, "iva_porcentaje": "5"}),
+        ("AIU sin utilidad", {"aplica_aiu": True, "porcentaje_aiu_utilidad": "0"}),
         ("fecha invalida", {"fecha_emision": "2026-13-45"}),
         ("dias negativos", {"dias_totales": -3}),
         ("item cantidad 0", {"items": [_item(cantidad="0")]}),
@@ -251,18 +253,30 @@ def run(ctx):
     chk("recalcular -> 200", api("POST", URL + "recalcular/", admin).status_code == 200)
 
     # ---- 3. Edicion en BORRADOR ----
-    r = api("PATCH", URL, admin, json={"iva_porcentaje": "0"})
-    chk("PATCH IVA 0 -> 200", r.status_code == 200, r.text[:200])
+    for parche in ({"iva_porcentaje": "0"}, {"porcentaje_aiu_utilidad": "0"}):
+        r = api("PATCH", URL, admin, json=parche)
+        chk(f"AIU: PATCH {parche} -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
+    r = api("PATCH", URL, admin, json={"aplica_aiu": False, "iva_porcentaje": "0"})
+    chk("PATCH sin AIU e IVA 0 -> 200", r.status_code == 200, r.text[:200])
     chk(
-        "total sin IVA = 6900.00",
-        _json(r).get("total_con_impuestos") == "6900.00",
+        "sin AIU ni IVA = 6000.00",
+        _json(r).get("total_con_impuestos") == "6000.00",
         _json(r).get("total_con_impuestos"),
     )
-    r = api("PATCH", URL, admin, json={"iva_porcentaje": "19"})
+    r = api("PATCH", URL, admin, json={"aplica_aiu": True})
     chk(
-        "PATCH IVA 19 -> 8278.83",
-        _json(r).get("total_con_impuestos") == "8278.83",
-        _json(r).get("total_con_impuestos"),
+        "volver a AIU sin decir el IVA -> 19 y 6957.00",
+        _json(r).get("iva_porcentaje") == "19.00"
+        and _json(r).get("total_con_impuestos") == "6957.00",
+        (_json(r).get("iva_porcentaje"), _json(r).get("total_con_impuestos")),
+    )
+    r = api("GET", URL + "render-offcanvas/detalle/", admin)
+    chk(
+        "detalle: IVA 57 solo sobre la utilidad",
+        r.status_code == 200
+        and "sobre la utilidad" in r.text
+        and 'id="cot-det-iva">$57<' in r.text,
+        r.status_code,
     )
     r = api("PATCH", URL, admin, json={"estado": "APROBADA"})
     chk(
@@ -289,8 +303,8 @@ def run(ctx):
     chk("crear item suelto -> 201", r.status_code == 201, r.text[:200])
     ui = _json(r).get("uuid")
     chk(
-        "total tras item suelto = 12418.25 (9000 con IVA 10710 + A/U 15 % + IVA 19 % de la U)",
-        Cot.get(uuid=uc).total_con_impuestos == Decimal("12418.25"),
+        "total tras item suelto = 10435.50 (9000 + A/U 15 % + IVA 19 % de la U)",
+        Cot.get(uuid=uc).total_con_impuestos == Decimal("10435.50"),
         Cot.get(uuid=uc).total_con_impuestos,
     )
     if ui:
@@ -306,8 +320,8 @@ def run(ctx):
         chk("item DELETE -> 204", api("DELETE", f"{ITEMS}{ui}/", admin).status_code == 204)
     chk("quedan 2 items", Cot.get(uuid=uc).items.count() == 2)
     chk(
-        "el total vuelve a 8278.83 al borrar el item suelto",
-        Cot.get(uuid=uc).total_con_impuestos == Decimal("8278.83"),
+        "el total vuelve a 6957.00 al borrar el item suelto",
+        Cot.get(uuid=uc).total_con_impuestos == Decimal("6957.00"),
         Cot.get(uuid=uc).total_con_impuestos,
     )
 
@@ -343,7 +357,7 @@ def run(ctx):
         r.status_code < 500,
         f"{r.status_code} {r.text[:150]}",
     )
-    r = api("PATCH", URL, admin, json={"iva_porcentaje": "10"})
+    r = api("PATCH", URL, admin, json={"dias_totales": 9})
     chk(
         "con aprobacion pendiente no se edita -> 4xx",
         400 <= r.status_code < 500,
@@ -364,7 +378,7 @@ def run(ctx):
     r = api("POST", URL + "generar-pdf/", admin)
     chk("generar-pdf -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
     chk("estado ENVIADA", Cot.get(uuid=uc).estado == "ENVIADA", Cot.get(uuid=uc).estado)
-    r = api("PATCH", URL, admin, json={"iva_porcentaje": "10"})
+    r = api("PATCH", URL, admin, json={"dias_totales": 9})
     chk("PATCH en ENVIADA -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
     r = api("POST", ITEMS, admin, json={**_item(), "cotizacion": cot.id})
     chk(
@@ -398,7 +412,7 @@ def run(ctx):
     venta = _json(r)
     chk(
         "venta con el total de la cotizacion",
-        venta.get("total_neto") == "8211.00" or venta.get("subtotal") is not None,
+        venta.get("total_neto") == "6957.00",
         venta,
     )
     r2 = api("POST", URL + "convertir-a-venta/", admin)
@@ -433,7 +447,7 @@ def run(ctx):
     )
     chk(
         "PATCH en ARCHIVADA -> 4xx",
-        400 <= api("PATCH", URL, admin, json={"iva_porcentaje": "1"}).status_code < 500,
+        400 <= api("PATCH", URL, admin, json={"dias_totales": 9}).status_code < 500,
     )
     hist = _json(api("GET", URL + "historial/", admin))
     nuevos = [h.get("estado_nuevo") for h in hist] if isinstance(hist, list) else []

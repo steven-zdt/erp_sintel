@@ -1,4 +1,4 @@
-{# offcanvas_detalle_cotizacion.html - Detalle de una cotizacion. Contexto: `cotizacion`. #}
+{# offcanvas_detalle_cotizacion.html - Detalle de una cotizacion. Contexto: `cotizacion` y `resumen` (CotizacionService.resumen: los totales no se recalculan aqui). #}
 
 <div class="offcanvas-header border-bottom py-3 px-4">
     <div class="d-flex align-items-center flex-wrap gap-2">
@@ -21,7 +21,7 @@
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
 </div>
 
-<div class="offcanvas-body p-4" id="cot-detalle" data-iva="{{ cotizacion.iva_porcentaje|stringformat:'.2f' }}" data-aiu-admin="{{ cotizacion.porcentaje_aiu_admin|stringformat:'.2f' }}" data-aiu-imprevistos="{{ cotizacion.porcentaje_aiu_imprevistos|stringformat:'.2f' }}" data-aiu-utilidad="{{ cotizacion.porcentaje_aiu_utilidad|stringformat:'.2f' }}" data-total="{{ cotizacion.total_con_impuestos|stringformat:'.2f' }}">
+<div class="offcanvas-body p-4" id="cot-detalle">
     {# ── Avance y cifras clave ─────────────────────────────────── #}
     {% if cotizacion.estado == 'RECHAZADA' %}
         <div class="alert alert-danger py-2 small mb-3"><i class="bi bi-x-circle me-1"></i>Esta cotización fue rechazada.</div>
@@ -48,7 +48,7 @@
         <div class="erp-stat erp-stat--accent">
             <div class="erp-stat__label">Total de la propuesta</div>
             <div class="erp-stat__value erp-num">${{ cotizacion.total_con_impuestos|floatformat:"0g" }}</div>
-            <div class="erp-stat__hint">Incluye IVA {{ cotizacion.iva_porcentaje|floatformat:"-2" }}%</div>
+            <div class="erp-stat__hint">Incluye IVA {{ cotizacion.iva_porcentaje|floatformat:"-2" }}%{% if cotizacion.aplica_aiu %} solo sobre la utilidad{% endif %}</div>
         </div>
         <div class="erp-stat">
             <div class="erp-stat__label">Válida hasta</div>
@@ -82,18 +82,26 @@
         <div class="col-md-6">
             <p class="erp-section"><i class="bi bi-percent"></i>Porcentajes aplicados</p>
             <dl class="erp-dl mb-0">
+                {% if cotizacion.aplica_aiu %}
                 <div><dt>AIU administración</dt><dd>{{ cotizacion.porcentaje_aiu_admin|floatformat:"-2" }}%</dd></div>
                 <div><dt>AIU imprevistos</dt><dd>{{ cotizacion.porcentaje_aiu_imprevistos|floatformat:"-2" }}%</dd></div>
                 <div><dt>AIU utilidad</dt><dd>{{ cotizacion.porcentaje_aiu_utilidad|floatformat:"-2" }}%</dd></div>
+                <div><dt>IVA sobre la utilidad</dt><dd>{{ cotizacion.iva_porcentaje|floatformat:"-2" }}%</dd></div>
+                {% else %}
                 <div><dt>IVA</dt><dd>{{ cotizacion.iva_porcentaje|floatformat:"-2" }}%</dd></div>
+                {% endif %}
             </dl>
         </div>
         <div class="col-md-6">
             <p class="erp-section"><i class="bi bi-calculator"></i>Resumen</p>
             <dl class="erp-sum">
-                <div><dt>Subtotal</dt><dd class="erp-num" id="cot-det-subtotal">—</dd></div>
-                <div id="cot-det-aiu-fila" class="d-none"><dt>AIU</dt><dd class="erp-num" id="cot-det-aiu">—</dd></div>
-                <div><dt>IVA ({{ cotizacion.iva_porcentaje|floatformat:"-2" }}%)</dt><dd class="erp-num" id="cot-det-iva">—</dd></div>
+                <div><dt>Subtotal{% if cotizacion.aplica_aiu %} (sin IVA){% endif %}</dt><dd class="erp-num" id="cot-det-subtotal">${{ resumen.neto|floatformat:"0g" }}</dd></div>
+                {% if cotizacion.aplica_aiu %}
+                <div><dt>Administración</dt><dd class="erp-num" id="cot-det-admin">${{ resumen.admin|floatformat:"0g" }}</dd></div>
+                <div><dt>Imprevistos</dt><dd class="erp-num" id="cot-det-imprevistos">${{ resumen.imprevistos|floatformat:"0g" }}</dd></div>
+                <div><dt>Utilidad</dt><dd class="erp-num" id="cot-det-utilidad">${{ resumen.utilidad|floatformat:"0g" }}</dd></div>
+                {% endif %}
+                <div><dt>IVA ({{ cotizacion.iva_porcentaje|floatformat:"-2" }}%){% if cotizacion.aplica_aiu %} sobre la utilidad{% endif %}</dt><dd class="erp-num" id="cot-det-iva">${{ resumen.iva|floatformat:"0g" }}</dd></div>
                 <div class="erp-sum__total erp-sum__total--ok"><dt>Total</dt><dd class="erp-num">${{ cotizacion.total_con_impuestos|floatformat:"0g" }}</dd></div>
             </dl>
         </div>
@@ -125,16 +133,6 @@
         }
     });
 
-    const pctAiu = ['aiuAdmin', 'aiuImprevistos', 'aiuUtilidad']
-        .reduce((acc, k) => acc + (parseFloat(root.dataset[k]) || 0), 0);
-    const aiu = subtotal * pctAiu / 100;
-    const iva = (subtotal + aiu) * (parseFloat(root.dataset.iva) || 0) / 100;
-    document.getElementById('cot-det-subtotal').textContent = cop.format(subtotal);
-    document.getElementById('cot-det-iva').textContent = cop.format(iva);
-    if (aiu > 0) {
-        document.getElementById('cot-det-aiu-fila').classList.remove('d-none');
-        document.getElementById('cot-det-aiu').textContent = cop.format(aiu);
-    }
     root.querySelectorAll('[data-grupo-pct]').forEach((el) => {
         const parte = parseFloat(el.dataset.total || 0);
         el.textContent = subtotal > 0 ? (parte / subtotal * 100).toFixed(1) + '% del subtotal' : '';

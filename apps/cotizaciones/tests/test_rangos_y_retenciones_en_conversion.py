@@ -102,10 +102,9 @@ class TestRangos:
             format="json",
         )
         assert resp.status_code == 201, resp.content
-        # Con % AIU y sin la marca se deduce la modalidad AIU (regla 2026-11-18: A/I/U sobre los
-        # items con IVA, IVA solo sobre la utilidad): 2 x 1000 x 1,5 = 3000; con IVA 3570;
-        # A 10 % = 357; U 5 % = 178,50; IVA 19 % de la utilidad = 33,92 -> 4139,42
-        assert resp.json()["total_con_impuestos"] == "4139.42"
+        # Con % AIU y sin la marca se deduce la modalidad AIU (regla 2026-11-30: IVA solo sobre la
+        # utilidad): 2 x 1000 x 1,5 = 3000; A 10 % = 300; U 5 % = 150; IVA 19 % de la utilidad = 28,50
+        assert resp.json()["total_con_impuestos"] == "3478.50"
 
 
 @pytest.mark.django_db

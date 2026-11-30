@@ -4,12 +4,12 @@ ventas: la venta que nace de una cotizacion AIU; `cotizacion_editor.js::calculat
 Vive en core para que cotizaciones y ventas la compartan sin un ciclo entre apps.
 
 - Normal: IVA = neto x IVA %; total = neto + IVA.
-- AIU (decision del usuario 2026-11-18): cada item lleva su IVA (valor con IVA = subtotal x (1 + IVA %));
-  la base es la suma de los items CON IVA; Administracion, Imprevistos y Utilidad = base x su %;
-  el IVA va SOLO sobre la utilidad; total = base + A + I + U + IVA.
+- AIU (decision del usuario 2026-11-30, reemplaza la del 2026-11-18): el IVA va SOLO Y UNICAMENTE sobre
+  la utilidad. Los items NO llevan IVA; la base es su valor neto; Administracion, Imprevistos y
+  Utilidad = base x su %; IVA = utilidad x IVA %; total = base + A + I + U + IVA.
 
-Ejemplo: items 1.000.000 sin IVA, A 10 / I 5 / U 5, IVA 19 -> 1.190.000 + 119.000 + 59.500 + 59.500
-+ 11.305 = 1.439.305.
+Ejemplo: items 1.000.000, A 10 / I 5 / U 5, IVA 19 -> 1.000.000 + 100.000 + 50.000 + 50.000 + 9.500
+= 1.209.500.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ from __future__ import annotations
 from decimal import ROUND_HALF_UP, Decimal
 
 TIPOS = ("PRODUCTO", "MATERIAL", "SERVICIO")
+# Tarifa del IVA de un contrato AIU: la general, aplicada sobre la utilidad.
+IVA_AIU_PCT = Decimal("19")
 _CIEN = Decimal("100")
 _CENTAVO = Decimal("0.01")
 
@@ -27,11 +29,6 @@ def _q(valor: Decimal) -> Decimal:
 
 def _d(valor) -> Decimal:
     return Decimal(str(valor or 0))
-
-
-def valor_con_iva(subtotal, iva_pct) -> Decimal:
-    """Valor de un item (o rubro) con su IVA."""
-    return _q(_d(subtotal) * (1 + _d(iva_pct) / _CIEN))
 
 
 def calcular_resumen(
@@ -66,13 +63,12 @@ def calcular_resumen(
             "total": _q(neto) + _q(iva),
         }
 
-    con_iva = {t: v * (1 + iva_pct / _CIEN) for t, v in subtotales.items()}
-    base = sum(con_iva.values(), Decimal("0"))
+    base = neto
     admin = base * _d(admin_pct) / _CIEN
     imprevistos = base * _d(imprevistos_pct) / _CIEN
     utilidad = base * _d(utilidad_pct) / _CIEN
     iva = utilidad * iva_pct / _CIEN
-    rubros = {t: {"valor": _q(v), "pct": _pct(v, base)} for t, v in con_iva.items()}
+    rubros = {t: {"valor": _q(v), "pct": _pct(v, base)} for t, v in subtotales.items()}
     return {
         "aplica_aiu": True,
         "neto": _q(neto),

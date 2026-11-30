@@ -190,7 +190,7 @@ class Cotizacion(BaseModel):
     estado = models.CharField(max_length=20, choices=Estado.choices, default=Estado.BORRADOR)
 
     # DNA Financiero
-    # Modalidad AIU (2026-11-18): con AIU, A/I/U van sobre los items CON IVA y el IVA solo sobre la
+    # Modalidad AIU (2026-11-18): con AIU, A/I/U van sobre el neto de los items y el IVA solo sobre la
     # utilidad (services/totales.py). Explicito: sin el, los % AIU se ignoran aunque vengan cargados.
     aplica_aiu = models.BooleanField(default=False)
     # Opcional (2026-11-18): el PDF muestra A, I y U por separado. Por defecto no: la utilidad no

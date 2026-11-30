@@ -23,7 +23,7 @@ class VentaCRUDService:
     @staticmethod
     def _totales(venta: Venta, subtotal_items, impuestos_items, items) -> tuple:
         """(subtotal, impuestos) de la venta. Normal: suma de los items. AIU: la formula unica
-        (apps/core/aiu.py): A/I/U sobre los items con IVA e IVA solo sobre la utilidad; como en la factura
+        (apps/core/aiu.py): A/I/U sobre el neto de los items e IVA solo sobre la utilidad; como en la factura
         AIU, el subtotal es todo lo facturado antes de ese IVA."""
         if not venta.aplica_aiu:
             return subtotal_items, impuestos_items

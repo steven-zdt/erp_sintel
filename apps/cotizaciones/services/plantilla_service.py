@@ -14,6 +14,7 @@ from django.db import transaction
 from django.db.models import Max
 from rest_framework.exceptions import ValidationError
 
+from apps.core.aiu import IVA_AIU_PCT
 from apps.cotizaciones.choices.ambito_plantilla import AMBITO_AIU, AMBITO_GENERAL
 from apps.cotizaciones.models import PlantillaCotizacion
 from apps.cotizaciones.services.plantilla_parametros import (
@@ -85,6 +86,21 @@ def _dec(valor) -> Decimal:
 _CAMPOS_AIU = ("porcentaje_aiu_admin", "porcentaje_aiu_imprevistos", "porcentaje_aiu_utilidad")
 
 
+def _errores_aiu(iva, utilidad) -> dict:
+    """Norma del AIU (decision del usuario 2026-11-30): IVA 19 % y solo sobre la utilidad. No la cambia
+    ninguna plantilla; sin utilidad no hay base para el IVA."""
+    errores = {}
+    if _dec(iva) != IVA_AIU_PCT:
+        errores["iva_porcentaje"] = (
+            f"Con AIU el IVA es {IVA_AIU_PCT} % y se liquida solo sobre la utilidad."
+        )
+    if _dec(utilidad) <= 0:
+        errores["porcentaje_aiu_utilidad"] = (
+            "Con AIU la utilidad debe ser mayor que 0: el IVA se liquida solo sobre ella."
+        )
+    return errores
+
+
 class GobernanzaCotizacion:
     """Aplica las reglas de una plantilla a los datos, los items y el envio de una cotizacion."""
 
@@ -122,7 +138,12 @@ class GobernanzaCotizacion:
         if reglas.flag("requisitos", "sede") and aplica("sede") and _vacio(datos.get("sede")):
             errores["sede"] = "Este tipo de cotización exige la sede."
 
-        if aplica("iva_porcentaje") and not reglas.flag("impuestos", "iva_editable"):
+        # Con AIU el IVA lo fija la norma (`validar_aiu`), no la plantilla.
+        if (
+            not datos.get("aplica_aiu")
+            and aplica("iva_porcentaje")
+            and not reglas.flag("impuestos", "iva_editable")
+        ):
             fijo = reglas.dec("impuestos", "iva_defecto_pct")
             if _dec(datos.get("iva_porcentaje")) != fijo:
                 errores["iva_porcentaje"] = (
@@ -136,6 +157,18 @@ class GobernanzaCotizacion:
                 errores["porcentaje_aiu_admin"] = (
                     f"El AIU total ({total:g} %) supera el máximo de este tipo ({maximo:g} %)."
                 )
+        if errores:
+            raise ValidationError(errores)
+
+    @staticmethod
+    def validar_aiu(datos: dict, enviados=None) -> None:
+        """Rige toda cotizacion con AIU, tenga o no plantilla. `enviados` como en `validar_datos`."""
+        claves = ("aplica_aiu", "iva_porcentaje", *_CAMPOS_AIU)
+        if not datos.get("aplica_aiu") or (
+            enviados is not None and not any(c in enviados for c in claves)
+        ):
+            return
+        errores = _errores_aiu(datos.get("iva_porcentaje"), datos.get("porcentaje_aiu_utilidad"))
         if errores:
             raise ValidationError(errores)
 
@@ -162,8 +195,14 @@ class GobernanzaCotizacion:
                 )
 
     @staticmethod
-    def validar_envio(reglas: ReglasCotizacion, cotizacion) -> None:
-        """Lo que la plantilla exige para pedir la aprobacion y enviar la cotizacion."""
+    def validar_envio(reglas: ReglasCotizacion | None, cotizacion) -> None:
+        """La norma del AIU y lo que la plantilla exige para pedir la aprobacion y enviar."""
+        if cotizacion.aplica_aiu:
+            errores = _errores_aiu(cotizacion.iva_porcentaje, cotizacion.porcentaje_aiu_utilidad)
+            if errores:
+                raise ValidationError({"plantilla": list(errores.values())})
+        if reglas is None:  # cotizaciones anteriores a las plantillas
+            return
         faltan = []
         if reglas.flag("envio", "exige_items") and not cotizacion.items.exists():
             faltan.append("al menos un ítem")

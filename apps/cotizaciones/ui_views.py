@@ -10,6 +10,7 @@ from django.views.generic import TemplateView
 
 from .models import Cotizacion
 from .services import CotizacionSelector
+from .services.business_service import CotizacionService
 
 
 class CotizacionTemplateView(LoginRequiredMixin, TemplateView):
@@ -160,4 +161,5 @@ class CotizacionDetalleOffcanvasView(CotizacionTemplateView):
                 context["cotizacion"] = CotizacionSelector.get_detail_by_uuid(uuid).get()
             except Cotizacion.DoesNotExist:
                 raise Http404("Cotizacion no encontrada") from None
+            context["resumen"] = CotizacionService.resumen(context["cotizacion"])
         return context

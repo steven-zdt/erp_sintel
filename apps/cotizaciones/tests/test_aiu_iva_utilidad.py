@@ -1,7 +1,7 @@
 """
-Modalidad AIU de la cotizacion (decision del usuario 2026-11-18): cada item lleva su IVA, A/I/U se
-calculan sobre la suma de los items con IVA y el IVA (19 %) va solo sobre la utilidad. Se gobierna
-con la plantilla «Cotizacion con AIU»; las demas son las normales.
+Modalidad AIU de la cotizacion (decision del usuario 2026-11-30): el IVA (19 %) va solo y unicamente
+sobre la utilidad; los items no llevan IVA y A/I/U se calculan sobre su valor neto. Se gobierna con la
+plantilla «Cotizacion con AIU»; las demas son las normales.
 """
 
 from decimal import Decimal
@@ -13,7 +13,7 @@ from apps.cotizaciones.models import Cotizacion, PlantillaCotizacion
 from apps.cotizaciones.services import CotizacionService
 from apps.cotizaciones.services.pdf_export_service import CotizacionPDFExportService
 from apps.cotizaciones.services.plantilla_service import PlantillaCotizacionService, resolver
-from apps.cotizaciones.services.totales import calcular_resumen, valor_con_iva
+from apps.cotizaciones.services.totales import calcular_resumen
 
 COTIZACIONES = "/api/v1/cotizaciones/"
 
@@ -64,14 +64,21 @@ AIU_EJEMPLO = {
 
 def test_ejemplo_acordado_con_el_usuario():
     r = calcular_resumen({"PRODUCTO": Decimal("1000000")}, 19, True, 10, 5, 5)
-    assert r["base"] == Decimal("1190000.00")
+    assert r["base"] == r["neto"] == Decimal("1000000.00")  # los items no llevan IVA
     assert (r["admin"], r["imprevistos"], r["utilidad"]) == (
-        Decimal("119000.00"),
-        Decimal("59500.00"),
-        Decimal("59500.00"),
+        Decimal("100000.00"),
+        Decimal("50000.00"),
+        Decimal("50000.00"),
     )
-    assert r["iva"] == Decimal("11305.00")  # 19 % solo sobre la utilidad
-    assert r["total"] == Decimal("1439305.00")
+    assert r["iva"] == Decimal("9500.00")  # 19 % solo sobre la utilidad
+    assert r["total"] == Decimal("1209500.00")
+
+
+@pytest.mark.parametrize("admin, imprevistos", [(0, 0), (10, 5), (40, 25)])
+def test_el_iva_depende_solo_de_la_utilidad(admin, imprevistos):
+    r = calcular_resumen({"PRODUCTO": Decimal("1000000")}, 19, True, admin, imprevistos, 5)
+    assert r["iva"] == Decimal("9500.00")
+    assert r["total"] == r["neto"] + r["admin"] + r["imprevistos"] + r["utilidad"] + r["iva"]
 
 
 def test_modo_normal_no_cambia():
@@ -80,12 +87,11 @@ def test_modo_normal_no_cambia():
     assert r["admin"] == r["utilidad"] == 0  # sin la modalidad, los % AIU no cuentan
 
 
-def test_participacion_por_rubro_con_iva():
+def test_participacion_por_rubro_sin_iva():
     r = calcular_resumen({"PRODUCTO": Decimal("600000"), "SERVICIO": Decimal("400000")}, 19, True)
-    assert r["rubros"]["PRODUCTO"]["valor"] == Decimal("714000.00")
-    assert r["rubros"]["SERVICIO"]["valor"] == Decimal("476000.00")
+    assert r["rubros"]["PRODUCTO"]["valor"] == Decimal("600000.00")
+    assert r["rubros"]["SERVICIO"]["valor"] == Decimal("400000.00")
     assert r["rubros"]["PRODUCTO"]["pct"] == Decimal("60.0")
-    assert valor_con_iva(Decimal("400000"), 19) == Decimal("476000.00")
 
 
 def test_iva_cero_con_aiu():
@@ -128,29 +134,27 @@ def test_crear_con_aiu_vincula_la_plantilla_y_calcula(api_admin, perfil, empresa
     cot = r.json()
     assert cot["aplica_aiu"] is True
     assert cot["plantilla_snapshot"]["ambito"] == "AIU"
-    assert Decimal(cot["total_con_impuestos"]) == Decimal("1439305.00")
+    assert Decimal(cot["total_con_impuestos"]) == Decimal("1209500.00")
 
     contexto = CotizacionPDFExportService.preparar_contexto(
         Cotizacion.objects.get(uuid=cot["uuid"])
     )
-    assert contexto["total_neto"] == Decimal("1439305.00")
-    assert contexto["base_aiu"] == Decimal("1190000.00") and contexto["iva_valor"] == Decimal(
-        "11305.00"
+    assert contexto["total_neto"] == Decimal("1209500.00")
+    assert contexto["base_aiu"] == Decimal("1000000.00") and contexto["iva_valor"] == Decimal(
+        "9500.00"
     )
-    # Una sola columna de valores, con el IVA incluido (el IVA del item no se muestra)
-    item = contexto["capitulos"][0]["items"][0]
-    assert item.total_mostrado == Decimal("714000.00")
-    assert item.unitario_mostrado == Decimal("714000.00")
-    assert contexto["capitulos"][0]["subtotal_mostrado"] == Decimal("714000.00")
+    # Los items y capitulos salen sin IVA
+    assert contexto["capitulos"][0]["items"][0].subtotal_linea == Decimal("600000.00")
+    assert contexto["capitulos"][0]["subtotal"] == Decimal("600000.00")
 
     # Por defecto la utilidad no aparece: una linea AIU y el IVA sobre la utilidad
     from django.template.loader import render_to_string
 
     html = render_to_string("cotizaciones/pdf/formato_profesional.html", contexto)
-    assert "Total + IVA" not in html
+    assert "714.000" not in html and "600.000" in html
     assert "Utilidad (" not in html and "AIU (20%)" in html
     assert "sobre la utilidad" in html
-    assert contexto["valor_aiu_total"] == Decimal("238000.00")
+    assert contexto["valor_aiu_total"] == Decimal("200000.00")
 
     # Opcional: el desglose A / I / U
     cot_obj = Cotizacion.objects.get(uuid=cot["uuid"])
@@ -202,7 +206,7 @@ def test_cambiar_la_modalidad_revincula_la_plantilla(api_admin, perfil):
     r = api_admin.patch(f"{COTIZACIONES}{uuid}/", AIU_EJEMPLO, format="json")
     assert r.status_code == 200, r.content
     assert r.json()["plantilla_snapshot"]["ambito"] == "AIU"
-    assert Decimal(r.json()["total_con_impuestos"]) == Decimal("1439305.00")
+    assert Decimal(r.json()["total_con_impuestos"]) == Decimal("1209500.00")
 
     r = api_admin.patch(f"{COTIZACIONES}{uuid}/", {"aplica_aiu": False}, format="json")
     assert r.status_code == 200, r.content
@@ -252,10 +256,90 @@ def test_calcular_totales_usa_la_formula_unica(perfil):
             ],
         }
     )
-    assert cot.total_con_impuestos == Decimal("1439305.00")
+    assert cot.total_con_impuestos == Decimal("1209500.00")
     assert CotizacionService.calcular_totales(cot.id)["total_con_impuestos"] == Decimal(
-        "1439305.00"
+        "1209500.00"
     )
+
+
+# ── Norma del AIU: IVA 19 % y solo sobre la utilidad ──────────────────────────────────────────
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "extra, campo",
+    [
+        ({"iva_porcentaje": "0"}, "iva_porcentaje"),
+        ({"iva_porcentaje": "5"}, "iva_porcentaje"),
+        ({"porcentaje_aiu_utilidad": "0"}, "porcentaje_aiu_utilidad"),
+    ],
+)
+def test_la_api_rechaza_un_aiu_fuera_de_la_norma(api_admin, perfil, extra, campo):
+    r = api_admin.post(COTIZACIONES, _cuerpo(perfil, **{**AIU_EJEMPLO, **extra}), format="json")
+    assert r.status_code in (400, 422) and campo in str(r.json()), r.content
+    assert not Cotizacion.objects.exists()
+
+    creada = api_admin.post(COTIZACIONES, _cuerpo(perfil, **AIU_EJEMPLO), format="json").json()
+    r = api_admin.patch(f"{COTIZACIONES}{creada['uuid']}/", extra, format="json")
+    assert r.status_code in (400, 422) and campo in str(r.json()), r.content
+    assert Cotizacion.objects.get(uuid=creada["uuid"]).total_con_impuestos == Decimal("1209500.00")
+
+
+@pytest.mark.django_db
+def test_sin_decir_el_iva_el_aiu_toma_el_19(api_admin, perfil):
+    perfil.iva_porcentaje_default = Decimal("0")
+    perfil.save()
+    cuerpo = _cuerpo(perfil, **AIU_EJEMPLO)
+    cuerpo.pop("iva_porcentaje", None)
+    r = api_admin.post(COTIZACIONES, cuerpo, format="json")
+    assert r.status_code == 201, r.content
+    assert Decimal(r.json()["iva_porcentaje"]) == 19
+
+    # Una exenta que pasa a AIU sin decir el IVA tambien queda en 19
+    normal = api_admin.post(COTIZACIONES, _cuerpo(perfil, iva_porcentaje="0"), format="json")
+    r = api_admin.patch(f"{COTIZACIONES}{normal.json()['uuid']}/", AIU_EJEMPLO, format="json")
+    assert r.status_code == 200, r.content
+    assert Decimal(r.json()["iva_porcentaje"]) == 19
+    assert Decimal(r.json()["total_con_impuestos"]) == Decimal("1209500.00")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("campo", ["iva_porcentaje", "porcentaje_aiu_utilidad"])
+@pytest.mark.parametrize("con_plantilla", [True, False])
+def test_un_aiu_anterior_fuera_de_la_norma_no_se_envia(api_admin, perfil, campo, con_plantilla):
+    creada = api_admin.post(COTIZACIONES, _cuerpo(perfil, **AIU_EJEMPLO), format="json").json()
+    cambios = {campo: 0} if con_plantilla else {campo: 0, "plantilla_snapshot": None}
+    Cotizacion.objects.filter(uuid=creada["uuid"]).update(**cambios)
+
+    r = api_admin.post(f"{COTIZACIONES}{creada['uuid']}/solicitar-aprobacion/")
+    assert r.status_code in (400, 422) and "utilidad" in str(r.json()), r.content
+    # Editar otra cosa no choca con la regla
+    r = api_admin.patch(f"{COTIZACIONES}{creada['uuid']}/", {"dias_totales": 3}, format="json")
+    assert r.status_code == 200, r.content
+
+
+@pytest.mark.django_db
+def test_ninguna_plantilla_cambia_el_iva_del_aiu(api_admin, perfil):
+    aiu = PlantillaCotizacion.objects.get(ambito="AIU", activa=True)
+    aiu.parametros["impuestos"].update(iva_defecto_pct=5, iva_editable=False)
+    aiu.save(update_fields=["parametros"])
+    cuerpo = _cuerpo(perfil, **AIU_EJEMPLO)
+    cuerpo.pop("iva_porcentaje", None)
+    r = api_admin.post(COTIZACIONES, cuerpo, format="json")
+    assert r.status_code == 201, r.content
+    assert r.json()["plantilla_snapshot"]["ambito"] == "AIU"
+    assert Decimal(r.json()["iva_porcentaje"]) == 19
+
+
+@pytest.mark.django_db
+def test_el_detalle_muestra_el_iva_solo_sobre_la_utilidad(api_admin, perfil):
+    r = api_admin.post(COTIZACIONES, _cuerpo(perfil, **AIU_EJEMPLO), format="json")
+    r = api_admin.get(f"{COTIZACIONES}{r.json()['uuid']}/render-offcanvas/detalle/")
+    html = r.content.decode()
+    assert r.status_code == 200
+    assert "IVA (19%) sobre la utilidad" in html
+    for ident, cifra in (("subtotal", "1.000.000"), ("utilidad", "50.000"), ("iva", "9.500")):
+        assert f'id="cot-det-{ident}">${cifra}<' in html, ident
 
 
 @pytest.mark.django_db

@@ -14,7 +14,7 @@ from .crud_service import CotizacionCRUDService
 from .item_service import CotizacionItemBusinessService
 from .pdf_export_service import CotizacionPDFExportService
 from .plantilla_service import GobernanzaCotizacion, reglas_de_snapshot, resolver, snapshot
-from .totales import calcular_resumen
+from .totales import IVA_AIU_PCT, calcular_resumen
 
 logger = logging.getLogger(__name__)
 
@@ -153,9 +153,6 @@ class CotizacionService:
             "tipo_cotizacion": cls._get_payload_value(datos, "tipo_cotizacion", tipo_default),
             "fecha_emision": fecha_emision,
             "fecha_vencimiento": fecha_vencimiento,
-            "iva_porcentaje": cls._to_decimal(
-                cls._get_payload_value(datos, "iva_porcentaje", iva_default)
-            ),
             "porcentaje_aiu_admin": cls._to_decimal(
                 datos.get(
                     "porcentaje_aiu_admin",
@@ -184,6 +181,12 @@ class CotizacionService:
         # Modalidad: la enviada; si no, la deducida de los % finales (incluidos los por defecto).
         campos["aplica_aiu"] = cls.modalidad_aiu(
             {"aplica_aiu": datos.get("aplica_aiu"), **{c: campos[c] for c in cls.CAMPOS_AIU}}
+        )
+        # Con AIU el IVA por defecto es el de la norma, diga lo que diga la plantilla o el perfil.
+        if campos["aplica_aiu"]:
+            iva_default = IVA_AIU_PCT
+        campos["iva_porcentaje"] = cls._to_decimal(
+            cls._get_payload_value(datos, "iva_porcentaje", iva_default)
         )
         return campos
 
@@ -260,6 +263,7 @@ class CotizacionService:
         datos.pop("aplica_aiu", None)
         items_data = datos.pop("items", [])
         if gobernar:
+            GobernanzaCotizacion.validar_aiu(header_fields)
             GobernanzaCotizacion.validar_datos(
                 reglas,
                 {
@@ -413,6 +417,12 @@ class CotizacionService:
         aplica_aiu = cls.modalidad_aiu(datos, instance)
         datos["aplica_aiu"] = aplica_aiu
         cambia_modalidad = enviada_aiu and aplica_aiu != bool(instance.aplica_aiu)
+        # Al pasar a AIU sin decir el IVA, queda el de la norma.
+        if aplica_aiu and not instance.aplica_aiu and datos.get("iva_porcentaje") is None:
+            datos["iva_porcentaje"] = IVA_AIU_PCT
+        GobernanzaCotizacion.validar_aiu(
+            GobernanzaCotizacion.datos_finales(instance, datos), enviados
+        )
         if cambia_tipo or cambia_modalidad:
             enviados = None
             plantilla, reglas = resolver(
@@ -684,9 +694,9 @@ class CotizacionService:
                     ]
                 }
             )
-        reglas = reglas_de_snapshot(cotizacion.plantilla_snapshot)
-        if reglas is not None:
-            GobernanzaCotizacion.validar_envio(reglas, cotizacion)
+        GobernanzaCotizacion.validar_envio(
+            reglas_de_snapshot(cotizacion.plantilla_snapshot), cotizacion
+        )
 
         ok, resultado, status_code = ApprovalBusinessService.crear_solicitud(
             tipo_documento=SolicitudAprobacion.TipoDocumento.COTIZACION,
@@ -747,9 +757,9 @@ class CotizacionService:
             )
 
         if cotizacion.estado == Cotizacion.Estado.BORRADOR:
-            reglas = reglas_de_snapshot(cotizacion.plantilla_snapshot)
-            if reglas is not None:
-                GobernanzaCotizacion.validar_envio(reglas, cotizacion)
+            GobernanzaCotizacion.validar_envio(
+                reglas_de_snapshot(cotizacion.plantilla_snapshot), cotizacion
+            )
 
         try:
             pdf_bytes = CotizacionPDFExportService.generar_pdf_publico(cotizacion)

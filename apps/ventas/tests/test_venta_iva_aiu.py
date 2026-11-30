@@ -1,5 +1,5 @@
 """
-Ventas distingue el IVA AIU (decision del usuario 2026-11-18): la venta que nace de una cotizacion AIU queda
+Ventas distingue el IVA AIU (decision del usuario 2026-11-18 y 2026-11-30): la venta que nace de una cotizacion AIU queda
 AIU con los mismos totales (IVA solo sobre la utilidad); al vincular la factura manda la factura.
 """
 
@@ -51,7 +51,7 @@ def _cotizacion(cliente, aiu=True):
     return cot
 
 
-def _factura(modalidad, subtotal="1428000.00", iva="11305.00"):
+def _factura(modalidad, subtotal="1200000.00", iva="9500.00"):
     return Factura.objects.create(
         numero=f"FV-{modalidad}",
         tipo=Factura.TipoFactura.FE,
@@ -72,13 +72,13 @@ def _factura(modalidad, subtotal="1428000.00", iva="11305.00"):
 @pytest.mark.django_db
 def test_cotizacion_aiu_convertida_conserva_su_total(cliente, empresa):
     cot = _cotizacion(cliente)
-    assert cot.total_con_impuestos == Decimal("1439305.00")
+    assert cot.total_con_impuestos == Decimal("1209500.00")
     venta = CotizacionService.convertir_a_venta(cot)
     assert venta.aplica_aiu is True
     assert venta.porcentaje_aiu_utilidad == Decimal("5")
     # Como la factura AIU: subtotal = todo antes del IVA de la utilidad
-    assert venta.subtotal == Decimal("1428000.00")
-    assert venta.impuestos == Decimal("11305.00")
+    assert venta.subtotal == Decimal("1200000.00")
+    assert venta.impuestos == Decimal("9500.00")
     assert venta.total_neto == cot.total_con_impuestos
 
 
@@ -94,7 +94,7 @@ def test_al_vincular_manda_la_factura(cliente, empresa):
     venta = CotizacionService.convertir_a_venta(_cotizacion(cliente, aiu=False))
     venta = VentaCRUDService.vincular_factura(venta, _factura("AIU"))
     assert venta.aplica_aiu is True
-    assert venta.total_neto == Decimal("1439305.00")
+    assert venta.total_neto == Decimal("1209500.00")
     assert any("AIU" in a for a in venta._advertencias_modalidad)
 
 

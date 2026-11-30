@@ -15,7 +15,6 @@ except ImportError:
 
 from ..models import CotizacionItem
 from .item_service import CotizacionItemSelector
-from .totales import valor_con_iva
 
 logger = logging.getLogger(__name__)
 
@@ -199,21 +198,6 @@ class CotizacionPDFExportService:
         aiu_imprevistos_pct = Decimal(str(cotizacion.porcentaje_aiu_imprevistos or 0))
         aiu_utilidad_pct = Decimal(str(cotizacion.porcentaje_aiu_utilidad or 0))
         aplicar_aiu = resumen["aplica_aiu"]
-        # Valores que muestra el PDF por item y capitulo. Con AIU una sola columna de valores con
-        # el IVA ya incluido (el IVA de los items no se ve: solo el IVA sobre la utilidad).
-        for capitulo in capitulos:
-            capitulo["subtotal_mostrado"] = (
-                valor_con_iva(capitulo["subtotal"], iva_pct)
-                if aplicar_aiu
-                else capitulo["subtotal"]
-            )
-            for item in capitulo["items"]:
-                if aplicar_aiu:
-                    item.unitario_mostrado = valor_con_iva(item.precio_unitario_venta, iva_pct)
-                    item.total_mostrado = valor_con_iva(item.subtotal_linea, iva_pct)
-                else:
-                    item.unitario_mostrado = item.precio_unitario_venta
-                    item.total_mostrado = item.subtotal_linea
         v_admin = resumen["admin"]
         v_imprevistos = resumen["imprevistos"]
         v_utilidad = resumen["utilidad"]
