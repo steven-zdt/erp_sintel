@@ -434,32 +434,6 @@ class RequisicionCompraBusinessService:
             logger.error(f"Error en actualizar_requisicion: {e}", exc_info=True)
             return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
 
-    @staticmethod
-    def eliminar_requisicion(requisicion_uuid: str, usuario=None) -> tuple[bool, Any, int]:
-        """«Eliminar» un borrador lo deja CANCELADO con su numero: un consecutivo gastado siempre queda
-        en un registro (decision del usuario 2026-11-30)."""
-        try:
-            requisicion = RequisicionCompra.objects.filter(uuid=requisicion_uuid).first()
-            if not requisicion:
-                return (
-                    False,
-                    {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
-                    404,
-                )
-            RequisicionCompraCRUDService.validar_eliminacion(requisicion)
-            ok, resultado, codigo = RequisicionCompraBusinessService._transicionar(
-                requisicion_uuid,
-                RequisicionCompra.Estado.CANCELADA,
-                usuario=usuario,
-                comentario="Eliminada por el usuario: conserva su número.",
-            )
-            return (True, None, 204) if ok else (ok, resultado, codigo)
-        except ValidationError as e:
-            return False, {"detail": str(e)}, 400
-        except Exception as e:
-            logger.error(f"Error en eliminar_requisicion: {e}", exc_info=True)
-            return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
-
     # ==================================================================
     # Maquina de estados
     # ==================================================================

@@ -18,3 +18,7 @@ class ContabilidadConfig(AppConfig):
         from apps.contabilidad import guarda
 
         guarda.conectar()
+
+        from apps.contabilidad import eliminacion
+
+        eliminacion.conectar()

@@ -295,21 +295,6 @@ class RequisicionCompraCRUDService:
         return requisicion
 
     @staticmethod
-    def validar_eliminacion(requisicion: RequisicionCompra) -> None:
-        """Solo se «elimina» (queda CANCELADA) un BORRADOR sin ordenes de compra ni facturas
-        vinculadas; las demas se cancelan."""
-        if requisicion.estado != RequisicionCompra.Estado.BORRADOR:
-            raise ValidationError(
-                "Solo se puede eliminar una requisicion en estado BORRADOR. Use CANCELADA para las demas."
-            )
-        if requisicion.ordenes_compra_vinculadas.exists():
-            raise ValidationError(
-                "No se puede eliminar una requisicion con ordenes de compra generadas."
-            )
-        if requisicion.facturas_vinculadas.exists():
-            raise ValidationError("No se puede eliminar una requisicion con facturas vinculadas.")
-
-    @staticmethod
     def desvincular_cotizaciones(requisicion: RequisicionCompra) -> None:
         requisicion.cotizaciones_vinculadas.all().delete()
 

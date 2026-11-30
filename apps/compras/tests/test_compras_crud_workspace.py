@@ -198,17 +198,13 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertEqual(resp.json()["estado"], "ANULADA")
 
-        # 8. DELETE negativo: ya no esta en Borrador, no se puede eliminar
+        # 8. DELETE: anulada tambien se elimina
         resp = self.api_client.delete(f"/api/v1/compras/{orden_uuid}/")
-        self.assertIn(
-            resp.status_code, (status.HTTP_400_BAD_REQUEST, status.HTTP_409_CONFLICT), resp.content
-        )
-        self.assertTrue(OrdenCompra.objects.filter(uuid=orden_uuid).exists())
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(OrdenCompra.objects.filter(uuid=orden_uuid).exists())
 
-    def test_orden_compra_delete_positivo_en_borrador(self):
-        """Queda ANULADA con su numero y suelta su factura (decision del usuario 2026-11-30)."""
+    def test_orden_compra_delete_borra_y_conserva_la_factura(self):
         orden_uuid = self._crear_borrador()
-        orden = OrdenCompra.objects.get(uuid=orden_uuid)
         factura = Factura.objects.create(
             numero="FAC-OC-DEL-1",
             consecutivo=1,
@@ -217,15 +213,13 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
             receptor_nit="800222333",
             total=1,
         )
-        OrdenCompra.objects.filter(pk=orden.pk).update(factura_asociada=factura)
+        OrdenCompra.objects.filter(uuid=orden_uuid).update(factura_asociada=factura)
 
         resp = self.api_client.delete(f"/api/v1/compras/{orden_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
-        anulada = OrdenCompra.objects.get(uuid=orden_uuid)
-        self.assertEqual(
-            (anulada.estado, anulada.numero_documento, anulada.factura_asociada_id),
-            ("ANULADA", orden.numero_documento, None),
-        )
+
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(OrdenCompra.objects.filter(uuid=orden_uuid).exists())
+        self.assertTrue(Factura.objects.filter(pk=factura.pk).exists())
 
     def test_orden_compra_rechazada_no_gasta_consecutivo(self):
         payload = self._payload_valido()

@@ -147,11 +147,8 @@ class DevengoDetailTable(tables.Table):
         # (DevengoViewSet.update(), antes bloqueado con 405), pedido explicito
         # del usuario. Oculto si ya esta anulada (DevengoBusinessService.
         # procesar_devengo ya rechaza editar una nomina anulada).
-        # feature 2026-10-09 (2da pasada): "Eliminar" (hard delete real, no
-        # solo anular) -- pedido explicito del usuario ("no solo anularla,
-        # eliminarla por completo"). DevengoViewSet.destroy() ya existia y
-        # ya eliminaba en duro sin restriccion de estado -- solo le faltaba
-        # el boton en esta columna. Disponible tanto activa como anulada.
+        # "Eliminar" borra en cualquier estado, con su asiento y con vista previa
+        # (apps/core/eliminacion.py; decision del usuario 2026-11-30).
         botones = format_html(
             '<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-nomina" data-uuid="{0}" title="Ver detalle" aria-label="Ver detalle">'
             '<i class="bi bi-eye"></i></button>'

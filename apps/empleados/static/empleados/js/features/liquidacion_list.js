@@ -128,19 +128,8 @@
     }
 
     async function eliminarLiquidacion(uuid) {
-        try {
-            // T-9: delega a la SSoT de endpoints (empleados.api.js).
-            const res = await w.Sintel.Core.Http.request('DELETE', w.Sintel.Empleados.API.liquidaciones.detail(uuid));
-            if (res.ok) {
-                w.UIManager?.notifySuccess('Liquidacion eliminada');
-                reload();
-            } else {
-                w.UIManager?.notifyError(res.data?.detail || 'Error al eliminar');
-            }
-        } catch (err) {
-            console.error(`${MOD} Error al eliminar:`, err);
-            w.UIManager?.notifyError('Error de conexion');
-        }
+        const url = w.Sintel.Empleados.API.liquidaciones.detail(uuid);
+        if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la liquidación')) reload();
     }
 
     function attachDetailListeners() {
@@ -166,7 +155,6 @@
             const btnEliminar = ev.target.closest('.btn-eliminar-liquidacion');
             if (btnEliminar) {
                 ev.preventDefault();
-                if (!(await w.UIManager?.confirm('Eliminar esta liquidacion? Esta accion no se puede deshacer.'))) return;
                 eliminarLiquidacion(btnEliminar.dataset.uuid);
             }
         });

@@ -7,6 +7,7 @@ import pytest
 
 from apps.approvals.models import SolicitudAprobacion
 from apps.approvals.services.business_service import ApprovalBusinessService
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.empleados.models import Contrato, Devengo, Empleado, PeriodoNomina
 from apps.empleados.services.business_service import (
     DevengoBusinessService,
@@ -81,7 +82,7 @@ def test_anular_devengo_cierra_su_solicitud(en_revision):
 def test_eliminar_devengo_cierra_su_solicitud(en_revision):
     devengo, periodo = en_revision
     uuid = devengo.uuid
-    DevengoBusinessService.eliminar_devengo(devengo)
+    eliminar_en_cascada(devengo)
     assert not Devengo.objects.filter(uuid=uuid).exists()
     assert _estado(uuid) == E.CANCELADA
     assert _estado(periodo.uuid) == E.PENDIENTE

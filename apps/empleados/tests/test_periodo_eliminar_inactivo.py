@@ -1,7 +1,6 @@
 """
-Eliminar periodos inactivos: un periodo ANULADO se borra (con sus devengos ya anulados) solo por el
-ADMIN; en cualquier otro estado primero se anula, y la evidencia (documento electronico aceptado por la
-DIAN) lo deja como historial.
+Eliminar periodos: el ADMIN borra un periodo en cualquier estado, con sus nominas y documentos, aun si la
+DIAN acepto alguno (con aviso). Decision del usuario 2026-11-30.
 """
 
 from decimal import Decimal
@@ -83,12 +82,19 @@ class TestEliminarPeriodoInactivo(APITestCase):
         type(self.user).objects.filter(pk=self.user.pk).update(rol=rol)
         self.user.refresh_from_db()
 
-    def test_un_periodo_activo_no_se_elimina(self):
+    def test_un_periodo_activo_se_elimina_y_la_vista_previa_no_borra(self):
         uuid = self._periodo_con_devengo()
-        res = self.client.delete(f"{self.URL}{uuid}/")
-        self.assertIn(res.status_code, (400, 422))
-        self.assertTrue(PeriodoNomina.objects.filter(uuid=uuid).exists())
+        previa = self.client.get(f"{self.URL}{uuid}/vista-previa-eliminacion/")
+        self.assertEqual(previa.status_code, 200, previa.content)
+        modelos = {r["modelo"]: r["cantidad"] for r in previa.json()["registros"]}
+        self.assertEqual((modelos["empleados.PeriodoNomina"], modelos["empleados.Devengo"]), (1, 1))
         self.assertEqual(Devengo.objects.filter(periodo__uuid=uuid).count(), 1)
+
+        res = self.client.delete(f"{self.URL}{uuid}/")
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertEqual(res.json()["total"], previa.json()["total"])
+        self.assertFalse(PeriodoNomina.objects.filter(uuid=uuid).exists())
+        self.assertFalse(Devengo.objects.filter(periodo__uuid=uuid).exists())
 
     def test_un_periodo_abierto_sin_nominas_se_elimina(self):
         res = self.tpost(
@@ -102,7 +108,7 @@ class TestEliminarPeriodoInactivo(APITestCase):
         )
         self.assertJSONResponse(res, status.HTTP_201_CREATED)
         res = self.client.delete(f"{self.URL}{res.data['uuid']}/")
-        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
 
     def test_un_periodo_anulado_se_elimina_con_sus_devengos(self):
         uuid = self._periodo_con_devengo()
@@ -113,7 +119,7 @@ class TestEliminarPeriodoInactivo(APITestCase):
         self.assertTrue(TransmisionNominaDIAN.objects.filter(devengo=devengo).exists())
 
         res = self.client.delete(f"{self.URL}{uuid}/")
-        self.assertEqual(res.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertFalse(PeriodoNomina.objects.filter(uuid=uuid).exists())
         self.assertFalse(Devengo.objects.filter(pk=devengo.pk).exists())
         self.assertFalse(TransmisionNominaDIAN.objects.filter(devengo_id=devengo.pk).exists())
@@ -130,11 +136,11 @@ class TestEliminarPeriodoInactivo(APITestCase):
         self.assertEqual(self.client.delete(f"{self.URL}{uuid}/").status_code, 403)
         self.assertTrue(PeriodoNomina.objects.filter(uuid=uuid).exists())
 
-    def test_documento_aceptado_por_la_dian_es_historial(self):
+    def test_documento_aceptado_por_la_dian_se_elimina_con_aviso(self):
         uuid = self._periodo_con_devengo()
-        self.tpost(f"{self.URL}{uuid}/anular/")
         devengo = Devengo.objects.get(periodo__uuid=uuid)
         TransmisionNominaDIAN.objects.filter(devengo=devengo).update(estado_dian="ACEPTADO")
         res = self.client.delete(f"{self.URL}{uuid}/")
-        self.assertIn(res.status_code, (400, 422))
-        self.assertTrue(PeriodoNomina.objects.filter(uuid=uuid).exists())
+        self.assertEqual(res.status_code, status.HTTP_200_OK, res.content)
+        self.assertTrue(any("DIAN" in aviso for aviso in res.json()["avisos"]))
+        self.assertFalse(PeriodoNomina.objects.filter(uuid=uuid).exists())

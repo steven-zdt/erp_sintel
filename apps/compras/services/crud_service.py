@@ -131,21 +131,6 @@ class PlantillaOrdenCompraCRUDService:
         ).exclude(pk=plantilla.pk).update(por_defecto=False)
         plantilla.por_defecto = True
 
-    @staticmethod
-    @transaction.atomic
-    def eliminar_plantilla(plantilla: PlantillaOrdenCompra) -> None:
-        """
-        Elimina la plantilla si no tiene ordenes de compra asociadas.
-        """
-        if plantilla.ordenes_compra.exists():
-            raise ValidationError(
-                "No se puede eliminar una plantilla con ordenes de compra asociadas. Marquela como inactiva."
-            )
-        plantilla_id = plantilla.id
-        plantilla.delete()
-        logger.info("[PlantillaCRUD] PlantillaOrdenCompra id=%s eliminada", plantilla_id)
-
-
 class OrdenCompraCRUDService:
     """
     Operaciones CRUD puras y persistencia transaccional para OrdenCompra.
@@ -411,18 +396,6 @@ class OrdenCompraCRUDService:
             factura_id_previo,
         )
         return orden
-
-    @staticmethod
-    @transaction.atomic
-    def preparar_anulacion_de_borrador(orden: OrdenCompra) -> None:
-        """Solo un BORRADOR se «elimina» (queda ANULADO). Suelta su factura para que otra orden pueda
-        usarla (el vinculo es uno a uno)."""
-        if orden.estado != "BORRADOR":
-            raise ValidationError("Solo se pueden eliminar ordenes de compra en estado Borrador.")
-        if orden.factura_asociada_id:
-            orden.factura_asociada = None
-            orden.save(update_fields=["factura_asociada", "updated_at"])
-
 
 class RecepcionCompraCRUDService:
     """

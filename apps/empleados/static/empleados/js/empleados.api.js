@@ -23,7 +23,6 @@
         empleados: {
             list: '/api/v1/empleados/',
             detail: (id) => `/api/v1/empleados/${id}/`,
-            eliminarDefinitivo: (id) => `/api/v1/empleados/${id}/eliminar-definitivo/`,
             summary: '/api/v1/empleados/summary/',
             historial: (id) => `/api/v1/empleados/${id}/historial-nominas/`,
             contratoDisponible: (id) => `/api/v1/empleados/${id}/contrato-disponible/`,
@@ -46,7 +45,6 @@
             crearOffcanvas: '/api/v1/empleados/devengos/render-offcanvas/crear/',
             infoEmpleado: (empleadoId) => `/api/v1/empleados/devengos/info-empleado/?empleado=${empleadoId}`,
             anular: (id) => `/api/v1/empleados/devengos/${id}/anular/`,
-            eliminarDefinitivo: (id) => `/api/v1/empleados/devengos/${id}/eliminar-definitivo/`,
             anularContabilizada: (id) => `/api/v1/empleados/devengos/${id}/anular-contabilizada/`,
             // DEUDA-31: aprobacion/pago individual por empleado dentro de un periodo.
             enviarRevisionIndividual: (id) => `/api/v1/empleados/devengos/${id}/enviar-revision/`,

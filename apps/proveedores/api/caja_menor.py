@@ -290,7 +290,8 @@ class EgresoCajaMenorViewSet(ServiceErrorMixin, BaseModelViewSet):
             qs = qs.filter(fondo__uuid=fondo)
         return qs
 
-    def create(self, request, *args, **kwargs):  # se registran desde el fondo
+    @extend_schema(exclude=True)  # se registran desde el fondo: este POST no existe
+    def create(self, request, *args, **kwargs):
         return Response(status=status.HTTP_405_METHOD_NOT_ALLOWED)
 
     def _resolver(self, request, uuid, funcion, **extra):

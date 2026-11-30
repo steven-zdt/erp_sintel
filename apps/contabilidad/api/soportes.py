@@ -51,6 +51,7 @@ class SoporteContableViewSet(ServiceErrorMixin, BaseModelViewSet):
     def get_queryset(self):
         return SoportesContablesService.listar()
 
+    @extend_schema(exclude=True)  # los soportes se siembran; solo se les suben archivos
     def create(self, request, *args, **kwargs):
         return Response(status=status.HTTP_405_METHOD_NOT_ALLOWED)
 

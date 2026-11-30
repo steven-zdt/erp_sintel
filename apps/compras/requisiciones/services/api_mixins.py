@@ -46,10 +46,6 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
             requisicion_uuid, data, items_data
         )
 
-    def service_eliminar_requisicion(self, requisicion_uuid: str):
-        usuario = self._perfil_actual()
-        return self.business_service_class.eliminar_requisicion(requisicion_uuid, usuario)
-
     def service_enviar_a_aprobacion(self, requisicion_uuid: str):
         usuario = self._perfil_actual()
         return self.business_service_class.enviar_a_aprobacion(requisicion_uuid, usuario)

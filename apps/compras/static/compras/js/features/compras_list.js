@@ -55,24 +55,10 @@
             }
         },
 
+        // Borra la orden con sus recepciones, entradas de inventario, obligacion y asientos.
         eliminarCompra: async function(uuid) {
-            const confirmed = await w.UIManager?.confirm(
-                "¿Eliminar esta orden de compra en borrador? Queda Anulada y conserva su número."
-            );
-            if (!confirmed) return;
-
-            try {
-                const response = await w.Sintel.Compras.API.eliminar(uuid);
-                if (response.success || response.ok) {
-                    w.UIManager?.notifySuccess("Orden de compra eliminada: quedó Anulada con su número");
-                    this.refresh();
-                } else {
-                    const msg = response.message || response.detail || "Error al eliminar la orden";
-                    w.UIManager?.notifyError(msg);
-                }
-            } catch (error) {
-                w.UIManager?.handleError(error);
-            }
+            const url = w.Sintel.Compras.API.compras.detail(uuid);
+            if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la orden de compra')) this.refresh();
         },
 
         pagarCompra: async function(uuid) {
@@ -303,11 +289,8 @@
 
     function renderAccionesOrden(data, type, row) {
         var canEdit = row.estado === 'BORRADOR' || row.estado === 'PENDIENTE';
-        var canDelete = row.estado === 'BORRADOR';
         var editCls = canEdit ? 'btn-outline-secondary' : 'btn-light disabled';
-        var deleteCls = canDelete ? 'btn-outline-danger' : 'btn-light disabled';
         var editTitle = canEdit ? 'Editar' : 'Solo se edita en borrador o pendiente';
-        var deleteTitle = canDelete ? 'Eliminar' : 'Solo se elimina un borrador';
         // Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md, opcion A): el
         // boton "Pagar" de aqui duplicaba Abonar/Pagar completamente, que ya vive
         // en Facturas -- se quita de la lista; el detalle de la orden (ver
@@ -316,7 +299,7 @@
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-view-compra" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn ' + editCls + ' btn-edit-compra solo-escritura" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + deleteCls + ' btn-delete-compra solo-escritura" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-compra solo-admin" data-uuid="' + escapeHtmlOrden(row.uuid) + '" title="Eliminar con sus recepciones y pagos" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -443,6 +426,8 @@
             '<i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn ' + toggleCls + ' btn-toggle-plantilla" data-uuid="' + escapeHtmlOrden(row.uuid) +
             '" data-vigente="' + (row.vigente ? 'true' : 'false') + '" title="' + toggleLabel + '" aria-label="' + toggleLabel + ' plantilla"><i class="bi ' + toggleIcon + '"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-eliminar-plantilla solo-admin" data-uuid="' + escapeHtmlOrden(row.uuid) +
+            '" title="Eliminar (los documentos se conservan)" aria-label="Eliminar plantilla"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -545,7 +530,6 @@
                 if (btnDel) {
                     e.preventDefault();
                     e.stopPropagation();
-                    if (btnDel.classList.contains('disabled')) return;
                     const uuid = btnDel.getAttribute('data-uuid');
                     if (uuid) ComprasList.eliminarCompra(uuid);
                     return;
@@ -578,6 +562,17 @@
                     w.htmx.ajax('GET', `/api/v1/compras/plantillas/render-offcanvas/editar/?uuid=${uuid}`, {
                         target: '#offcanvas-container-plantillas', swap: 'innerHTML',
                     });
+                }
+                return;
+            }
+
+            const btnBorrar = e.target.closest('.btn-eliminar-plantilla');
+            if (btnBorrar) {
+                e.preventDefault();
+                e.stopPropagation();
+                const url = w.Sintel.Compras.API.plantillas.detail(btnBorrar.getAttribute('data-uuid'));
+                if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la plantilla')) {
+                    d.body.dispatchEvent(new CustomEvent('plantilla-changed'));
                 }
                 return;
             }

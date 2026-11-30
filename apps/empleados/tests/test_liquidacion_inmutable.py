@@ -88,16 +88,16 @@ class TestLiquidacionInmutable:
         assert liquidacion.observaciones == "nota 2"
         assert liquidacion.valor_total == Decimal("1000000")
 
-    def test_liquidacion_pagada_no_se_elimina(self, api_admin, liquidacion):
+    def test_liquidacion_pagada_se_elimina(self, api_admin, liquidacion):
         LiquidacionPrestacion.objects.filter(pk=liquidacion.pk).update(estado="PAGADO")
 
         resp = api_admin.delete(f"{LIQ}{liquidacion.uuid}/")
 
-        assert resp.status_code == 400, resp.content
-        assert LiquidacionPrestacion.objects.filter(pk=liquidacion.pk).exists()
+        assert resp.status_code == 200, resp.content
+        assert not LiquidacionPrestacion.objects.filter(pk=liquidacion.pk).exists()
 
     def test_liquidacion_proyectada_se_elimina(self, api_admin, liquidacion):
-        assert api_admin.delete(f"{LIQ}{liquidacion.uuid}/").status_code == 204
+        assert api_admin.delete(f"{LIQ}{liquidacion.uuid}/").status_code == 200
 
     def test_visor_no_edita(self, api_visor, liquidacion):
         url = f"{LIQ}{liquidacion.uuid}/"

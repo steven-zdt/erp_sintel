@@ -14,6 +14,7 @@ from apps.compras.requisiciones.services.business_service import (
     RequisicionCompraBusinessService,
 )
 from apps.compras.tests.factories import datos_numeracion_requisicion, numero_requisicion
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.cotizaciones.models import Cotizacion
 from apps.empresa.models import Sede
 from apps.facturas.models import Factura
@@ -306,7 +307,7 @@ class RequisicionCompraServiceTests(SintelTestCase):
         req.refresh_from_db()
         self.assertEqual(req.observaciones, "")
 
-    def test_eliminar_requisicion_con_orden_generada_es_rechazada(self):
+    def test_eliminar_requisicion_conserva_sus_ordenes(self):
         req = self._requisicion_aprobada()
         item = req.items.first()
         oc_data = {
@@ -314,26 +315,25 @@ class RequisicionCompraServiceTests(SintelTestCase):
             "proveedor": str(self.proveedor.uuid),
             "fecha": date.today().isoformat(),
         }
-        RequisicionCompraBusinessService.crear_orden_desde_requisicion(
+        ok, orden, _ = RequisicionCompraBusinessService.crear_orden_desde_requisicion(
             str(req.uuid),
             oc_data,
             [{"requisicion_item_uuid": str(item.uuid), "cantidad": "1"}],
             self.sede,
         )
+        self.assertTrue(ok, orden)
 
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
-        self.assertFalse(ok)
-        self.assertEqual(code, 400)
-        self.assertTrue(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
+        resumen = eliminar_en_cascada(req)
 
-    def test_eliminar_requisicion_borrador_sin_ordenes_permitido(self):
+        self.assertFalse(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
+        self.assertTrue(orden.__class__.objects.filter(pk=orden.pk).exists())
+        self.assertFalse(orden.items.exclude(requisicion_item_uuid=None).exists())
+        self.assertTrue(any("se conserva" in a for a in resumen["avisos"]), resumen["avisos"])
+
+    def test_eliminar_requisicion_la_borra(self):
         req = self._crear_requisicion()
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
-        self.assertTrue(ok, result)
-        self.assertEqual(code, 204)
-        req.refresh_from_db()
-        self.assertEqual(req.estado, "CANCELADA")
-        self.assertFalse(req.cotizaciones_vinculadas.exists())
+        eliminar_en_cascada(req)
+        self.assertFalse(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
 
     def test_rechazar_o_cancelar_quita_el_vinculo_y_la_cotizacion_admite_otras(self):
         """Decision del usuario 2026-11-30."""
@@ -364,7 +364,7 @@ class RequisicionCompraServiceTests(SintelTestCase):
         self.assertTrue(ok, result)
         self.assertFalse(cotizacion.requisiciones_vinculadas.exists())
 
-    def test_eliminar_requisicion_con_factura_vinculada_es_rechazada(self):
+    def test_eliminar_requisicion_con_factura_vinculada_conserva_la_factura(self):
         req = self._crear_requisicion()
         factura = Factura.objects.create(
             numero="FAC-REQ-DEL-1",
@@ -382,10 +382,9 @@ class RequisicionCompraServiceTests(SintelTestCase):
             total=Decimal("119000.00"),
         )
         RequisicionCompraBusinessService.vincular_factura(str(req.uuid), str(factura.uuid))
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
-        self.assertFalse(ok)
-        self.assertEqual(code, 400)
-        self.assertTrue(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
+        eliminar_en_cascada(req)
+        self.assertFalse(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
+        self.assertTrue(Factura.objects.filter(pk=factura.pk).exists())
 
     # ── crear_orden_desde_requisicion ────────────────────────────────────
 

@@ -6,11 +6,19 @@ from decimal import Decimal
 
 from django.db import transaction
 
+from apps.contabilidad.models import ErrorIntegracion
 from apps.core.corte_saldos import fecha_corte_saldos_iniciales
 
 from ..contabilizador import Contabilizador
 from ..dtos import TransaccionEconomica
 from ..excepciones import AsientoYaExisteError
+
+
+def _motivo(exc: Exception) -> str:
+    """El error en texto legible (una ValidationError de Django trae sus mensajes en lista)."""
+    mensajes = getattr(exc, "messages", None)
+    texto = "; ".join(str(m) for m in mensajes) if mensajes else str(exc)
+    return (texto or type(exc).__name__)[:500]
 
 
 @dataclass
@@ -232,6 +240,7 @@ class AbstractExtractor(ABC):
 
         pendientes = self.extraer_pendientes_contabilizables()
         resultados["total"] = len(pendientes)
+        fallidos = {}
 
         for dto in pendientes:
             try:
@@ -240,6 +249,8 @@ class AbstractExtractor(ABC):
             except AsientoYaExisteError:
                 resultados["omitidos"] += 1
             except Exception as e:
+                origen = dto.documento_origen
+                fallidos[(origen.app_label, origen.modelo, origen.id)] = (origen.numero, _motivo(e))
                 resultados["errores"].append(
                     {
                         "documento": dto.documento_origen.numero,
@@ -248,4 +259,20 @@ class AbstractExtractor(ABC):
                     }
                 )
 
+        self._guardar_motivos(fallidos)
         return resultados
+
+    def _guardar_motivos(self, fallidos: dict) -> None:
+        """Deja en la base por que fallo cada documento en esta corrida; lo que ya no falla se borra."""
+        nombre = type(self).__name__
+        vigentes = []
+        for (app, modelo, pk), (numero, motivo) in fallidos.items():
+            fila, _ = ErrorIntegracion.objects.update_or_create(
+                extractor=nombre,
+                documento_origen_app=app,
+                documento_origen_modelo=modelo,
+                documento_origen_id=pk,
+                defaults={"numero": str(numero or "")[:120], "motivo": motivo},
+            )
+            vigentes.append(fila.pk)
+        ErrorIntegracion.objects.filter(extractor=nombre).exclude(pk__in=vigentes).delete()

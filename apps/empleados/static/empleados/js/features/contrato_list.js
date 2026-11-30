@@ -96,6 +96,10 @@
                 '<button type="button" class="btn btn-outline-danger btn-cancelar-contrato" data-uuid="' +
                 escapeHtml(row.uuid) + '" title="Cancelar contrato" aria-label="Cancelar contrato"><i class="bi bi-x-circle"></i></button>';
         }
+        if (esAdmin()) {
+            botones += '<button type="button" class="btn btn-outline-danger btn-eliminar-contrato solo-admin" data-uuid="' +
+                escapeHtml(row.uuid) + '" title="Eliminar con sus nóminas y liquidaciones" aria-label="Eliminar contrato"><i class="bi bi-trash"></i></button>';
+        }
         return '<div class="btn-group btn-group-sm">' + botones + '</div>';
     }
 
@@ -171,6 +175,21 @@
         }
     }
 
+    function esAdmin() {
+        var raiz = d.getElementById('ui-empleados-list');
+        return !!raiz && raiz.dataset.rol === 'ADMIN';
+    }
+
+    // Borra el contrato con sus nóminas, liquidaciones y asientos (con vista previa).
+    async function eliminarContrato(uuid) {
+        const api = API();
+        if (!uuid || !api) return;
+        if (await w.Sintel.Core.Eliminacion.confirmar(api.contratos.detail(uuid), 'el contrato')) {
+            reload();
+            w.Sintel.Empleados.EmpleadoList?.reload();
+        }
+    }
+
     // ── Acciones de fila (delegado sobre document.body -- la tabla se recrea
     // via ajax.reload(), nunca via innerHTML swap de un contenedor) ─────────
 
@@ -180,6 +199,13 @@
             const btnVer = ev.target.closest('.btn-ver-contrato');
             const btnEditar = ev.target.closest('.btn-editar-contrato');
             const btnCancelar = ev.target.closest('.btn-cancelar-contrato');
+            const btnEliminar = ev.target.closest('.btn-eliminar-contrato');
+
+            if (btnEliminar) {
+                ev.preventDefault();
+                eliminarContrato(btnEliminar.dataset.uuid);
+                return;
+            }
 
             if (btnVer) {
                 ev.preventDefault();

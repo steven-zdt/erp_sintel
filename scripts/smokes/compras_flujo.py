@@ -348,5 +348,40 @@ def run(ctx):
         "recepciones de la OC: 2", r.status_code == 200 and r.json().get("count") == 2, r.text[:200]
     )
 
+    # ---- Eliminacion en cascada (solo ADMIN) ----
+    def anunciado(url):
+        r = ctx.api("get", url + "vista-previa-eliminacion/", ctx.admin)
+        registros = r.json().get("registros", []) if r.status_code == 200 else []
+        return r, {x["modelo"]: x["cantidad"] for x in registros}
+
+    r, cantidades = anunciado(url_oc)
+    ctx.check(
+        "vista previa de la OC recibida anuncia recepciones e inventario",
+        cantidades.get("compras.RecepcionCompra") == 2
+        and cantidades.get("inventario.MovimientoInventario") == 2,
+        r.text[:200],
+    )
+    producto.refresh_from_db()
+    ctx.check(
+        "la vista previa no borra", producto.stock_actual == Decimal("10"), producto.stock_actual
+    )
+    r = ctx.api("delete", url_rec1, ctx.operador)
+    ctx.check("recepcion DELETE OPERADOR 403", r.status_code == 403, r.status_code)
+    r = ctx.api("delete", url_rec1, ctx.admin)
+    ctx.check("recepcion DELETE ADMIN 200", r.status_code == 200, r.text[:200])
+    estado_oc = ctx.api("get", url_oc, ctx.admin).json().get("estado")
+    producto.refresh_from_db()
+    ctx.check(
+        "borrar la recepcion deja la OC PARCIAL y el stock en 6",
+        (estado_oc, producto.stock_actual) == ("PARCIAL", Decimal("6")),
+        f"{estado_oc} {producto.stock_actual}",
+    )
     r = ctx.api("delete", url_oc, ctx.admin)
-    ctx.check("DELETE de OC recibida rechazado", 400 <= r.status_code < 500, r.status_code)
+    ctx.check("OC DELETE ADMIN 200", r.status_code == 200, r.text[:200])
+    ctx.check("la OC da 404", ctx.api("get", url_oc, ctx.admin).status_code == 404)
+    producto.refresh_from_db()
+    ctx.check("el stock vuelve a 0", producto.stock_actual == 0, producto.stock_actual)
+    url_req = f"/api/v1/compras/requisiciones/{uuids['requisicion']}/"
+    ctx.check("la requisicion se conserva", ctx.api("get", url_req, ctx.admin).status_code == 200)
+    r = ctx.api("delete", url_req, ctx.admin)
+    ctx.check("requisicion DELETE ADMIN 200", r.status_code == 200, r.text[:200])

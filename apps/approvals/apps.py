@@ -6,3 +6,8 @@ class ApprovalsConfig(AppConfig):
     name = "apps.approvals"
     label = "approvals"
     verbose_name = "Motor de Aprobaciones"
+
+    def ready(self) -> None:
+        from apps.approvals import eliminacion
+
+        eliminacion.conectar()

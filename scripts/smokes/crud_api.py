@@ -61,6 +61,7 @@ OMITIR = {
     "/api/v1/empresas/declaraciones-dian/": "se crea subiendo el PDF de la declaracion (multipart; lo cubre test_declaraciones_dian)",
     "/api/v1/facturas/conciliacion-dian/": "ejecuta la conciliacion de un lote importado (batch_uuid; lo cubre test_conciliacion_dian)",
     "/api/v1/facturas/propuestas-dian/": "nace de una linea de conciliacion con tipo y motivo (lo cubre test_propuestas_dian)",
+    "/api/v1/proveedores/caja-menor/fondos/": "un fondo por mes, no futuro y con el anterior cerrado; no se borra: smokes/caja_menor_flujo.py",
 }
 
 # DELETE que por diseno no borra: (campo, valor esperado al releer).
@@ -68,7 +69,6 @@ DELETE_LOGICO = {"/api/v1/ventas/": ("estado", "ANULADA")}
 
 # DELETE rechazado por una regla de negocio documentada (texto esperado en la respuesta).
 REGLAS_DELETE = {
-    "/api/v1/empleados/": "RETIRADO",
     "/api/v1/inventario/activos/": "De Baja",
     "/api/v1/proveedores/representantes/": "representante principal",
     "/api/v1/clientes/": "registros vinculados",  # la venta anulada lo sigue referenciando
@@ -98,6 +98,29 @@ def _pk(label):
     return lambda ref: ref(label).pk
 
 
+def _propio(label):
+    """pk de un registro creado en ESTA corrida; si aun no existe se reintenta en la siguiente pasada.
+    Para lo que escribe sobre su padre (consecutivo, totales) y no debe tocar uno real."""
+
+    def valor(ref):
+        obj = ref.__self__.creados.get(apps.get_model(label))
+        if obj is None:
+            raise SinDatos(f"aun no se ha creado {label} en esta corrida")
+        return obj.pk
+
+    return valor
+
+
+def _uuid_propio(label):
+    """Como `_propio`, pero el uuid: un movimiento o traslado de prueba no recalcula un producto real."""
+
+    def valor(ref):
+        _propio(label)(ref)
+        return str(ref.__self__.creados[apps.get_model(label)].uuid)
+
+    return valor
+
+
 def _sede_mas_antigua(ref):
     """Origen del traslado: una sede distinta de la creada en la corrida (destino)."""
     destino = ref("empresa.Sede")
@@ -114,7 +137,7 @@ def _sede_mas_antigua(ref):
     from apps.inventario.services.business_service import KardexService
 
     KardexService.registrar_movimiento(
-        producto_id=ref("inventario.Producto").pk,
+        producto_id=_propio("inventario.Producto")(ref),
         tipo=MovimientoInventario.TipoMovimiento.ENTRADA_AJUSTE,
         cantidad=5,
         sede_id=sede.pk,
@@ -169,17 +192,24 @@ PAYLOADS: dict[str, dict] = {
             }
         ],
     },
-    # El UUID de plantilla que inventa el generador no existe: se deja la vigente del tipo.
-    "/api/v1/cotizaciones/": {"plantilla_uuid": None},
+    # El UUID de plantilla que inventa el generador no existe: se deja la vigente del tipo. Exige
+    # cliente o tercero, y usa la numeracion de prueba para no gastar un consecutivo real.
+    "/api/v1/cotizaciones/": {
+        "plantilla_uuid": None,
+        "tercero_nombre": f"{TAG} tercero",
+        "configuracion": _propio("cotizaciones.ConfiguracionCotizacion"),
+    },
+    # Solo se edita una cotizacion en BORRADOR: la de esta corrida
+    "/api/v1/cotizaciones/items/": {"cotizacion": _propio("cotizaciones.Cotizacion")},
     "/api/v1/inventario/movimientos/": {
         "tipo": "ENTRADA_AJUSTE",
         "observaciones": "CRUDAPI ajuste de prueba",
         "cantidad": "1",
         "costo_unitario": "1000",
-        "producto": _uuid("inventario.Producto"),
+        "producto": _uuid_propio("inventario.Producto"),
     },
     "/api/v1/inventario/traslados/": {
-        "producto": _uuid("inventario.Producto"),
+        "producto": _uuid_propio("inventario.Producto"),
         "cantidad": "1",
         "sede_origen": _sede_mas_antigua,
         "sede_destino": _uuid("empresa.Sede"),  # la creada en esta corrida

@@ -99,12 +99,6 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
             orden_uuid, nuevo_estado, usuario=usuario
         )
 
-    def service_eliminar_orden_compra(self, orden_uuid: str):
-        """
-        Elimina fisicamente una Orden de Compra en estado Borrador.
-        """
-        return self.business_service_class.eliminar_orden_compra(orden_uuid)
-
     def service_vincular_factura(self, orden_uuid: str, factura_uuid: str):
         """FACTURAS-UI-CRONO-01: vinculacion manual de una Factura ya
         persistida (naturaleza COMPRA) -- nunca crea/emite una Factura."""

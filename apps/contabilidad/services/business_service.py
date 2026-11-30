@@ -43,6 +43,24 @@ CODIGO_COMPROBANTE_DIARIO = "CD"  # consecutivo de los asientos sin tipo de comp
 MOTIVO_ELIMINADO = "eliminado por un usuario"
 
 
+def _motivos_del_ultimo_intento(extractor: str, pendientes: list) -> list[dict[str, str]]:
+    """Por que fallo cada pendiente la ultima vez que se intento contabilizar (los no intentados no salen)."""
+    from apps.contabilidad.models import ErrorIntegracion
+
+    origenes = {
+        (d.documento_origen.app_label, d.documento_origen.modelo, d.documento_origen.id)
+        for d in pendientes
+    }
+    filas = ErrorIntegracion.objects.filter(
+        extractor=extractor, documento_origen_id__in=[o[2] for o in origenes]
+    )
+    return [
+        {"documento": f.numero, "motivo": f.motivo.rstrip(".")}
+        for f in filas
+        if (f.documento_origen_app, f.documento_origen_modelo, f.documento_origen_id) in origenes
+    ]
+
+
 class ContabilidadBusinessService:
     """Servicio de orquestación y reglas de negocio contable."""
 
@@ -1030,7 +1048,8 @@ class ContabilidadBusinessService:
         )
         for nombre_app, ExtractorClass in extractores.items():
             try:
-                pendientes = ExtractorClass().extraer_pendientes()
+                extractor = ExtractorClass()
+                pendientes = extractor.extraer_pendientes()
             except Exception as exc:
                 bloqueos.append(
                     {
@@ -1049,15 +1068,22 @@ class ContabilidadBusinessService:
                 if dto.fecha is not None and periodo.fecha_inicio <= dto.fecha <= periodo.fecha_fin
             ]
             if en_periodo:
+                detalle = (
+                    f"{len(en_periodo)} documento(s) de {nombre_app} con fecha dentro "
+                    f"del periodo {periodo.periodo} aun no se han contabilizado."
+                )
+                motivos = _motivos_del_ultimo_intento(type(extractor).__name__, en_periodo)
+                if motivos:
+                    textos = "; ".join(f"{m['documento']}: {m['motivo']}" for m in motivos[:3])
+                    resto = f" y {len(motivos) - 3} más" if len(motivos) > 3 else ""
+                    detalle += f" Último intento: {textos}{resto}."
                 bloqueos.append(
                     {
                         "tipo": "documentos_sin_contabilizar",
                         "app": nombre_app,
                         "cantidad": len(en_periodo),
-                        "detalle": (
-                            f"{len(en_periodo)} documento(s) de {nombre_app} con fecha dentro "
-                            f"del periodo {periodo.periodo} aun no se han contabilizado."
-                        ),
+                        "detalle": detalle,
+                        "motivos": motivos,
                         "accion_recomendada": f"Ejecutar la contabilizacion pendiente de {nombre_app} antes de cerrar.",
                     }
                 )

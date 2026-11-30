@@ -16,6 +16,7 @@ from apps.compras.requisiciones.services import (
     RequisicionCompraServiceMixin,
 )
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
@@ -32,7 +33,11 @@ logger = logging.getLogger(__name__)
 
 
 class RequisicionCompraViewSet(
-    FechaEnEjercicioMixin, RequisicionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    RequisicionCompraServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para Requisiciones de Compra. Mismo patron que
@@ -129,17 +134,6 @@ class RequisicionCompraViewSet(
 
             out_serializer = RequisicionCompraDetailSerializer(result)
             return Response(out_serializer.data, status=status.HTTP_200_OK)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    def destroy(self, request, *args, **kwargs):
-        """Elimina un borrador: queda CANCELADO, conserva su numero y pierde la cotizacion."""
-        try:
-            instance = self.get_object()
-            success, result, status_code = self.service_eliminar_requisicion(instance.uuid)
-            if not success:
-                return Response(result, status=status_code)
-            return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
 

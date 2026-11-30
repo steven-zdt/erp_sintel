@@ -3,7 +3,7 @@ CRUD completo y flujo secuencial de Empleados por la API (lo que muestra Swagger
 
     Resolucion DIAN -> Empleado -> Contrato -> Periodo de nomina -> Nomina (devengo)
     -> aprobacion/pago individual -> preliquidacion -> Centro de Aprobaciones -> pago
-    -> cierre -> Liquidacion de prestaciones -> retiro del empleado -> eliminacion
+    -> cierre -> Liquidacion de prestaciones -> retiro del empleado -> eliminacion en cascada
 
 Cubre por recurso: anonimo 401, VISOR 403 en cada escritura, validaciones 400, duplicados,
 CRUD (C/R/U/D), acciones de estado y las reglas de negocio de cada paso (un solo contrato
@@ -314,11 +314,14 @@ def run(ctx):
         r.status_code in (200, 404),
         r.status_code,
     )
-    r = api("delete", url_e1, ctx.admin)
+    r = api("get", url_e1 + "vista-previa-eliminacion/", ctx.admin)
     chk(
-        "DELETE de empleado ACTIVO rechazado (solo RETIRADO)",
-        r.status_code == 409 and "RETIRADO" in r.text,
-        f"{r.status_code} {r.text[:150]}",
+        "vista previa del empleado ACTIVO: 200 y no borra",
+        r.status_code == 200
+        and r.json()["total"] >= 1
+        and True
+        and api("get", url_e1, ctx.admin).status_code == 200,
+        f"{r.status_code} {r.text[:200]}",
     )
 
     # =====================================================================
@@ -712,11 +715,14 @@ def run(ctx):
             r.status_code in (400, 422),
             f"{r.status_code} {r.text[:150]}",
         )
-    r = api("delete", url_d1, ctx.admin)
+    r = api("get", url_d1 + "vista-previa-eliminacion/", ctx.admin)
     chk(
-        "DELETE de una nomina PAGADA rechazado",
-        400 <= r.status_code < 500,
-        f"{r.status_code} {r.text[:150]}",
+        "vista previa de la nomina PAGADA: avisa y no borra",
+        r.status_code == 200
+        and r.json()["total"] >= 1
+        and any("pagadas" in a for a in r.json()["avisos"])
+        and api("get", url_d1, ctx.admin).status_code == 200,
+        f"{r.status_code} {r.text[:200]}",
     )
 
     # ---- Anulacion y eliminacion de una nomina sin periodo ----
@@ -965,7 +971,6 @@ def run(ctx):
         ),
     )
     chk("nomina previa de E3 (mayo) 201", r.status_code == 201, r.text[:200])
-    d_e3 = _json(r)
     r = api("post", url_per + "cerrar/", ctx.visor)
     chk("periodo cerrar VISOR 403", r.status_code == 403, r.status_code)
     r = api("post", url_per + "cerrar/", ctx.admin)
@@ -1116,11 +1121,14 @@ def run(ctx):
     )
     r = api("delete", url_per, ctx.visor)
     chk("periodo DELETE VISOR 403", r.status_code == 403, r.status_code)
-    r = api("delete", url_per, ctx.admin)
+    r = api("get", url_per + "vista-previa-eliminacion/", ctx.admin)
     chk(
-        "DELETE de un periodo con nominas rechazado",
-        r.status_code in (400, 409),
-        f"{r.status_code} {r.text[:150]}",
+        "vista previa del periodo con nominas: 200 y no borra",
+        r.status_code == 200
+        and r.json()["total"] >= 1
+        and r.json()["total"] > 1
+        and api("get", url_per, ctx.admin).status_code == 200,
+        f"{r.status_code} {r.text[:200]}",
     )
 
     # =====================================================================
@@ -1220,7 +1228,7 @@ def run(ctx):
         r = api("delete", url_liq, ctx.visor)
         chk("liquidacion DELETE VISOR 403", r.status_code == 403, r.status_code)
         r = api("delete", url_liq, ctx.admin)
-        chk("liquidacion DELETE 204", r.status_code in (200, 204), r.status_code)
+        chk("liquidacion DELETE 200", r.status_code == 200, r.status_code)
         chk("liquidacion borrada: GET 404", api("get", url_liq, ctx.admin).status_code == 404)
 
     # =====================================================================
@@ -1228,41 +1236,32 @@ def run(ctx):
     # =====================================================================
     r = api("delete", url_e3, ctx.visor)
     chk("empleado DELETE VISOR 403", r.status_code == 403, r.status_code)
-    r = api("delete", url_e3, ctx.admin)
+    r = api("get", url_e3 + "vista-previa-eliminacion/", ctx.admin)
+    anunciado = {x["modelo"] for x in _json(r).get("registros", [])}
     chk(
-        "empleado retirado con nominas activas no se elimina",
-        r.status_code == 409,
+        "vista previa del empleado con historial anuncia contratos, nominas y liquidaciones",
+        r.status_code == 200
+        and {"empleados.Contrato", "empleados.Devengo", "empleados.LiquidacionPrestacion"}
+        <= anunciado,
         f"{r.status_code} {r.text[:200]}",
     )
-    r = api("post", f"{DEV}{d_e3['uuid']}/anular/", ctx.admin)
-    chk("anular la nomina previa de E3", r.status_code == 200, r.text[:150])
     r = api("delete", url_e3, ctx.admin)
     chk(
-        "empleado con liquidacion definitiva no se elimina (mensaje claro)",
-        r.status_code == 409 and "liquidaciones" in r.text,
-        f"{r.status_code} {r.text[:200]}",
-    )
-    r = api("get", f"{LIQ}?empleado_uuid={e3['uuid']}", ctx.admin)
-    liquidaciones_e3 = _json(r).get("results", [])
-    chk(
-        "el retiro dejo 1 liquidacion definitiva PROYECTADO",
-        len(liquidaciones_e3) == 1 and liquidaciones_e3[0]["estado"] == "PROYECTADO",
-        r.text[:200],
-    )
-    for item in liquidaciones_e3:
-        api("delete", f"{LIQ}{item['uuid']}/", ctx.admin)
-    r = api("delete", url_e3, ctx.admin)
-    chk(
-        "empleado RETIRADO sin nominas activas ni liquidaciones se elimina (cascada)",
-        r.status_code == 200 and r.json().get("resumen") is not None,
+        "empleado con nominas y liquidaciones se elimina en cascada",
+        r.status_code == 200 and r.json().get("copia"),
         f"{r.status_code} {r.text[:200]}",
     )
     chk("el empleado eliminado da 404", api("get", url_e3, ctx.admin).status_code == 404)
-    r = api("delete", url_res, ctx.admin)
+    r = api("get", f"{LIQ}?empleado_uuid={e3['uuid']}", ctx.admin)
+    chk("sus liquidaciones se borraron", not _json(r).get("results"), r.text[:150])
+    r = api("get", url_res + "vista-previa-eliminacion/", ctx.admin)
     chk(
-        "DELETE de una resolucion con transmisiones rechazado",
-        r.status_code in (400, 409),
-        f"{r.status_code} {r.text[:150]}",
+        "vista previa de la resolucion con transmisiones: 200 y no borra",
+        r.status_code == 200
+        and r.json()["total"] >= 1
+        and True
+        and api("get", url_res, ctx.admin).status_code == 200,
+        f"{r.status_code} {r.text[:200]}",
     )
 
     # Periodo de otro mes: anular, recrear el mismo mes y borrar el vacio
@@ -1300,8 +1299,8 @@ def run(ctx):
         chk("periodo ANULADO DELETE OPERADOR 403", r_op.status_code == 403, r_op.status_code)
         r_adm = api("delete", url_p2, ctx.admin)
         chk(
-            "periodo ANULADO DELETE ADMIN 204",
-            r_adm.status_code == 204,
+            "periodo ANULADO DELETE ADMIN 200",
+            r_adm.status_code == 200,
             f"{r_adm.status_code} {r_adm.text[:150]}",
         )
         chk("periodo anulado borrado: GET 404", api("get", url_p2, ctx.admin).status_code == 404)
@@ -1313,8 +1312,8 @@ def run(ctx):
             chk("periodo DELETE VISOR 403", r.status_code == 403, r.status_code)
             r = api("delete", url_p2b, ctx.admin)
             chk(
-                "periodo vacio DELETE 204",
-                r.status_code in (200, 204),
+                "periodo vacio DELETE 200",
+                r.status_code == 200,
                 f"{r.status_code} {r.text[:150]}",
             )
             chk("periodo borrado: GET 404", api("get", url_p2b, ctx.admin).status_code == 404)

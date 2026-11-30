@@ -1718,3 +1718,36 @@ class BitacoraFichaActivo(BaseModel):
 
     def __str__(self):
         return f"Ficha {self.ficha_id}: {self.motivo}"
+
+
+class ErrorIntegracion(BaseModel):
+    """
+    Por que no se contabilizo un documento en la ultima corrida del Modelo Pull (hallazgo H13-3 de la
+    auditoria). La fila se borra sola en la corrida en que el documento deja de fallar.
+    """
+
+    extractor = models.CharField(_("Extractor"), max_length=60)
+    documento_origen_app = models.CharField(_("App de origen"), max_length=50)
+    documento_origen_modelo = models.CharField(_("Modelo de origen"), max_length=100)
+    documento_origen_id = models.PositiveBigIntegerField(_("Id de origen"))
+    numero = models.CharField(_("Numero del documento"), max_length=120, blank=True)
+    motivo = models.TextField(_("Motivo"))
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Error de integracion")
+        verbose_name_plural = _("Errores de integracion")
+        ordering = ["extractor", "numero", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "extractor",
+                    "documento_origen_app",
+                    "documento_origen_modelo",
+                    "documento_origen_id",
+                ],
+                name="contab_error_integracion_documento_unico",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.extractor} {self.numero}: {self.motivo[:80]}"

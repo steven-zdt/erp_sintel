@@ -609,6 +609,9 @@ class TransmisionNominaDIAN(BaseModel):
         verbose_name = "Transmision Nomina DIAN"
         verbose_name_plural = "Transmisiones Nomina DIAN"
 
+    def __str__(self):
+        return f"{self.numero_documento} ({self.get_estado_dian_display()})"
+
 
 class PlantillaLiquidacion(BaseModel):
     """

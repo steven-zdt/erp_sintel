@@ -20,6 +20,7 @@ from apps.compras.services import (
 )
 from apps.compras.services.plantilla_parametros import ESQUEMA, ReglasCompra, parametros_defecto
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
@@ -40,7 +41,11 @@ logger = logging.getLogger(__name__)
 
 
 class OrdenCompraViewSet(
-    FechaEnEjercicioMixin, OrdenCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    OrdenCompraServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para la gestion de Ordenes de Compra.
@@ -188,17 +193,6 @@ class OrdenCompraViewSet(
 
             out_serializer = OrdenCompraDetailSerializer(result)
             return Response(out_serializer.data, status=status.HTTP_200_OK)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    def destroy(self, request, *args, **kwargs):
-        """Elimina un borrador: queda ANULADO y conserva su numero."""
-        try:
-            instance = self.get_object()
-            success, result, status_code = self.service_eliminar_orden_compra(instance.uuid)
-            if not success:
-                return Response(result, status=status_code)
-            return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
 
@@ -421,7 +415,10 @@ class OrdenCompraViewSet(
 
 
 class PlantillaOrdenCompraViewSet(
-    PlantillaOrdenCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    PlantillaOrdenCompraServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para la gestion de Plantillas de Orden de Compra.
@@ -566,7 +563,11 @@ class PlantillaOrdenCompraViewSet(
 
 
 class RecepcionCompraViewSet(
-    FechaEnEjercicioMixin, RecepcionCompraServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    RecepcionCompraServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para Recepcion de Compras (F21): OrdenCompra -> RecepcionCompra ->
@@ -580,7 +581,7 @@ class RecepcionCompraViewSet(
     queryset = RecepcionCompra.objects.none()
     serializer_class = RecepcionCompraDetailSerializer
     service_class = RecepcionCompraBusinessService
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     pagination_class = StandardResultsSetPagination
     parser_classes = [JSONParser, FormParser, MultiPartParser]

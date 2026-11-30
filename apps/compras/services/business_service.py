@@ -974,34 +974,6 @@ class OrdenCompraBusinessService:
 
     @staticmethod
     @transaction.atomic
-    def eliminar_orden_compra(orden_uuid: str) -> tuple[bool, Any, int]:
-        """«Eliminar» un borrador lo deja ANULADO con su numero: un consecutivo gastado siempre queda en
-        un registro (decision del usuario 2026-11-30). Libera su factura y sus requisiciones."""
-        try:
-            orden = OrdenCompra.objects.filter(uuid=orden_uuid).first()
-            if not orden:
-                return (
-                    False,
-                    {"error": "orden_no_encontrada", "message": "La orden de compra no existe."},
-                    404,
-                )
-
-            OrdenCompraCRUDService.preparar_anulacion_de_borrador(orden)
-            ok, resultado, codigo = OrdenCompraBusinessService.cambiar_estado_orden_compra(
-                orden_uuid, "ANULADA"
-            )
-            if not ok:
-                transaction.set_rollback(True)
-                return ok, resultado, codigo
-            return True, {"message": "Orden de compra anulada; conserva su número."}, 204
-        except ValidationError as e:
-            return False, e.detail, 400
-        except Exception as e:
-            logger.error(f"Error en eliminar_orden_compra: {e}", exc_info=True)
-            return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
-
-    @staticmethod
-    @transaction.atomic
     def crear_requisicion_y_orden_desde_factura_compra(factura, solicitante) -> OrdenCompra:
         """
         Reconciliacion masiva Facturas->Compras (espejo de

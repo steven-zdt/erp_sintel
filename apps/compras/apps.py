@@ -8,6 +8,10 @@ class ComprasConfig(AppConfig):
     verbose_name = "Compras"
 
     def ready(self) -> None:
+        from apps.compras import eliminacion
+
+        eliminacion.conectar()
+
         # Registro explicito (sin signals) de PurchaseDocumentHandler en el Document Intake Service.
         from apps.compras.document_intake import register
 

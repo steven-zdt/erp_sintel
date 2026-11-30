@@ -13,6 +13,7 @@ from apps.compras.requisiciones.services.business_service import (
 )
 from apps.compras.services.business_service import OrdenCompraBusinessService
 from apps.compras.tests.factories import datos_numeracion_requisicion
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.cotizaciones.models import Cotizacion
 from apps.empresa.models import Sede
 from apps.perfil.models import Perfil
@@ -199,8 +200,7 @@ class OrdenVariasRequisicionesTests(SintelTestCase):
         a = self._requisicion("1000")
         ok, orden, _ = self._orden([a], [(a, "10", "1000")])
         self.assertTrue(ok, orden)
-        ok, _, _ = OrdenCompraBusinessService.eliminar_orden_compra(str(orden.uuid))
-        self.assertTrue(ok)
+        eliminar_en_cascada(orden)
         a.refresh_from_db()
         self.assertEqual(a.estado, "APROBADA")
         self.assertEqual(a.items.first().cantidad_ordenada, Decimal("0"))

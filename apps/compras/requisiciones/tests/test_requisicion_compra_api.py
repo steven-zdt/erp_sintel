@@ -145,12 +145,9 @@ class RequisicionCompraApiTests(SintelTestCase):
         req_db = RequisicionCompra.objects.get(uuid=req_uuid)
         self.assertEqual(req_db.estado, "BORRADOR")  # el intento de PATCH fue ignorado, no aplicado
 
-        # DELETE positivo (BORRADOR sin dependencias): queda CANCELADA con su numero
-        numero = req_db.numero_documento
         resp = self.api_client.delete(f"/api/v1/compras/requisiciones/{req_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
-        req_db.refresh_from_db()
-        self.assertEqual((req_db.estado, req_db.numero_documento), ("CANCELADA", numero))
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(RequisicionCompra.objects.filter(uuid=req_uuid).exists())
 
     def test_requisicion_create_sin_items_es_rechazada(self):
         payload = self._payload_valido()
@@ -175,9 +172,10 @@ class RequisicionCompraApiTests(SintelTestCase):
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertEqual(resp.json()["estado"], "APROBADA")
 
-        # ya no se puede eliminar (no BORRADOR)
+        # aprobada tambien se elimina
         resp = self.api_client.delete(f"/api/v1/compras/requisiciones/{req_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(RequisicionCompra.objects.filter(uuid=req_uuid).exists())
 
     def test_rechazar_sin_motivo_via_api_es_422(self):
         req_uuid = self._crear_borrador()

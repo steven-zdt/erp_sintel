@@ -11,12 +11,12 @@ import logging
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
-from django.apps import apps as django_apps
 from django.db import transaction
 from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.core.eliminacion import guardar_copia
 from apps.core.formatting import formatear_cop
 from apps.empleados.models import (
     Contrato,
@@ -342,49 +342,6 @@ class EmpleadoBusinessService:
             "indemnizacion": indemnizacion_info,
             "liquidacion": liquidacion,
         }
-
-    @staticmethod
-    def eliminar_empleado_retirado(empleado: Empleado) -> dict:
-        """
-        Elimina un empleado RETIRADO y sus dependencias en cascada.
-        Condiciones de bloqueo: estado != RETIRADO, contrato activo, nomina activa,
-        tareas asignadas en proyectos.
-        """
-        if empleado.estado != "RETIRADO":
-            raise ValidationError(
-                f"Solo se pueden eliminar empleados con estado RETIRADO. "
-                f"Estado actual: {empleado.estado}."
-            )
-        if (
-            Contrato.objects.filter(empleado=empleado, estado="ACTIVO").exists()
-            or Contrato.objects.filter(empleado=empleado, activo=True).exists()
-        ):
-            raise ValidationError(
-                "No se puede eliminar el empleado porque tiene un contrato activo. "
-                "Finalice o cancele el contrato primero."
-            )
-        if Devengo.objects.filter(empleado=empleado, anulado=False).exists():
-            raise ValidationError(
-                "No se puede eliminar el empleado porque tiene nominas activas. "
-                "Anule las nominas antes de eliminar."
-            )
-
-        if LiquidacionPrestacion.objects.filter(empleado=empleado).exists():
-            raise ValidationError(
-                "No se puede eliminar el empleado porque tiene liquidaciones de prestaciones "
-                "registradas (soporte del retiro). Elimine las liquidaciones primero."
-            )
-
-        if (
-            django_apps.get_model("proyectos", "TareaCorta")
-            .objects.filter(empleado=empleado)
-            .exists()
-        ):
-            raise ValidationError(
-                "No se puede eliminar el empleado porque tiene tareas asignadas en proyectos. "
-                "Desvincule las tareas primero."
-            )
-        return EmpleadoCRUDService.eliminar_empleado(empleado)
 
     @staticmethod
     @transaction.atomic
@@ -1051,6 +1008,15 @@ class DevengoBusinessService:
                 }
             )
 
+        from apps.contabilidad.services.business_service import ContabilidadBusinessService
+
+        # Su asiento se va con ella, sin esperar a la depuracion (decision del usuario 2026-11-30).
+        motivo = "La nomina fue anulada."
+        asientos = ContabilidadBusinessService.eliminar_asientos_de_origen(
+            "empleados", "Devengo", devengo.pk, motivo
+        )
+        if asientos:
+            guardar_copia(f"asiento_nomina_{devengo.pk}", asientos, motivo)
         _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue anulado.")
         return DevengoCRUDService.anular_devengo(devengo)
 
@@ -1075,48 +1041,18 @@ class DevengoBusinessService:
                 {"transmision": "La DIAN acepto el documento: emita la nota de ajuste."}
             )
         from apps.contabilidad.services.business_service import ContabilidadBusinessService
-        from apps.empleados.services.eliminacion_definitiva import _guardar_copia
 
         asientos = ContabilidadBusinessService.eliminar_asientos_de_origen(
             "empleados", "Devengo", devengo.pk, motivo
         )
         if asientos:
-            _guardar_copia(f"asiento_nomina_{devengo.pk}", asientos, motivo, perfil)
+            guardar_copia(f"asiento_nomina_{devengo.pk}", asientos, motivo, perfil)
         quien = getattr(getattr(perfil, "user", None), "email", "") or "ADMIN"
         nota = f"Anulada ({devengo.estado_pago}) por {quien}: {motivo}"
         devengo.observaciones = f"{devengo.observaciones or ''} | {nota}".strip(" |")
         devengo.save(update_fields=["observaciones"])
         _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue anulado.")
         return DevengoCRUDService.anular_devengo(devengo)
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_devengo(devengo: Devengo) -> int:
-        """Elimina un devengo pendiente.
-
-        Una nomina aprobada/pagada, de un periodo ya aprobado/pagado/cerrado o con documento
-        electronico aceptado por la DIAN es evidencia contable: no se elimina, se anula.
-        """
-        if devengo.estado_pago != "PENDIENTE":
-            raise ValidationError(
-                {"estado_pago": "No se puede eliminar una nomina aprobada o pagada; anulela."}
-            )
-        if devengo.periodo_id and devengo.periodo.estado in {"APROBADO", "PAGADO", "CERRADO"}:
-            raise ValidationError(
-                {
-                    "periodo": f"No se puede eliminar una nomina de un periodo "
-                    f"{devengo.periodo.get_estado_display().lower()}; anulela."
-                }
-            )
-        from apps.empleados.models import TransmisionNominaDIAN
-
-        if TransmisionNominaDIAN.objects.filter(devengo=devengo, estado_dian="ACEPTADO").exists():
-            raise ValidationError(
-                {"transmision": "La DIAN ya acepto el documento electronico; anule la nomina."}
-            )
-
-        _cancelar_solicitudes_pendientes(devengo.uuid, "El devengo fue eliminado.")
-        return DevengoCRUDService.eliminar_devengo(devengo)
 
     # ── DEUDA-31: aprobacion/pago INDIVIDUAL por empleado ────────────────
     # (AUDITORIA_FLUJO_EMPLEADOS.md -- hasta ahora aprobar_periodo()/
@@ -1677,60 +1613,6 @@ class PeriodoNominaBusinessService:
             DevengoBusinessService.anular_devengo(devengo)
         _cancelar_solicitudes_pendientes(periodo.uuid, "El periodo fue anulado.")
         return PeriodoNominaCRUDService.actualizar_estado(periodo, "ANULADO")
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_periodo_inactivo(periodo: PeriodoNomina) -> None:
-        """Borra un periodo inactivo (ANULADO) con sus devengos, que la anulacion ya dejo anulados.
-
-        Solo el ADMIN llega aqui (viewset). Tambien se borra un periodo ABIERTO sin devengos (un
-        error de captura que aun no tiene nada). Un periodo que alguna vez fue evidencia no se
-        borra: si Contabilidad ya registro un asiento de alguno de sus devengos o la DIAN acepto su
-        documento electronico, el periodo queda como historial anulado.
-        """
-        vacio_abierto = periodo.estado == "ABIERTO" and not periodo.devengos.exists()
-        if periodo.estado != "ANULADO" and not vacio_abierto:
-            raise ValidationError(
-                {
-                    "estado": f'El periodo esta "{periodo.get_estado_display()}": solo se elimina un '
-                    "periodo inactivo (anulado) o uno abierto sin nominas. Anulelo primero si ya no "
-                    "se va a usar."
-                }
-            )
-        from apps.contabilidad.models import AsientoContable
-        from apps.empleados.models import TransmisionNominaDIAN
-
-        devengos = list(periodo.devengos.all())
-        ids = [d.id for d in devengos]
-        if any(not d.anulado for d in devengos):
-            raise ValidationError(
-                {"devengos": "El periodo tiene nominas sin anular: no se puede eliminar."}
-            )
-        if AsientoContable.objects.filter(
-            documento_origen_app="empleados",
-            documento_origen_modelo="Devengo",
-            documento_origen_id__in=ids,
-        ).exists():
-            raise ValidationError(
-                {
-                    "asiento": "Contabilidad ya registro un asiento de este periodo: "
-                    "queda como historial anulado."
-                }
-            )
-        if TransmisionNominaDIAN.objects.filter(
-            devengo_id__in=ids, estado_dian="ACEPTADO"
-        ).exists():
-            raise ValidationError(
-                {"transmision": "La DIAN acepto un documento electronico de este periodo."}
-            )
-
-        _cancelar_solicitudes_pendientes(periodo.uuid, "El periodo fue eliminado.")
-        for devengo in devengos:
-            DevengoCRUDService.eliminar_devengo(devengo)
-        logger.info(
-            "[PeriodoNomina] Eliminado periodo inactivo %s (%s devengos)", periodo.uuid, len(ids)
-        )
-        periodo.delete()
 
     @staticmethod
     @transaction.atomic

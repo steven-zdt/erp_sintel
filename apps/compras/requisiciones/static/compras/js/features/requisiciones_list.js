@@ -31,18 +31,10 @@
             }
         },
 
+        // Borra la requisicion; sus ordenes de compra se conservan.
         eliminar: async function(uuid) {
-            const confirmed = await w.UIManager?.confirm(
-                '¿Eliminar esta requisición en borrador? Queda Cancelada, conserva su número y se desvincula de su cotización.'
-            );
-            if (!confirmed) return;
-            try {
-                await w.Sintel.Compras.API.requisiciones.eliminar(uuid);
-                w.UIManager?.notifySuccess('Requisición eliminada: quedó Cancelada con su número');
-                this.refresh();
-            } catch (error) {
-                w.UIManager?.handleError?.(error) || w.UIManager?.notifyError?.(error?.data?.message || 'Error al eliminar.');
-            }
+            const url = w.Sintel.Compras.API.requisiciones.detail(uuid);
+            if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la requisición')) this.refresh();
         }
     };
 
@@ -173,15 +165,12 @@
 
     function renderAccionesReq(data, type, row) {
         var canEdit = row.estado === 'BORRADOR';
-        var canDelete = row.estado === 'BORRADOR';
         var editCls = canEdit ? 'btn-outline-secondary' : 'btn-light disabled';
-        var deleteCls = canDelete ? 'btn-outline-danger' : 'btn-light disabled';
         var editTitle = canEdit ? 'Editar' : 'Solo se edita en borrador';
-        var deleteTitle = canDelete ? 'Eliminar' : 'Solo se elimina un borrador';
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-view-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn ' + editCls + ' btn-edit-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
-            '<button type="button" class="btn ' + deleteCls + ' btn-delete-req" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-req solo-admin" data-uuid="' + escapeHtmlReq(row.uuid) + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -458,7 +447,6 @@
             }
             if (btnDel) {
                 e.preventDefault(); e.stopPropagation();
-                if (btnDel.classList.contains('disabled')) return;
                 var uuid3 = btnDel.getAttribute('data-uuid');
                 if (uuid3) RequisicionesList.eliminar(uuid3);
                 return;

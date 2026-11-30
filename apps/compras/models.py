@@ -524,7 +524,8 @@ class OrdenCompraRequisicion(BaseModel):
         ]
 
     def __str__(self):
-        return f"OC {self.orden_compra_id} <-> Requisicion {self.requisicion_id} (${self.monto_asignado})"
+        orden = self.orden_compra.numero_documento or f"OC-{self.orden_compra.consecutivo}"
+        return f"{orden} ↔ {self.requisicion.numero_documento} (${self.monto_asignado})"
 
 
 class RecepcionCompra(SedeAwareModel):
@@ -598,7 +599,8 @@ class RecepcionCompra(SedeAwareModel):
         ]
 
     def __str__(self):
-        return f"Recepcion #{self.pk} - OC {self.orden_compra_id} ({self.estado})"
+        orden = self.orden_compra.numero_documento or f"OC-{self.orden_compra.consecutivo}"
+        return f"Recepcion del {self.fecha} - {orden} ({self.get_estado_display()})"
 
 
 class RecepcionCompraItem(BaseModel):

@@ -99,15 +99,13 @@
         var btnRetiro = row.estado === 'ACTIVO'
             ? '<button type="button" class="btn btn-outline-warning btn-retirar-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Finalizar relación laboral" aria-label="Finalizar relación laboral"><i class="bi bi-box-arrow-right"></i></button>'
             : '';
-        // Purga protegida: solo el Admin y solo sobre inactivos (el backend lo exige igual).
-        var btnBorrar = (row.estado === 'RETIRADO' && esAdmin())
-            ? '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" data-doc="' + escapeHtmlEmpleado(row.numero_documento || '') + '" title="Borrar definitivamente (en espera de borrado)" aria-label="Borrar colaborador"><i class="bi bi-trash"></i></button>'
+        var btnBorrar = esAdmin()
+            ? '<button type="button" class="btn btn-outline-danger btn-eliminar-empleado solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" title="Eliminar con todo su historial" aria-label="Eliminar colaborador"><i class="bi bi-trash"></i></button>'
             : '';
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-ver-empleado" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Ver ficha" aria-label="Ver ficha"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn btn-outline-secondary btn-editar-empleado solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" title="Editar" aria-label="Editar colaborador"><i class="bi bi-pencil"></i></button>' +
             btnRetiro + btnBorrar +
-            (esAdmin() ? '<button type="button" class="btn btn-danger btn-eliminar-definitivo solo-admin" data-uuid="' + escapeHtmlEmpleado(row.uuid) + '" data-nombre="' + escapeHtmlEmpleado(nombre) + '" title="Eliminar definitivamente con todo su historial" aria-label="Eliminar definitivamente"><i class="bi bi-trash-fill"></i></button>' : '') +
             '</div>';
     }
 
@@ -229,80 +227,12 @@
         }
     }
 
-    /**
-     * Mostrar modal de confirmacion para eliminar.
-     */
-    function confirmarEliminar(uuid, nombre, doc) {
-        empleadoIdEliminar = uuid;
-
-        const modalBody = document.querySelector('#confirmarEliminarModal .modal-body');
-        if (modalBody) {
-            modalBody.innerHTML = `
-                <p class="mb-2">Esta a punto de eliminar permanentemente al empleado:</p>
-                <div class="alert alert-warning py-2 mb-3">
-                    <strong>${escapeHtmlEmpleado(nombre || 'Colaborador')}</strong>
-                    ${doc ? `<span class="text-muted ms-2">Doc: ${escapeHtmlEmpleado(doc)}</span>` : ''}
-                </div>
-                <p class="text-danger mb-1"><strong>Esta accion eliminara en cascada:</strong></p>
-                <ul class="text-danger small mb-3">
-                    <li>Todos sus contratos</li>
-                    <li>Todos sus registros de nomina</li>
-                </ul>
-                <p class="text-danger fw-bold mb-0">Esta accion no se puede deshacer.</p>
-            `;
-        }
-
-        const modalElement = document.getElementById('confirmarEliminarModal');
-        if (modalElement) {
-            const modal = new bootstrap.Modal(modalElement);
-            modal.show();
-        }
-    }
-
-    /**
-     * Ejecutar eliminacion del empleado usando window.http
-     */
-    async function ejecutarEliminar() {
-        if (!empleadoIdEliminar) return;
-
-        const url = window.Sintel.Empleados.API.empleados.detail(empleadoIdEliminar);
-
-        try {
-            const res = await window.Sintel.Core.Http.request('DELETE', url);
-            if (res.ok) {
-                const modalEl = document.getElementById('confirmarEliminarModal');
-                if (modalEl) {
-                    const modal = bootstrap.Modal.getInstance(modalEl);
-                    if (modal) modal.hide();
-                }
-
-                if (window.UIManager) {
-                    window.UIManager.notifySuccess('Empleado eliminado correctamente');
-                }
-
-                reload();
-                loadSummary('#panel-resumen-empleados');
-            } else {
-                let errorMsg = 'Error al eliminar empleado';
-                if (res.data) {
-                    const detail = res.data.error || res.data.detail;
-                    if (detail) {
-                        errorMsg = Array.isArray(detail) ? detail.join(', ') : (typeof detail === 'object' ? JSON.stringify(detail) : String(detail));
-                    } else if (typeof res.data === 'object') {
-                        errorMsg = JSON.stringify(res.data);
-                    } else if (typeof res.data === 'string') {
-                        errorMsg = res.data;
-                    }
-                }
-                throw new Error(errorMsg);
-            }
-        } catch (err) {
-            console.error('[EmpleadoList] Error eliminando:', err);
-            if (window.UIManager) {
-                window.UIManager.notifyError(err.message || 'Error al eliminar empleado');
-            }
-        } finally {
-            empleadoIdEliminar = null;
+    // Borra el colaborador con sus contratos, nóminas, liquidaciones y asientos (con vista previa).
+    async function eliminar(uuid, nombre) {
+        const url = window.Sintel.Empleados.API.empleados.detail(uuid);
+        if (await window.Sintel.Core.Eliminacion.confirmar(url, 'al colaborador ' + nombre)) {
+            reload();
+            loadSummary('#panel-resumen-empleados');
         }
     }
 
@@ -330,27 +260,6 @@
         }
     }
 
-    // Eliminacion definitiva (solo ADMIN): borra empleado, contratos, nominas y liquidaciones.
-    async function eliminarDefinitivo(uuid, nombre) {
-        const confirmacion = window.prompt('Se borrará a ' + nombre + ' con TODOS sus contratos, nóminas y liquidaciones. Queda una copia de respaldo y sus asientos también se eliminan. Escriba su número de documento para confirmar:');
-        if (confirmacion === null) return;
-        const motivo = window.prompt('Motivo (mínimo 15 caracteres):');
-        if (motivo === null) return;
-        try {
-            const res = await window.Sintel.Core.Http.request('POST', window.Sintel.Empleados.API.empleados.eliminarDefinitivo(uuid), { confirmacion: confirmacion.trim(), motivo: motivo.trim() });
-            if (res.ok) {
-                window.UIManager?.notifySuccess('Empleado y asientos eliminados.');
-                reload();
-                loadSummary('#panel-resumen-empleados');
-            } else {
-                window.UIManager?.handleError(res);
-            }
-        } catch (err) {
-            console.error('[EmpleadoList] Error en eliminacion definitiva:', err);
-            window.UIManager?.notifyError('Error al eliminar el empleado');
-        }
-    }
-
     // ── Acciones de fila (delegado sobre el panel persistente) ──────────────
 
     function attachTableListeners() {
@@ -361,13 +270,6 @@
             const btnEditar = ev.target.closest('.btn-editar-empleado');
             const btnRetirar = ev.target.closest('.btn-retirar-empleado');
             const btnEliminar = ev.target.closest('.btn-eliminar-empleado');
-            const btnDefinitivo = ev.target.closest('.btn-eliminar-definitivo');
-
-            if (btnDefinitivo) {
-                ev.preventDefault();
-                eliminarDefinitivo(btnDefinitivo.dataset.uuid, btnDefinitivo.dataset.nombre);
-                return;
-            }
 
             if (btnVer) {
                 ev.preventDefault();
@@ -394,7 +296,7 @@
                 ev.preventDefault();
                 const uuid = btnEliminar.dataset.uuid;
                 if (!uuid) return;
-                confirmarEliminar(uuid, btnEliminar.dataset.nombre || '', btnEliminar.dataset.doc || '');
+                eliminar(uuid, btnEliminar.dataset.nombre || '');
             }
         });
     }
@@ -413,12 +315,6 @@
                 }
             });
         }
-
-        const btnConfirmar = document.getElementById('btn-confirmar-eliminar');
-        if (btnConfirmar && !btnConfirmar.dataset.bound) {
-            btnConfirmar.dataset.bound = '1';
-            btnConfirmar.addEventListener('click', ejecutarEliminar);
-        }
     }
 
     if (d.readyState === 'loading') {
@@ -435,8 +331,7 @@
         editar,
         verDetalle,
         crear,
-        confirmarEliminar,
-        ejecutarEliminar
+        eliminar
     };
 
 })(window, document);

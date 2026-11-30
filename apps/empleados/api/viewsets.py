@@ -9,7 +9,6 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import IntegrityError
 from django.db.models import Count, OuterRef, Q, Subquery, Sum
-from django.db.models.deletion import ProtectedError
 from django.http import Http404, HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import OpenApiParameter, extend_schema, inline_serializer
@@ -23,6 +22,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import (
@@ -71,7 +71,6 @@ from apps.empleados.services.business_service import (
     PeriodoNominaBusinessService,
     aplicar_politica_de_aprobacion,
 )
-from apps.empleados.services.eliminacion_definitiva import EliminacionDefinitivaService
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
 from apps.empleados.services.liquidacion_service import LiquidacionService
@@ -92,7 +91,11 @@ DETALLE_EN_LOG = "Revise el registro del servidor para ver el detalle."
 
 
 class EmpleadoViewSet(
-    ServiceErrorMixin, EmpleadoImportMixin, EmpleadoServiceMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    ServiceErrorMixin,
+    EmpleadoImportMixin,
+    EmpleadoServiceMixin,
+    BaseModelViewSet,
 ):
     """
     WARNING: v2.62.4: ViewSet para Empleados migrado a BaseModelViewSet.
@@ -378,74 +381,6 @@ class EmpleadoViewSet(
         """
         serializer.instance = self.service_actualizar_empleado(serializer)
 
-    def destroy(self, request, *args, **kwargs):
-        """
-        Hard Delete solo para empleados RETIRADOS.
-        Elimina en cascada: devengos → contratos → empleado.
-        """
-        instance = self.get_object()
-
-        try:
-            resultado = self.service_eliminar_empleado_retirado(instance)
-            logger.info(
-                f"[EmpleadoViewSet] Empleado uuid={instance.uuid} eliminado. "
-                f"Contratos: {resultado['contratos_eliminados']}, "
-                f"Devengos: {resultado['devengos_eliminados']}"
-            )
-            return Response(
-                {
-                    "detail": "Empleado eliminado exitosamente.",
-                    "resumen": resultado,
-                },
-                status=status.HTTP_200_OK,
-            )
-
-        except (DjangoValidationError, DRFValidationError) as e:
-            msg = e.detail if hasattr(e, "detail") else str(e)
-            if isinstance(msg, list):
-                msg = " ".join(str(m) for m in msg)
-            logger.warning(f"[EmpleadoViewSet] Eliminacion rechazada uuid={instance.uuid}: {msg}")
-            return Response({"detail": msg}, status=status.HTTP_409_CONFLICT)
-
-        except ProtectedError:
-            logger.error(
-                f"[EmpleadoViewSet] ProtectedError al eliminar uuid={instance.uuid}", exc_info=True
-            )
-            return Response(
-                {
-                    "detail": "No se puede eliminar: el empleado tiene registros protegidos relacionados.",
-                    "error_type": "protected_relation",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-
-        except Exception as e:
-            logger.error(
-                f"[EmpleadoViewSet] Error inesperado al eliminar uuid={instance.uuid}: {e}",
-                exc_info=True,
-            )
-            return Response(
-                {"detail": f"Error al eliminar empleado: {e}"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-    @action(
-        detail=True,
-        methods=["post"],
-        url_path="eliminar-definitivo",
-        permission_classes=[IsAdminRole],
-    )
-    def eliminar_definitivo(self, request, uuid=None):
-        """Borra el empleado con todo su historial (solo ADMIN; copia previa; elimina sus asientos)."""
-        return Response(
-            EliminacionDefinitivaService.empleado(
-                self.get_object(),
-                request.data.get("confirmacion"),
-                request.data.get("motivo"),
-                PerfilCRUDService.perfil_de(request.user),
-            )
-        )
-
     @action(detail=False, methods=["get"], url_path="summary")
     def summary(self, request):
         summary = self.service_get_nomina_summary(request)
@@ -684,7 +619,9 @@ class EmpleadoViewSet(
         )
 
 
-class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet):
+class ContratoViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet
+):
     """
     WARNING: v2.62.4: ViewSet para Contratos migrado a BaseModelViewSet.
     v3.6.1: UUID lookup field (AGENTS.md 14) - hereda lookup_field="uuid" de BaseModelViewSet.
@@ -1216,7 +1153,9 @@ class ContratoViewSet(ServiceErrorMixin, ContratoServiceMixin, BaseModelViewSet)
             )
 
 
-class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
+class DevengoViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet
+):
     """
     WARNING: v2.62.4: ViewSet para Nomina migrado a BaseModelViewSet.
     v3.6.1: UUID lookup field (AGENTS.md 14) - hereda lookup_field="uuid" de BaseModelViewSet.
@@ -1489,33 +1428,6 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         kwargs["partial"] = True
         return self.update(request, *args, **kwargs)
 
-    def destroy(self, request, *args, **kwargs):
-        """
-        WARNING: v2.60: Eliminacion de nomina (Hard Delete).
-        Valida Zero Trust y registra en log de auditoria.
-        """
-        instance = self.get_object()
-
-        try:
-            devengo_id = self.service_eliminar_devengo(instance, request)
-
-            return Response(
-                {"detail": "Nomina eliminada correctamente", "id": devengo_id},
-                status=status.HTTP_200_OK,
-            )
-        except serializers.ValidationError as e:
-            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
-
-        except Exception as e:
-            logger.error(f"[DevengoViewSet] Error al eliminar nomina: {str(e)}", exc_info=True)
-            return Response(
-                {
-                    "error": "Ocurrio un error inesperado al eliminar la nomina.",
-                    "detail": DETALLE_EN_LOG,
-                },
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
     def perform_update(self, serializer):
         """
         WARNING: v2.60: Metodo para actualizar nomina existente (usado en logica de Upsert).
@@ -1536,22 +1448,6 @@ class DevengoViewSet(ServiceErrorMixin, DevengoServiceMixin, BaseModelViewSet):
         instance = self.get_object()
         devengo = self.service_anular_devengo(instance)
         return Response({"status": "Anulado correctamente", "id": devengo.id})
-
-    @action(
-        detail=True,
-        methods=["post"],
-        url_path="eliminar-definitivo",
-        permission_classes=[IsAdminRole],
-    )
-    def eliminar_definitivo(self, request, uuid=None):
-        """Borra la nomina en cualquier estado (solo ADMIN; copia previa; elimina su asiento)."""
-        return Response(
-            EliminacionDefinitivaService.nomina(
-                self.get_object(),
-                request.data.get("motivo"),
-                PerfilCRUDService.perfil_de(request.user),
-            )
-        )
 
     @action(
         detail=True,
@@ -2326,7 +2222,7 @@ _RESOLUCION_LIST_FIELDS = (
 )
 
 
-class ResolucionDIANViewSet(ServiceErrorMixin, BaseModelViewSet):
+class ResolucionDIANViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     ViewSet para configuracion de Resoluciones DIAN para nomina electronica.
     """
@@ -2440,7 +2336,7 @@ _LIQUIDACION_LIST_TRAVERSALS = (
 )
 
 
-class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
+class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     ViewSet para registro de Liquidaciones de Prestaciones Sociales.
     """
@@ -2485,13 +2381,6 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             )
         kwargs["partial"] = True
         return super().update(request, *args, **kwargs)
-
-    def perform_destroy(self, instance):
-        if instance.estado != "PROYECTADO":
-            raise DRFValidationError(
-                {"estado": f"No se puede eliminar una liquidacion en estado {instance.estado}."}
-            )
-        super().perform_destroy(instance)
 
     def create(self, request, *args, **kwargs):
         """
@@ -2969,7 +2858,7 @@ class LiquidacionPrestacionViewSet(ServiceErrorMixin, BaseModelViewSet):
         )
 
 
-class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
+class PeriodoNominaViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     ViewSet para PeriodoNomina (mision nomina 2026-08-21).
 
@@ -3074,6 +2963,9 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
     def render_offcanvas_crear(self, request):
         """GET /api/v1/empleados/periodos-nomina/render-offcanvas/crear/"""
         return Response({}, template_name="empleados/offcanvas_crear_periodo.html")
+
+    def objeto_a_eliminar(self):
+        return self._get_periodo_or_404()
 
     def _get_periodo_or_404(self):
         try:
@@ -3232,13 +3124,6 @@ class PeriodoNominaViewSet(ServiceErrorMixin, BaseModelViewSet):
         return Response(
             PeriodoNominaSerializer(periodo, context=self.get_serializer_context()).data
         )
-
-    def destroy(self, request, *args, **kwargs):
-        """DELETE: borra un periodo inactivo (ANULADO) y sus devengos anulados; solo ADMIN. Un
-        periodo en cualquier otro estado se anula primero."""
-        periodo = self._get_periodo_or_404()
-        PeriodoNominaBusinessService.eliminar_periodo_inactivo(periodo)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"])
     def bloquear(self, request, **kwargs):

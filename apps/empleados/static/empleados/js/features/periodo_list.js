@@ -87,29 +87,16 @@
     function renderAcciones(data, type, row) {
         var gestionar = '<button type="button" class="btn btn-primary btn-sm btn-gestionar-periodo text-nowrap" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Abrir el período para liquidar, aprobar y pagar"><i class="bi bi-arrow-right-circle me-1"></i>Gestionar</button>';
-        // Un período inactivo (anulado) lo borra el Admin; los demás se anulan primero.
-        if (row.estado !== 'ANULADO' || !esAdmin()) return gestionar;
+        // El Admin borra un período en cualquier estado, con sus nóminas y asientos.
+        if (!esAdmin()) return gestionar;
         return '<button type="button" class="btn btn-outline-danger btn-sm btn-eliminar-periodo me-1 solo-admin" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" data-mes="' + escapeHtml(row.periodo_mes || '') + '" ' +
-            'title="Borrar este período inactivo y sus nóminas anuladas" aria-label="Borrar período inactivo"><i class="bi bi-trash"></i></button>' + gestionar;
+            'title="Eliminar el período con sus nóminas" aria-label="Eliminar período"><i class="bi bi-trash"></i></button>' + gestionar;
     }
 
     async function eliminarPeriodo(uuid, mes) {
-        if (!(await w.UIManager?.confirm('¿Borrar el período ' + mes + '? Está anulado; se borrarán también sus nóminas anuladas. Esta acción no se puede deshacer.'))) return;
-        try {
-            var res = await w.Sintel.Core.Http.request('DELETE', w.Sintel.Empleados.API.periodos.detail(uuid));
-            if (res.ok) {
-                w.UIManager?.notifySuccess('Período borrado');
-                reload();
-                return;
-            }
-            var detalle = res.data && (res.data.detail || res.data.error || res.data);
-            var msg = detalle && typeof detalle === 'object' ? Object.values(detalle).flat().join(' ') : String(detalle || 'No se pudo borrar el período');
-            w.UIManager?.notifyError(msg);
-        } catch (err) {
-            console.error('[PeriodoList] Error borrando período:', err);
-            w.UIManager?.notifyError('Error de conexión al borrar el período');
-        }
+        var url = w.Sintel.Empleados.API.periodos.detail(uuid);
+        if (await w.Sintel.Core.Eliminacion.confirmar(url, 'el período ' + mes)) reload();
     }
 
     var COLUMNS = [

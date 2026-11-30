@@ -190,26 +190,11 @@
         }
     }
 
-    // feature 2026-10-09: eliminar una nomina DEFINITIVAMENTE (hard delete,
-    // no "anular") -- pedido explicito del usuario. DevengoViewSet.destroy()
-    // ya existia y ya eliminaba en duro sin restriccion de estado; mismo
-    // patron ya probado en liquidacion_list.js/eliminarLiquidacion.
+    // Borra la nómina en cualquier estado, con su asiento (con vista previa).
     async function eliminarDevengo(uuid) {
         if (!uuid) return;
-        const motivo = w.prompt('Eliminar esta nómina de forma DEFINITIVA, en cualquier estado. Queda una copia de respaldo y, si tiene asiento, también se elimina. Escriba el motivo (mínimo 15 caracteres):');
-        if (motivo === null) return;
-        try {
-            const resp = await w.Sintel.Core.Http.request('POST', w.Sintel.Empleados.API.devengos.eliminarDefinitivo(uuid), { motivo: motivo.trim() });
-            if (resp.ok) {
-                w.UIManager?.notifySuccess('Nómina eliminada correctamente');
-                reload();
-            } else {
-                w.UIManager?.handleError(resp);
-            }
-        } catch (err) {
-            console.error('[NominaList] Error eliminando:', err);
-            w.UIManager?.notifyError('Error al eliminar la nómina');
-        }
+        const url = w.Sintel.Empleados.API.devengos.detail(uuid);
+        if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la nómina')) reload();
     }
 
     // feature 2026-09-10: "Ver" detalle de una nomina (solo lectura) --

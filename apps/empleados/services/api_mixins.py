@@ -54,10 +54,6 @@ class EmpleadoServiceMixin(BaseServiceMixin):
             serializer.instance, serializer.validated_data
         )
 
-    def service_eliminar_empleado_retirado(self, empleado):
-        """Elimina empleado retirado usando business service."""
-        return self.business_service_class.eliminar_empleado_retirado(empleado)
-
     def service_get_nomina_summary(self, request):
         """Obtiene resumen de nomina usando selector."""
         return self.summary_selector_class.get_summary()
@@ -152,10 +148,6 @@ class DevengoServiceMixin(BaseServiceMixin):
     def service_anular_devengo(self, devengo):
         """Anula un devengo."""
         return self.business_service_class.anular_devengo(devengo)
-
-    def service_eliminar_devengo(self, devengo, *args, **kwargs):
-        """Elimina un devengo."""
-        return self.business_service_class.eliminar_devengo(devengo)
 
     def service_enviar_revision_individual(self, devengo):
         """DEUDA-31: crea (idempotente) la SolicitudAprobacion individual

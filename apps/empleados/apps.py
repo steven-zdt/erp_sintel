@@ -6,3 +6,8 @@ class EmpleadosConfig(AppConfig):
     name = "apps.empleados"
     label = "empleados"
     verbose_name = "Empleados"
+
+    def ready(self) -> None:
+        from apps.empleados import eliminacion
+
+        eliminacion.conectar()

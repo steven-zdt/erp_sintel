@@ -6,10 +6,9 @@ encontradas con scripts/smokes/empleados_flujo.py (heredadas del CRM):
 - Un contrato INACTIVO solo admite cambiar su estado.
 - Un PATCH parcial de nomina conserva otros devengos, descuentos y horas extras.
 - Anular dos veces una nomina responde 4xx (antes 500).
-- Una nomina aprobada/pagada o de un periodo aprobado/pagado/cerrado no se elimina.
+- Eliminar borra en cualquier estado, con lo suyo (decision del usuario 2026-11-30).
 - Editar y borrar periodos es solo de ADMIN; un periodo cerrado solo admite observaciones.
 - Un empleado retirado no reescribe fecha ni motivo de retiro.
-- Un empleado con liquidaciones no se elimina (mensaje explicito).
 - La cuota de prestamo de una nomina baja el saldo del contrato; editarla ajusta la diferencia y
   eliminarla o anularla la devuelve. Una cuota mayor que el saldo disponible no se guarda.
 - Pagar la liquidacion definitiva salda el prestamo que descuenta; si el prestamo cambio, no se paga.
@@ -27,7 +26,6 @@ from apps.empleados.models import (
     PeriodoNomina,
     ResolucionDIAN,
 )
-from apps.empleados.services.eliminacion_definitiva import EliminacionDefinitivaService
 
 BASE = "/api/v1/empleados/"
 CONTRATOS = BASE + "contratos/"
@@ -202,18 +200,21 @@ class TestNomina:
 
         assert 400 <= resp.status_code < 500, resp.content
 
-    def test_nomina_pagada_no_se_elimina(self, api_admin, empresa, resolucion):
+    def test_nomina_pagada_se_elimina(self, api_admin, empresa, resolucion):
         emp, con = self._preparar(api_admin)
         dev = _nomina(api_admin, emp["id"], con["id"])
         Devengo.objects.filter(uuid=dev["uuid"]).update(estado_pago="PAGADO")
 
         resp = api_admin.delete(f"{DEVENGOS}{dev['uuid']}/")
 
-        assert resp.status_code == 400, resp.content
-        assert Devengo.objects.filter(uuid=dev["uuid"]).exists()
+        assert resp.status_code == 200, resp.content
+        assert any("pagadas" in aviso for aviso in resp.json()["avisos"])
+        assert not Devengo.objects.filter(uuid=dev["uuid"]).exists()
 
     @pytest.mark.parametrize("estado", ["APROBADO", "PAGADO", "CERRADO"])
-    def test_nomina_de_periodo_cerrado_no_se_elimina(self, api_admin, empresa, resolucion, estado):
+    def test_nomina_de_periodo_cerrado_tambien_se_elimina(
+        self, api_admin, empresa, resolucion, estado
+    ):
         emp, con = self._preparar(api_admin)
         dev = _nomina(api_admin, emp["id"], con["id"])
         periodo = PeriodoNomina.objects.create(
@@ -227,8 +228,9 @@ class TestNomina:
 
         resp = api_admin.delete(f"{DEVENGOS}{dev['uuid']}/")
 
-        assert resp.status_code == 400, resp.content
-        assert Devengo.objects.filter(uuid=dev["uuid"]).exists()
+        assert resp.status_code == 200, resp.content
+        assert not Devengo.objects.filter(uuid=dev["uuid"]).exists()
+        assert PeriodoNomina.objects.filter(pk=periodo.pk).exists()
 
     def test_nomina_pendiente_se_elimina(self, api_admin, empresa, resolucion):
         emp, con = self._preparar(api_admin)
@@ -294,47 +296,6 @@ class TestRetiroYEliminacion:
         # editar otros datos de un retirado, o repetir los mismos datos de retiro, sigue permitido
         assert api_admin.patch(url, {"telefono": "3000000000"}, format="json").status_code == 200
         assert api_admin.patch(url, retiro, format="json").status_code == 200
-
-    def test_empleado_con_liquidaciones_no_se_elimina(self, api_admin, empresa):
-        empleado = Empleado.objects.create(
-            tipo_documento="CC",
-            numero_documento="2002",
-            primer_nombre="Luis",
-            primer_apellido="Retirado",
-            email="luis@example.com",
-            eps="EPS001",
-            afp="AFP001",
-            arl="ARL001",
-            fecha_ingreso="2026-01-01",
-            estado="RETIRADO",
-            fecha_retiro="2026-03-01",
-            motivo_retiro="RENUNCIA",
-        )
-        contrato = Contrato.objects.create(
-            empleado=empleado,
-            tipo="INDEF",
-            fecha_inicio="2026-01-01",
-            fecha_fin="2026-03-01",
-            salario_mensual=Decimal("1500000"),
-            cargo="Analista",
-            estado="INACTIVO",
-            activo=False,
-        )
-        LiquidacionPrestacion.objects.create(
-            empleado=empleado,
-            contrato=contrato,
-            tipo_liquidacion="LIQUIDACION_DEFINITIVA",
-            fecha_corte="2026-03-01",
-            dias_base_calculo=60,
-            base_salarial=Decimal("1500000"),
-            valor_total=Decimal("500000"),
-        )
-
-        resp = api_admin.delete(f"{BASE}{empleado.uuid}/")
-
-        assert resp.status_code == 409, resp.content
-        assert "liquidaciones" in resp.json()["detail"]
-        assert Empleado.objects.filter(pk=empleado.pk).exists()
 
 
 @pytest.mark.django_db
@@ -432,15 +393,6 @@ class TestPrestamoDelContrato:
         assert api_admin.delete(f"{DEVENGOS}{nomina['uuid']}/").status_code in (200, 204)
 
         assert self._saldo(con) == Decimal("60000")
-
-    def test_la_eliminacion_definitiva_tambien_devuelve(self, api_admin, empresa, resolucion):
-        _, con, nomina = self._preparar(api_admin, "1104")
-
-        EliminacionDefinitivaService.nomina(
-            Devengo.objects.get(uuid=nomina["uuid"]), "Prueba de eliminacion definitiva"
-        )
-
-        assert self._saldo(con) == Decimal("100000")
 
     def test_la_vista_previa_de_una_edicion_cuenta_la_cuota_ya_restada(
         self, api_admin, empresa, resolucion

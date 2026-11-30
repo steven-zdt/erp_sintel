@@ -143,20 +143,8 @@
     }
 
     async function _eliminar(uuid) {
-        try {
-            // T-9: delega a la SSoT de endpoints (empleados.api.js).
-            const res = await w.Sintel.Core.Http.request('DELETE', w.Sintel.Empleados.API.resoluciones.detail(uuid));
-            if (res.ok) {
-                w.UIManager?.notifySuccess('Resolución eliminada correctamente');
-                reload();
-            } else {
-                const msg = res.data?.detail || 'Error al eliminar la resolución';
-                w.UIManager?.notifyError(msg);
-            }
-        } catch (err) {
-            console.error(`${MOD} Error al eliminar:`, err);
-            w.UIManager?.notifyError('Error de conexión al eliminar la resolución');
-        }
+        const url = w.Sintel.Empleados.API.resoluciones.detail(uuid);
+        if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la resolución DIAN')) reload();
     }
 
     function attachTableListeners() {
@@ -173,7 +161,6 @@
             ev.preventDefault();
             const uuid = btn.dataset.uuid;
             if (!uuid) return;
-            if (!(await w.UIManager?.confirm('¿Eliminar esta resolución DIAN? Esta acción no se puede deshacer.'))) return;
             _eliminar(uuid);
         });
     }

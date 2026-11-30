@@ -65,7 +65,6 @@
             get: (uuid) => _fetch('GET', `${REQUISICIONES_ROOT}${uuid}/`),
             create: (data) => _fetch('POST', REQUISICIONES_ROOT, data),
             update: (uuid, data) => _fetch('PATCH', `${REQUISICIONES_ROOT}${uuid}/`, data),
-            eliminar: (uuid) => _fetch('DELETE', `${REQUISICIONES_ROOT}${uuid}/`),
             enviarAprobacion: (uuid) => _fetch('POST', `${REQUISICIONES_ROOT}${uuid}/enviar-aprobacion/`),
             aprobar: (uuid, comentario) => _fetch('POST', `${REQUISICIONES_ROOT}${uuid}/aprobar/`, { comentario: comentario || '' }),
             rechazar: (uuid, motivo) => _fetch('POST', `${REQUISICIONES_ROOT}${uuid}/rechazar/`, { motivo: motivo }),
@@ -102,10 +101,6 @@
          */
         cambiarEstado: function(uuid, estado) {
             return _fetch('POST', this.compras.cambiarEstado(uuid), { estado: estado });
-        },
-
-        eliminar: function(uuid) {
-            return _fetch('DELETE', this.compras.detail(uuid));
         },
 
         // FACTURAS-VENTAS-COMPRAS-01: asociacion MANUAL de una Factura ya

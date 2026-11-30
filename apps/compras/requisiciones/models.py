@@ -519,7 +519,9 @@ class RequisicionCotizacion(BaseModel):
         ]
 
     def __str__(self):
-        return f"{self.requisicion_id} <-> Cotizacion {self.cotizacion_id}"
+        return (
+            f"{self.requisicion.numero_documento} ↔ cotización {self.cotizacion.numero_cotizacion}"
+        )
 
 
 class RequisicionFactura(BaseModel):
@@ -559,7 +561,7 @@ class RequisicionFactura(BaseModel):
         ]
 
     def __str__(self):
-        return f"{self.requisicion_id} <-> Factura {self.factura_id}"
+        return f"{self.requisicion.numero_documento} ↔ factura {self.factura.numero}"
 
 
 class RequisicionHistorialEstado(BaseModel):
@@ -594,4 +596,4 @@ class RequisicionHistorialEstado(BaseModel):
         ]
 
     def __str__(self):
-        return f"{self.requisicion_id}: {self.estado_anterior} -> {self.estado_nuevo}"
+        return f"{self.requisicion.numero_documento}: {self.estado_anterior} -> {self.estado_nuevo}"
