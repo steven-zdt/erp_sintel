@@ -24,7 +24,7 @@ from ..dtos import (
     TipoTransaccion,
     TransaccionEconomica,
 )
-from .base import AbstractExtractor, DocumentoEnriquecido
+from .base import AbstractExtractor, DocumentoEnriquecido, ParaRevision
 
 APP = "empleados"
 
@@ -109,7 +109,19 @@ class ExtractorLiquidaciones(AbstractExtractor):
     )
 
     def extraer_pendientes(self) -> list[TransaccionEconomica]:
-        dtos = []
+        return [
+            self._mapear(liq, lineas) for liq, lineas, motivo in self._clasificar() if not motivo
+        ]
+
+    def revision_manual(self) -> list[ParaRevision]:
+        return [
+            ParaRevision(f"LIQ-{liq.id} {liq.empleado.nombre_completo}", liq.fecha_corte, motivo)
+            for liq, _lineas, motivo in self._clasificar()
+            if motivo
+        ]
+
+    def _clasificar(self):
+        """(liquidacion, lineas, motivo) de las pagadas sin asiento; con motivo no se contabiliza sola."""
         pendientes = (
             LiquidacionPrestacion.objects.filter(estado="PAGADO")
             .exclude(id__in=_hechos("LiquidacionPrestacion"))
@@ -124,6 +136,7 @@ class ExtractorLiquidaciones(AbstractExtractor):
             ]
             total = sum((li.monto for li in lineas), Decimal("0"))
             if total <= 0:
+                yield liq, [], "no trae prima, cesantias ni vacaciones"
                 continue
             prestamo = liq.otras_deducciones or Decimal("0")
             otros = (
@@ -134,7 +147,12 @@ class ExtractorLiquidaciones(AbstractExtractor):
                 liq.deduccion_pension,
             )
             if abs(total - prestamo - liq.valor_total) > Decimal("1") or (prestamo and any(otros)):
-                continue  # trae otros conceptos (salario, indemnizacion, descuentos): revision manual
+                yield (
+                    liq,
+                    [],
+                    "trae salario, horas extras, indemnizacion o descuentos sin cuenta definida",
+                )
+                continue
             recuperado = min(prestamo, total)
             lineas.extend(
                 LineaTransaccion(concepto=concepto, monto=valor, lado="HABER")
@@ -144,23 +162,24 @@ class ExtractorLiquidaciones(AbstractExtractor):
                 )
                 if valor > 0
             )
-            e = liq.empleado
-            dtos.append(
-                TransaccionEconomica(
-                    tipo=TipoTransaccion.PAGO_LIQUIDACION,
-                    fecha=liq.fecha_corte,
-                    descripcion=f"{liq.get_tipo_liquidacion_display()} {e.nombre_completo}",
-                    tercero=_tercero(e),
-                    lineas=lineas,
-                    documento_origen=DocumentoOrigen(
-                        app_label=APP,
-                        modelo="LiquidacionPrestacion",
-                        id=liq.id,
-                        numero=f"LIQ-{liq.id}",
-                    ),
-                )
-            )
-        return dtos
+            yield liq, lineas, ""
+
+    @staticmethod
+    def _mapear(liq, lineas) -> TransaccionEconomica:
+        e = liq.empleado
+        return TransaccionEconomica(
+            tipo=TipoTransaccion.PAGO_LIQUIDACION,
+            fecha=liq.fecha_corte,
+            descripcion=f"{liq.get_tipo_liquidacion_display()} {e.nombre_completo}",
+            tercero=_tercero(e),
+            lineas=lineas,
+            documento_origen=DocumentoOrigen(
+                app_label=APP,
+                modelo="LiquidacionPrestacion",
+                id=liq.id,
+                numero=f"LIQ-{liq.id}",
+            ),
+        )
 
     def get_documentos_enriquecidos(
         self, fecha_inicio: date, fecha_fin: date

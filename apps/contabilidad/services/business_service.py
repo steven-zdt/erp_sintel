@@ -405,6 +405,35 @@ class ContabilidadBusinessService:
             self._actualizar_cierres(self._borrar_asientos([asiento], MOTIVO_ELIMINADO))
         return {"status": "deleted"}
 
+    @staticmethod
+    def tiene_asiento_de_origen(app: str, modelo: str, pk: int) -> bool:
+        return AsientoContable.objects.filter(
+            documento_origen_app=app,
+            documento_origen_modelo=modelo,
+            documento_origen_id=pk,
+            documento_origen_reversado=False,
+        ).exists()
+
+    @transaction.atomic
+    def recrear_asiento_de_origen(
+        self, app: str, modelo: str, pk: int, usuario: Any = None
+    ) -> dict[str, Any] | None:
+        """Cascada cuando un documento ya contabilizado cambia: genera de nuevo su asiento (None si no
+        tiene). Si no se puede generar lanza y no se borra nada."""
+        asiento_id = (
+            AsientoContable.objects.filter(
+                documento_origen_app=app,
+                documento_origen_modelo=modelo,
+                documento_origen_id=pk,
+                documento_origen_reversado=False,
+            )
+            .values_list("id", flat=True)
+            .first()
+        )
+        if asiento_id is None:
+            return None
+        return self.recrear_asiento(asiento_id, usuario=usuario)
+
     @transaction.atomic
     def recrear_asiento(self, asiento_id: int, usuario: Any = None) -> dict[str, Any]:
         """

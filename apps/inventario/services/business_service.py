@@ -345,13 +345,17 @@ class KardexService:
         nuevo_costo: Decimal = None,
         nuevo_origen: str = None,
         nuevas_observaciones: str = None,
+        usuario=None,
     ) -> MovimientoInventario:
         """
         Actualiza un movimiento de Producto y recalcula stock atomicamente.
         select_for_update() en recalcular_stock_producto previene carreras concurrentes.
         Solo actua sobre MovimientoInventario con producto_id (no Activos).
+        Si ya esta contabilizado y cambia la cantidad, el tipo o el costo, Contabilidad genera de
+        nuevo su asiento (H13-8); si no puede, el cambio se deshace. `usuario` es el Perfil autor.
         """
         recalcular = False
+        antes = (movimiento.cantidad, movimiento.tipo, movimiento.costo_unitario)
 
         KardexService._exigir_movimiento_manual(movimiento)
         if nuevo_tipo is not None and nuevo_tipo != movimiento.tipo:
@@ -416,6 +420,14 @@ class KardexService:
 
         if recalcular and movimiento.producto_id:
             KardexService._recalcular_sin_negativos(movimiento.producto_id)
+
+        despues = (movimiento.cantidad, movimiento.tipo, movimiento.costo_unitario)
+        if movimiento.producto_id and despues != antes:
+            from apps.contabilidad.services.business_service import ContabilidadBusinessService
+
+            ContabilidadBusinessService().recrear_asiento_de_origen(
+                "inventario", "MovimientoInventario", movimiento.pk, usuario=usuario
+            )
 
         return movimiento
 

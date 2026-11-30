@@ -13,7 +13,9 @@ from rest_framework.response import Response
 
 from apps.bancos.api.guardia_pago_proveedor import (
     TIPOS_QUE_PAGAN_PROVEEDOR,
+    conciliacion_mueve_pago_a_proveedor,
     respuesta_si_no_es_admin,
+    respuesta_si_quita_prestamo_contabilizado,
 )
 from apps.bancos.api.serializers import (
     AnalizarExtractoInputSerializer,
@@ -565,6 +567,10 @@ class TransaccionBancariaViewSet(
                 transaccion, data=request.data, partial=True
             )
             serializer.is_valid(raise_exception=True)
+            if conciliacion_mueve_pago_a_proveedor(transaccion, serializer.validated_data):
+                denegado = respuesta_si_no_es_admin(request)
+                if denegado:
+                    return denegado
             transaccion = self.service_conciliar_transaccion(transaccion, serializer.validated_data)
             return Response(
                 TransaccionBancariaDetailSerializer(transaccion).data, status=status.HTTP_200_OK
@@ -961,6 +967,11 @@ class MovimientoBancarioAplicacionViewSet(
             instance = self.get_object()
             serializer = self.get_serializer(instance, data=request.data, partial=True)
             serializer.is_valid(raise_exception=True)
+            tipos = (instance.tipo_referencia, serializer.validated_data.get("tipo_referencia"))
+            if any(tipo in TIPOS_QUE_PAGAN_PROVEEDOR for tipo in tipos):
+                denegado = respuesta_si_no_es_admin(request)
+                if denegado:
+                    return denegado
             aplicacion = self.service_editar_aplicacion(instance, serializer.validated_data)
             return Response(self.get_serializer(aplicacion).data, status=status.HTTP_200_OK)
         except Exception as e:
@@ -969,6 +980,13 @@ class MovimientoBancarioAplicacionViewSet(
     def destroy(self, request, *args, **kwargs):
         try:
             instance = self.get_object()
+            denegado = (
+                respuesta_si_no_es_admin(request)
+                if instance.tipo_referencia in TIPOS_QUE_PAGAN_PROVEEDOR
+                else None
+            ) or respuesta_si_quita_prestamo_contabilizado(request, instance)
+            if denegado:
+                return denegado
             self.service_eliminar_aplicacion(instance)
             return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:

@@ -4,6 +4,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
+from django.utils import timezone
 
 from apps.approvals.models import SolicitudAprobacion
 from apps.approvals.services.business_service import ApprovalBusinessService
@@ -202,3 +203,83 @@ def test_operador_no_aplica_un_debito_a_factura_de_compra_desde_bancos(api_opera
     r = api_operador.post(f"{base}/asignar-pago/", asignar, format="json")
     assert r.status_code == 403 and r.json()["error"] == "pago_proveedor_requiere_admin"
     assert not PagoProveedor.objects.filter(cuenta_pagar=c).exists()
+
+
+def _debito(valor="-400000"):
+    from apps.bancos.models import CuentaBancaria, ExtractoBancario, TransaccionBancaria
+
+    cuenta = CuentaBancaria.objects.create(
+        nombre="Guardia", banco="DAVIVIENDA", tipo="AHORROS", numero="GP-0002"
+    )
+    extracto = ExtractoBancario.objects.create(
+        cuenta=cuenta,
+        mes=timezone.localdate().month,
+        anio=timezone.localdate().year,
+        saldo_inicial=0,
+        saldo_final=0,
+    )
+    return TransaccionBancaria.objects.create(
+        extracto=extracto,
+        fecha=timezone.localdate(),
+        descripcion="TRANSFERENCIA VIRTUAL",
+        valor=Decimal(valor),
+        saldo=Decimal("0"),
+    )
+
+
+def test_operador_no_edita_ni_quita_la_aplicacion_a_una_compra(api_operador, api_admin):
+    """H13-6: cambiar o quitar el pago ya aplicado tambien es de ADMIN."""
+    c = _cuenta(_proveedor())
+    tx = _debito("-900000")
+    r = api_admin.post(
+        f"/api/v1/bancos/transacciones/{tx.uuid}/aplicaciones/",
+        {
+            "tipo_referencia": "FACTURA_COMPRA",
+            "referencia_uuid": str(c.factura_uuid),
+            "monto_aplicado": "400000.00",
+        },
+        format="json",
+    )
+    assert r.status_code == 201, r.content
+    url = f"/api/v1/bancos/aplicaciones/{r.json()['uuid']}/"
+    for cambio in (
+        {"monto_aplicado": "900000.00"},
+        {"monto_aplicado": "100000.00"},
+        {"tipo_referencia": "OTRO"},
+    ):
+        r = api_operador.patch(url, cambio, format="json")
+        assert r.status_code == 403 and r.json()["error"] == "pago_proveedor_requiere_admin", cambio
+    r = api_operador.delete(url)
+    assert r.status_code == 403 and r.json()["error"] == "pago_proveedor_requiere_admin"
+    c.refresh_from_db()
+    assert c.valor_pagado == Decimal("400000.00")
+
+    assert api_admin.patch(url, {"monto_aplicado": "500000.00"}, format="json").status_code == 200
+    assert api_admin.delete(url).status_code == 204
+    c.refresh_from_db()
+    assert c.valor_pagado == 0
+
+
+def test_operador_no_paga_ni_reversa_una_compra_conciliando(api_operador, api_admin):
+    """H13-6: conciliar el debito contra la factura de compra tambien la paga (y des-conciliar la reversa)."""
+    c = _cuenta(_proveedor())
+    tx = _debito()
+    url = f"/api/v1/bancos/transacciones/{tx.uuid}/conciliar/"
+    cuerpo = {"factura_uuid": str(c.factura_uuid)}
+    r = api_operador.patch(url, cuerpo, format="json")
+    assert r.status_code == 403 and r.json()["error"] == "pago_proveedor_requiere_admin"
+    c.refresh_from_db()
+    tx.refresh_from_db()
+    assert c.valor_pagado == 0 and not tx.conciliado and tx.factura_uuid is None
+
+    assert api_admin.patch(url, cuerpo, format="json").status_code == 200
+    c.refresh_from_db()
+    assert c.valor_pagado == Decimal("400000.00")
+    # Las notas no mueven el pago: el OPERADOR las edita
+    r = api_operador.patch(url, {"notas_conciliacion": "revisado"}, format="json")
+    assert r.status_code == 200, r.content
+    for cambio in ({"conciliado": False}, {"factura_uuid": None}):
+        r = api_operador.patch(url, cambio, format="json")
+        assert r.status_code == 403, (cambio, r.content)
+    c.refresh_from_db()
+    assert c.valor_pagado == Decimal("400000.00")

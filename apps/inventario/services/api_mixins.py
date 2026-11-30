@@ -279,7 +279,13 @@ class MovimientoServiceMixin:
             nuevo_costo=validated_data.get("costo_unitario"),
             nuevo_origen=validated_data.get("origen_referencia"),
             nuevas_observaciones=validated_data.get("observaciones"),
+            usuario=self._perfil_del_request(),
         )
+
+    def _perfil_del_request(self):
+        from apps.perfil.services.crud_service import PerfilCRUDService
+
+        return PerfilCRUDService.perfil_de(getattr(self.request, "user", None))
 
     def service_movimiento_perform_destroy(self, instance):
         """Elimina movimiento delegando recalculo atomico a KardexService."""

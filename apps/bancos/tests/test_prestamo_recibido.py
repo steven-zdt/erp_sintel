@@ -155,3 +155,35 @@ class PrestamoRecibidoTests(SintelTestCase):
         assert fila["proveedor_nombre"] == "Socio de Prueba"
         assert fila["fecha_emision"][:10] == self.hoy.isoformat()
         assert fila["puede_eliminar"] is False
+
+    def test_solo_un_admin_quita_un_prestamo_contabilizado(self):
+        """H13-7: quitarlo borra su asiento; sin contabilizar tambien lo quita un OPERADOR."""
+        operador = APIClient()
+        operador.force_authenticate(
+            get_user_model().objects.create_user(
+                email="op@t.co", username="operadorp", password="x", rol="OPERADOR"
+            )
+        )
+        sin_asiento = PrestamoRecibidoService.registrar(self.tx("300000"), self.socio)
+        r = operador.delete(f"/api/v1/bancos/aplicaciones/{sin_asiento.uuid}/")
+        assert r.status_code == 204, r.content
+
+        apl = PrestamoRecibidoService.registrar(self.tx("700000"), self.socio)
+        assert not ExtractorPrestamosRecibidos().contabilizar_pendientes()["errores"]
+        url = f"/api/v1/bancos/aplicaciones/{apl.uuid}/"
+        r = operador.delete(url)
+        assert r.status_code == 403, r.content
+        assert r.json()["error"] == "prestamo_contabilizado_requiere_admin"
+        assert CuentasPagar.objects.filter(uuid=apl.referencia_uuid).exists()
+        assert MovimientoBancarioAplicacion.objects.filter(pk=apl.pk).exists()
+        assert self.api_client.delete(url).status_code == 204
+
+    def test_un_prestamo_sin_su_deuda_queda_para_revision(self):
+        apl = PrestamoRecibidoService.registrar(self.tx("700000"), self.socio)
+        assert ExtractorPrestamosRecibidos().revision_manual() == []
+        CuentasPagar.objects.filter(uuid=apl.referencia_uuid).delete()
+
+        (caso,) = ExtractorPrestamosRecibidos().revision_manual()
+
+        assert (caso.fecha, caso.documento) == (self.hoy, "Prestamo recibido 700,000.00")
+        assert ExtractorPrestamosRecibidos().extraer_pendientes() == []

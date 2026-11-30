@@ -35,6 +35,15 @@ class MovimientoResumen:
 
 
 @dataclass
+class ParaRevision:
+    """Documento que el extractor no contabiliza solo: queda para revision manual."""
+
+    documento: str
+    fecha: date
+    motivo: str
+
+
+@dataclass
 class DocumentoEnriquecido:
     """DTO que representa un documento en cualquier estado del ciclo contable."""
 
@@ -170,6 +179,11 @@ class AbstractExtractor(ABC):
         Según normativa colombiana: base para el Libro Diario.
         """
         raise NotImplementedError
+
+    def revision_manual(self) -> list[ParaRevision]:
+        """Documentos sin asiento que `extraer_pendientes` deja fuera. No bloquean el cierre (decision del
+        usuario 2026-11-29): el informe del periodo los avisa."""
+        return []
 
     def extraer_pendientes_contabilizables(self) -> list[TransaccionEconomica]:
         """Pendientes con fecha posterior al corte de saldos iniciales.

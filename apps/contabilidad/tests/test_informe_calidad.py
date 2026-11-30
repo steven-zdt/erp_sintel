@@ -1,4 +1,5 @@
-"""Avisos de calidad del informe (plan post-auditoria, Fase 2): saldos contrarios y movimientos sin tercero."""
+"""Avisos de calidad del informe: saldos contrarios, movimientos sin tercero, diferencias con los modulos
+y documentos que no se contabilizan solos."""
 
 import itertools
 from datetime import date
@@ -9,6 +10,7 @@ from django.core.management import call_command
 
 from apps.contabilidad.models import AsientoContable, CuentaContable, MovimientoContable
 from apps.contabilidad.services import informe_service
+from apps.empleados.models import Contrato, Empleado, LiquidacionPrestacion
 
 pytestmark = pytest.mark.django_db
 CORTE = date(2026, 3, 31)
@@ -88,3 +90,54 @@ def test_sin_diferencias_no_hay_aviso_de_conciliacion():
     _asiento(date(2026, 2, 1), [("519505", 9, 0, ""), ("111005", 0, 9, "")])
 
     assert _conciliacion() == []
+
+
+def _liquidacion(**valores):
+    empleado = Empleado.objects.create(
+        tipo_documento="CC",
+        numero_documento="880011",
+        primer_nombre="Rosa",
+        primer_apellido="Revision",
+        email="rosa.revision@example.com",
+        eps="EPS001",
+        afp="AFP001",
+        arl="ARL001",
+        fecha_ingreso=date(2026, 1, 1),
+    )
+    contrato = Contrato.objects.create(
+        empleado=empleado, tipo="INDEF", fecha_inicio=date(2026, 1, 1), salario_mensual=D("1500000")
+    )
+    return LiquidacionPrestacion.objects.create(
+        empleado=empleado,
+        contrato=contrato,
+        tipo_liquidacion="LIQUIDACION_DEFINITIVA",
+        dias_base_calculo=90,
+        base_salarial=D("1500000"),
+        valor_prima=D("375000"),
+        estado="PAGADO",
+        **valores,
+    )
+
+
+def _revision():
+    avisos = informe_service.naturaleza(CORTE)["excepciones"]
+    return [e for e in avisos if e["tipo"] == "documentos_para_revision_manual"]
+
+
+def test_avisa_la_liquidacion_que_no_se_contabiliza_sola():
+    liq = _liquidacion(
+        fecha_corte=date(2026, 3, 15), salario_pendiente=D("100000"), valor_total=D("475000")
+    )
+
+    (aviso,) = _revision()
+
+    assert aviso["severidad"] == informe_service.AVISO and aviso["cantidad"] == 1
+    assert f"LIQ-{liq.id} Rosa Revision del 15/03/2026" in aviso["detalle"]
+
+
+def test_no_avisa_la_que_si_se_contabiliza_ni_la_posterior_al_corte():
+    _liquidacion(fecha_corte=date(2026, 3, 15), valor_total=D("375000"))
+    assert _revision() == []
+
+    LiquidacionPrestacion.objects.update(fecha_corte=date(2026, 4, 15), valor_total=D("1"))
+    assert _revision() == []

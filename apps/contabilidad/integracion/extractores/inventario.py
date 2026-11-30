@@ -3,7 +3,8 @@
 Extractor for MovimientoInventario (F22).
 
 Pull Model: Contabilidad reads from apps.inventario.models.MovimientoInventario.
-Inventario never imports contabilidad, never calls Contabilizador. Ver
+Inventario never creates journal entries nor calls Contabilizador; when a posted movement is edited
+it asks Contabilidad to rebuild its entry (recrear_asiento_de_origen, H13-8). Ver
 documentacion/F22_ACCOUNTING_CONTRACT.md para el contrato completo (matriz de
 movimientos, reglas contables ya seedeadas, resolucion de tercero, documento
 origen).

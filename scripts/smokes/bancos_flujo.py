@@ -61,6 +61,8 @@ def _limpiar():
         lambda: _m("proveedores.CuentasPagar").filter(numero_factura__startswith=TAG),
         lambda: _m("facturas.Factura").filter(numero__startswith=TAG),
         lambda: _m("clientes.Cliente").filter(razon_social__startswith=TAG),
+        # La factura de compra de prueba deja creado su emisor como proveedor.
+        lambda: _m("proveedores.Proveedor").filter(razon_social__startswith=TAG),
     ]
     for _ in range(4):
         pendientes = []

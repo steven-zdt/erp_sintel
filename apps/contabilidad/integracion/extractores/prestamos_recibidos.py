@@ -28,7 +28,7 @@ from ..dtos import (
     TipoTransaccion,
     TransaccionEconomica,
 )
-from .base import AbstractExtractor, DocumentoEnriquecido
+from .base import AbstractExtractor, DocumentoEnriquecido, ParaRevision
 from .retenciones_cliente import _fecha_contable
 
 logger = logging.getLogger(__name__)
@@ -53,7 +53,8 @@ class ExtractorPrestamosRecibidos(AbstractExtractor):
             .order_by("transaccion__fecha", "id")
         )
 
-    def extraer_pendientes(self) -> list[TransaccionEconomica]:
+    def _con_deuda(self):
+        """(aplicacion, deuda en CxP o None) de los prestamos sin asiento."""
         from apps.proveedores.models import CuentasPagar
 
         apls = self._pendientes()
@@ -63,14 +64,27 @@ class ExtractorPrestamosRecibidos(AbstractExtractor):
                 uuid__in=[a.referencia_uuid for a in apls]
             ).select_related("proveedor")
         }
+        return [(a, deudas.get(a.referencia_uuid)) for a in apls]
+
+    def extraer_pendientes(self) -> list[TransaccionEconomica]:
         dtos = []
-        for a in apls:
-            cxp = deudas.get(a.referencia_uuid)
+        for a, cxp in self._con_deuda():
             if cxp is None:
                 logger.warning("prestamo sin deuda en CxP: aplicacion %s", a.id)
                 continue
             dtos.append(self._mapear_a_dto(a, cxp))
         return dtos
+
+    def revision_manual(self) -> list[ParaRevision]:
+        return [
+            ParaRevision(
+                f"Prestamo recibido {a.monto_aplicado:,.2f}",
+                a.transaccion.fecha,
+                "no tiene su deuda en cuentas por pagar",
+            )
+            for a, cxp in self._con_deuda()
+            if cxp is None
+        ]
 
     def _mapear_a_dto(self, a, cxp) -> TransaccionEconomica:
         socio = cxp.proveedor
