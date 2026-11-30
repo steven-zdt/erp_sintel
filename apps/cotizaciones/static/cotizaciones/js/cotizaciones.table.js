@@ -83,10 +83,8 @@
   var TIPO_MAP = { PRODUCTOS: 'Productos', SERVICIOS: 'Servicios', MIXTO: 'Mixto' };
 
   function renderNumero(data, type, row) {
-    // Las creadas en el ERP guardan como numero solo el consecutivo («1»): se muestra su codigo (STS…).
-    // Las importadas conservan su numero original.
-    var num = row.numero_cotizacion || '—';
-    if (/^\d+$/.test(num) && row.codigo_unico) num = row.codigo_unico;
+    // El mismo numero del PDF.
+    var num = row.codigo_unico || row.numero_cotizacion || '—';
     var tipoLabel = TIPO_MAP[row.tipo_cotizacion] || row.tipo_cotizacion;
     var tipoHtml = tipoLabel ? '<span class="erp-badge"><i class="bi bi-tag"></i>' + escapeHtml(tipoLabel) + '</span>' : '';
     return '<div class="lh-sm"><div class="fw-semibold">' + escapeHtml(num) + '</div>' +

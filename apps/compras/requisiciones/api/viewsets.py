@@ -536,6 +536,27 @@ class RequisicionCompraViewSet(
         detail=False,
         methods=["get"],
         renderer_classes=[SafeTemplateHTMLRenderer],
+        url_path="render-valores-cotizacion",
+    )
+    def render_valores_cotizacion(self, request):
+        """Equipos, materiales y mano de obra de una cotizacion, para armar la requisicion."""
+        from apps.compras.requisiciones.services.selectors import valores_cotizacion
+        from apps.cotizaciones.models import Cotizacion
+
+        try:
+            valor = uuid_lib.UUID(request.query_params.get("uuid", ""))
+        except ValueError:
+            return Response({"error": "UUID requerido"}, status=status.HTTP_400_BAD_REQUEST)
+        cotizacion = get_object_or_404(Cotizacion, uuid=valor)
+        return Response(
+            valores_cotizacion(cotizacion),
+            template_name="compras/requisiciones/partials/valores_cotizacion.html",
+        )
+
+    @action(
+        detail=False,
+        methods=["get"],
+        renderer_classes=[SafeTemplateHTMLRenderer],
         url_path="render-offcanvas/editar",
     )
     def render_offcanvas_editar(self, request):
@@ -546,7 +567,7 @@ class RequisicionCompraViewSet(
         instance = get_object_or_404(
             RequisicionCompra.objects.select_related(
                 "plantilla", "cliente", "proyecto"
-            ).prefetch_related("items"),
+            ).prefetch_related("items", "cotizaciones_vinculadas__cotizacion"),
             uuid=uuid_val,
         )
         self.check_object_permissions(request, instance)

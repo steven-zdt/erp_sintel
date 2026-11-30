@@ -4,6 +4,7 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from django.apps import apps as django_apps
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.clientes.models import Cliente
@@ -303,14 +304,15 @@ class CotizacionService:
                 [i["porcentaje_utilidad"] for i in items_data if "porcentaje_utilidad" in i],
             )
 
-        numero, codigo_unico = cls._reservar_numero(configuracion.id)
+        # Un solo numero por cotizacion: el mismo en la lista, el detalle y el PDF.
+        codigo_unico = cls.generar_codigo_unico(configuracion.id)
 
         cotizacion = CotizacionCRUDService.create_cotizacion(
             cliente=cliente,
             **{c: (datos.get(c) or "") for c in cls.CAMPOS_TERCERO},
             configuracion=configuracion,
             sede=datos.get("sede"),
-            numero_cotizacion=str(numero),
+            numero_cotizacion=codigo_unico,
             codigo_unico=codigo_unico,
             estado=Cotizacion.Estado.BORRADOR,
             plantilla=plantilla,
@@ -333,24 +335,26 @@ class CotizacionService:
 
     @classmethod
     def generar_codigo_unico(cls, perfil_id):
-        return cls._reservar_numero(perfil_id)[1]
-
-    @classmethod
-    def _reservar_numero(cls, perfil_id):
-        """Reserva el siguiente consecutivo bajo bloqueo; devuelve (numero, codigo_unico)."""
+        """Reserva bajo bloqueo el siguiente numero de la configuracion, saltando los ya usados
+        (por ejemplo, los de cotizaciones importadas)."""
         configuracion = (
             ConfiguracionCotizacion.objects.select_for_update().filter(id=perfil_id).first()
         )
         if not configuracion:
             raise ValueError("configuracion not found")
 
-        siguiente = (configuracion.ultimo_numero or 0) + 1
-        configuracion.ultimo_numero = siguiente
-        configuracion.save(update_fields=["ultimo_numero"])
-
         prefijo = configuracion.prefijo_secuencia or ""
         sufijo = configuracion.sufijo_secuencia or ""
-        return siguiente, f"{prefijo}{siguiente:04d}{sufijo}"
+        siguiente = configuracion.ultimo_numero or 0
+        while True:
+            siguiente += 1
+            codigo = f"{prefijo}{siguiente:04d}{sufijo}"
+            usado = Q(codigo_unico=codigo) | Q(numero_cotizacion=codigo)
+            if not Cotizacion.objects.filter(usado).exists():
+                break
+        configuracion.ultimo_numero = siguiente
+        configuracion.save(update_fields=["ultimo_numero"])
+        return codigo
 
     @staticmethod
     def resumen(cotizacion) -> dict:

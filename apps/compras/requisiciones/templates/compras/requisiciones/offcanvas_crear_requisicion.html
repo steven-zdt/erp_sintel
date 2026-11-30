@@ -53,6 +53,7 @@
           {% if cotizacion_inicial %}data-cotizacion-uuid="{{ cotizacion_inicial.uuid }}"
           data-cotizacion-numero="{{ cotizacion_inicial.codigo_unico|default:cotizacion_inicial.numero_cotizacion }}"
           data-cotizacion-cliente="{{ cotizacion_inicial.cliente.razon_social }}"{% endif %}
+          {% if mode == 'edit' %}data-cotizaciones="{% for v in instance.cotizaciones_vinculadas.all %}{{ v.cotizacion.uuid }} {% endfor %}"{% endif %}
           {% if proyecto_inicial %}data-proyecto-uuid="{{ proyecto_inicial.uuid }}"
           data-proyecto-nombre="{{ proyecto_inicial.nombre }}"{% endif %}>
       {% csrf_token %}
@@ -74,7 +75,7 @@
             <select class="form-select shadow-sm" id="req-plantilla" name="plantilla" required>
               <option value="" disabled selected>Seleccione plantilla...</option>
               {% for p in plantillas %}
-                <option value="{{ p.uuid }}" data-prefijo="{{ p.prefijo }}" data-actual="{{ p.consecutivo_actual }}" data-hasta="{{ p.rango_hasta }}" data-sufijo="{{ p.sufijo }}" data-relleno="{{ p.relleno_ceros }}" data-por-defecto="{{ p.por_defecto|yesno:'1,0' }}" data-reglas="{{ p.reglas_json }}">
+                <option value="{{ p.uuid }}" data-prefijo="{{ p.prefijo }}" data-actual="{{ p.consecutivo_actual }}" data-hasta="{{ p.rango_hasta }}" data-proximo="{{ p.formar_numero }}" data-sufijo="{{ p.sufijo }}" data-relleno="{{ p.relleno_ceros }}" data-por-defecto="{{ p.por_defecto|yesno:'1,0' }}" data-reglas="{{ p.reglas_json }}">
                   {{ p.nombre }} {% if p.prefijo %}({{ p.prefijo }}){% endif %}
                 </option>
               {% endfor %}
@@ -166,7 +167,7 @@
           <div id="req-cotizacion-lista">
             <div class="text-muted small mb-2">Sin cotizaciones vinculadas.</div>
           </div>
-          <div class="form-text mt-1">Opcional. Sus items se sincronizan automáticamente en "Items Solicitados".</div>
+          <div class="form-text mt-1">Opcional. Verás sus valores de equipos, materiales y mano de obra para armar los ítems.</div>
         </div>
         {% endif %}
 
@@ -215,34 +216,14 @@
         <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
           <p class="section-title mb-0 border-0 pb-0"><i class="bi bi-list-check me-1"></i>¿Qué necesitas?</p>
           <div class="d-flex gap-2">
-            {% if mode != 'edit' %}
-            {# Panel manual: busca entre las cotizaciones ya vinculadas      #}
-            {# (origen + adicionales) y (re)sincroniza sus items en esta     #}
-            {# misma tabla -- complementa la sincronizacion automatica al    #}
-            {# seleccionar/vincular, mismo patron que "Sincronizar           #}
-            {# Requisición" en offcanvas_crear_compras.html.                 #}
-            <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-sincronizar-cotizacion">
-              <i class="bi bi-arrow-repeat me-1"></i>Sincronizar Cotización
-            </button>
-            {% endif %}
             <button type="button" class="btn btn-outline-primary btn-sm" id="btn-agregar-item-req">
               <i class="bi bi-plus-lg me-1"></i>Agregar Item
             </button>
           </div>
         </div>
 
-        {% if mode != 'edit' %}
-        <div id="sincronizar-cotizacion-panel" class="d-none border rounded p-2 bg-light mb-3">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <span class="small fw-semibold text-muted">Cotizaciones vinculadas a esta requisición</span>
-            <button type="button" class="btn-close btn-sm" id="btn-cerrar-sincronizar-cotizacion" aria-label="Cerrar"></button>
-          </div>
-          <input type="text" class="form-control form-control-sm mb-2"
-                 id="sincronizar-cotizacion-buscar-input"
-                 placeholder="Buscar por número de cotización...">
-          <div id="sincronizar-cotizacion-lista" class="small"></div>
-        </div>
-        {% endif %}
+        {# Referencia: los valores de cada cotizacion vinculada. Los items se arman a mano. #}
+        <div id="req-valores-cotizacion" class="mb-3"></div>
 
         <div class="table-responsive">
           <table class="table table-bordered table-sm align-middle table-items" id="tabla-items-req">

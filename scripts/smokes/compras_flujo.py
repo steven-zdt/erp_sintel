@@ -18,6 +18,7 @@ TAG y todo se borra al final.
 from __future__ import annotations
 
 import datetime as dt
+import uuid
 from decimal import Decimal
 
 from django.apps import apps
@@ -149,6 +150,49 @@ def run(ctx):
     r = ctx.api("post", REQ, ctx.admin, json=payload)
     if ctx.check("requisicion de ADMIN POST 201", r.status_code == 201, r.text[:300]):
         uuids["requisicion_admin"] = r.json()["uuid"]
+        # El numero lo da la plantilla, y un intento rechazado no lo gasta
+        plantilla = datos["plantilla_req"]
+        ctx.check(
+            "numero de la requisicion segun su plantilla",
+            r.json().get("numero_documento") == f"{plantilla.prefijo}-1",
+            r.json().get("numero_documento"),
+        )
+        fallido = ctx.api(
+            "post", REQ, ctx.admin, json={**payload, "cotizaciones": [str(uuid.uuid4())]}
+        )
+        ctx.check(
+            "requisicion con cotizacion invalida 400",
+            fallido.status_code == 400,
+            fallido.text[:300],
+        )
+        plantilla.refresh_from_db()
+        ctx.check(
+            "intento rechazado no gasta consecutivo",
+            plantilla.consecutivo_actual == 2,
+            plantilla.consecutivo_actual,
+        )
+        formulario = ctx.api("get", REQ + "render-offcanvas/crear/", ctx.admin)
+        ctx.check(
+            "formulario anuncia el proximo numero",
+            f'data-proximo="{plantilla.prefijo}-2"' in formulario.text,
+            formulario.status_code,
+        )
+        valores = ctx.api("get", REQ + "render-valores-cotizacion/?uuid=x", ctx.admin)
+        ctx.check(
+            "valores de cotizacion: uuid invalido 400",
+            valores.status_code == 400,
+            valores.status_code,
+        )
+        cotizacion = _modelo("cotizaciones.Cotizacion").order_by("-pk").first()
+        if cotizacion:
+            valores = ctx.api(
+                "get", f"{REQ}render-valores-cotizacion/?uuid={cotizacion.uuid}", ctx.visor
+            )
+            ctx.check(
+                "valores de cotizacion 200 con su numero",
+                valores.status_code == 200 and cotizacion.codigo_unico in valores.text,
+                valores.status_code,
+            )
         ctx.check(
             "requisicion creada por ADMIN nace APROBADA (politica)",
             r.json().get("estado") == "APROBADA",

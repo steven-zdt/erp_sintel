@@ -3,7 +3,8 @@ Regresiones de la auditoria de Cotizaciones:
 
 - `sede` se guarda al crear y al hacer PATCH (antes se descartaba en silencio).
 - El vencimiento se recalcula si cambia `fecha_emision` o el perfil (antes quedaba antes de la emision).
-- `numero_cotizacion` sale del mismo consecutivo reservado que `codigo_unico` (antes iba desfasado).
+- `numero_cotizacion` es el mismo `codigo_unico` del consecutivo reservado (un solo numero por
+  cotizacion, decision del usuario 2026-11-30).
 """
 
 from datetime import date
@@ -85,5 +86,4 @@ def test_numero_cotizacion_coincide_con_el_consecutivo_del_codigo(api_admin, con
         resp = api_admin.post(COT, _cuerpo(cliente, config), format="json")
         assert resp.status_code == 201, resp.content
         body = resp.json()
-        assert body["numero_cotizacion"] == str(esperado)
-        assert body["codigo_unico"] == f"T-{esperado:04d}"
+        assert body["numero_cotizacion"] == body["codigo_unico"] == f"T-{esperado:04d}"

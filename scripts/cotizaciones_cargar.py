@@ -73,12 +73,11 @@ for ruta in sorted(dir_json.glob("*.json")):
                 else h["porcentaje_aiu_imprevistos"],
                 "porcentaje_aiu_utilidad": cero if modo_lineas else h["porcentaje_aiu_utilidad"],
             }
-            codigo_unico = CotizacionService.generar_codigo_unico(configuracion.id)
             cot = CotizacionCRUDService.create_cotizacion(
                 cliente=cliente,
                 configuracion=configuracion,
                 numero_cotizacion=cod,
-                codigo_unico=codigo_unico,
+                codigo_unico=cod,
                 estado=Cotizacion.Estado.BORRADOR,
                 **CotizacionService._build_header_fields(configuracion, datos),
             )

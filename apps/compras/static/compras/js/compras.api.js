@@ -55,11 +55,6 @@
         },
         cotizaciones: {
             list: COTIZACIONES_ROOT,
-            // Detalle completo (incluye `items[]` e `iva_porcentaje` a nivel
-            // de documento) -- usado para sincronizar el Detalle de Items de
-            // "Nueva Requisición de Compra" al vincular una cotización
-            // (origen o adicional). Ver requisiciones_editor.js::agregarItemsDesdeCotizacion.
-            get: (uuid) => _fetch('GET', `${COTIZACIONES_ROOT}${uuid}/`),
         },
         requisiciones: {
             list: REQUISICIONES_ROOT,
@@ -83,6 +78,7 @@
             // requisicion) -- usado por el widget "Vincular Cotización" en
             // "Nueva Requisición de Compra" (requisiciones_editor.js).
             cotizacionesDisponibles: () => _fetch('GET', `${REQUISICIONES_ROOT}cotizaciones-disponibles/`),
+            renderValores: (uuid) => `${REQUISICIONES_ROOT}render-valores-cotizacion/?uuid=${uuid}`,
             renderCrear: () => `${REQUISICIONES_ROOT}render-offcanvas/crear/`,
             renderEditar: (uuid) => `${REQUISICIONES_ROOT}render-offcanvas/editar/?uuid=${uuid}`,
             renderDetalle: (uuid) => `${REQUISICIONES_ROOT}render-offcanvas/detalle/?uuid=${uuid}`,

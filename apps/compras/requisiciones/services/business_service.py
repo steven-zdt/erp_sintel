@@ -121,6 +121,20 @@ class RequisicionCompraBusinessService:
     def crear_requisicion(
         data: dict, items_data: list, sede: Any, solicitante: Any
     ) -> tuple[bool, Any, int]:
+        """Crea la requisicion con el numero que asigna su plantilla. Si algo falla se deshace
+        todo, tambien el consecutivo reservado: un intento rechazado no gasta numeros."""
+        ok, resultado, codigo = RequisicionCompraBusinessService._crear_requisicion(
+            data, items_data, sede, solicitante
+        )
+        if not ok:
+            transaction.set_rollback(True)
+        return ok, resultado, codigo
+
+    @staticmethod
+    @transaction.atomic
+    def _crear_requisicion(
+        data: dict, items_data: list, sede: Any, solicitante: Any
+    ) -> tuple[bool, Any, int]:
         """Orquesta la creacion de una RequisicionCompra. `sede` y
         `solicitante` son parametros explicitos (ADR-003 / mismo criterio
         que OrdenCompraBusinessService.crear_orden_compra) -- nunca

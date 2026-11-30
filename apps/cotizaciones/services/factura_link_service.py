@@ -458,17 +458,6 @@ class CotizacionFacturaService:
             # lineas de la factura con descuentos/retenciones que no reconstruyen el total: manda la factura
             cot.total_con_impuestos = fac.total
             cot.save(update_fields=["total_con_impuestos", "updated_at"])
-        # mismo formato de numero que las demas cotizaciones (COT-0148), si no choca con una existente
-        if (
-            cot.codigo_unico
-            and not Cotizacion.objects.filter(
-                configuracion=cot.configuracion, numero_cotizacion=cot.codigo_unico
-            )
-            .exclude(pk=cot.pk)
-            .exists()
-        ):
-            cot.numero_cotizacion = cot.codigo_unico
-            cot.save(update_fields=["numero_cotizacion", "updated_at"])
         cls.vincular(cot, fac, usuario=usuario, aprobar=True, corregir_cliente=True)
         cot.refresh_from_db()
         return cot

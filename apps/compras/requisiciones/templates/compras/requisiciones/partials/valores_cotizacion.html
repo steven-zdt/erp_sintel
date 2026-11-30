@@ -1,0 +1,52 @@
+{# Valores de una cotizacion para armar la requisicion. Contexto: cotizacion, grupos, costo, cotizado. Los botones los atiende requisiciones_editor.js. #}
+<div class="border rounded mb-2">
+    <div class="d-flex flex-wrap justify-content-between gap-2 px-2 py-1 bg-light small">
+        <span class="fw-semibold">Cotización {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion }}</span>
+        <span class="erp-num">Costo ${{ costo|floatformat:"0g" }} · Cotizado ${{ cotizado|floatformat:"0g" }}</span>
+    </div>
+    {% for g in grupos %}
+    <details class="border-top" open data-req-grupo>
+        <summary class="px-2 py-1 small" style="cursor:pointer">
+            <span class="fw-semibold">{{ g.titulo }} ({{ g.filas|length }})</span>
+            <span class="erp-num text-muted ms-2">Costo ${{ g.costo|floatformat:"0g" }} · Cotizado ${{ g.cotizado|floatformat:"0g" }}</span>
+        </summary>
+        <div class="table-responsive" style="max-height: 15rem">
+            <table class="table table-sm small align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Descripción</th>
+                        <th class="text-end">Cant.</th>
+                        <th class="text-end">Costo unit.</th>
+                        <th class="text-end">Costo total</th>
+                        <th class="text-end" title="Valor de la línea en la cotización">Cotizado</th>
+                        <th class="text-end"><button type="button" class="btn btn-link btn-sm p-0" data-req-agregar-grupo>Agregar todos</button></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in g.filas %}
+                    <tr>
+                        <td>{{ f.item.descripcion|default:"(sin descripción)" }}{% if f.item.marca or f.item.referencia %}<div class="text-muted">{{ f.item.marca|default:"" }} {{ f.item.referencia|default:"" }}</div>{% endif %}</td>
+                        <td class="text-end erp-num">{{ f.item.cantidad|floatformat:"-2" }} {{ f.item.unidad|default:"" }}</td>
+                        <td class="text-end erp-num">${{ f.item.costo_unitario|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">${{ f.costo_total|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">${{ f.item.subtotal_linea|default:0|floatformat:"0g" }}</td>
+                        <td class="text-end">
+                            <button type="button" class="btn btn-outline-primary btn-sm py-0" data-req-agregar="{{ f.item.uuid }}"
+                                    data-tipo="{{ g.tipo_requisicion }}"
+                                    data-descripcion="{{ f.item.descripcion|default:f.item.referencia|default:g.titulo }}"
+                                    data-cantidad="{{ f.item.cantidad|stringformat:'s' }}"
+                                    data-valor="{{ f.item.costo_unitario|stringformat:'s' }}"
+                                    data-iva="{{ cotizacion.iva_porcentaje|default:0|stringformat:'s' }}"
+                                    data-cotizacion="{{ cotizacion.uuid }}"
+                                    data-numero="{{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion }}">Agregar</button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </details>
+    {% empty %}
+    <div class="small text-muted px-2 py-2">Esta cotización no tiene ítems.</div>
+    {% endfor %}
+</div>

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db.models import Max, Prefetch, Q
 
 from apps.compras.requisiciones.models import RequisicionCompra, RequisicionCotizacion
@@ -70,6 +72,46 @@ ESTADOS_DISPONIBLES_PARA_COMPRA = (
     RequisicionCompra.Estado.EN_PROCESO_COMPRA,
     RequisicionCompra.Estado.PARCIALMENTE_ATENDIDA,
 )
+
+
+# Grupos de una cotizacion tal como se muestran al armar la requisicion: (tipo, titulo, tipo en la
+# requisicion). La mano de obra se cotiza como servicio.
+GRUPOS_COTIZACION = (
+    ("PRODUCTO", "Equipos", "BIEN"),
+    ("MATERIAL", "Materiales", "BIEN"),
+    ("SERVICIO", "Mano de obra y servicios", "SERVICIO"),
+)
+
+
+def valores_cotizacion(cotizacion) -> dict:
+    """Items de la cotizacion por grupo, con su costo (lo que se compra) y su valor cotizado."""
+    items = list(cotizacion.items.all().order_by("orden", "id"))
+    grupos = []
+    for tipo, titulo, tipo_requisicion in GRUPOS_COTIZACION:
+        filas = [
+            {
+                "item": i,
+                "costo_total": (i.cantidad * i.costo_unitario).quantize(Decimal("0.01")),
+            }
+            for i in items
+            if i.tipo_item == tipo
+        ]
+        if filas:
+            grupos.append(
+                {
+                    "titulo": titulo,
+                    "tipo_requisicion": tipo_requisicion,
+                    "filas": filas,
+                    "costo": sum(f["costo_total"] for f in filas),
+                    "cotizado": sum((f["item"].subtotal_linea or 0) for f in filas),
+                }
+            )
+    return {
+        "cotizacion": cotizacion,
+        "grupos": grupos,
+        "costo": sum(g["costo"] for g in grupos),
+        "cotizado": sum(g["cotizado"] for g in grupos),
+    }
 
 
 class RequisicionCompraSelector:

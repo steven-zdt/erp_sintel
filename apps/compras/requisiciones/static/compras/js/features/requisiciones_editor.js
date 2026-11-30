@@ -45,9 +45,9 @@
             '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-quitar-item-req"><i class="bi bi-trash"></i></button></td>';
         // Bookkeeping de UI -- de donde vino esta fila (una de las
         // Cotizaciones vinculadas). recolectarItems() nunca lee `dataset`,
-        // asi que esto NUNCA viaja en el payload; solo sirve para poder
-        // identificar/quitar/re-sincronizar filas al (des)vincular una
-        // cotizacion, y para la columna "Origen" (documento #24).
+        // asi que esto NUNCA viaja en el payload; solo sirve para quitar las
+        // filas al desvincular una cotizacion, marcar lo ya agregado y para la
+        // columna "Origen" (documento #24).
         if (item.cotizacion_uuid) tr.dataset.cotizacionUuid = item.cotizacion_uuid;
         if (item.cotizacion_item_uuid) tr.dataset.cotizacionItemUuid = item.cotizacion_item_uuid;
         // Fase 6 (PLAN_OPTIMIZACION_COMPRAS...): uuid del item ya persistido
@@ -58,74 +58,78 @@
         return tr;
     }
 
-    // El tipo_item de CotizacionItem tiene 3 valores (PRODUCTO/"Equipo",
-    // MATERIAL, SERVICIO -- no existe "Mano de Obra" como tipo propio, se
-    // modela como SERVICIO); RequisicionCompraItem.tipo_item solo admite 2
-    // (BIEN/SERVICIO). Fail-safe: cualquier valor inesperado cae a BIEN,
-    // nunca se deja vacio (es obligatorio en el backend).
-    function mapTipoItemCotizacion(tipoItemCotizacion) {
-        return tipoItemCotizacion === 'SERVICIO' ? 'SERVICIO' : 'BIEN';
-    }
+    // ─── Armado manual a partir de la cotizacion ──────────────────────────────
+    // La requisicion se arma a mano: los valores de cada cotizacion vinculada (equipos, materiales y
+    // mano de obra) se muestran como referencia y el usuario agrega lo que va a pedir. Cantidad, valor
+    // e IVA quedan editables. Val. Unit. Est. <- costo (lo que la empresa paga, no el precio de venta).
 
-    // ─── Sincronizacion de Items desde una Cotizacion vinculada ────────────────
-    // Al vincular una Cotizacion (widget unico "Vincular Cotización", 0..N),
-    // se agrega una fila de "Items Solicitados" por cada CotizacionItem, con
-    // Val. Unit. Est. <- costo_unitario (decision de negocio: la Requisicion
-    // es un documento de COMPRA, estima lo que la empresa paga al proveedor
-    // -- nunca precio_unitario_venta, que incluye margen de venta al
-    // cliente) y IVA % <- Cotizacion.iva_porcentaje (a nivel de documento,
-    // CotizacionItem no tiene IVA por linea). Es una funcion ADICIONAL: el
-    // boton "Agregar Item" manual sigue disponible y sin cambios.
-
-    function agregarItemsDesdeCotizacion(form, cotizacionUuid, cotizacionNumero, cotizacionData, opts) {
+    function agregarItemDeCotizacion(form, boton) {
         var tbody = form.querySelector('#items-req-tbody');
-        var items = (cotizacionData && cotizacionData.items) || [];
-        if (!tbody || !items.length) return;
-
-        var forzarResync = !!(opts && opts.forzarResync);
-        var existentes = tbody.querySelectorAll('.req-item-row[data-cotizacion-uuid="' + cotizacionUuid + '"]');
-        if (existentes.length) {
-            if (!forzarResync) return;
-            existentes.forEach(function(row) { row.remove(); });
-        }
-
-        // Limpia la fila inicial en blanco (agregada por defecto al abrir el
-        // formulario) SOLO si sigue vacia -- nunca toca una fila que el
-        // usuario ya haya empezado a llenar a mano.
+        if (!tbody || boton.disabled) return;
+        // La fila inicial se quita solo si sigue vacia.
         var filas = tbody.querySelectorAll('.req-item-row');
         if (filas.length === 1) {
-            var unica = filas[0];
-            var desc = unica.querySelector('.req-item-desc')?.value?.trim();
-            var valor = parseFloat(unica.querySelector('.req-item-valor')?.value) || 0;
-            if (!desc && !valor) unica.remove();
+            var desc = filas[0].querySelector('.req-item-desc')?.value?.trim();
+            var valor = parseFloat(filas[0].querySelector('.req-item-valor')?.value) || 0;
+            if (!desc && !valor) filas[0].remove();
         }
+        crearFilaItem(tbody, {
+            tipo_item: boton.dataset.tipo,
+            descripcion: boton.dataset.descripcion,
+            cantidad_solicitada: boton.dataset.cantidad,
+            valor_unitario_estimado: boton.dataset.valor,
+            porcentaje_iva: boton.dataset.iva,
+            cotizacion_uuid: boton.dataset.cotizacion,
+            cotizacion_numero: boton.dataset.numero,
+            cotizacion_item_uuid: boton.dataset.reqAgregar,
+        });
+        marcarAgregados(form);
+    }
 
-        var ivaDocumento = parseFloat(cotizacionData.iva_porcentaje) || 0;
-
-        items.forEach(function(it) {
-            // descripcion es nullable en CotizacionItem, pero .req-item-desc
-            // es required -- sin fallback, recolectarItems() descarta la
-            // fila silenciosamente (bug real evitable).
-            var desc = (it.descripcion && it.descripcion.trim())
-                || [it.tipo_item, it.marca, it.referencia].filter(Boolean).join(' ')
-                || 'Item de cotización';
-
-            crearFilaItem(tbody, {
-                tipo_item: mapTipoItemCotizacion(it.tipo_item),
-                descripcion: desc,
-                cantidad_solicitada: it.cantidad,
-                valor_unitario_estimado: it.costo_unitario,
-                porcentaje_iva: ivaDocumento,
-                cotizacion_uuid: cotizacionUuid,
-                cotizacion_numero: cotizacionNumero,
-                cotizacion_item_uuid: it.uuid,
-            });
+    function marcarAgregados(form) {
+        // Los items ya guardados no recuerdan de que linea salieron: al editar solo se avisa cuando
+        // coincide la descripcion, sin impedir agregarlo.
+        var guardadas = Array.prototype.map.call(
+            form.querySelectorAll('.req-item-row[data-item-uuid] .req-item-desc'),
+            function(campo) { return campo.value.trim(); }
+        );
+        form.querySelectorAll('[data-req-agregar]').forEach(function(boton) {
+            var esta = !!form.querySelector('.req-item-row[data-cotizacion-item-uuid="' + boton.dataset.reqAgregar + '"]');
+            var repetida = !esta && guardadas.indexOf(boton.dataset.descripcion.trim()) !== -1;
+            boton.disabled = esta;
+            boton.textContent = esta ? 'Agregado' : (repetida ? 'Agregar otra vez' : 'Agregar');
+            boton.title = repetida ? 'La requisición ya tiene un ítem con esta descripción' : '';
         });
     }
 
+    function renderValores(form, uuids) {
+        var caja = form.querySelector('#req-valores-cotizacion');
+        var API = w.Sintel?.Compras?.API;
+        if (!caja || !API) return;
+        caja.querySelectorAll('[data-valores-de]').forEach(function(bloque) {
+            if (uuids.indexOf(bloque.dataset.valoresDe) === -1) bloque.remove();
+        });
+        uuids.forEach(function(uuid) {
+            if (caja.querySelector('[data-valores-de="' + uuid + '"]')) return;
+            var bloque = d.createElement('div');
+            bloque.dataset.valoresDe = uuid;
+            bloque.innerHTML = '<div class="text-muted small">Cargando valores de la cotización…</div>';
+            caja.appendChild(bloque);
+            w.htmx.ajax('GET', API.requisiciones.renderValores(uuid), { target: bloque, swap: 'innerHTML' })
+                .then(function() { marcarAgregados(form); })
+                .catch(function(err) {
+                    console.warn('[RequisicionEditor] No se pudieron cargar los valores de la cotización:', err);
+                    bloque.innerHTML = '<div class="text-danger small">No se pudieron cargar los valores de la cotización.</div>';
+                });
+        });
+    }
+
+    function uuidsVinculadas(form) {
+        return (form._cotizacionesVinculadas || []).map(function(c) { return c.uuid; });
+    }
+
     // Contraparte: al quitar una cotizacion vinculada, remueve solo las
-    // filas que se sincronizaron automaticamente desde ella -- las filas
-    // cargadas a mano nunca se tocan.
+    // filas agregadas desde ella -- las filas escritas a mano nunca se tocan.
     function quitarItemsDeCotizacion(form, cotizacionUuid) {
         var tbody = form.querySelector('#items-req-tbody');
         if (!tbody) return;
@@ -152,60 +156,6 @@
             items.push(item);
         });
         return items;
-    }
-
-    // ─── Panel "Sincronizar Cotización" (manual, junto a Agregar Item) ─────────
-    // Deja buscar/ver las cotizaciones ya vinculadas (0..N, sin distincion de
-    // "origen" para el usuario) y disparar/re-disparar la sincronizacion de
-    // sus items hacia "Items Solicitados" bajo demanda. Mismo patron que
-    // "Sincronizar Requisición" en compras_editor.js.
-
-    function renderPanelSincronizarCotizacion(offcanvasEl, form, q) {
-        var lista = offcanvasEl.querySelector('#sincronizar-cotizacion-lista');
-        if (!lista) return;
-
-        var todas = form._cotizacionesVinculadas || [];
-        if (!todas.length) {
-            lista.innerHTML = '<div class="text-muted p-2">Aún no has vinculado ninguna cotización (usa "Vincular Cotización" en Contexto).</div>';
-            return;
-        }
-
-        var query = (q || '').trim().toLowerCase();
-        var items = query ? todas.filter(function(r) { return (r.numero || '').toLowerCase().indexOf(query) !== -1; }) : todas;
-
-        if (!items.length) {
-            lista.innerHTML = '<div class="text-muted p-2">Sin resultados.</div>';
-            return;
-        }
-
-        var tbody = offcanvasEl.querySelector('#items-req-tbody');
-        lista.innerHTML = items.map(function(r) {
-            var sincronizada = !!(tbody && tbody.querySelector('.req-item-row[data-cotizacion-uuid="' + r.uuid + '"]'));
-            return (
-                '<div class="d-flex align-items-center justify-content-between border-bottom py-2 px-1">' +
-                  '<div>' +
-                    '<div class="fw-semibold">' + escapeHtml(r.numero) + '</div>' +
-                    (sincronizada ? '<div class="text-success" style="font-size:0.78rem;">Sincronizada</div>' : '') +
-                  '</div>' +
-                  '<button type="button" class="btn btn-sm ' + (sincronizada ? 'btn-outline-secondary' : 'btn-primary') + ' flex-shrink-0" ' +
-                          'data-sincronizar-cotizacion-uuid="' + r.uuid + '" data-sincronizar-cotizacion-numero="' + escapeHtml(r.numero) + '">' +
-                    (sincronizada ? 'Re-sincronizar' : 'Sincronizar') +
-                  '</button>' +
-                '</div>'
-            );
-        }).join('');
-    }
-
-    async function ejecutarSincronizacionCotizacion(offcanvasEl, form, cotizacionUuid, cotizacionNumero) {
-        var API = w.Sintel?.Compras?.API;
-        var detalle = await API.cotizaciones.get(cotizacionUuid);
-        var items = (detalle && detalle.items) || [];
-        if (!items.length) {
-            w.UIManager?.notifyError?.('Esta cotización no tiene items para sincronizar.');
-            return;
-        }
-        agregarItemsDesdeCotizacion(form, cotizacionUuid, cotizacionNumero, detalle, { forzarResync: true });
-        w.UIManager?.notifySuccess?.('Items Solicitados sincronizados desde la cotización.');
     }
 
     // ─── Widget único "Vincular Cotización" (0..N, PLAN_NUEVA_REQUISICION_ ────
@@ -446,10 +396,10 @@
                 }
                 var opt = selectPlantillaReq.options[selectPlantillaReq.selectedIndex];
                 if (!opt) return;
-                var prefijo = opt.getAttribute('data-prefijo') || '';
                 var actual = parseInt(opt.getAttribute('data-actual'), 10) || 1;
                 var hasta = parseInt(opt.getAttribute('data-hasta'), 10) || 0;
-                var proxNum = prefijo ? (prefijo + '-' + actual) : String(actual);
+                // El numero lo forma la plantilla (prefijo, relleno y sufijo).
+                var proxNum = opt.getAttribute('data-proximo') || '';
                 // Fase 10 (PLAN_OPTIMIZACION_COMPRAS...): "estimado", no "a
                 // asignar" -- preview client-side, la reserva real ocurre en
                 // el backend compartido (_dsv_y_asignar_plantilla) al guardar.
@@ -568,18 +518,8 @@
                     var marcadas = Object.values(form._cotizacionesModalMarcadas);
                     if (!marcadas.length) return;
 
-                    marcadas.forEach(function(c) {
-                        form._cotizacionesVinculadas.push(c);
-                        // Sincroniza items de inmediato (best-effort visual --
-                        // la validacion real de exclusividad/coherencia ocurre
-                        // en el backend al enviar el formulario completo).
-                        API.cotizaciones.get(c.uuid).then(function(detalle) {
-                            agregarItemsDesdeCotizacion(form, c.uuid, c.numero, detalle);
-                        }).catch(function(err) {
-                            console.warn('[RequisicionEditor] No se pudo sincronizar items desde la cotización:', err);
-                            w.UIManager?.notifyError?.('Cotización "' + c.numero + '" agregada, pero no se pudo sincronizar su detalle de items.');
-                        });
-                    });
+                    marcadas.forEach(function(c) { form._cotizacionesVinculadas.push(c); });
+                    renderValores(form, uuidsVinculadas(form));
                     renderCotizacionesVinculadas(offcanvasEl, form);
                     // `hidden.bs.modal` (arriba) ya limpia _cotizacionesModalMarcadas.
                     if (w.bootstrap?.Modal) {
@@ -597,6 +537,8 @@
                     form._cotizacionesVinculadas = form._cotizacionesVinculadas.filter(function(c) { return c.uuid !== uuid; });
                     renderCotizacionesVinculadas(offcanvasEl, form);
                     quitarItemsDeCotizacion(form, uuid);
+                    if (!form.querySelector('.req-item-row')) crearFilaItem(form.querySelector('#items-req-tbody'), {});
+                    renderValores(form, uuidsVinculadas(form));
                 });
             }
 
@@ -615,67 +557,31 @@
                 };
                 form._cotizacionesVinculadas.push(origen);
                 renderCotizacionesVinculadas(offcanvasEl, form);
-                API.cotizaciones.get(origen.uuid).then(function(detalle) {
-                    agregarItemsDesdeCotizacion(form, origen.uuid, origen.numero, detalle);
-                }).catch(function(err) {
-                    console.warn('[RequisicionEditor] No se pudo sincronizar items desde la cotización:', err);
-                    w.UIManager?.notifyError?.('No se pudieron traer los items; usa "Sincronizar Cotización".');
-                });
+                renderValores(form, uuidsVinculadas(form));
             }
 
-            // Panel manual "Sincronizar Cotización" (junto a Agregar Item).
-            var btnSincronizarCot = offcanvasEl.querySelector('#btn-sincronizar-cotizacion');
-            var panelSincronizarCot = offcanvasEl.querySelector('#sincronizar-cotizacion-panel');
-            if (btnSincronizarCot && panelSincronizarCot) {
-                btnSincronizarCot.addEventListener('click', function(e) {
-                    e.preventDefault();
-                    var abierto = !panelSincronizarCot.classList.contains('d-none');
-                    if (abierto) {
-                        panelSincronizarCot.classList.add('d-none');
-                    } else {
-                        panelSincronizarCot.classList.remove('d-none');
-                        renderPanelSincronizarCotizacion(offcanvasEl, form, '');
-                    }
-                });
-
-                var btnCerrarPanelCot = panelSincronizarCot.querySelector('#btn-cerrar-sincronizar-cotizacion');
-                if (btnCerrarPanelCot) {
-                    btnCerrarPanelCot.addEventListener('click', function(e) {
-                        e.preventDefault();
-                        panelSincronizarCot.classList.add('d-none');
-                    });
-                }
-
-                var inputBuscarSyncCot = panelSincronizarCot.querySelector('#sincronizar-cotizacion-buscar-input');
-                if (inputBuscarSyncCot) {
-                    inputBuscarSyncCot.addEventListener('input', function() {
-                        renderPanelSincronizarCotizacion(offcanvasEl, form, inputBuscarSyncCot.value);
-                    });
-                }
-
-                panelSincronizarCot.addEventListener('click', function(e) {
-                    var btnSync = e.target.closest('[data-sincronizar-cotizacion-uuid]');
-                    if (!btnSync) return;
-                    e.preventDefault();
-                    var uuid = btnSync.getAttribute('data-sincronizar-cotizacion-uuid');
-                    var numero = btnSync.getAttribute('data-sincronizar-cotizacion-numero') || uuid;
-                    btnSync.disabled = true;
-                    ejecutarSincronizacionCotizacion(offcanvasEl, form, uuid, numero).then(function() {
-                        renderPanelSincronizarCotizacion(offcanvasEl, form, inputBuscarSyncCot ? inputBuscarSyncCot.value : '');
-                    }).catch(function(err) {
-                        console.warn('[RequisicionEditor] Error al sincronizar items desde cotizacion:', err);
-                        w.UIManager?.notifyError?.('No se pudo sincronizar el detalle de items de la cotización.');
-                    }).finally(function() {
-                        btnSync.disabled = false;
-                    });
-                });
-            }
         }
+
+        if (modo === 'edit') {
+            renderValores(form, (form.dataset.cotizaciones || '').split(' ').filter(Boolean));
+        }
+        form.querySelector('#req-valores-cotizacion')?.addEventListener('click', function(e) {
+            var grupo = e.target.closest('[data-req-agregar-grupo]');
+            if (grupo) {
+                grupo.closest('[data-req-grupo]').querySelectorAll('[data-req-agregar]').forEach(function(boton) {
+                    agregarItemDeCotizacion(form, boton);
+                });
+                return;
+            }
+            var boton = e.target.closest('[data-req-agregar]');
+            if (boton) agregarItemDeCotizacion(form, boton);
+        });
 
         if (modo === 'edit' && tbody.children.length === 0) {
             // Los items existentes llegan via el detalle (fetch) cuando se edita.
-            API.requisiciones.detail(requisicionUuid).then(function(data) {
+            API.requisiciones.get(requisicionUuid).then(function(data) {
                 (data.items || []).forEach(function(item) { crearFilaItem(tbody, item); });
+                marcarAgregados(form);
             }).catch(function(err) { console.error('[RequisicionEditor] Error cargando items:', err); });
         } else if (tbody.children.length === 0) {
             crearFilaItem(tbody, {});
@@ -691,6 +597,7 @@
             var rows = tbody.querySelectorAll('tr');
             if (rows.length <= 1) return;
             btn.closest('tr').remove();
+            marcarAgregados(form);
         });
 
         function showError(msg) {
@@ -754,15 +661,14 @@
             if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = esEdicion ? 'Guardando...' : 'Creando...'; }
 
             try {
-                if (esEdicion) {
-                    await API.requisiciones.update(requisicionUuid, payload);
-                } else {
-                    await API.requisiciones.create(payload);
-                }
+                var guardada = esEdicion
+                    ? await API.requisiciones.update(requisicionUuid, payload)
+                    : await API.requisiciones.create(payload);
                 var bsInstance = w.bootstrap?.Offcanvas?.getInstance(offcanvasEl);
                 if (bsInstance) bsInstance.hide();
                 d.body.dispatchEvent(new CustomEvent('requisicion-changed'));
-                w.UIManager?.notifySuccess?.(esEdicion ? 'Requisición actualizada correctamente' : 'Requisición creada correctamente');
+                var numeroCreado = guardada?.numero_documento || guardada?.data?.numero_documento || '';
+                w.UIManager?.notifySuccess?.(esEdicion ? 'Requisición actualizada correctamente' : ('Requisición ' + numeroCreado + ' creada correctamente').replace('  ', ' '));
             } catch (err) {
                 var data = err.data || {};
                 var msgs = Object.values(data).flat().join(' ') || ('Error ' + (err.status || ''));
