@@ -414,16 +414,14 @@ class OrdenCompraCRUDService:
 
     @staticmethod
     @transaction.atomic
-    def eliminar_orden(orden: OrdenCompra) -> None:
-        """
-        Elimina fisicamente una orden de compra si esta en estado Borrador.
-        """
+    def preparar_anulacion_de_borrador(orden: OrdenCompra) -> None:
+        """Solo un BORRADOR se «elimina» (queda ANULADO). Suelta su factura para que otra orden pueda
+        usarla (el vinculo es uno a uno)."""
         if orden.estado != "BORRADOR":
             raise ValidationError("Solo se pueden eliminar ordenes de compra en estado Borrador.")
-
-        orden_id = orden.id
-        orden.delete()
-        logger.info(f"[OrdenCompraCRUD] Eliminada fisicamente Orden ID={orden_id}")
+        if orden.factura_asociada_id:
+            orden.factura_asociada = None
+            orden.save(update_fields=["factura_asociada", "updated_at"])
 
 
 class RecepcionCompraCRUDService:

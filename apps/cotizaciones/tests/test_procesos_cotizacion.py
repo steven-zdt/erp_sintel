@@ -63,36 +63,51 @@ def test_generar_requisicion_desde_la_cotizacion_y_seguir_sus_procesos(
     datos = datos_numeracion_requisicion(as_uuid=True)
     datos["cliente"] = str(cliente.uuid)
     Sede.objects.get_or_create(nombre="Sede Procesos")
-    r = api_admin.post(
-        "/api/v1/compras/requisiciones/",
-        {
-            **datos,
-            "fecha_solicitud": date.today().isoformat(),
-            "fecha_necesidad": (date.today() + timedelta(days=7)).isoformat(),
-            "tipo": "BIEN",
-            "prioridad": "MEDIA",
-            "justificacion": "Atender la cotizacion",
-            "cotizaciones": [str(cot.uuid)],
-            "items": [
-                {
-                    "tipo_item": "BIEN",
-                    "descripcion": "Equipo",
-                    "cantidad_solicitada": "1",
-                    "valor_unitario_estimado": "1000",
-                    "porcentaje_iva": "19",
-                }
-            ],
-        },
-        format="json",
-    )
+    cuerpo_requisicion = {
+        **datos,
+        "fecha_solicitud": date.today().isoformat(),
+        "fecha_necesidad": (date.today() + timedelta(days=7)).isoformat(),
+        "tipo": "BIEN",
+        "prioridad": "MEDIA",
+        "justificacion": "Atender la cotizacion",
+        "cotizaciones": [str(cot.uuid)],
+        "items": [
+            {
+                "tipo_item": "BIEN",
+                "descripcion": "Equipo",
+                "cantidad_solicitada": "1",
+                "valor_unitario_estimado": "1000",
+                "porcentaje_iva": "19",
+            }
+        ],
+    }
+    r = api_admin.post("/api/v1/compras/requisiciones/", cuerpo_requisicion, format="json")
     assert r.status_code == 201, r.content
-    numero = r.json()["numero_documento"]
+    numero, primera = r.json()["numero_documento"], r.json()["uuid"]
 
     html = panel()
     assert numero in html and 'data-cot-accion="ver-requisicion"' in html
-    assert 'data-cot-accion="generar-requisicion"' not in html
-    assert "data-cotizacion-uuid" not in formulario()  # una cotizacion, una requisicion
-    assert fila()["requisicion_numero"] == numero
+    assert "Generar otra requisición" in html
+    assert fila()["requisicion_numero"] == numero and fila()["requisiciones_total"] == 1
+
+    # Admite otra requisicion; la cancelada pierde el vinculo (decisiones del usuario 2026-11-30)
+    assert f'data-cotizacion-uuid="{cot.uuid}"' in formulario()
+    r = api_admin.post("/api/v1/compras/requisiciones/", cuerpo_requisicion, format="json")
+    assert r.status_code == 201, r.content
+    segunda = r.json()["numero_documento"]
+    assert segunda != numero and fila()["requisiciones_total"] == 2
+    r = api_admin.get("/api/v1/compras/requisiciones/cotizaciones-disponibles/")
+    disponible = next(c for c in r.json() if c["uuid"] == str(cot.uuid))
+    assert disponible["requisiciones"] == sorted([numero, segunda])
+    valores = client.get(
+        f"/api/v1/compras/requisiciones/render-valores-cotizacion/?uuid={cot.uuid}"
+    ).content.decode()
+    assert f"Requisiciones de esta cotización: {numero}, {segunda}" in valores
+
+    r = api_admin.post(f"/api/v1/compras/requisiciones/{primera}/cancelar/", {}, format="json")
+    assert r.status_code == 200, r.content
+    assert numero not in panel() and segunda in panel()
+    assert fila()["requisicion_numero"] == segunda and fila()["requisiciones_total"] == 1
 
     # Un proyecto vinculado desde Proyectos tambien cuenta: no se ofrece ni se crea otro
     proyecto = Proyecto.objects.create(nombre="Vinculado", codigo="PRJ-X-1", cotizacion=cot)

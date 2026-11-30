@@ -57,14 +57,14 @@
 
         eliminarCompra: async function(uuid) {
             const confirmed = await w.UIManager?.confirm(
-                "¿Está seguro de eliminar esta orden de compra permanentemente? Esta acción solo se permite para órdenes en estado Borrador."
+                "¿Eliminar esta orden de compra en borrador? Queda Anulada y conserva su número."
             );
             if (!confirmed) return;
 
             try {
                 const response = await w.Sintel.Compras.API.eliminar(uuid);
                 if (response.success || response.ok) {
-                    w.UIManager?.notifySuccess("Orden de compra eliminada correctamente");
+                    w.UIManager?.notifySuccess("Orden de compra eliminada: quedó Anulada con su número");
                     this.refresh();
                 } else {
                     const msg = response.message || response.detail || "Error al eliminar la orden";

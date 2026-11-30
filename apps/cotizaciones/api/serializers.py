@@ -134,6 +134,7 @@ class CotizacionListSerializer(serializers.ModelSerializer):
     # Procesos abiertos, anotados por el listado del dt (procesos_service); sin anotar, None.
     factura_numero = serializers.CharField(read_only=True, default=None)
     requisicion_numero = serializers.CharField(read_only=True, default=None)
+    requisiciones_total = serializers.IntegerField(read_only=True, default=None, allow_null=True)
     proyecto_codigo = serializers.CharField(read_only=True, default=None)
 
     class Meta:
@@ -156,6 +157,7 @@ class CotizacionListSerializer(serializers.ModelSerializer):
             "sede_nombre",  # DT-SEDE-04
             "factura_numero",
             "requisicion_numero",
+            "requisiciones_total",
             "proyecto_codigo",
         ]
         read_only_fields = fields

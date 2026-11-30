@@ -167,8 +167,7 @@
     // #12) y se acumulan localmente en `form._cotizacionesVinculadas` (la
     // Requisicion aun no existe) -- se envian TODAS juntas en el payload de
     // creacion (`cotizaciones: [...]`), validadas atomicamente por el
-    // backend (exclusividad + coherencia de Cliente, con select_for_update
-    // para cerrar la condicion de carrera) -- no hay vinculacion diferida
+    // backend (coherencia de Cliente) -- no hay vinculacion diferida
     // post-creacion para cotizaciones en este formulario.
 
     function renderCotizacionesVinculadas(offcanvasEl, form) {
@@ -217,7 +216,7 @@
         }
 
         if (!items.length) {
-            resultados.innerHTML = '<div class="text-muted p-2">' + (cache.length ? 'Sin resultados.' : 'No hay cotizaciones disponibles (todas ya están vinculadas a alguna requisición).') + '</div>';
+            resultados.innerHTML = '<div class="text-muted p-2">' + (cache.length ? 'Sin resultados.' : 'No hay cotizaciones aprobadas para vincular.') + '</div>';
             return;
         }
 
@@ -236,6 +235,9 @@
                   '<span>' +
                     '<span class="fw-semibold d-block">' + escapeHtml(c.numero_cotizacion) + '</span>' +
                     '<span class="text-muted d-block" style="font-size:0.78rem;">' + escapeHtml(cliente) + '</span>' +
+                    ((c.requisiciones || []).length
+                        ? '<span class="text-muted d-block" style="font-size:0.78rem;">Ya en: ' + escapeHtml(c.requisiciones.join(', ')) + '</span>'
+                        : '') +
                   '</span>' +
                 '</label>'
             );
@@ -653,8 +655,8 @@
 
                 // Cotizaciones: 0..N, ninguna obligatoria (documento #1) --
                 // TODAS se envian juntas en el mismo payload de creacion;
-                // el backend las valida atomicamente (exclusividad +
-                // coherencia de Cliente) -- si alguna falla, no se crea
+                // el backend las valida atomicamente (coherencia de
+                // Cliente) -- si alguna falla, no se crea
                 // nada (nunca queda una Requisicion parcial).
                 payload.cotizaciones = form._cotizacionesVinculadas.map(function(c) { return c.uuid; });
             }

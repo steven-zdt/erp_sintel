@@ -331,26 +331,38 @@ class RequisicionCompraServiceTests(SintelTestCase):
         ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
         self.assertTrue(ok, result)
         self.assertEqual(code, 204)
-        self.assertFalse(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
+        req.refresh_from_db()
+        self.assertEqual(req.estado, "CANCELADA")
+        self.assertFalse(req.cotizaciones_vinculadas.exists())
 
-    def test_eliminar_requisicion_con_cotizacion_adicional_es_rechazada(self):
-        """§39 del plan: no destruir trazabilidad. La Cotizacion de ORIGEN
-        (obligatoria, siempre presente) no bloquea el DELETE de un BORRADOR
-        (ver test anterior) -- pero una cotizacion ADICIONAL vinculada
-        despues si debe bloquearlo."""
-        req = self._crear_requisicion()
-        otra_cotizacion = Cotizacion.objects.create(
-            numero_cotizacion="COT-REQ-ADICIONAL",
+    def test_rechazar_o_cancelar_quita_el_vinculo_y_la_cotizacion_admite_otras(self):
+        """Decision del usuario 2026-11-30."""
+        cotizacion = Cotizacion.objects.create(
+            numero_cotizacion="COT-REQ-VARIAS",
             fecha_vencimiento=date.today() + timedelta(days=30),
         )
-        RequisicionCompraBusinessService.vincular_cotizacion(
-            str(req.uuid),
-            str(otra_cotizacion.uuid),
+        primera, segunda = self._crear_requisicion(), self._crear_requisicion()
+        for req in (primera, segunda):
+            ok, result, _ = RequisicionCompraBusinessService.vincular_cotizacion(
+                str(req.uuid), str(cotizacion.uuid)
+            )
+            self.assertTrue(ok, result)
+        self.assertEqual(cotizacion.requisiciones_vinculadas.count(), 2)
+
+        RequisicionCompraBusinessService.enviar_a_aprobacion(str(primera.uuid))
+        ok, result, _ = RequisicionCompraBusinessService.rechazar_requisicion(
+            str(primera.uuid), "No aplica"
         )
-        ok, result, code = RequisicionCompraBusinessService.eliminar_requisicion(str(req.uuid))
-        self.assertFalse(ok)
-        self.assertEqual(code, 400)
-        self.assertTrue(RequisicionCompra.objects.filter(uuid=req.uuid).exists())
+        self.assertTrue(ok, result)
+        self.assertFalse(primera.cotizaciones_vinculadas.exists())
+        ok, result, code = RequisicionCompraBusinessService.vincular_cotizacion(
+            str(primera.uuid), str(cotizacion.uuid)
+        )
+        self.assertEqual((ok, code, result["error"]), (False, 422, "requisicion_cerrada"))
+
+        ok, result, _ = RequisicionCompraBusinessService.cancelar_requisicion(str(segunda.uuid))
+        self.assertTrue(ok, result)
+        self.assertFalse(cotizacion.requisiciones_vinculadas.exists())
 
     def test_eliminar_requisicion_con_factura_vinculada_es_rechazada(self):
         req = self._crear_requisicion()

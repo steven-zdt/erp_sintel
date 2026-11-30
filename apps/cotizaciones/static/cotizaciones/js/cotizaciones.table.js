@@ -162,9 +162,7 @@
       if (!row.factura_numero) {
         html += '<button class="btn btn-outline-primary btn-factura-cotizacion solo-admin" data-uuid="' + u + '" title="Asociar factura de venta" aria-label="Asociar factura de venta"><i class="bi bi-receipt"></i></button>';
       }
-      if (!row.requisicion_numero) {
-        html += '<button class="btn btn-outline-secondary btn-requisicion-cotizacion solo-escritura" data-uuid="' + u + '" title="Generar requisición de compra (opcional)" aria-label="Generar requisición de compra"><i class="bi bi-clipboard-plus"></i></button>';
-      }
+      html += '<button class="btn btn-outline-secondary btn-requisicion-cotizacion solo-escritura" data-uuid="' + u + '" title="Generar requisición de compra (opcional)" aria-label="Generar requisición de compra"><i class="bi bi-clipboard-plus"></i></button>';
       if (!row.proyecto_codigo) {
         html += '<button class="btn btn-outline-primary btn-proyecto-cotizacion solo-admin" data-uuid="' + u + '" title="Crear proyecto con los servicios" aria-label="Crear proyecto"><i class="bi bi-kanban"></i></button>';
       }
@@ -181,9 +179,11 @@
 
   // Lo que cada cotizacion ha abierto: factura, requisicion de compra y proyecto.
   function renderProcesos(data, type, row) {
+    var otras = (row.requisiciones_total || 0) - 1;
+    var requisicion = row.requisicion_numero && otras > 0 ? row.requisicion_numero + ' +' + otras : row.requisicion_numero;
     var items = [
       [row.factura_numero, 'bi-receipt', 'Factura'],
-      [row.requisicion_numero, 'bi-clipboard-check', 'Requisición'],
+      [requisicion, 'bi-clipboard-check', 'Requisición'],
       [row.proyecto_codigo, 'bi-kanban', 'Proyecto'],
     ].filter(function (p) { return p[0]; });
     if (!items.length) return '<span class="text-muted">—</span>';

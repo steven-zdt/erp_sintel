@@ -18,10 +18,8 @@
                     <div class="text-muted">Sin requisición.</div>
                     {% endfor %}
                 </div>
-                {% if not requisiciones %}
                 <button type="button" class="btn btn-outline-primary btn-sm py-0 solo-escritura" data-cot-accion="generar-requisicion"
-                        data-uuid="{{ cotizacion.uuid }}">Generar requisición</button>
-                {% endif %}
+                        data-uuid="{{ cotizacion.uuid }}">{% if requisiciones %}Generar otra requisición{% else %}Generar requisición{% endif %}</button>
             </div>
         </li>
         <li class="list-group-item px-0">

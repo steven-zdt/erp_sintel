@@ -184,6 +184,18 @@ class OrdenCompraBusinessService:
     @staticmethod
     @transaction.atomic
     def crear_orden_compra(data: dict, items_data: list, sede: Any) -> tuple[bool, Any, int]:
+        """Crea la orden con el numero que asigna su plantilla. Si algo falla se deshace todo, tambien
+        el consecutivo reservado: un intento rechazado no gasta numeros."""
+        ok, resultado, codigo = OrdenCompraBusinessService._crear_orden_compra(
+            data, items_data, sede
+        )
+        if not ok:
+            transaction.set_rollback(True)
+        return ok, resultado, codigo
+
+    @staticmethod
+    @transaction.atomic
+    def _crear_orden_compra(data: dict, items_data: list, sede: Any) -> tuple[bool, Any, int]:
         """
         Orquesta la creacion de una Orden de Compra.
         Aplica Double Semantic Verification (DSV) en Plantilla, Proveedor, Proyecto, Documento
@@ -963,9 +975,8 @@ class OrdenCompraBusinessService:
     @staticmethod
     @transaction.atomic
     def eliminar_orden_compra(orden_uuid: str) -> tuple[bool, Any, int]:
-        """
-        Elimina fisicamente una Orden de Compra si cumple las condiciones (estado Borrador).
-        """
+        """«Eliminar» un borrador lo deja ANULADO con su numero: un consecutivo gastado siempre queda en
+        un registro (decision del usuario 2026-11-30). Libera su factura y sus requisiciones."""
         try:
             orden = OrdenCompra.objects.filter(uuid=orden_uuid).first()
             if not orden:
@@ -975,15 +986,14 @@ class OrdenCompraBusinessService:
                     404,
                 )
 
-            vinculadas = [v.requisicion for v in orden.requisiciones_vinculadas.all()]
-            OrdenCompraCRUDService.eliminar_orden(orden)
-            if vinculadas:
-                from apps.compras.services.requisicion_consumo_service import (
-                    RequisicionConsumoService,
-                )
-
-                RequisicionConsumoService.reconciliar(vinculadas, "Orden de compra eliminada.")
-            return True, {"message": "Orden de compra eliminada correctamente."}, 204
+            OrdenCompraCRUDService.preparar_anulacion_de_borrador(orden)
+            ok, resultado, codigo = OrdenCompraBusinessService.cambiar_estado_orden_compra(
+                orden_uuid, "ANULADA"
+            )
+            if not ok:
+                transaction.set_rollback(True)
+                return ok, resultado, codigo
+            return True, {"message": "Orden de compra anulada; conserva su número."}, 204
         except ValidationError as e:
             return False, e.detail, 400
         except Exception as e:

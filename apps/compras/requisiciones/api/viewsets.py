@@ -133,6 +133,7 @@ class RequisicionCompraViewSet(
             return self.handle_service_error(e)
 
     def destroy(self, request, *args, **kwargs):
+        """Elimina un borrador: queda CANCELADO, conserva su numero y pierde la cotizacion."""
         try:
             instance = self.get_object()
             success, result, status_code = self.service_eliminar_requisicion(instance.uuid)
@@ -373,31 +374,16 @@ class RequisicionCompraViewSet(
 
     @action(detail=False, methods=["get"], url_path="cotizaciones-disponibles")
     def cotizaciones_disponibles(self, request):
-        """PLAN_NUEVA_REQUISICION_FORMULARIO.md #4/#12: cotizaciones que
-        pueden vincularse a una Requisicion NUEVA o EXISTENTE. Dos filtros:
-
-        1. Estado = APROBADA (pedido explicito del usuario, 2026-09-28):
-           una Cotizacion sin aprobar no es una base de compra valida
-           todavia -- BORRADOR/ENVIADA/RECHAZADA/ARCHIVADA quedan fuera.
-        2. Excluye las que ya tengan CUALQUIER Requisicion asociada
-           (related_name `requisiciones_vinculadas` del FK
-           RequisicionCotizacion.cotizacion, ver models.py).
-
-        Mismo criterio que `excluir_vinculadas` en FacturaViewSet
-        (facturas/api/viewsets.py) y que `disponibles_para_orden` arriba: el
-        filtro se aplica en backend, la busqueda es solo un GET simple (sin
-        DataTables) -- el frontend la cachea client-side (mismo patron que
-        `disponiblesParaOrden`) y filtra por numero/cliente sobre esa
-        cache, pero la exclusividad REAL se revalida de nuevo al vincular
-        (`_validar_y_reservar_cotizacion`, con select_for_update) para
-        cerrar la condicion de carrera entre dos usuarios."""
+        """Cotizaciones APROBADAS que se pueden vincular a una requisicion (pedido del usuario,
+        2026-09-28), con los numeros de las requisiciones que ya tengan: no impiden crear otra
+        (decision del usuario 2026-11-30). GET simple; el frontend filtra sobre su copia."""
         try:
             from apps.cotizaciones.models import Cotizacion
 
             qs = (
                 Cotizacion.objects.filter(estado=Cotizacion.Estado.APROBADA)
-                .exclude(requisiciones_vinculadas__isnull=False)
                 .select_related("cliente")
+                .prefetch_related("requisiciones_vinculadas__requisicion")
                 .only(
                     "id",
                     "uuid",
@@ -415,6 +401,10 @@ class RequisicionCompraViewSet(
                     "cliente_id": c.cliente_id,
                     "cliente_nombre": c.cliente.razon_social if c.cliente_id else "",
                     "total_con_impuestos": str(c.total_con_impuestos),
+                    # Informativo: ya puede tener otras requisiciones
+                    "requisiciones": sorted(
+                        v.requisicion.numero_documento for v in c.requisiciones_vinculadas.all()
+                    ),
                 }
                 for c in qs
             ]
@@ -520,16 +510,12 @@ class RequisicionCompraViewSet(
         cotizacion = (
             Cotizacion.objects.select_related("cliente")
             .filter(uuid=valor, estado=Cotizacion.Estado.APROBADA)
-            .exclude(requisiciones_vinculadas__isnull=False)
             .first()
             if valor
             else None
         )
         if cotizacion is None:
-            return {
-                "aviso_cotizacion": "La cotización no está disponible: debe estar aprobada y "
-                "no tener ya una requisición."
-            }
+            return {"aviso_cotizacion": "La cotización no está disponible: debe estar aprobada."}
         return {"cotizacion_inicial": cotizacion, "proyecto_inicial": proyecto_de(cotizacion)}
 
     @action(

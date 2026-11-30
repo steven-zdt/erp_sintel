@@ -4,7 +4,7 @@ Procesos que abre una cotizacion aprobada (factura, requisiciones de compra, pro
 Es solo seguimiento: ninguno es requisito para aprobar ni para abrir otro.
 """
 
-from django.db.models import OuterRef, Q, Subquery, Value
+from django.db.models import Count, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce, Concat, NullIf
 
 PREFIJO_PROYECTO = "PRJ-COT-"
@@ -44,7 +44,8 @@ def requisiciones_de(cotizacion) -> list[dict]:
 
 
 def anotar_procesos(qs):
-    """`factura_numero`, `requisicion_numero` y `proyecto_codigo` para el listado de cotizaciones."""
+    """`factura_numero`, `requisicion_numero` (la primera), `requisiciones_total` y `proyecto_codigo`
+    para el listado de cotizaciones."""
     from apps.compras.requisiciones.models import RequisicionCotizacion
     from apps.facturas.models import Factura
     from apps.proyectos.models import Proyecto
@@ -62,6 +63,13 @@ def anotar_procesos(qs):
             RequisicionCotizacion.objects.filter(cotizacion=OuterRef("pk"))
             .order_by("created_at")
             .values("requisicion__numero_documento")[:1]
+        ),
+        requisiciones_total=Subquery(
+            RequisicionCotizacion.objects.filter(cotizacion=OuterRef("pk"))
+            .order_by()
+            .values("cotizacion")
+            .annotate(total=Count("pk"))
+            .values("total")[:1]
         ),
         proyecto_codigo=Subquery(
             Proyecto.objects.filter(

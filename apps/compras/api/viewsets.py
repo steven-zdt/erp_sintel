@@ -192,7 +192,7 @@ class OrdenCompraViewSet(
             return self.handle_service_error(e)
 
     def destroy(self, request, *args, **kwargs):
-        """Elimina fisicamente una Orden de Compra en estado Borrador."""
+        """Elimina un borrador: queda ANULADO y conserva su numero."""
         try:
             instance = self.get_object()
             success, result, status_code = self.service_eliminar_orden_compra(instance.uuid)

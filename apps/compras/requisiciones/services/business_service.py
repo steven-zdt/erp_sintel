@@ -47,6 +47,9 @@ class RequisicionCompraBusinessService:
     }
 
     ESTADOS_CON_ORDENES_PERMITIDAS = {"APROBADA", "EN_PROCESO_COMPRA", "PARCIALMENTE_ATENDIDA"}
+    # Una requisicion rechazada o cancelada pierde su vinculo con la cotizacion (decision del usuario
+    # 2026-11-30).
+    ESTADOS_SIN_COTIZACION = {"RECHAZADA", "CANCELADA"}
 
     @staticmethod
     def _obtener_entidad_por_id_o_uuid(model_class, lookup_value):
@@ -76,34 +79,12 @@ class RequisicionCompraBusinessService:
             return None
 
     @staticmethod
-    def _validar_y_reservar_cotizacion(cotizacion, cliente=None):
-        """PLAN_NUEVA_REQUISICION_FORMULARIO.md #2/#3: helper COMPARTIDO
-        entre `crear_requisicion()` y `vincular_cotizacion()` -- una sola
-        implementacion de la regla, nunca duplicada.
+    def _validar_cotizacion(cotizacion, cliente=None):
+        """Regla compartida por `crear_requisicion()` y `vincular_cotizacion()`.
 
-        #2 Exclusividad: una Cotizacion ya vinculada a CUALQUIER Requisicion
-        (propia o ajena) deja de estar disponible. Se revalida con
-        `select_for_update()` -- nunca basta con que el frontend ya la haya
-        excluido de la busqueda, dos usuarios pueden seleccionarla casi
-        simultaneamente. Debe invocarse dentro de un bloque
-        @transaction.atomic.
-
-        #3 Coherencia de Cliente: si la Cotizacion tiene Cliente propio
-        (campo opcional, `cotizaciones/models.py:93`) y difiere del Cliente
-        de la Requisicion, se bloquea -- nunca se reasigna el Cliente de la
-        Requisicion automaticamente (la fuente de verdad es el Cliente
-        elegido en Informacion General).
-
-        Lanza ValidationError con mensaje de negocio (nunca un
-        IntegrityError crudo) -- el caller lo deja propagar hasta el
-        `except ValidationError` de mas afuera."""
-        from apps.cotizaciones.models import Cotizacion
-
-        cotizacion = Cotizacion.objects.select_for_update().get(pk=cotizacion.pk)
-        if cotizacion.requisiciones_vinculadas.exists():
-            raise ValidationError(
-                {"cotizacion": "La cotización ya está asociada a otra requisición."}
-            )
+        Una cotizacion puede tener varias requisiciones (decision del usuario 2026-11-30). Solo se
+        exige que, si la cotizacion tiene Cliente, sea el de la requisicion: nunca se reasigna el
+        Cliente automaticamente (la fuente de verdad es el elegido en Informacion General)."""
         if cliente is not None and cotizacion.cliente_id and cotizacion.cliente_id != cliente.id:
             raise ValidationError(
                 {
@@ -251,7 +232,7 @@ class RequisicionCompraBusinessService:
                         },
                         400,
                     )
-                cot = RequisicionCompraBusinessService._validar_y_reservar_cotizacion(cot, cliente)
+                cot = RequisicionCompraBusinessService._validar_cotizacion(cot, cliente)
                 cotizaciones_validadas.append(cot)
 
             # DSV: Area (opcional, misma regla sede/area que Compras)
@@ -454,7 +435,9 @@ class RequisicionCompraBusinessService:
             return False, {"detail": f"Error interno del servidor: {str(e)}"}, 500
 
     @staticmethod
-    def eliminar_requisicion(requisicion_uuid: str) -> tuple[bool, Any, int]:
+    def eliminar_requisicion(requisicion_uuid: str, usuario=None) -> tuple[bool, Any, int]:
+        """«Eliminar» un borrador lo deja CANCELADO con su numero: un consecutivo gastado siempre queda
+        en un registro (decision del usuario 2026-11-30)."""
         try:
             requisicion = RequisicionCompra.objects.filter(uuid=requisicion_uuid).first()
             if not requisicion:
@@ -463,8 +446,14 @@ class RequisicionCompraBusinessService:
                     {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
                     404,
                 )
-            RequisicionCompraCRUDService.eliminar_requisicion(requisicion)
-            return True, None, 204
+            RequisicionCompraCRUDService.validar_eliminacion(requisicion)
+            ok, resultado, codigo = RequisicionCompraBusinessService._transicionar(
+                requisicion_uuid,
+                RequisicionCompra.Estado.CANCELADA,
+                usuario=usuario,
+                comentario="Eliminada por el usuario: conserva su número.",
+            )
+            return (True, None, 204) if ok else (ok, resultado, codigo)
         except ValidationError as e:
             return False, {"detail": str(e)}, 400
         except Exception as e:
@@ -515,6 +504,8 @@ class RequisicionCompraBusinessService:
             usuario=usuario,
             comentario=comentario,
         )
+        if nuevo_estado in RequisicionCompraBusinessService.ESTADOS_SIN_COTIZACION:
+            RequisicionCompraCRUDService.desvincular_cotizaciones(requisicion)
         return True, requisicion, 200
 
     @staticmethod
@@ -729,6 +720,16 @@ class RequisicionCompraBusinessService:
                 404,
             )
 
+        if requisicion.estado in RequisicionCompraBusinessService.ESTADOS_SIN_COTIZACION:
+            return (
+                False,
+                {
+                    "error": "requisicion_cerrada",
+                    "message": "Una requisición rechazada o cancelada no se vincula a cotizaciones.",
+                },
+                422,
+            )
+
         from apps.cotizaciones.models import Cotizacion
 
         cotizacion = RequisicionCompraBusinessService._obtener_entidad_por_id_o_uuid(
@@ -744,24 +745,14 @@ class RequisicionCompraBusinessService:
                 400,
             )
 
-        # PLAN_NUEVA_REQUISICION_FORMULARIO.md #2/#3: mismo helper
-        # compartido que crear_requisicion() -- exclusividad +
-        # coherencia de Cliente, revalidadas aqui tambien (esta accion es
-        # el unico camino para vincular cotizaciones DESPUES de creada la
-        # Requisicion, ya sea desde el detalle o desde el widget de
-        # "Vincular Cotización" del formulario de creacion, que la llama
-        # en diferido tras el POST inicial).
-        # Idempotencia: si ya esta vinculada a ESTA requisicion se devuelve el
-        # vinculo existente -- la regla de exclusividad de abajo cuenta
-        # cualquier requisicion (tambien la propia) y convertia un doble click
-        # en ValidationError (bug heredado del CRM).
+        # Idempotencia: un doble click devuelve el vinculo existente.
         existente = RequisicionCotizacion.objects.filter(
             requisicion=requisicion, cotizacion=cotizacion
         ).first()
         if existente:
             return True, existente, 200
 
-        cotizacion = RequisicionCompraBusinessService._validar_y_reservar_cotizacion(
+        cotizacion = RequisicionCompraBusinessService._validar_cotizacion(
             cotizacion, requisicion.cliente
         )
 
@@ -894,7 +885,10 @@ class RequisicionCompraBusinessService:
 
         proyecto = requisicion.proyecto
         cotizacion = RequisicionCompraBusinessService._resolver_cotizacion_desde_proyecto(proyecto)
-        if cotizacion:
+        if (
+            cotizacion
+            and requisicion.estado not in RequisicionCompraBusinessService.ESTADOS_SIN_COTIZACION
+        ):
             RequisicionCotizacion.objects.get_or_create(
                 requisicion=requisicion,
                 cotizacion=cotizacion,

@@ -108,6 +108,11 @@ def valores_cotizacion(cotizacion) -> dict:
             )
     return {
         "cotizacion": cotizacion,
+        "requisiciones": list(
+            cotizacion.requisiciones_vinculadas.order_by("created_at").values_list(
+                "requisicion__numero_documento", flat=True
+            )
+        ),
         "grupos": grupos,
         "costo": sum(g["costo"] for g in grupos),
         "cotizado": sum(g["cotizado"] for g in grupos),

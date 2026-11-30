@@ -20,6 +20,7 @@ Verifica:
 
 from datetime import date, timedelta
 
+from django.utils import timezone
 from rest_framework import status
 
 from apps.compras.models import OrdenCompra, PlantillaOrdenCompra
@@ -29,6 +30,7 @@ from apps.compras.requisiciones.services.business_service import (
 from apps.compras.tests.factories import datos_numeracion_requisicion
 from apps.cotizaciones.models import Cotizacion
 from apps.empresa.models import Sede
+from apps.facturas.models import Factura
 from apps.perfil.models import Perfil
 from apps.proveedores.models import Proveedor
 from tests.base import SintelTestCase
@@ -204,11 +206,36 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
         self.assertTrue(OrdenCompra.objects.filter(uuid=orden_uuid).exists())
 
     def test_orden_compra_delete_positivo_en_borrador(self):
+        """Queda ANULADA con su numero y suelta su factura (decision del usuario 2026-11-30)."""
         orden_uuid = self._crear_borrador()
+        orden = OrdenCompra.objects.get(uuid=orden_uuid)
+        factura = Factura.objects.create(
+            numero="FAC-OC-DEL-1",
+            consecutivo=1,
+            fecha_emision=timezone.now(),
+            emisor_nit="900111222",
+            receptor_nit="800222333",
+            total=1,
+        )
+        OrdenCompra.objects.filter(pk=orden.pk).update(factura_asociada=factura)
 
         resp = self.api_client.delete(f"/api/v1/compras/{orden_uuid}/")
         self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
-        self.assertFalse(OrdenCompra.objects.filter(uuid=orden_uuid).exists())
+        anulada = OrdenCompra.objects.get(uuid=orden_uuid)
+        self.assertEqual(
+            (anulada.estado, anulada.numero_documento, anulada.factura_asociada_id),
+            ("ANULADA", orden.numero_documento, None),
+        )
+
+    def test_orden_compra_rechazada_no_gasta_consecutivo(self):
+        payload = self._payload_valido()
+        plantilla = PlantillaOrdenCompra.objects.get(uuid=payload["plantilla"])
+        antes = plantilla.consecutivo_actual
+        payload["proveedor"] = "00000000-0000-0000-0000-000000000000"
+        resp = self.api_client.post("/api/v1/compras/", data=payload, format="json")
+        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
+        plantilla.refresh_from_db()
+        self.assertEqual(plantilla.consecutivo_actual, antes)
 
     def test_orden_compra_create_sin_items_es_rechazada(self):
         payload = self._payload_valido()

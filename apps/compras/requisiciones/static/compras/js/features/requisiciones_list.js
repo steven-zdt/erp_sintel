@@ -33,12 +33,12 @@
 
         eliminar: async function(uuid) {
             const confirmed = await w.UIManager?.confirm(
-                '¿Está seguro de eliminar esta requisición? Solo se permite en estado Borrador.'
+                '¿Eliminar esta requisición en borrador? Queda Cancelada, conserva su número y se desvincula de su cotización.'
             );
             if (!confirmed) return;
             try {
                 await w.Sintel.Compras.API.requisiciones.eliminar(uuid);
-                w.UIManager?.notifySuccess('Requisición eliminada correctamente');
+                w.UIManager?.notifySuccess('Requisición eliminada: quedó Cancelada con su número');
                 this.refresh();
             } catch (error) {
                 w.UIManager?.handleError?.(error) || w.UIManager?.notifyError?.(error?.data?.message || 'Error al eliminar.');

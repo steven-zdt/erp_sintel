@@ -295,25 +295,9 @@ class RequisicionCompraCRUDService:
         return requisicion
 
     @staticmethod
-    @transaction.atomic
-    def eliminar_requisicion(requisicion: RequisicionCompra) -> None:
-        """Solo BORRADOR y sin dependencias reales (ordenes/facturas/
-        cotizaciones ADICIONALES a la de origen) -- plan original #39
-        ("No permitir DELETE fisico de una requisicion que tenga OrdenCompra/
-        Cotizacion/Factura/Recepcion").
-
-        Hallazgo real (2026-09-26, auditoria "evita redundancias"): el
-        docstring ya afirmaba este comportamiento pero el codigo solo
-        verificaba `ordenes_compra` -- Recepcion queda cubierto
-        transitivamente (nunca existe sin una OrdenCompra). La Cotizacion de
-        ORIGEN (obligatoria desde 2026-09-26, ver
-        RequisicionCompraBusinessService.crear_requisicion) se excluye a
-        proposito de este bloqueo: toda requisicion BORRADOR la tiene desde
-        que nace, bloquearla por eso volveria indeletable cualquier borrador
-        recien creado -- solo bloquea una cotizacion/factura ADICIONAL
-        vinculada despues (via vincular_cotizacion/vincular_factura o
-        sincronizacion desde Proyecto), que si es trazabilidad real que no
-        debe destruirse."""
+    def validar_eliminacion(requisicion: RequisicionCompra) -> None:
+        """Solo se «elimina» (queda CANCELADA) un BORRADOR sin ordenes de compra ni facturas
+        vinculadas; las demas se cancelan."""
         if requisicion.estado != RequisicionCompra.Estado.BORRADOR:
             raise ValidationError(
                 "Solo se puede eliminar una requisicion en estado BORRADOR. Use CANCELADA para las demas."
@@ -322,15 +306,12 @@ class RequisicionCompraCRUDService:
             raise ValidationError(
                 "No se puede eliminar una requisicion con ordenes de compra generadas."
             )
-        if requisicion.cotizaciones_vinculadas.exclude(tipo_relacion="ORIGEN").exists():
-            raise ValidationError(
-                "No se puede eliminar una requisicion con cotizaciones adicionales vinculadas."
-            )
         if requisicion.facturas_vinculadas.exists():
             raise ValidationError("No se puede eliminar una requisicion con facturas vinculadas.")
-        requisicion_id = requisicion.id
-        requisicion.delete()
-        logger.info("[RequisicionCRUD] Eliminada Requisicion id=%s", requisicion_id)
+
+    @staticmethod
+    def desvincular_cotizaciones(requisicion: RequisicionCompra) -> None:
+        requisicion.cotizaciones_vinculadas.all().delete()
 
     @staticmethod
     @transaction.atomic
