@@ -1,0 +1,91 @@
+# CI del ERP SINTEL: replica el criterio de cierre local (scripts/cierre.py).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.15"
+  PYYAML_FORCE_LIBYAML: "0"          # no hay wheel cp315 de PyYAML con libyaml
+  DJANGO_SETTINGS_MODULE: config.settings.test
+  DJANGO_SECRET_KEY: ci-solo-para-pruebas-no-es-un-secreto-0123456789abcdef
+  DATABASE_NAME: erp_sintel
+  DATABASE_USER: erp_sintel
+  DATABASE_PASSWORD: erp_sintel_ci
+  DATABASE_HOST: localhost
+  DATABASE_PORT: "5432"
+
+jobs:
+  calidad:
+    name: Calidad (ruff, check, arquitectura, migraciones, OpenAPI)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: erp_sintel
+          POSTGRES_USER: erp_sintel
+          POSTGRES_PASSWORD: erp_sintel_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U erp_sintel"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          allow-prereleases: true
+          cache: pip
+          cache-dependency-path: requirements/lock-py315.txt
+      - run: pip install -r requirements/lock-py315.txt
+      - name: ruff check
+        run: ruff check .
+      - name: manage.py check
+        run: python manage.py check
+      - name: Auditoria de arquitectura
+        run: python scripts/architecture_audit.py
+      - name: makemigrations --check
+        run: python manage.py makemigrations --check --dry-run
+      - name: OpenAPI sin warnings
+        run: |
+          python manage.py spectacular --validate --file /dev/null 2> spectacular.err || true
+          cat spectacular.err
+          if grep -qE "Warning|Error:" spectacular.err; then exit 1; fi
+
+  pruebas:
+    name: Pruebas (pytest, suite completa)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: erp_sintel
+          POSTGRES_USER: erp_sintel
+          POSTGRES_PASSWORD: erp_sintel_ci
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U erp_sintel"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          allow-prereleases: true
+          cache: pip
+          cache-dependency-path: requirements/lock-py315.txt
+      - run: pip install -r requirements/lock-py315.txt
+      - name: pytest
+        run: python -m pytest -q -p no:cacheprovider -W ignore

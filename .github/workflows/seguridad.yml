@@ -1,0 +1,29 @@
+# Escaneo semanal de dependencias y codigo (equivale a scripts/seguridad.ps1).
+name: Seguridad
+
+on:
+  schedule:
+    - cron: "0 11 * * 1"      # lunes 06:00 hora de Colombia
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYYAML_FORCE_LIBYAML: "0"
+
+jobs:
+  auditoria:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+      - run: pip install pip-audit bandit
+      - name: pip-audit (dependencias con vulnerabilidades conocidas)
+        run: pip-audit -r requirements/lock-py315.txt --no-deps --disable-pip
+      - name: bandit (severidad media o alta)
+        run: bandit -r apps services config -ll -q
