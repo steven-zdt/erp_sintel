@@ -64,3 +64,82 @@ tests/fixtures/rut_sintel_ocr_pasada1.json
 .claude/agents/
 .claude/skills/
 .opencode/
+
+# =====================================================================================
+# GitHub = SOLO CODIGO (decision del usuario 2026-12-03). Nada de documentos ni datos,
+# en ninguna carpeta: los archivos siguen en disco, no se versionan.
+# =====================================================================================
+# Documentos y texto
+*.md
+*.markdown
+*.rst
+*.pdf
+*.doc
+*.docx
+*.dotx
+*.odt
+*.rtf
+*.ppt
+*.pptx
+*.txt
+*.log
+# Excepciones de codigo: dependencias y plantillas de correo
+!requirements/*.txt
+!apps/**/templates/**/*.txt
+# Hojas de calculo y datos tabulares
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+*.tsv
+*.ods
+# XML/UBL (facturas DIAN), comprimidos y volcados
+*.xml
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.dump
+*.bak
+*.backup
+*.sql.gz
+# Imagenes y capturas (las de la UI que ya estan versionadas -svg, ico, fuentes- siguen)
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.tif
+*.tiff
+*.webp
+# Certificados, llaves y secretos
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+.env.*
+!.env.example
+# Carpetas de trabajo y datos de negocio
+/respaldos/
+/respaldos_*/
+/reportes*/
+/referencias_dian/
+/nc_entrantes/
+/'2026-*'
+/docs/
+/For_simple/
+/{{.Destination}}
+.opencode-tareas/
+.claude/hooks/__pycache__/
+scripts/_tmp_*.py
+
+# Scripts puntuales con datos de la empresa (NIT, montos): solo en disco (decision del usuario 2026-12-03)
+scripts/*_2026*.py
+scripts/diagnostico_plan_credito.py
+scripts/flujo_caja_13_semanas.py
+scripts/modelo_flujo_caja_credito.py
+scripts/tablero_controles_mensuales.py
+scripts/analisis_iva_tipos.py
