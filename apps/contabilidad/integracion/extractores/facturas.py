@@ -41,6 +41,22 @@ def motivo_bloqueo_modalidad_iva(factura) -> str | None:
     return None
 
 
+def motivo_bloqueo_iva_venta(factura) -> str | None:
+    """Bloqueo de una VENTA cuya cabecera mezcla otros impuestos (INC, bolsas) con el IVA; si no, None.
+
+    El IVA generado es solo el del XML (esquema 01, `iva_xml`). Si la cabecera trae mas que ese IVA, no hay certeza de
+    como se separa el excedente (no existe un concepto contable para el), asi que no se contabiliza sola (2026-12-03).
+    """
+    if getattr(factura, "naturaleza", None) != "VENTA" or factura.iva_xml is None:
+        return None
+    if abs((factura.impuestos or Decimal("0")) - factura.iva_xml) >= 1:
+        return (
+            f"{factura.numero}: la cabecera suma {factura.impuestos} de impuestos pero el IVA del XML es "
+            f"{factura.iva_xml}; el excedente (INC u otro impuesto) debe revisarlo el contador antes de contabilizar."
+        )
+    return None
+
+
 def base_gravable_iva(factura) -> Decimal | None:
     """Base gravable del IVA cuando se conoce con certeza: la utilidad en una factura AIU.
 
@@ -126,6 +142,9 @@ class ExtractorFacturas(AbstractExtractor):
                 "receptor_razon_social",
             )
         )
+
+        # Una venta que mezcla otros impuestos con el IVA no se contabiliza sola (queda en "Por contabilizar").
+        facturas = [f for f in facturas if not motivo_bloqueo_iva_venta(f)]
 
         # Batch-load account UUIDs from Cliente/Proveedor (evita N+1 queries)
         venta_nits = {f.receptor_nit for f in facturas if f.naturaleza == "VENTA"}
@@ -271,11 +290,13 @@ class ExtractorFacturas(AbstractExtractor):
                     lado="HABER",
                 )
             )
-            if fact.impuestos > 0:
+            # IVA generado = el del XML (esquema 01); sin XML (listado DIAN) la cabecera ya es IVA.
+            iva_venta = fact.iva_xml if fact.iva_xml is not None else fact.impuestos
+            if iva_venta > 0:
                 lineas.append(
                     LineaTransaccion(
                         concepto="IVA_GENERADO",
-                        monto=fact.impuestos,
+                        monto=iva_venta,
                         lado="HABER",
                         subtotal=base_iva,
                     )

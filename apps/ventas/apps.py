@@ -8,6 +8,10 @@ class VentasConfig(AppConfig):
     verbose_name = "Ventas"
 
     def ready(self) -> None:
+        from apps.ventas import eliminacion
+
+        eliminacion.conectar()
+
         from apps.ventas.reporting import register
 
         register()

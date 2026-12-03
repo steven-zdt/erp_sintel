@@ -11,6 +11,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
@@ -26,7 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 class ConfiguracionCotizacionViewSet(
-    ConfiguracionServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin, ConfiguracionServiceMixin, ServiceErrorMixin, BaseModelViewSet
 ):
     """
     ViewSet para Perfiles de Configuracion de Cotizaciones v2.62.0.
@@ -140,14 +141,6 @@ class ConfiguracionCotizacionViewSet(
                 {"error": "Error al actualizar configuracion", "detail": str(e)},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
-    def destroy(self, request, *args, **kwargs):
-        """DELETE via Service Layer (antes bypaseaba a business/crud service:
-        el destroy() por defecto de DRF llamaba instance.delete() directo --
-        hallazgo real, auditoria REL Cotizaciones FASE 5, 2026-08-26)."""
-        instance = self.get_object()
-        self.service_eliminar_configuracion(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="activar")
     def activar(self, request, **kwargs):

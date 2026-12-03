@@ -157,7 +157,7 @@
       if (btnEliminar) {
         ev.preventDefault();
         const uuid = btnEliminar.dataset.uuid;
-        if (uuid && (await w.UIManager?.confirm('Eliminar esta plantilla contable? Se eliminaran todas sus lineas.'))) {
+        if (uuid) {
           if (w.PlantillaEditor && typeof w.PlantillaEditor.delete === 'function') {
             w.PlantillaEditor.delete(uuid);
           }

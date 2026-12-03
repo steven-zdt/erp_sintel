@@ -402,7 +402,7 @@
         if (!uuid) return;
         if (action === 'edit')   editCliente(uuid);
         if (action === 'view')   viewCliente(uuid);
-        if (action === 'delete') deleteCliente(uuid, btn.dataset.activo === 'true', btn.dataset.nombre);
+        if (action === 'delete') deleteCliente(uuid);
     });
 
     function editCliente(uuid) {
@@ -417,19 +417,10 @@
         });
     }
 
-    async function deleteCliente(uuid, activo, nombre) {
-        if (activo === true) {
-            showError(`El cliente "${nombre || 'este cliente'}" está activo. Inactívelo antes de eliminarlo.`);
-            return;
-        }
-        if (!(await w.UIManager?.confirm('¿Eliminar este cliente de forma permanente?'))) return;
-        // T-9: delega a la SSoT de endpoints (clientes.api.js).
-        const res = await w.clientesAPI.delete(uuid);
-        if (res.ok || res.status === 204) {
-            showSuccess('Cliente eliminado');
+    // Borra el cliente con sus contactos, cartera, pagos y ventas; sus facturas se conservan.
+    async function deleteCliente(uuid) {
+        if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/clientes/${uuid}/`, 'el cliente')) {
             d.dispatchEvent(new CustomEvent('clienteEliminado'));
-        } else {
-            showError(res.data?.detail || 'No se pudo eliminar el cliente');
         }
     }
 
@@ -446,14 +437,8 @@
     }
 
     async function deleteContacto(uuid) {
-        if (!(await w.UIManager?.confirm('¿Eliminar este contacto?'))) return;
-        // T-9: delega a la SSoT de endpoints (clientes.api.js).
-        const res = await w.contactosAPI.delete(uuid);
-        if (res.ok || res.status === 204) {
-            showSuccess('Contacto eliminado');
+        if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/clientes/contactos/${uuid}/`, 'el contacto')) {
             d.dispatchEvent(new CustomEvent('contactoEliminado'));
-        } else {
-            showError('No se pudo eliminar el contacto');
         }
     }
 

@@ -45,6 +45,10 @@
     cargar();
   }
 
+  async function eliminar(s) {
+    if (await w.Sintel.Core.Eliminacion.confirmar(API + s.uuid + '/', 'el soporte')) cargar();
+  }
+
   async function vincular(s, btn) {
     btn.disabled = true;
     const r = await http().get(API + s.uuid + '/sugerencias/');
@@ -91,6 +95,13 @@
       } else {
         acc.append(boton('Volver a pendiente', 'btn-outline-secondary', () => cambiarEstado(s, 'PENDIENTE')));
       }
+      const borrar = boton('', 'btn-outline-danger ms-1 solo-admin', () => eliminar(s));
+      borrar.title = 'Eliminar';
+      borrar.setAttribute('aria-label', 'Eliminar soporte');
+      const icono = d.createElement('i');
+      icono.className = 'bi bi-trash';
+      borrar.appendChild(icono);
+      acc.append(borrar);
       tr.appendChild(acc);
       cuerpo.appendChild(tr);
     });

@@ -487,7 +487,7 @@ class TestCascada:
 
         resp = api_admin.delete(f"{ASIENTOS}{venta_con_ajuste.uuid}/")
 
-        assert resp.status_code == 204, resp.content
+        assert resp.status_code == 200, resp.content
         assert not AsientoContable.objects.exists()
         assert not MovimientoContable.objects.exists()
         assert Retencion.objects.get().asiento_contable is None
@@ -498,7 +498,7 @@ class TestEliminarAprobado:
     def test_un_admin_elimina_un_asiento_manual_aprobado(self, api_admin, cuentas, hoy):
         asiento = _asiento_orm(cuentas, hoy)
 
-        assert api_admin.delete(f"{ASIENTOS}{asiento.uuid}/").status_code == 204
+        assert api_admin.delete(f"{ASIENTOS}{asiento.uuid}/").status_code == 200
         assert not AsientoContable.objects.exists()
         assert not MovimientoContable.objects.exists()
 

@@ -189,7 +189,7 @@ class ActivosFijosTests(SintelTestCase):
             self.assertIn(resp.status_code, (400, 422), f"{campo}={valor}: {resp.content}")
         self.assertFalse(FichaActivoFijo.objects.exists())
 
-    def test_solo_admin_escribe_y_el_activo_con_ficha_no_se_borra(self):
+    def test_solo_admin_escribe_y_el_activo_con_ficha_se_borra_con_su_ficha(self):
         url = f"{API}{self.activo.uuid}/"
         datos = {"soporte": "Acta 01 de aporte"}
         for cliente in (self._api("OPERADOR"), self._api("VISOR")):
@@ -198,10 +198,10 @@ class ActivosFijosTests(SintelTestCase):
         self.assertEqual(self.api_client.put(url, datos, format="json").status_code, 200)
         self.assertEqual(self.api_client.post(API, datos).status_code, 405)
         self.assertEqual(self.api_client.delete(url).status_code, 405)
-        self.activo.estado = "BAJA"
-        self.activo.save()
+        # Decision del usuario 2026-11-30: se elimina en cualquier estado, con su ficha contable.
         borrado = self.api_client.delete(f"/api/v1/inventario/activos/{self.activo.uuid}/")
-        self.assertEqual(borrado.status_code, 409, borrado.content)
+        self.assertEqual(borrado.status_code, 200, borrado.content)
+        self.assertFalse(FichaActivoFijo.objects.filter(activo_id=self.activo.pk).exists())
 
     def test_pantallas(self):
         self._asiento("A-4", "151605", "1200", activo=self.activo)

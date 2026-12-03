@@ -17,6 +17,7 @@ from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
@@ -94,7 +95,9 @@ from apps.perfil.services.crud_service import PerfilCRUDService
 logger = logging.getLogger(__name__)
 
 
-class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class ProyectoViewSet(
+    EliminacionEnCascadaMixin, ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para Proyectos v3.5.
     Delegacion absoluta al Service Layer modularizado.
@@ -232,11 +235,6 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
 
         response_serializer = ProyectoDetailSerializer(proyecto)
         return Response(response_serializer.data)
-
-    def destroy(self, request, *args, **kwargs):
-        proyecto = self.get_object()
-        self.proyecto_crud_service.delete_proyecto(proyecto)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"], url_path="avanzar-fase")
     def avanzar_fase(self, request, uuid=None):
@@ -391,9 +389,7 @@ class ProyectoViewSet(ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
             {
                 "uuid": str(g.uuid),
                 "fecha": g.fecha.isoformat() if g.fecha else None,
-                "numero_documento": f"{g.resolucion_dian.prefijo} {g.consecutivo}"
-                if g.resolucion_dian_id
-                else str(g.consecutivo),
+                "numero_documento": g.numero_documento,
                 "proveedor_nombre": g.proveedor.razon_social if g.proveedor_id else None,
                 "descripcion": g.descripcion,
                 "subtotal": str(g.subtotal),

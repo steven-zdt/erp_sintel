@@ -152,38 +152,14 @@
                 e.preventDefault();
                 const uuid = btnDelete.dataset.uuid;
                 if (!uuid) return;
-                if (!(await w.UIManager?.confirm('¿Está seguro de eliminar este servicio? Esta acción no se puede deshacer.'))) return;
-
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    // T-9: delega a la SSoT de endpoints (inventario.api.js).
-                    const deleteRes = await w.Sintel.Inventario.API.servicios.delete(uuid);
-                    if (!deleteRes.ok) {
-                        if (w.UIManager?.handleError) {
-                            w.UIManager.handleError(deleteRes, MOD, {
-                                modalSelector: '#offcanvas-inventario-servicio',
-                                errorContainerSelector: '#form-inventario-servicio-feedback'
-                            });
-                        }
-                        return;
-                    }
-
+                // Borra el servicio con su historial; las ventas y proyectos lo conservan sin el vínculo.
+                if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/inventario/servicios/${uuid}/`, 'el servicio')) {
                     const offcanvasServicio = d.getElementById('offcanvas-inventario-servicio');
                     if (offcanvasServicio && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
                         const instance = bootstrap.Offcanvas.getInstance(offcanvasServicio);
                         if (instance) instance.hide();
                     }
-
-                    if (w.SintelFeedback?.success) w.SintelFeedback.success('Servicio eliminado correctamente');
                     refresh();
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar servicio:`, error);
-                    if (w.SintelFeedback?.error) w.SintelFeedback.error('Error al eliminar el servicio');
-                } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
                 }
                 return;
             }

@@ -977,7 +977,7 @@ def borrador_f2593(
         57: "Excedente si 50 + 51 + 52 supera 49",
         66: "ERP: IVA de las ventas aceptadas del bimestre (las notas credito restan)",
         67: (
-            "ERP: IVA de las compras aceptadas (candidato a descontable; lo confirma el contador)"
+            "ERP: IVA de las compras aceptadas (todo es descontable, decision de la gerencia 2026-12-03)"
             if iva_descontable is None
             else "Dato del contador"
         ),

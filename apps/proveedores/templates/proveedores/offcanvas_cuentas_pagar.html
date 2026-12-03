@@ -157,7 +157,7 @@
       </div>
     {% endif %}
 
-    {# --- 3. Historial de pagos de esta factura (se carga por API; ADMIN puede reversar) --- #}
+    {# --- 3. Historial de pagos de esta factura (se carga por API; ADMIN puede reversar o eliminar) --- #}
     <p class="section-title mt-4">Pagos registrados</p>
     <div id="historial-pagos-cuentas-pagar" data-cxp-uuid="{{ cuentas_pagar.uuid }}"
          data-rol="{{ request.user.rol }}" class="small">

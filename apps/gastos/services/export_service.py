@@ -59,7 +59,7 @@ class GastoExportService:
             writer.writerow(
                 [
                     d.consecutivo,
-                    d.resolucion_dian.numero_resolucion,
+                    d.resolucion_dian.numero_resolucion if d.resolucion_dian_id else "",
                     d.proveedor.numero_documento,
                     d.proveedor.razon_social,
                     d.fecha.isoformat() if d.fecha else "",

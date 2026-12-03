@@ -136,10 +136,8 @@
     function renderAcciones(data, type, row) {
         var verBtn = '<button type="button" class="btn btn-sm btn-outline-secondary btn-ver-venta" ' +
             'data-uuid="' + escapeHtml(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>';
-        if (!row.factura_asociada_id) return verBtn;
-        var eliminarBtn = '<button type="button" class="btn btn-sm btn-outline-danger ms-1 btn-eliminar-venta-sync solo-admin" ' +
-            'data-uuid="' + escapeHtml(row.uuid) + '" data-numero="' + escapeHtml(row.numero_factura || '') + '" ' +
-            'title="Eliminar Venta sincronizada (no afecta la Factura)"><i class="bi bi-trash3"></i></button>';
+        var eliminarBtn = '<button type="button" class="btn btn-sm btn-outline-danger ms-1 btn-eliminar-venta solo-admin" ' +
+            'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar la venta (la factura se conserva)" aria-label="Eliminar venta"><i class="bi bi-trash"></i></button>';
         return verBtn + eliminarBtn;
     }
 
@@ -169,32 +167,10 @@
             htmx.ajax('GET', url, { target: '#offcanvas-container-ventas', swap: 'innerHTML' });
         },
 
-        eliminarSincronizada: async function (btn) {
-            var uuid = btn.getAttribute('data-uuid');
-            var numero = btn.getAttribute('data-numero') || uuid;
-            if (!uuid) return;
-            var confirmado = await w.UIManager?.confirm(
-                'Eliminar la Venta sincronizada de la Factura "' + numero + '"?\n' +
-                'La Factura NO se elimina ni se modifica -- solo esta Venta comercial, ' +
-                'que volvera a aparecer como pendiente en "Sincronizar y validar facturas".'
-            );
-            if (!confirmado) return;
-
-            btn.disabled = true;
-            w.Sintel.Ventas.API.eliminarSincronizada(uuid)
-                .then(function () {
-                    List.reload();
-                })
-                .catch(function (err) {
-                    btn.disabled = false;
-                    var msg = (err.data && err.data.detail) ? err.data.detail : 'No se pudo eliminar la Venta.';
-                    var feedEl = d.getElementById('feedback-ventas-list');
-                    if (feedEl) {
-                        feedEl.className = 'alert alert-danger mb-2';
-                        feedEl.textContent = msg;
-                        feedEl.classList.remove('d-none');
-                    }
-                });
+        // Borra la venta con su salida de inventario y retenciones; la factura se conserva.
+        eliminar: async function (uuid) {
+            var url = w.Sintel.Ventas.API.url(uuid);
+            if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la venta')) this.reload();
         },
     };
 
@@ -215,10 +191,10 @@
                 return;
             }
 
-            var btnEliminar = ev.target.closest('.btn-eliminar-venta-sync');
+            var btnEliminar = ev.target.closest('.btn-eliminar-venta');
             if (btnEliminar) {
                 ev.preventDefault();
-                List.eliminarSincronizada(btnEliminar);
+                List.eliminar(btnEliminar.dataset.uuid);
                 return;
             }
 

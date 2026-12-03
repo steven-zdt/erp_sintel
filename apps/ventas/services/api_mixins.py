@@ -50,13 +50,6 @@ class VentaServiceMixin(BaseServiceMixin):
     def service_anular_venta(self, venta_uuid: str):
         return self.business_service_class.anular_venta(venta_uuid=venta_uuid)
 
-    def service_eliminar_venta_sincronizada(self, venta_uuid: str):
-        """PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: elimina una Venta
-        creada/vinculada por sincronizacion (nunca la Factura origen)."""
-        return self.business_service_class.eliminar_venta_sincronizada(
-            venta_uuid=venta_uuid,
-        )
-
     def service_vincular_factura_existente(self, venta, factura_uuid: str):
         """FACTURAS-UI-CRONO-01: vinculacion manual de una Factura ya
         persistida (naturaleza VENTA) -- nunca crea/emite una Factura."""
@@ -124,11 +117,6 @@ class ResolucionFacturacionServiceMixin(BaseServiceMixin):
         return self.business_service_class.actualizar_resolucion(
             resolucion_uuid=resolucion_uuid,
             payload=payload,
-        )
-
-    def service_eliminar_resolucion(self, resolucion_uuid: str):
-        return self.business_service_class.eliminar_resolucion(
-            resolucion_uuid=resolucion_uuid,
         )
 
     def get_qs_list(self):

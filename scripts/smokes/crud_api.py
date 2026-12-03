@@ -61,23 +61,15 @@ OMITIR = {
     "/api/v1/empresas/declaraciones-dian/": "se crea subiendo el PDF de la declaracion (multipart; lo cubre test_declaraciones_dian)",
     "/api/v1/facturas/conciliacion-dian/": "ejecuta la conciliacion de un lote importado (batch_uuid; lo cubre test_conciliacion_dian)",
     "/api/v1/facturas/propuestas-dian/": "nace de una linea de conciliacion con tipo y motivo (lo cubre test_propuestas_dian)",
-    "/api/v1/proveedores/caja-menor/fondos/": "un fondo por mes, no futuro y con el anterior cerrado; no se borra: smokes/caja_menor_flujo.py",
+    "/api/v1/proveedores/caja-menor/fondos/": "un fondo por mes, no futuro y con el anterior cerrado: smokes/caja_menor_flujo.py",
 }
-
-# DELETE que por diseno no borra: (campo, valor esperado al releer).
-DELETE_LOGICO = {"/api/v1/ventas/": ("estado", "ANULADA")}
 
 # DELETE rechazado por una regla de negocio documentada (texto esperado en la respuesta).
 REGLAS_DELETE = {
     "/api/v1/inventario/activos/": "De Baja",
-    "/api/v1/proveedores/representantes/": "representante principal",
-    "/api/v1/clientes/": "registros vinculados",  # la venta anulada lo sigue referenciando
-    # nace con valor_pagado (payload completo) -> PARCIAL; solo se borra la obligacion SIN_PAGO
-    "/api/v1/clientes/cartera/": "SIN_PAGO",
     # los traslados no se borran (trazabilidad) y protegen producto y sede
     "/api/v1/inventario/productos/": "Traslado de Inventario",
     "/api/v1/empresas/sedes/": "Traslado de Inventario",
-    "/api/v1/gastos/": "anulado antes de eliminar",
 }
 
 # Recursos cuyo `activo` solo cambia por una accion dedicada (no por PATCH).
@@ -588,13 +580,7 @@ def run(ctx):
             nota[col] = (nota.get(col) or "") + r.text[:160]
             continue
         r = ctx.api("get", url, ctx.admin)
-        if col in DELETE_LOGICO:
-            campo, esperado = DELETE_LOGICO[col]
-            leido = r.json().get(campo) if r.status_code == 200 else r.status_code
-            estado[col].append(f"({campo}={leido})")
-            ctx.check(f"{col} DELETE deja {campo}={esperado}", leido == esperado, leido)
-        else:
-            ctx.check(f"{col} GET tras DELETE 404", r.status_code == 404, r.status_code)
+        ctx.check(f"{col} GET tras DELETE 404", r.status_code == 404, r.status_code)
 
     print("\n   " + "Recurso".ljust(52) + "Resultado")
     for col in colecciones:

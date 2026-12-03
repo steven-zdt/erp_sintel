@@ -176,10 +176,7 @@
       if (btnEliminar) {
         ev.preventDefault();
         const uuid = btnEliminar.dataset.uuid;
-        if (uuid && (await w.UIManager?.confirm('¿Eliminar este asiento? Se borran también los que dependen de él. '
-          + 'Si viene de un documento vigente en un periodo abierto, la contabilización automática lo creará de '
-          + 'nuevo; en un periodo cerrado no (para eso use «Generar de nuevo» desde el detalle). '
-          + 'Los manuales y los ajustes cargados por script no se vuelven a crear.'))) {
+        if (uuid) {
           if (w.AsientoEditor && typeof w.AsientoEditor.delete === 'function') {
             w.AsientoEditor.delete(uuid);
           }

@@ -192,43 +192,6 @@ class FacturaBusinessService:
             )
 
     @staticmethod
-    @transaction.atomic
-    def eliminar_factura(factura: Factura) -> None:
-        """
-        REM P0-01 (docs/remediation/REM-P0-01.md): antes de esta correccion,
-        FacturaViewSet.destroy() permitia hard-delete incondicional -- incluso
-        de una factura ACEPTADA con CUFE ya reconocido por la DIAN, dejando
-        huerfano el AsientoContable ya extraido (el extractor de Contabilidad
-        solo toma estado='ACEPTADA', ver
-        apps/contabilidad/integracion/extractores/facturas.py:52,71).
-
-        Solo BORRADOR es eliminable de forma destructiva: es el unico estado
-        con evidencia real de que no hay extraccion contable posible (nunca
-        fue ENVIADA, no tiene CUFE aceptado). Para cualquier otro estado, la
-        via sancionada es la anulacion (transicion a ANULADA via
-        cambiar_estado(), ya alcanzable desde todo estado no terminal segun
-        TRANSICIONES_VALIDAS) -- nunca DELETE fisico, mismo criterio que
-        Venta.anular_venta()/Gasto.anular_documento() en sus apps.
-
-        No revierte automaticamente AsientoContable/MovimientoInventario ya
-        extraidos al anular -- eso queda fuera del alcance minimo de esta
-        correccion (ver docs/remediation/REM-P0-01.md "Deuda pendiente").
-        """
-        if factura.estado != Factura.Estado.BORRADOR:
-            raise DRFValidationError(
-                {
-                    "estado": (
-                        f"No se puede eliminar una factura en estado '{factura.estado}'. "
-                        "Solo facturas en BORRADOR admiten eliminacion directa. "
-                        "Use la anulacion (cambiar estado a ANULADA) para facturas ya "
-                        "enviadas/aceptadas/rechazadas -- preserva la trazabilidad fiscal "
-                        "y contable del documento."
-                    )
-                }
-            )
-        FacturaCRUDService.eliminar(factura)
-
-    @staticmethod
     def reversar_cxp_por_anulacion(factura: Factura) -> None:
         """
         CXP-008 (corregido): al anular una Factura de COMPRA, si ya tiene una
@@ -240,8 +203,8 @@ class FacturaBusinessService:
         FacturaViewSet.cambiar_estado() tras una transicion real a ANULADA.
 
         Solo aplica a COMPRA (Ventas no genera CuentasPagar). No revierte
-        AsientoContable/MovimientoInventario ya extraidos -- mismo alcance
-        minimo que `eliminar_factura` (REM P0-01).
+        AsientoContable/MovimientoInventario ya extraidos (eliminar la factura
+        si los borra: apps/core/eliminacion.py).
         """
         if factura.naturaleza != Factura.Naturaleza.COMPRA:
             return
@@ -279,41 +242,6 @@ class FacturaBusinessService:
         factura.impuestos = sumas["impuestos"] or Decimal("0.00")
         factura.total = sumas["total"] or Decimal("0.00")
         factura.save(update_fields=["subtotal", "impuestos", "total", "updated_at"])
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_nota_credito(nota: NotaCredito) -> None:
-        """Rollback tecnico de una carga erronea: no si Contabilidad ya la contabilizo (aunque
-        despues se haya reversado) ni si su fecha cae en un periodo contable cerrado."""
-        from apps.contabilidad.models import AsientoContable
-        from apps.contabilidad.services.selectors import verificar_periodo_cerrado
-
-        if AsientoContable.objects.filter(
-            documento_origen_app="facturas",
-            documento_origen_modelo="NotaCredito",
-            documento_origen_id=nota.id,
-        ).exists():
-            raise DRFValidationError(
-                {
-                    "asiento": (
-                        "La nota credito ya fue contabilizada: no se puede eliminar. "
-                        "Elimine el asiento en Contabilidad."
-                    )
-                }
-            )
-        cerrado, periodo = verificar_periodo_cerrado(nota.fecha_emision)
-        if cerrado:
-            raise DRFValidationError(
-                {"periodo": f"La nota credito pertenece al periodo contable cerrado '{periodo}'."}
-            )
-        factura = nota.factura
-        anulaba = factura.estado == Factura.Estado.ANULADA and nota.anula_factura
-        nota.delete()
-        if anulaba:
-            # La anulacion nacio de esta nota: sin ella la factura vuelve a estar vigente.
-            factura.estado = Factura.Estado.ACEPTADA
-            factura.save(update_fields=["estado", "updated_at"])
-            FacturaBusinessService._sincronizar_venta(factura)
 
     @staticmethod
     def _sincronizar_venta(factura) -> None:

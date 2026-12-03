@@ -20,6 +20,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
@@ -50,7 +51,12 @@ logger = logging.getLogger(__name__)
 
 
 class GastoViewSet(
-    FechaEnEjercicioMixin, GastoImportMixin, GastoServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    GastoImportMixin,
+    GastoServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para gastos (v2.62.0).
@@ -232,35 +238,6 @@ class GastoViewSet(
             logger.error(f"Error en GastoViewSet.create: {e}", exc_info=True)
             return self.handle_service_error(e)
 
-    def get_permissions(self):
-        # Eliminar fisicamente un gasto es destructivo: solo ADMIN (crear y anular: tambien OPERADOR).
-        if self.action == "destroy":
-            return [IsAdminOrReadOnly()]
-        return super().get_permissions()
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        Elimina un gasto fisicamente.
-
-        REM P1-02 (docs/remediation/REM-P1-02.md): antes de esta correccion,
-        el guard "debe estar anulado antes de eliminar" se saltaba por
-        completo cuando settings.DEBUG=True -- la integridad del dato no
-        debe depender de una variable de entorno. Corregido: el guard aplica
-        siempre, en DEBUG y en produccion por igual.
-        """
-        try:
-            instance = self.get_object()
-            if not instance.anulado:
-                return Response(
-                    {"detail": "El gasto debe estar anulado antes de eliminar."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
-
-            success, result, status_code = self.service_class.eliminar_gasto(instance.id)
-            return Response(result, status=status_code)
-        except Exception as e:
-            return self.handle_service_error(e)
-
     @action(detail=True, methods=["post"], url_path="anular")
     def anular(self, request, uuid=None):
         """Anula un gasto (DocumentoSoporte) v2.62.0."""
@@ -429,7 +406,9 @@ class GastoViewSet(
         return Response(context, template_name="gastos/offcanvas_resolucion.html")
 
 
-class ResolucionDIANViewSet(ResolucionServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class ResolucionDIANViewSet(
+    EliminacionEnCascadaMixin, ResolucionServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para Resoluciones DIAN (v2.62.0).
     """

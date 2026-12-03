@@ -150,8 +150,14 @@ def run(ctx):
     chk("cuenta uuid basura -> 4xx", 400 <= api("GET", f"{CUENTAS}zz/", admin).status_code < 500)
     chk("busqueda ?search", api("GET", CUENTAS + f"?search={TAG}", admin).status_code == 200)
     chk(
-        "DELETE cuenta activa -> 4xx",
-        400 <= api("DELETE", f"{CUENTAS}{cta2_uuid}/", admin).status_code < 500,
+        "VISOR DELETE cuenta -> 403",
+        api("DELETE", f"{CUENTAS}{cta2_uuid}/", visor).status_code == 403,
+    )
+    r = api("GET", f"{CUENTAS}{cta2_uuid}/vista-previa-eliminacion/", admin)
+    chk(
+        "cuenta activa: la vista previa 200 y no borra",
+        r.status_code == 200 and _json(api("GET", f"{CUENTAS}{cta2_uuid}/", admin)).get("uuid"),
+        f"{r.status_code} {r.text[:150]}",
     )
 
     # ------------------------------------------------------------------ extractos
@@ -322,7 +328,16 @@ def run(ctx):
     r = api("GET", TXS + "?extracto_uuid=zz", admin)
     chk("transacciones extracto_uuid basura -> 4xx", 400 <= r.status_code < 500, f"{r.status_code}")
     chk("tx POST generico -> 405", api("POST", TXS, admin, json={}).status_code == 405)
-    chk("tx DELETE -> 405", api("DELETE", f"{TXS}{ingreso['uuid']}/", admin).status_code == 405)
+    chk(
+        "VISOR tx DELETE -> 403",
+        api("DELETE", f"{TXS}{ingreso['uuid']}/", visor).status_code == 403,
+    )
+    r = api("GET", f"{TXS}{ingreso['uuid']}/vista-previa-eliminacion/", admin)
+    chk(
+        "movimiento: la vista previa 200 y no borra",
+        r.status_code == 200 and _json(api("GET", f"{TXS}{ingreso['uuid']}/", admin)).get("uuid"),
+        f"{r.status_code} {r.text[:150]}",
+    )
 
     # busquedas
     for ruta in ("search-facturas/", "search-proveedores/", "search-clientes/"):
@@ -521,8 +536,8 @@ def run(ctx):
     )
     chk("aplicacion 404", api("GET", f"{APLIC}{CERO}/", admin).status_code == 404)
     chk("VISOR DELETE aplicacion -> 403", api("DELETE", f"{APLIC}{ap1}/", visor).status_code == 403)
-    chk("DELETE aplicacion -> 204", api("DELETE", f"{APLIC}{ap1}/", admin).status_code == 204)
-    chk("DELETE aplicacion 2 -> 204", api("DELETE", f"{APLIC}{ap2}/", admin).status_code == 204)
+    chk("DELETE aplicacion -> 200", api("DELETE", f"{APLIC}{ap1}/", admin).status_code == 200)
+    chk("DELETE aplicacion 2 -> 200", api("DELETE", f"{APLIC}{ap2}/", admin).status_code == 200)
 
     # ------------------------------------------------------------------ asignar-pago
     ASG = f"{TXS}{egreso['uuid']}/asignar-pago/"
@@ -629,15 +644,21 @@ def run(ctx):
         "VISOR DELETE extracto -> 403",
         api("DELETE", f"{EXTRACTOS}{ext_uuid}/", visor).status_code == 403,
     )
+    movimientos = _m("bancos.TransaccionBancaria").filter(extracto__uuid=ext_uuid)
+    chk("el extracto tiene movimientos antes de borrarlo", movimientos.exists())
     r = api("DELETE", f"{EXTRACTOS}{ext_uuid}/", admin)
     chk(
-        "DELETE extracto -> 204 o bloqueado, sin 5xx",
-        r.status_code in (204, 409) or 400 <= r.status_code < 500,
-        f"{r.status_code}",
+        "DELETE extracto -> 200 (se lleva sus movimientos)",
+        r.status_code == 200 and not movimientos.exists(),
+        f"{r.status_code} {r.text[:150]}",
     )
+    extractos_cta2 = _m("bancos.ExtractoBancario").filter(cuenta__uuid=cta2_uuid)
+    chk("la cuenta tiene extractos antes de borrarla", extractos_cta2.exists())
+    r = api("DELETE", f"{CUENTAS}{cta2_uuid}/", admin)
     chk(
-        "DELETE cuenta con extractos -> 4xx",
-        400 <= api("DELETE", f"{CUENTAS}{cta2_uuid}/", admin).status_code < 500,
+        "DELETE cuenta con extractos -> 200 (se lleva sus extractos)",
+        r.status_code == 200 and not extractos_cta2.exists(),
+        f"{r.status_code} {r.text[:150]}",
     )
     r = api("POST", f"{CUENTAS}{cta_uuid}/desactivar/", admin)
     chk("desactivar cuenta -> 200", r.status_code == 200 and _json(r).get("activo") is False)

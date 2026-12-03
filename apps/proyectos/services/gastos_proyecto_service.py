@@ -46,9 +46,7 @@ class GastosProyectoService:
             {
                 "uuid": str(g.uuid),
                 "fecha": g.fecha.isoformat() if g.fecha else None,
-                "numero_documento": f"{g.resolucion_dian.prefijo} {g.consecutivo}"
-                if g.resolucion_dian_id
-                else str(g.consecutivo),
+                "numero_documento": g.numero_documento,
                 "proveedor_nombre": g.proveedor.razon_social if g.proveedor_id else None,
                 "descripcion": g.descripcion,
                 "categoria_contable": g.categoria_contable,

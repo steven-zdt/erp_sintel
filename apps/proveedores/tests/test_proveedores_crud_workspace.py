@@ -98,18 +98,9 @@ class ProveedoresCrudWorkspaceTests(SintelTestCase):
         self.assertIsNotNone(fila)
         self.assertEqual(fila["razon_social"], "PROVEEDOR TEST ACTUALIZADO S.A.S.")
 
-        # 6. DELETE negativo: proveedor activo no se puede eliminar (regla real de negocio)
+        # 6. DELETE: en cascada y en cualquier estado (2026-11-30)
         resp = self.api_client.delete(f"/api/v1/proveedores/{proveedor_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
-
-        # 7. Inactivar, luego DELETE positivo
-        resp = self.api_client.patch(
-            f"/api/v1/proveedores/{proveedor_uuid}/", data={"activo": False}, format="json"
-        )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
-
-        resp = self.api_client.delete(f"/api/v1/proveedores/{proveedor_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
         self.assertFalse(Proveedor.objects.filter(uuid=proveedor_uuid).exists())
 
     def test_proveedor_create_campos_requeridos_vacios(self):

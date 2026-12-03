@@ -295,10 +295,10 @@ def run(ctx):
         c4(r),
         f"{r.status_code} {r.text[:150]}",
     )
-    r = api("DELETE", f"{MOV}{mv_ent}/", admin)
+    r = api("GET", f"{MOV}{mv_ent}/vista-previa-eliminacion/", admin)
     chk(
-        "borrar una entrada ya consumida (stock negativo) -> 4xx",
-        c4(r),
+        "vista previa de borrar una entrada ya consumida avisa del stock negativo",
+        r.status_code == 200 and any("negativa" in a for a in _json(r).get("avisos", [])),
         f"{r.status_code} {r.text[:150]}",
     )
     r = api("PATCH", f"{MOV}{mv_ent}/", admin, json={"tipo": "SALIDA_VENTA"})
@@ -327,8 +327,8 @@ def run(ctx):
     for ruta in ("", "?search=INVSMK", "timeline/", "timeline/?search=INVSMK", "timeline/?page=zz"):
         r = api("GET", MOV + ruta, admin)
         chk(f"movimientos {ruta or 'lista'}: sin 5xx", r.status_code < 500, f"{r.status_code}")
-    chk("DELETE salida -> 204", api("DELETE", f"{MOV}{mv_sal2}/", admin).status_code == 204)
-    chk("DELETE salida 1 -> 204", api("DELETE", f"{MOV}{mv_sal}/", admin).status_code == 204)
+    chk("DELETE salida -> 200", api("DELETE", f"{MOV}{mv_sal2}/", admin).status_code == 200)
+    chk("DELETE salida 1 -> 200", api("DELETE", f"{MOV}{mv_sal}/", admin).status_code == 200)
     chk(
         "stock se recalcula tras borrar (200)",
         str(_json(api("GET", f"{PROD}{p1_uuid}/", admin)).get("stock_actual"))
@@ -392,7 +392,7 @@ def run(ctx):
     )
     chk(
         "eliminar borrador de plantilla -> 204",
-        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 200,
     )
     r = api(
         "POST",
@@ -497,8 +497,10 @@ def run(ctx):
     )
 
     # ------------------------------------------------------------------ borrar producto
-    r = api("DELETE", f"{PROD}{p1_uuid}/", admin)
-    chk("DELETE producto activo -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{PROD}{p1_uuid}/vista-previa-eliminacion/", admin)
+    chk(
+        "vista previa de borrar un producto activo -> 200", r.status_code == 200, f"{r.status_code}"
+    )
     chk(
         "VISOR DELETE producto -> 403/405",
         api("DELETE", f"{PROD}{p1_uuid}/", visor).status_code in (403, 405),
@@ -540,7 +542,10 @@ def run(ctx):
         and api("POST", SERV + "dt/", admin, json={"draw": 1, "start": 0, "length": 5}).status_code
         < 500,
     )
-    chk("DELETE servicio activo -> 4xx", c4(api("DELETE", f"{SERV}{sv_uuid}/", admin)))
+    chk(
+        "vista previa de borrar un servicio activo -> 200",
+        api("GET", f"{SERV}{sv_uuid}/vista-previa-eliminacion/", admin).status_code == 200,
+    )
 
     # historial de servicios
     chk("historial lista -> 200", api("GET", HIST, admin).status_code == 200)
@@ -586,7 +591,7 @@ def run(ctx):
         "VISOR vincular-proyecto -> 403/405",
         api("POST", VP, visor, json={}).status_code in (403, 405),
     )
-    chk("DELETE historial -> 204", api("DELETE", f"{HIST}{h_uuid}/", admin).status_code == 204)
+    chk("DELETE historial -> 200", api("DELETE", f"{HIST}{h_uuid}/", admin).status_code == 200)
 
     # ------------------------------------------------------------------ activos
     ac = {
@@ -649,7 +654,10 @@ def run(ctx):
         },
     )
     chk("movimiento con producto y activo a la vez -> 4xx", c4(r), f"{r.status_code}")
-    chk("DELETE activo en uso -> 4xx", c4(api("DELETE", f"{ACT}{ac_uuid}/", admin)))
+    chk(
+        "vista previa de borrar un activo en uso -> 200",
+        api("GET", f"{ACT}{ac_uuid}/vista-previa-eliminacion/", admin).status_code == 200,
+    )
 
     # ------------------------------------------------------------------ ficha contable y auxiliar
     fichas = "/api/v1/contabilidad/activos-fijos/"
@@ -904,9 +912,8 @@ def run(ctx):
     )
     chk("aprobar CANCELADO -> 4xx", c4(api("POST", f"{TRAS}{t2}/aprobar/", aprobador)))
     chk(
-        "traslado PATCH/DELETE -> 405",
-        api("PATCH", f"{TRAS}{t_uuid}/", admin, json={}).status_code == 405
-        and api("DELETE", f"{TRAS}{t_uuid}/", admin).status_code == 405,
+        "traslado PATCH -> 405",
+        api("PATCH", f"{TRAS}{t_uuid}/", admin, json={}).status_code == 405,
     )
 
     # ------------------------------------------------------------------ borrados finales
@@ -921,13 +928,13 @@ def run(ctx):
     )
     chk("movimiento sobre producto inactivo -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
     r = api("DELETE", f"{PROD}{p1_uuid}/", admin)
-    chk("DELETE producto inactivo -> 204", r.status_code == 204, f"{r.status_code} {r.text[:150]}")
+    chk("DELETE producto -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
     r = api("DELETE", f"{PROD}{p2.uuid}/", admin)
     chk("DELETE producto con traslados: sin 5xx", r.status_code < 500, f"{r.status_code}")
     r = api("DELETE", f"{CAT}{cat_p}/", admin)
     chk(
-        "DELETE categoria -> 204 (desvincula items)",
-        r.status_code == 204,
+        "DELETE categoria -> 200 (desvincula items)",
+        r.status_code == 200,
         f"{r.status_code} {r.text[:150]}",
     )
     chk(
@@ -935,14 +942,13 @@ def run(ctx):
         _m("inventario.Producto").filter(codigo=f"{TAG}-I1", categoria__isnull=True).exists(),
     )
     r = api("DELETE", f"{ACT}{ac_uuid}/", admin)
-    chk("DELETE activo con ficha contable -> 409", r.status_code == 409, f"{r.status_code}")
-    _m("contabilidad.FichaActivoFijo").filter(activo__uuid=ac_uuid).delete()
+    chk("DELETE activo con ficha contable -> 200", r.status_code == 200, f"{r.status_code}")
     chk(
-        "DELETE activo dado de baja -> 204",
-        api("DELETE", f"{ACT}{ac_uuid}/", admin).status_code == 204,
+        "la ficha contable se borro con el activo",
+        not _m("contabilidad.FichaActivoFijo").filter(activo__uuid=ac_uuid).exists(),
     )
     api("PATCH", f"{SERV}{sv_uuid}/", admin, json={"activo": False})
     chk(
-        "DELETE servicio inactivo -> 204",
-        api("DELETE", f"{SERV}{sv_uuid}/", admin).status_code == 204,
+        "DELETE servicio -> 200",
+        api("DELETE", f"{SERV}{sv_uuid}/", admin).status_code == 200,
     )

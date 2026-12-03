@@ -11,6 +11,7 @@ import pytest
 from rest_framework.exceptions import ValidationError
 
 from apps.clientes.models import Cliente
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.facturas.models import Factura
 from apps.ventas.choices.ambito_plantilla import AMBITOS_PLANTILLA_VENTA
 from apps.ventas.models import PlantillaVenta, Venta
@@ -127,9 +128,9 @@ def test_duplicar_activar_y_eliminar():
     PlantillaVentaService.activar(copia)
     base.refresh_from_db()
     assert copia.activa and not base.activa
-    with pytest.raises(ValidationError):
-        PlantillaVentaService.eliminar(copia)  # la vigente no se borra
-    PlantillaVentaService.eliminar(base)
+    eliminar_en_cascada(base)
+    eliminar_en_cascada(copia)  # la vigente tambien se borra (con aviso)
+    assert not PlantillaVenta.objects.filter(pk__in=[base.pk, copia.pk]).exists()
 
 
 # ── Creacion y edicion ─────────────────────────────────────────────────────────────────────────

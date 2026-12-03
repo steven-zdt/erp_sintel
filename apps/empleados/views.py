@@ -151,9 +151,7 @@ class LiquidacionDetailTableView(_EmpleadosTableViewBase):
         if not self._empleado:
             return LiquidacionPrestacion.objects.none()
 
-        qs = LiquidacionPrestacion.objects.filter(
-            empleado_id=self._empleado.id
-        ).only(
+        qs = LiquidacionPrestacion.objects.filter(empleado_id=self._empleado.id).only(
             "id",
             "uuid",
             "tipo_liquidacion",

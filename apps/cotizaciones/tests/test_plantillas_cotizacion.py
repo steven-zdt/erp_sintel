@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 from rest_framework.exceptions import ValidationError
 
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.cotizaciones.choices.ambito_plantilla import (
     AMBITOS_PLANTILLA_COTIZACION,
     TIPOS_COTIZACION,
@@ -131,9 +132,8 @@ def test_duplicar_activar_y_eliminar():
     PlantillaCotizacionService.activar(copia)
     base.refresh_from_db()
     assert copia.activa and not base.activa
-    with pytest.raises(ValidationError):
-        PlantillaCotizacionService.eliminar(copia)  # la vigente no se borra
-    PlantillaCotizacionService.eliminar(base)
+    eliminar_en_cascada(base)
+    assert not PlantillaCotizacion.objects.filter(pk=base.pk).exists()
 
 
 # ── Creacion y edicion ─────────────────────────────────────────────────────────────────────────

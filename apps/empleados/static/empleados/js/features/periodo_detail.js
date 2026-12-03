@@ -174,6 +174,7 @@
                   <thead><tr>
                     <th>Empleado</th><th>Documento</th><th class="text-end">Días</th>
                     <th class="text-end">Devengado</th><th class="text-end">Deducciones</th><th class="text-end">Neto</th>
+                    <th class="text-end">Acciones</th>
                   </tr></thead>
                   <tbody>
                     ${rows.map(dv => `
@@ -184,6 +185,17 @@
                         <td class="text-end">${_money(dv.total_devengado)}</td>
                         <td class="text-end">${_money(dv.total_deducciones)}</td>
                         <td class="text-end fw-semibold text-success">${_money(dv.neto_pagar)}</td>
+                        <td class="text-end text-nowrap">
+                          <div class="btn-group btn-group-sm">
+                            <button type="button" class="btn btn-outline-primary btn-editar-liquidado solo-admin"
+                              data-uuid="${_esc(dv.uuid)}" data-empleado-uuid="${_esc(dv.empleado_uuid)}"
+                              data-empleado-nombre="${_esc(dv.empleado_nombre)}" title="Editar nómina" aria-label="Editar nómina">
+                              <i class="bi bi-pencil"></i></button>
+                            <button type="button" class="btn btn-outline-danger btn-eliminar-liquidado solo-admin"
+                              data-uuid="${_esc(dv.uuid)}" title="Eliminar nómina" aria-label="Eliminar nómina">
+                              <i class="bi bi-trash"></i></button>
+                          </div>
+                        </td>
                       </tr>`).join('')}
                   </tbody>
                 </table>` : '<p class="text-muted small p-3 mb-0">Aún no hay empleados liquidados en este período.</p>';
@@ -459,6 +471,36 @@
             // superpuestos producen backdrops en conflicto) -- se reabre
             // automaticamente al guardar (ver htmx:afterRequest en
             // devengo_editor.js) con los datos ya refrescados.
+            // Editar / eliminar una nomina ya liquidada desde este panel (pedido del usuario
+            // 2026-12-01). Editar oculta este offcanvas (igual que Liquidar) y lo reabre al
+            // guardar con las tablas refrescadas; eliminar pasa por la vista previa en cascada.
+            const btnEditarLiq = ev.target.closest('.btn-editar-liquidado');
+            if (btnEditarLiq) {
+                ev.preventDefault();
+                const periodoUuid = _periodoActualUuid;
+                const ocInst = w.bootstrap?.Offcanvas?.getInstance(d.getElementById(OC_ID));
+                if (ocInst) ocInst.hide();
+                w.Sintel?.Empleados?.DevengoEditor?.openEditar?.(
+                    btnEditarLiq.dataset.uuid,
+                    btnEditarLiq.dataset.empleadoUuid,
+                    btnEditarLiq.dataset.empleadoNombre,
+                    periodoUuid
+                );
+                return;
+            }
+
+            const btnEliminarLiq = ev.target.closest('.btn-eliminar-liquidado');
+            if (btnEliminarLiq) {
+                ev.preventDefault();
+                const url = w.Sintel.Empleados.API.devengos.detail(btnEliminarLiq.dataset.uuid);
+                if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la nómina')) {
+                    w.Sintel.Empleados.PeriodoList?.reload();
+                    w.Sintel.Empleados.NominaList?.reload?.();
+                    refrescarListas(_periodoActualUuid);
+                }
+                return;
+            }
+
             const btnLiquidar = ev.target.closest('.btn-liquidar-pendiente');
             if (btnLiquidar) {
                 ev.preventDefault();

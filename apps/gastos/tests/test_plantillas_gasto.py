@@ -254,12 +254,12 @@ class TestApiPlantillas:
         assert editada.status_code == 200
         assert editada.json()["parametros"]["requisitos"]["proyecto"] is True
 
-        assert api_admin.delete(f"{PLANTILLAS}{vigente.uuid}/").status_code == 400
         assert api_admin.post(f"{PLANTILLAS}{uid}/activar/").status_code == 200
         vigente.refresh_from_db()
         assert vigente.activa is False
         assert resolver("COMBUSTIBLE")[1].flag("requisitos", "proyecto") is True
-        assert api_admin.delete(f"{PLANTILLAS}{vigente.uuid}/").status_code == 204
+        assert api_admin.delete(f"{PLANTILLAS}{vigente.uuid}/").status_code == 200
+        assert api_admin.delete(f"{PLANTILLAS}{uid}/").status_code == 200  # tambien la vigente
 
     def test_aplicable_devuelve_las_reglas_de_un_tipo(self, api_operador):
         r = api_operador.get(f"{PLANTILLAS}aplicable/?categoria=HONORARIOS")

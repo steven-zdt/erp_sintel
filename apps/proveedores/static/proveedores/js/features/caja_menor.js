@@ -149,6 +149,7 @@
     mostrar('#cmj-btn-reponer', abierto && esAdmin());
     mostrar('#cmj-btn-cerrar', abierto && esAdmin());
     mostrar('#cmj-btn-abrir', !f && esAdmin() && $('#cmj-mes').value === 'nuevo');
+    mostrar('#cmj-btn-eliminar-fondo', !!f && esAdmin());
 
     if (!f) {
       mostrarAviso(esAdmin()
@@ -177,9 +178,15 @@
 
     const repos = $('#cmj-reposiciones');
     repos.replaceChildren();
-    f.reposiciones.forEach((p) => repos.appendChild(el('li', {
-      texto: `${fmtFecha(p.fecha)} · ${COP(p.valor)}${p.nota ? ' · ' + p.nota : ''} · ${p.registrado_por}`
-    })));
+    f.reposiciones.forEach((p) => {
+      const fila = el('li', {
+        texto: `${fmtFecha(p.fecha)} · ${COP(p.valor)}${p.nota ? ' · ' + p.nota : ''} · ${p.registrado_por}`
+      });
+      if (esAdmin()) {
+        fila.appendChild(botonBorrar('ms-2', () => eliminar(`reposiciones/${p.uuid}/`, 'la reposición')));
+      }
+      repos.appendChild(fila);
+    });
     $('#cmj-reposiciones-panel').classList.toggle('d-none', !f.reposiciones.length);
   }
 
@@ -196,6 +203,20 @@
     return b;
   }
 
+  function botonBorrar(clase, fn) {
+    const b = el('button', {
+      clase: 'btn btn-sm btn-outline-danger ' + clase,
+      attrs: { type: 'button', title: 'Eliminar', 'aria-label': 'Eliminar' }
+    }, [el('i', { clase: 'bi bi-trash' })]);
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  async function eliminar(ruta, nombre, elegir) {
+    if (!(await w.Sintel.Core.Eliminacion.confirmar(API + ruta, nombre))) return;
+    await cargarFondos(elegir === undefined ? actual && actual.uuid : elegir);
+  }
+
   function filaEgreso(e, fondoAbierto) {
     const [claseBadge, textoBadge] = ESTADO[e.estado] || ['erp-badge--info', e.estado];
     // Dos juegos de botones: en movil van dentro de la celda del beneficiario (la columna Acciones no cabe en 390 px).
@@ -207,6 +228,9 @@
       }
       if (esAdmin() && e.estado === 'APROBADO' && fondoAbierto) {
         acciones.appendChild(boton('Anular', 'btn-outline-danger', 'bi-arrow-counterclockwise', () => pedirMotivo(e, 'anular')));
+      }
+      if (esAdmin()) {
+        acciones.appendChild(botonBorrar('', () => eliminar(`egresos/${e.uuid}/`, 'el egreso')));
       }
       return acciones;
     };
@@ -351,6 +375,9 @@
     if (e.target.closest('#cmj-btn-egreso')) return abrirFormEgreso();
     if (e.target.closest('#cmj-btn-reponer')) return abrirFormReponer();
     if (e.target.closest('#cmj-btn-cerrar')) return abrirFormCerrar();
+    if (e.target.closest('#cmj-btn-eliminar-fondo') && actual) {
+      return eliminar(`fondos/${actual.uuid}/`, 'el fondo del mes', null);
+    }
   });
 
   d.addEventListener('change', (e) => {

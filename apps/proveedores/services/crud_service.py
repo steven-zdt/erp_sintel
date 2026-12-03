@@ -34,11 +34,6 @@ class ProveedorCRUDService:
             self._handle_integrity_error(e)
 
     @transaction.atomic
-    def delete(self, proveedor):
-        """Eliminación física del proveedor."""
-        proveedor.delete()
-
-    @transaction.atomic
     def update_or_create(self, filter_data, defaults):
         """Busca o crea un proveedor el la base de datos (Idempotencia)."""
         try:
@@ -84,17 +79,9 @@ class RepresentanteCRUDService:
         except IntegrityError as e:
             self._handle_integrity_error(e)
 
-    @transaction.atomic
-    def delete(self, representante):
-        """Eliminación física del representante."""
-        representante.delete()
-
     def _handle_integrity_error(self, e):
         error_msg = str(e)
-        if (
-            "uniq_representante_proveedor_doc" in error_msg
-            or "UNIQUE constraint" in error_msg
-        ):
+        if "uniq_representante_proveedor_doc" in error_msg or "UNIQUE constraint" in error_msg:
             raise ValidationError(
                 {
                     "numero_documento": [

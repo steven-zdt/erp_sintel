@@ -107,29 +107,3 @@ class PrestamoRecibidoService:
             raise ValidationError(
                 {"monto_aplicado": "El valor aplicado debe ser el valor del prestamo."}
             )
-
-    @staticmethod
-    def antes_de_quitar(aplicacion) -> None:
-        """No se deshace un prestamo al que ya se le pago algo (primero se reversan esos abonos)."""
-        from apps.proveedores.models import CuentasPagar
-
-        cxp = CuentasPagar.objects.filter(uuid=aplicacion.referencia_uuid).first()
-        if cxp is not None and (cxp.valor_pagado or 0) != 0:
-            raise ValidationError(
-                {
-                    "aplicacion": (
-                        f"La deuda {cxp.numero_factura} ya tiene abonos: reverselos en Cuentas por pagar "
-                        "antes de quitar el prestamo."
-                    )
-                }
-            )
-
-    @staticmethod
-    def despues_de_quitar(referencia_uuid) -> None:
-        from apps.proveedores.models import CuentasPagar
-
-        CuentasPagar.objects.filter(
-            uuid=referencia_uuid,
-            tipo_deuda=CuentasPagar.TipoDeuda.PRESTAMO_SOCIO,
-            valor_pagado=0,
-        ).delete()

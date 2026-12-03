@@ -486,70 +486,23 @@
                 return;
             }
 
-            // Botón Eliminar
+            // Botón Eliminar: muestra lo que se borra (venta, pagos, asientos) antes de confirmar
             const btnDelete = e.target.closest('.btn-delete-factura');
             if (btnDelete) {
                 e.preventDefault();
                 e.stopPropagation();
 
                 const id = btnDelete.getAttribute('data-id');
-                if (!id) {
-                    console.warn(`${MOD} Botón eliminar sin data-id`);
-                    return;
-                }
+                if (!id) return;
+                const url = `/api/v1/facturas/${id}/`;
+                if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'la factura'))) return;
 
-                if (!(await w.UIManager?.confirm('¿Está seguro de eliminar esta factura? Esta acción no se puede deshacer.'))) {
-                    return;
-                }
-
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-
-                try {
-                    // T-9: delega a la SSoT de endpoints (facturas.api.js).
-                    const res = await w.facturasAPI.deleteFactura(id);
-
-                    if (res.ok) {
-                        const offcanvasVerFactura = d.getElementById('offcanvas-ver-factura');
-                        const offcanvasFactura = d.getElementById('offcanvas-factura');
-
-                        if (offcanvasVerFactura && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
-                            const instance = bootstrap.Offcanvas.getInstance(offcanvasVerFactura);
-                            if (instance) instance.hide();
-                        }
-                        if (offcanvasFactura && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
-                            const instance = bootstrap.Offcanvas.getInstance(offcanvasFactura);
-                            if (instance) instance.hide();
-                        }
-
-                        if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-                            w.SintelFeedback.success('Factura eliminada correctamente');
-                        }
-
-                        // Recarga ambos paneles HTMX (mismo evento que dispara facturas_editor.js
-                        // al guardar — ver hx-trigger="... facturaGuardada from:document" en list_factura.html)
-                        d.dispatchEvent(new Event('facturaGuardada'));
-
-                        if (w.location && w.location.hash !== '#facturas') {
-                            w.location.hash = '#facturas';
-                        }
-                    } else {
-                        if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-                            w.UIManager.handleError(res, MOD);
-                        } else {
-                            alert('Error al eliminar la factura');
-                        }
-                    }
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar factura:`, error);
-                    if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                        w.SintelFeedback.error('Error al eliminar la factura');
-                    }
-                } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
-                }
+                ['offcanvas-ver-factura', 'offcanvas-factura'].forEach((panel) => {
+                    const nodo = d.getElementById(panel);
+                    if (nodo) w.bootstrap?.Offcanvas?.getInstance(nodo)?.hide();
+                });
+                // Recarga las tablas y los resumenes (el mismo evento que al guardar)
+                d.dispatchEvent(new Event('facturaGuardada'));
                 return;
             }
         });

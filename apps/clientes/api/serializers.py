@@ -471,6 +471,7 @@ class FacturaCxCListSerializer(serializers.Serializer):
     """
 
     uuid = serializers.UUIDField()
+    cartera_uuid = serializers.SerializerMethodField()
     numero_factura = serializers.CharField(source="numero")
     cliente_nombre = serializers.CharField(source="receptor_razon_social")
     cliente_documento = serializers.CharField(source="receptor_nit")
@@ -497,6 +498,11 @@ class FacturaCxCListSerializer(serializers.Serializer):
 
     def _cartera(self, obj):
         return (self.context.get("cartera_map") or {}).get(str(obj.uuid))
+
+    @extend_schema_field(serializers.UUIDField(allow_null=True))
+    def get_cartera_uuid(self, obj):
+        """La obligacion registrada de esta factura, si ya existe (para poder eliminarla)."""
+        return (self._cartera(obj) or {}).get("uuid")
 
     def _vencimiento(self, obj):
         """(fecha, origen): la de la factura o, si no trae, emision + plazo del cliente."""

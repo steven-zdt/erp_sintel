@@ -50,6 +50,11 @@ def _limpiar():
         lambda: _m("proveedores.PagoProveedor").filter(
             cuenta_pagar__proveedor__razon_social__startswith=TAG
         ),
+        # borrar el proveedor cierra (CANCELADA) y conserva la solicitud del Centro de Aprobaciones:
+        # se localiza por el solicitante de prueba, porque la solicitud de pago ya no existe
+        lambda: _m("approvals.SolicitudAprobacion").filter(
+            tipo_documento="PAGO_PROVEEDOR", solicitante__user__email__startswith="smk-"
+        ),
         lambda: _m("approvals.SolicitudAprobacion").filter(
             tipo_documento="PAGO_PROVEEDOR",
             objeto_uuid__in=list(
@@ -372,11 +377,17 @@ def run(ctx):
         .filter(proveedor__numero_documento="963000001", es_principal=True)
         .first()
     )
-    r = api("DELETE", f"{REP}{principal.uuid}/", admin)
-    chk("borrar el unico principal -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{REP}{principal.uuid}/vista-previa-eliminacion/", admin)
     chk(
-        "DELETE representante secundario -> 204",
-        api("DELETE", f"{REP}{r2_uuid}/", admin).status_code == 204,
+        "el unico principal: la vista previa avisa que queda sin principal y no borra",
+        r.status_code == 200
+        and any("principal" in a for a in _json(r).get("avisos", []))
+        and _m("proveedores.Representante").filter(pk=principal.pk).exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk(
+        "DELETE representante secundario -> 200",
+        api("DELETE", f"{REP}{r2_uuid}/", admin).status_code == 200,
     )
     chk("DELETE representante 404/4xx", c4(api("DELETE", f"{REP}{CERO}/", admin)))
 
@@ -486,8 +497,14 @@ def run(ctx):
         f"{r.status_code} {r.text[:150]}",
     )
     chk("saldo = 600000", str(_json(r).get("saldo")) in ("600000.00", "600000"))
-    r = api("DELETE", f"{CXP}{cx_uuid}/", admin)
-    chk("DELETE cxp con pagos -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{CXP}{cx_uuid}/vista-previa-eliminacion/", admin)
+    chk(
+        "cxp con pagos: la vista previa avisa y no borra",
+        r.status_code == 200
+        and any("pagos" in a for a in _json(r).get("avisos", []))
+        and _m("proveedores.CuentasPagar").filter(uuid=cx_uuid).exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
     r = api("PATCH", f"{CXP}{cx_uuid}/", admin, json={"valor_total": "1"})
     chk("PATCH valor_total con pagos registrados -> 4xx", c4(r), f"{r.status_code} {r.text[:120]}")
     r = api("POST", AB, admin, json={"monto": "600000"})
@@ -678,7 +695,13 @@ def run(ctx):
     )
     chk("estado de cuenta sin proveedor -> 4xx", c4(api("GET", f"{CXP}estado-cuenta/", admin)))
     r = api("DELETE", f"{CXP}{pg_uuid}/", admin)
-    chk("DELETE cxp con pagos reversados -> 4xx (conserva rastro)", c4(r), f"{r.status_code}")
+    chk(
+        "DELETE cxp con pagos reversados -> 200 (se lleva sus pagos y reversos)",
+        r.status_code == 200
+        and not _m("proveedores.CuentasPagar").filter(uuid=pg_uuid).exists()
+        and not _m("proveedores.PagoProveedor").filter(cuenta_pagar__uuid=pg_uuid).exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
 
     # listados cxp
     for ruta in (
@@ -715,8 +738,8 @@ def run(ctx):
     r = api("POST", CXP, admin, json={**ob, "numero_factura": f"{TAG}-OB3"})
     ob3 = _json(r).get("uuid")
     chk(
-        "DELETE cxp manual sin pagos -> 204",
-        api("DELETE", f"{CXP}{ob3}/", admin).status_code == 204,
+        "DELETE cxp manual sin pagos -> 200",
+        api("DELETE", f"{CXP}{ob3}/", admin).status_code == 200,
     )
     chk("DELETE cxp 404/4xx", c4(api("DELETE", f"{CXP}{CERO}/", admin)))
 
@@ -900,42 +923,46 @@ def run(ctx):
     r = api("POST", f"{PLT}{plt}/activar/", visor)
     chk("VISOR activar plantilla -> 403", r.status_code == 403, f"{r.status_code}")
     r = api("DELETE", f"{PLT}{dup}/", admin)
-    chk("eliminar borrador de plantilla -> 204", r.status_code == 204, f"{r.status_code}")
+    chk("eliminar borrador de plantilla -> 200", r.status_code == 200, f"{r.status_code}")
 
-    # ------------------------------------------------------------------ borrado
-    r = api("DELETE", f"{PRV}{pj_uuid}/", admin)
-    chk("DELETE proveedor activo -> 4xx", c4(r), f"{r.status_code}")
+    # ------------------------------------------------------------------ borrado en cascada
     chk(
         "VISOR DELETE proveedor -> 403", api("DELETE", f"{PRV}{pj_uuid}/", visor).status_code == 403
     )
-    r = api("PATCH", f"{PRV}{pj_uuid}/", admin, json={"activo": False})
+    cuentas = _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001")
+    pagos = _m("proveedores.PagoProveedor").filter(
+        cuenta_pagar__proveedor__numero_documento="963000001"
+    )
+    facturas_ligadas = list(cuentas.values_list("factura_uuid", flat=True))
+    r = api("GET", f"{PRV}{pj_uuid}/vista-previa-eliminacion/", admin)
     chk(
-        "inactivar proveedor con cuentas por pagar -> 200",
-        r.status_code == 200 and _json(r).get("activo") is False,
+        "vista previa del proveedor 200 y no borra",
+        r.status_code == 200 and cuentas.exists(),
         f"{r.status_code} {r.text[:150]}",
     )
     r = api("DELETE", f"{PRV}{pj_uuid}/", admin)
     chk(
-        "DELETE proveedor con cuentas por pagar -> 4xx (no se pierde el historial)",
-        c4(r),
-        f"{r.status_code}",
-    )
-    chk(
-        "la cxp sigue ahi",
-        _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").exists(),
-    )
-    for solo_reversos in (True, False):  # los reversos primero (PROTECT de reversa_de)
-        _m("proveedores.PagoProveedor").filter(
-            cuenta_pagar__proveedor__numero_documento="963000001",
-            reversa_de__isnull=not solo_reversos,
-        ).delete()
-    _m("proveedores.CuentasPagar").filter(proveedor__numero_documento="963000001").delete()
-    api("PATCH", f"{PRV}{pn_uuid}/", admin, json={"activo": False})
-    r = api("DELETE", f"{PRV}{pn_uuid}/", admin)
-    chk(
-        "DELETE proveedor inactivo sin cxp -> 204",
-        r.status_code == 204,
+        "DELETE proveedor con cuentas por pagar y pagos -> 200",
+        r.status_code == 200,
         f"{r.status_code} {r.text[:150]}",
     )
-    chk("DELETE proveedor 404", c4(api("DELETE", f"{PRV}{CERO}/", admin)))
+    chk(
+        "la cuenta por pagar y sus pagos se fueron con el proveedor",
+        not cuentas.exists() and not pagos.exists(),
+    )
+    chk(
+        "las facturas de compra se conservan sin el vinculo",
+        all(
+            _m("facturas.Factura").filter(uuid=u, proveedor_uuid__isnull=True).exists()
+            for u in facturas_ligadas
+            if _m("facturas.Factura").filter(uuid=u).exists()
+        ),
+    )
+    r = api("DELETE", f"{PRV}{pn_uuid}/", admin)
+    chk(
+        "DELETE proveedor sin cuentas -> 200",
+        r.status_code == 200,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk("DELETE proveedor 404", api("DELETE", f"{PRV}{CERO}/", admin).status_code == 404)
     del pj_id

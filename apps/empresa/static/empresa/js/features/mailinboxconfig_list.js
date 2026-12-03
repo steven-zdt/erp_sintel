@@ -49,23 +49,9 @@
                 e.preventDefault();
                 e.stopPropagation();
                 const uuid = btnDelete.getAttribute('data-uuid');
-                if (!uuid || !(await w.UIManager?.confirm('Eliminar esta configuracion de buzon?'))) return;
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    const res = await w.Sintel.Core.Http.request('DELETE', `${API}${uuid}/`);
-                    if (res.ok) {
-                        w.SintelFeedback?.success?.('Configuracion eliminada');
-                        d.dispatchEvent(new Event('mailinboxConfigGuardado'));
-                    } else {
-                        w.SintelFeedback?.error?.(res.data?.error || res.data?.detail || 'Error al eliminar');
-                    }
-                } catch (error) {
-                    console.error(`${MOD} Error eliminando:`, error);
-                } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
+                if (!uuid) return;
+                if (await w.Sintel.Core.Eliminacion.confirmar(`${API}${uuid}/`, 'la configuración del buzón')) {
+                    d.dispatchEvent(new Event('mailinboxConfigGuardado'));
                 }
             }
         });

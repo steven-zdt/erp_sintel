@@ -13,6 +13,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsOperadorOrAdmin
@@ -169,11 +170,11 @@ class MotivoCajaMenorSerializer(serializers.Serializer):
     motivo = serializers.CharField(max_length=300, required=False, allow_blank=True)
 
 
-class FondoCajaMenorViewSet(ServiceErrorMixin, BaseModelViewSet):
+class FondoCajaMenorViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """Fondos mensuales de Caja Menor: abrir, ver, registrar egresos, reponer y cerrar (arqueo)."""
 
     queryset = FondoCajaMenor.objects.all()
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
     permission_classes = [IsOperadorOrAdmin]
@@ -268,12 +269,12 @@ class FondoCajaMenorViewSet(ServiceErrorMixin, BaseModelViewSet):
         return Response(FondoCajaMenorSerializer(fondo).data)
 
 
-class EgresoCajaMenorViewSet(ServiceErrorMixin, BaseModelViewSet):
+class EgresoCajaMenorViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """Egresos de Caja Menor: bandeja y su resolucion (aprobar, rechazar, anular)."""
 
     queryset = EgresoCajaMenor.objects.all()
     serializer_class = EgresoCajaMenorSerializer
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
     permission_classes = [IsOperadorOrAdmin]
@@ -328,3 +329,17 @@ class EgresoCajaMenorViewSet(ServiceErrorMixin, BaseModelViewSet):
         return self._resolver(
             request, uuid, CajaMenorService.anular, motivo=motivo.validated_data.get("motivo", "")
         )
+
+
+class ReposicionCajaMenorViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
+    """Reposiciones del fondo: consulta y eliminacion (solo ADMIN)."""
+
+    queryset = ReposicionCajaMenor.objects.all()
+    serializer_class = ReposicionCajaMenorSerializer
+    http_method_names = ["get", "delete", "head", "options"]
+    pagination_class = StandardResultsSetPagination
+    renderer_classes = [JSONRenderer]
+    permission_classes = [IsOperadorOrAdmin]
+
+    def get_queryset(self):
+        return ReposicionCajaMenor.objects.select_related("fondo", "registrado_por__user")

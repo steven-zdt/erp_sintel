@@ -61,22 +61,9 @@ def _orden(orden, eliminacion: Eliminacion) -> None:
 
 
 def _linea_recibida(linea, eliminacion: Eliminacion) -> None:
-    """Quita la entrada de inventario de la linea y devuelve lo recibido a la orden que se conserva."""
+    """Devuelve lo recibido a la orden que se conserva (la entrada de inventario la quita Inventario)."""
     from apps.compras.models import ItemOrdenCompra, RecepcionCompra
-    from apps.inventario.models import MovimientoInventario
 
-    for movimiento in MovimientoInventario.objects.filter(
-        documento_origen_app="compras",
-        documento_origen_modelo="RecepcionCompraItem",
-        documento_origen_id=linea.pk,
-    ):
-        producto_id = movimiento.producto_id
-        eliminacion.eliminar(movimiento)
-        if producto_id:
-            eliminacion.al_terminar(
-                ("existencia", producto_id),
-                lambda pk=producto_id: _recalcular_existencia(pk, eliminacion),
-            )
     if linea.recepcion.estado != RecepcionCompra.Estado.CONFIRMADA:
         return
     orden_id = linea.item_orden_compra.orden_compra_id
@@ -86,20 +73,6 @@ def _linea_recibida(linea, eliminacion: Eliminacion) -> None:
         cantidad_recibida=Greatest(F("cantidad_recibida") - linea.cantidad_recibida, Value(CERO))
     )
     eliminacion.al_terminar(("recibido", orden_id), lambda: _estado_de_recibo(orden_id))
-
-
-def _recalcular_existencia(producto_id: int, eliminacion: Eliminacion) -> None:
-    from apps.inventario.models import Producto
-    from apps.inventario.services.business_service import KardexService
-
-    existencia = KardexService.recalcular_stock_producto(producto_id)
-    eliminacion.aviso("El costo promedio de los productos no se recalcula.")
-    if existencia < 0:
-        producto = Producto.objects.get(pk=producto_id)
-        eliminacion.aviso(
-            f"El producto {producto.nombre} queda con existencia negativa ({existencia.normalize():f}): "
-            "esa mercancía ya había salido; ajuste el inventario."
-        )
 
 
 def _estado_de_recibo(orden_id: int) -> None:

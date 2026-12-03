@@ -1,4 +1,5 @@
-"""Lote 5, B-06: borrar un extracto con conciliaciones/aplicaciones exige forzar=true."""
+"""Lote 5, B-06: reprocesar un extracto ya trabajado exige forzar=true. Borrarlo (2026-11-30) es en
+cascada: la vista previa dice lo que se deshace y los asientos del banco se borran con aviso."""
 
 import pytest
 
@@ -25,22 +26,12 @@ def _tx(extracto, conciliado):
 
 
 @pytest.mark.django_db
-def test_extracto_sin_conciliaciones_se_borra_normal(api_admin, extracto):
-    _tx(extracto, False)
-    assert api_admin.delete(f"{EXT}{extracto.uuid}/").status_code == 204
-
-
-@pytest.mark.django_db
-def test_extracto_con_conciliadas_exige_forzar(api_admin, extracto):
-    _tx(extracto, True)
-    resp = api_admin.delete(f"{EXT}{extracto.uuid}/")
-    assert resp.status_code in (400, 422), resp.content
-    assert "forzar" in resp.content.decode()
-    assert ExtractoBancario.objects.filter(pk=extracto.pk).exists()
-
-    resp = api_admin.delete(f"{EXT}{extracto.uuid}/?forzar=true")
-    assert resp.status_code == 204
+@pytest.mark.parametrize("conciliado", [False, True])
+def test_el_extracto_se_borra_con_sus_movimientos(api_admin, extracto, conciliado):
+    _tx(extracto, conciliado)
+    assert api_admin.delete(f"{EXT}{extracto.uuid}/").status_code == 200
     assert not ExtractoBancario.objects.filter(pk=extracto.pk).exists()
+    assert not TransaccionBancaria.objects.exists()
 
 
 # --- 2026-11-28: la advertencia dice cuantos asientos quedan sin su movimiento ------------------
@@ -60,23 +51,19 @@ def _asiento_del_movimiento(tx):
     )
 
 
-def _pedir(api, accion, extracto, **datos):
-    if accion == "eliminar":
-        sufijo = "?forzar=true" if datos.get("forzar") else ""
-        return api.delete(f"{EXT}{extracto.uuid}/{sufijo}")
+def _reprocesar(api, extracto):
     ExtractoBancario.objects.filter(pk=extracto.pk).update(archivo_s3="extracto.csv")
     return api.post(f"{EXT}{extracto.uuid}/procesar/")
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("accion", ["eliminar", "reprocesar"])
-def test_la_advertencia_cuenta_los_asientos_enlazados(api_admin, extracto, accion):
+def test_la_advertencia_de_reprocesar_cuenta_los_asientos_enlazados(api_admin, extracto):
     for conciliado in (True, True, False):
         tx = _tx(extracto, conciliado)
         if conciliado:
             _asiento_del_movimiento(tx)
 
-    resp = _pedir(api_admin, accion, extracto)
+    resp = _reprocesar(api_admin, extracto)
 
     assert resp.status_code == 422, resp.content
     texto = resp.content.decode()
@@ -84,23 +71,28 @@ def test_la_advertencia_cuenta_los_asientos_enlazados(api_admin, extracto, accio
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("accion", ["eliminar", "reprocesar"])
-def test_sin_asientos_la_advertencia_no_los_menciona(api_admin, extracto, accion):
+def test_sin_asientos_la_advertencia_de_reprocesar_no_los_menciona(api_admin, extracto):
     _tx(extracto, True)
 
-    resp = _pedir(api_admin, accion, extracto)
+    resp = _reprocesar(api_admin, extracto)
 
     assert resp.status_code == 422, resp.content
     assert "asiento" not in resp.content.decode()
 
 
 @pytest.mark.django_db
-def test_forzar_el_borrado_conserva_los_asientos(api_admin, extracto):
+def test_borrar_el_extracto_borra_los_asientos_del_banco_y_lo_avisa(api_admin, extracto):
+    from apps.contabilidad.models import AsientoContable
+
     asiento = _asiento_del_movimiento(_tx(extracto, True))
 
-    assert _pedir(api_admin, "eliminar", extracto, forzar=True).status_code == 204
-    asiento.refresh_from_db()
-    assert asiento.documento_origen_id
+    previa = api_admin.get(f"{EXT}{extracto.uuid}/vista-previa-eliminacion/")
+    assert previa.status_code == 200, previa.content
+    assert "Se borran 1 asiento(s)" in " ".join(previa.json()["avisos"])
+    assert AsientoContable.objects.filter(pk=asiento.pk).exists()  # la vista previa no borra
+
+    assert api_admin.delete(f"{EXT}{extracto.uuid}/").status_code == 200
+    assert not AsientoContable.objects.filter(pk=asiento.pk).exists()
 
 
 # --- 2026-11-12: eliminar un extracto ya trabajado deshace lo que dependia de el ---------------
@@ -147,7 +139,7 @@ def _venta_con_cartera(total="1000000.00"):
 
 
 @pytest.mark.django_db
-def test_forzar_reversa_abonos_libera_soportes_y_quita_propuestas(api_admin, empresa, extracto):
+def test_borrar_deshace_abonos_libera_soportes_y_quita_propuestas(api_admin, empresa, extracto):
     import hashlib
     from datetime import UTC, date, datetime
     from decimal import Decimal
@@ -186,20 +178,16 @@ def test_forzar_reversa_abonos_libera_soportes_y_quita_propuestas(api_admin, emp
         propuesta=p, accion="CONFIRMAR", estado_anterior="PROPUESTA", estado_posterior="CONFIRMADA"
     )
 
-    resp = api_admin.delete(f"{EXT}{extracto.uuid}/")
-    assert resp.status_code == 422, resp.content
-    texto = resp.content.decode()
-    assert "$400.000" in texto and "soporte" in texto and "propuesta" in texto
+    previa = api_admin.get(f"{EXT}{extracto.uuid}/vista-previa-eliminacion/")
+    assert previa.status_code == 200, previa.content
+    assert "soporte" in " ".join(previa.json()["avisos"])
     assert MovimientoBancarioAplicacion.objects.exists()  # nada cambio
 
-    assert api_admin.delete(f"{EXT}{extracto.uuid}/?forzar=true").status_code == 204
+    assert api_admin.delete(f"{EXT}{extracto.uuid}/").status_code == 200
     cartera.refresh_from_db()
     soporte.refresh_from_db()
-    assert cartera.valor_pagado == Decimal("0.00")  # abono reversado
-    assert sorted(PagoCliente.objects.values_list("monto", flat=True)) == [
-        Decimal("-400000.00"),
-        Decimal("400000.00"),
-    ]
+    assert cartera.valor_pagado == Decimal("0.00")
+    assert not PagoCliente.objects.exists()  # el cobro se borra, sin reverso
     assert (soporte.transaccion_id, soporte.estado) == (None, "PENDIENTE")
     assert not CorrelacionPropuesta.objects.exists()
     assert not ExtractoBancario.objects.filter(pk=extracto.pk).exists()

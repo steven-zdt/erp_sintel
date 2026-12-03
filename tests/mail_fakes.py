@@ -88,7 +88,9 @@ class FakeIMAPClient:
         self.partes_omitidas = partes_omitidas or {}  # uid -> partes que el cliente real no entrego
         self.finalizados: list[int] = []
         self.conexiones = 0
-        self.descargados: list[int] = []  # uids cuyos adjuntos se pidieron: mide la memoria de escaneo
+        self.descargados: list[
+            int
+        ] = []  # uids cuyos adjuntos se pidieron: mide la memoria de escaneo
         self.filtros_pedidos: list[str | None] = []
 
     def __call__(self):  # se usa como fabrica en lugar de la clase RealIMAPClient

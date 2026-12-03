@@ -102,7 +102,7 @@ def test_crud_completo_admin(api_admin):
     assert lista["count"] == 1
     _sin_secretos(lista["results"][0])
 
-    assert api_admin.delete(f"{URL}{uuid}/").status_code == 204
+    assert api_admin.delete(f"{URL}{uuid}/").status_code == 200
     assert not MailInboxConfig.objects.exists()
 
 

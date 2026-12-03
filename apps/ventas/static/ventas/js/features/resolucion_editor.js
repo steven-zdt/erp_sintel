@@ -90,34 +90,11 @@
     function bindPanelBotones(panelEl) {
         panelEl.querySelectorAll('[data-action="eliminar-resolucion"]').forEach(function (btn) {
             btn.addEventListener('click', async function () {
-                var uuid   = btn.getAttribute('data-uuid');
-                var numero = btn.getAttribute('data-numero') || uuid;
-                if (!uuid) return;
-                var confirmado = await w.UIManager?.confirm('Eliminar resolucion "' + numero + '"?\nSolo se puede si no tiene ventas asociadas.');
-                if (!confirmado) return;
-
+                var uuid = btn.getAttribute('data-uuid');
                 var API = w.Sintel && w.Sintel.Ventas && w.Sintel.Ventas.API;
-                if (!API) { console.error(MOD, 'API no disponible'); return; }
-
-                btn.disabled = true;
-                var fila = btn.closest('tr');
-                if (fila) fila.style.opacity = '0.4';
-
-                API.resoluciones.eliminar(uuid)
-                    .then(function () {
-                        _recargarPanel();
-                    })
-                    .catch(function (err) {
-                        btn.disabled = false;
-                        if (fila) fila.style.opacity = '';
-                        var msg = (err.data && err.data.detail) ? err.data.detail : 'No se pudo eliminar.';
-                        var feedEl = d.getElementById('panel-resoluciones-feedback');
-                        if (feedEl) {
-                            feedEl.className = 'alert alert-danger mb-3';
-                            feedEl.textContent = msg;
-                            feedEl.classList.remove('d-none');
-                        }
-                    });
+                if (!uuid || !API) return;
+                var url = API.resoluciones.url(uuid);
+                if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la resolución')) _recargarPanel();
             });
         });
     }

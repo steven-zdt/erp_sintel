@@ -267,16 +267,6 @@ class VentaCRUDService:
         venta.save(update_fields=["estado"])
         return venta
 
-    @staticmethod
-    @transaction.atomic
-    def eliminar_venta_sincronizada(venta: Venta) -> None:
-        """PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: elimina (hard delete)
-        una Venta comercial creada/vinculada por el flujo de sincronizacion.
-        Solo borra la fila Venta (y sus ItemVenta, on_delete=CASCADE) --
-        NUNCA toca la Factura (SSoT fiscal, permanece intacta y vuelve a
-        aparecer como "pendiente" en el panel de sincronizacion)."""
-        venta.delete()
-
 
 class ResolucionFacturacionCRUDService:
     """Operaciones de persistencia para ResolucionFacturacion."""
@@ -340,15 +330,3 @@ class ResolucionFacturacionCRUDService:
         ResolucionFacturacionCRUDService._una_vigente_por_tipo(resolucion)
         logger.info("[ResolucionCRUD] ResolucionFacturacion id=%s actualizada", resolucion.id)
         return resolucion
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_resolucion(resolucion: ResolucionFacturacion) -> None:
-        """Elimina la resolucion si no tiene ventas asociadas."""
-        if resolucion.ventas_asociadas.exists():
-            raise ValueError(
-                "No se puede eliminar una resolucion con ventas asociadas. Marquela como inactiva."
-            )
-        resolucion_id = resolucion.id
-        resolucion.delete()
-        logger.info("[ResolucionCRUD] ResolucionFacturacion id=%s eliminada", resolucion_id)

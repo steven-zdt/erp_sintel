@@ -225,14 +225,14 @@ class TestEliminarAsiento:
 
         resp = api_admin.delete(f"{ASIENTOS}{asiento.uuid}/")
 
-        assert resp.status_code == 204, resp.content
+        assert resp.status_code == 200, resp.content
         assert not AsientoContable.objects.filter(pk=asiento.pk).exists()
         assert not MovimientoContable.objects.filter(asiento_id=asiento.pk).exists()
 
     def test_asiento_borrador_se_elimina(self, api_admin, cuentas):
         asiento = _asiento(cuentas)
 
-        assert api_admin.delete(f"{ASIENTOS}{asiento.uuid}/").status_code == 204
+        assert api_admin.delete(f"{ASIENTOS}{asiento.uuid}/").status_code == 200
         assert not AsientoContable.objects.filter(pk=asiento.pk).exists()
 
     def test_uuid_inexistente_da_404(self, api_admin, db):

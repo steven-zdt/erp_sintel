@@ -79,7 +79,7 @@ class ProyectoCrudWorkspaceTests(SintelTestCase):
 
         # 6. DELETE
         resp = self.api_client.delete(f"/api/v1/proyectos/{proyecto_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertFalse(Proyecto.objects.filter(uuid=proyecto_uuid).exists())
 
     def test_proyecto_create_campos_requeridos_vacios(self):

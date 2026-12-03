@@ -225,10 +225,10 @@ def run(ctx):
         )
         chk(f"PATCH {campo} no cambia la identidad", Cuenta.filter(id=uc_id, uuid=uc).exists())
     Cuenta.filter(id=uc_id).update(cuenta_padre=None, tipo="ACTIVO", nivel=1)
-    r = api("DELETE", f"{CUENTAS}{uc}/", admin)
+    r = api("GET", f"{CUENTAS}{uc}/vista-previa-eliminacion/", admin)
     chk(
-        "borrar cuenta con subcuentas -> 4xx",
-        400 <= r.status_code < 500,
+        "vista previa de borrar una cuenta -> 200",
+        r.status_code == 200,
         f"{r.status_code} {r.text[:150]}",
     )
     chk("VISOR borrar cuenta -> 403", api("DELETE", f"{CUENTAS}{uc}/", visor).status_code == 403)
@@ -523,8 +523,8 @@ def run(ctx):
         )
         r = api("DELETE", uno, admin)
         chk(
-            "ADMIN eliminar APROBADO -> 204",
-            r.status_code == 204,
+            "ADMIN eliminar APROBADO -> 200",
+            r.status_code == 200,
             f"{r.status_code} {r.text[:150]}",
         )
         chk("el asiento eliminado no existe", not Asiento.filter(uuid=ub).exists())
@@ -557,7 +557,11 @@ def run(ctx):
     )
     for qs in ("", "&cuentas=abc", "&cuentas=1305&tercero=%27"):
         r = api("GET", f"{auxiliar}{qs}", admin)
-        chk(f"libro auxiliar {qs or 'sin cuentas'} -> rechazado", r.status_code in (400, 422), f"{r.status_code}")
+        chk(
+            f"libro auxiliar {qs or 'sin cuentas'} -> rechazado",
+            r.status_code in (400, 422),
+            f"{r.status_code}",
+        )
     # clasificar el concepto de las retenciones (ADMIN; un rango sin retenciones no cambia nada)
     cls = f"{BASE}retenciones/clasificar/"
     r = api("POST", cls, admin, json={"concepto": "SERVICIOS", "porcentaje": "97.00"})
@@ -779,10 +783,10 @@ def run(ctx):
             r.status_code < 500,
             f"{r.status_code} {r.text[:150]}",
         )
-        r = api("DELETE", f"{PERIODOS}{up}/", admin)
+        r = api("GET", f"{PERIODOS}{up}/vista-previa-eliminacion/", admin)
         chk(
-            "borrar periodo CERRADO -> 4xx",
-            400 <= r.status_code < 500,
+            "vista previa de borrar un periodo CERRADO -> 200",
+            r.status_code == 200,
             f"{r.status_code} {r.text[:150]}",
         )
     else:
@@ -832,8 +836,8 @@ def run(ctx):
         )
     r = api("DELETE", f"{ASIENTOS}{ua}/", admin)
     chk(
-        "DELETE asiento (devuelto a BORRADOR) -> 204",
-        r.status_code == 204,
+        "DELETE asiento (devuelto a BORRADOR) -> 200",
+        r.status_code == 200,
         f"{r.status_code} {r.text[:150]}",
     )
     r = api("DELETE", f"{CUENTAS}{ua1}/", admin)

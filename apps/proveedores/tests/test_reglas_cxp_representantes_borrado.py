@@ -6,7 +6,8 @@ Regresiones de la pasada de flujos de Proveedores:
 - PRV-03: una CxP aceptaba valor_total <= 0, y `valor_pagado` se fijaba por PATCH/POST sin pasar
   por registrar-abono; el valor no se cambia con pagos registrados.
 - PRV-04: `cuentas-pagar/dt/` con draw/start/length/order/search mal formados daba 500.
-- PRV-05: borrar un proveedor con cuentas por pagar borraba (CASCADE) su historial.
+- PRV-05: borrar un proveedor borra su historial; desde 2026-11-30 es lo decidido, con vista
+  previa de lo que se va a borrar.
 """
 
 import datetime as dt
@@ -164,13 +165,19 @@ class TestCuentasPagar:
 
 @pytest.mark.django_db
 class TestBorradoProveedor:
-    def test_proveedor_con_cuentas_por_pagar_no_se_borra(self, api_admin, proveedor):
+    def test_borrar_el_proveedor_borra_sus_cuentas_por_pagar(self, api_admin, proveedor):
         cxp = _cxp(proveedor)
-        Proveedor.objects.filter(pk=proveedor.pk).update(activo=False)
-        resp = api_admin.delete(f"{PRV}{proveedor.uuid}/")
-        assert resp.status_code == 400, resp.content
-        assert CuentasPagar.objects.filter(pk=cxp.pk).exists()
+        previa = api_admin.get(f"{PRV}{proveedor.uuid}/vista-previa-eliminacion/")
+        assert previa.status_code == 200, previa.content
+        assert "proveedores.CuentasPagar" in [r["modelo"] for r in previa.json()["registros"]]
+        assert CuentasPagar.objects.filter(pk=cxp.pk).exists()  # la vista previa no borra
 
-    def test_proveedor_inactivo_sin_cuentas_se_borra(self, api_admin, proveedor):
-        Proveedor.objects.filter(pk=proveedor.pk).update(activo=False)
-        assert api_admin.delete(f"{PRV}{proveedor.uuid}/").status_code == 204
+        resp = api_admin.delete(f"{PRV}{proveedor.uuid}/")
+        assert resp.status_code == 200, resp.content
+        assert not CuentasPagar.objects.filter(pk=cxp.pk).exists()
+        assert not Proveedor.objects.filter(pk=proveedor.pk).exists()
+
+    def test_solo_un_admin_borra_un_proveedor(self, api_operador, api_visor, proveedor):
+        for api in (api_operador, api_visor):
+            assert api.delete(f"{PRV}{proveedor.uuid}/").status_code == 403
+        assert Proveedor.objects.filter(pk=proveedor.pk).exists()

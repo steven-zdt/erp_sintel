@@ -157,62 +157,6 @@ class GastoBusinessService:
 
         return {"message": "Gasto desactivado correctamente."}
 
-    @staticmethod
-    @transaction.atomic
-    def eliminar_gasto(gasto_id: int) -> tuple[bool, dict[str, Any], int]:
-        """
-        Elimina un gasto (Sigue el estandar de Clientes: Bloqueo si activo, Fisico si inactivo).
-        En Gastos, 'Inactivo' para borrado significa anulado=True.
-        """
-        try:
-            qs = DocumentoSoporte.objects.filter(id=gasto_id)
-
-            documento = qs.first()
-            if not documento:
-                return False, {"detail": "Documento no encontrado."}, 404
-
-            # [STANDARDIZATION] Bloquear si no esta anulado
-            if not documento.anulado:
-                return (
-                    False,
-                    {
-                        "detail": "No se puede eliminar un gasto activo. Debe anularlo primero para poder borrar el registro permanentemente."
-                    },
-                    400,
-                )
-
-            # Un gasto que Contabilidad ya contabilizo es evidencia del asiento: eliminarlo lo
-            # dejaria huerfano (mismo criterio que facturas y notas credito).
-            from apps.contabilidad.models import AsientoContable, Retencion
-
-            if AsientoContable.objects.filter(
-                documento_origen_app="gastos",
-                documento_origen_modelo="DocumentoSoporte",
-                documento_origen_id=documento.id,
-            ).exists():
-                return (
-                    False,
-                    {
-                        "detail": "El gasto ya fue contabilizado: no se puede eliminar. "
-                        "Elimine el asiento en Contabilidad."
-                    },
-                    400,
-                )
-
-            # [STANDARDIZATION] Borrado fisico de registros inactivos (con sus retenciones
-            # ya reversadas: no quedan filas huerfanas apuntando a un id inexistente)
-            Retencion.objects.filter(
-                documento_origen_app="gastos",
-                documento_origen_modelo="DocumentoSoporte",
-                documento_origen_id=documento.id,
-            ).delete()
-            DocumentoCRUDService.eliminar_documento(documento)
-            return True, {"message": "Gasto eliminado permanentemente."}, 204
-
-        except Exception as e:
-            logger.error(f"Error en eliminar_gasto: {e}", exc_info=True)
-            return False, {"detail": f"Error al procesar borrado: {str(e)}"}, 500
-
     # [REMOVED v3.7.1] calcular_y_validar_totales deprecated. Retentions are Pull Model.
 
     @staticmethod
@@ -624,21 +568,6 @@ class ResolucionBusinessService:
             return ResolucionCRUDService.desactivar_resolucion(resolucion)
         except ResolucionDIAN.DoesNotExist:
             raise ValidationError("Resolucion no encontrada.") from None
-
-    @staticmethod
-    def puede_eliminar(resolucion_id: int) -> tuple[bool, str]:
-        """Verifica si una resolucion puede ser eliminada."""
-        try:
-            resolucion = ResolucionDIAN.objects.get(id=resolucion_id)
-            if resolucion.vigente:
-                return False, "No se puede eliminar una resolucion vigente."
-
-            if not ResolucionCRUDService.puede_eliminar(resolucion):
-                return False, "La resolucion tiene documentos asociados."
-
-            return True, "La resolucion puede ser eliminada."
-        except ResolucionDIAN.DoesNotExist:
-            return False, "Resolucion no encontrada."
 
 
 @transaction.atomic

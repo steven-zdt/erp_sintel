@@ -84,6 +84,20 @@ class PagoFacturaService:
 
     @staticmethod
     @transaction.atomic
+    def ajustar_pagado(factura_id: int, menos: Decimal | None) -> None:
+        """Al eliminar pagos: resta `menos` (negativo si se borra un reverso) de lo pagado; sin valor,
+        la factura queda sin pagos."""
+        factura = Factura.objects.select_for_update().filter(pk=factura_id).first()
+        if factura is None:
+            return
+        cero = Decimal("0.00")
+        pagado = cero if menos is None else max(factura.valor_pagado - menos, cero)
+        factura.valor_pagado = min(pagado, factura.total)
+        factura.estado_pago = _estado_para(factura.valor_pagado, factura.total)
+        factura.save(update_fields=["valor_pagado", "estado_pago", "updated_at"])
+
+    @staticmethod
+    @transaction.atomic
     def pagar_completamente(factura: Factura, *, bloquear: bool = True) -> Factura:
         """Liquida el saldo restante de una sola vez (equivalente a abonar el saldo actual)."""
         if bloquear:

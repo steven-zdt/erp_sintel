@@ -162,27 +162,11 @@
       console.error(MOD, 'ID de cuenta requerido');
       return;
     }
-
-    if (!w.CuentaAPI) {
-      console.error(MOD, 'CuentaAPI no está disponible');
-      return;
-    }
-
-    try {
-      await w.CuentaAPI.delete(id);
-
-      // Éxito: Recargar tabla
-      if (w.CuentaList && typeof w.CuentaList.reload === 'function') {
-        w.CuentaList.reload();
-      }
-
-      // Mostrar feedback de éxito
-      if (w.SintelFeedback) {
-        w.SintelFeedback.success('Cuenta eliminada correctamente');
-      }
-    } catch (error) {
-      console.error(MOD, 'Error eliminando cuenta:', error);
-      w.UIManager?.handleError(error, MOD);
+    // Borra la cuenta con sus subcuentas y los asientos completos que la usan.
+    const borrada = await w.Sintel.Core.Eliminacion.confirmar(
+      `/api/v1/contabilidad/cuentas-contables/${id}/`, 'la cuenta contable');
+    if (borrada && w.CuentaList && typeof w.CuentaList.reload === 'function') {
+      w.CuentaList.reload();
     }
   }
 

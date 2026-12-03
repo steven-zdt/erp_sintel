@@ -158,17 +158,23 @@ class DevengoDetailTable(tables.Table):
             '<i class="bi bi-trash"></i></button>',
             record.uuid,
         )
-        if record.anulado or record.estado_pago != "PENDIENTE":
-            # Aprobada o pagada: bloqueada para edicion (solo ver, PDF y, si no se pago, anular).
-            if record.anulado:
-                return format_html('<div class="btn-group btn-group-sm">{}</div>', botones)
+        if record.anulado:
+            return format_html('<div class="btn-group btn-group-sm">{}</div>', botones)
+        if record.estado_pago != "PENDIENTE":
+            # Aprobada o pagada: tambien se edita (pedido del usuario 2026-12-01; se regeneran sus
+            # asientos al guardar) y se puede anular con motivo.
             return format_html(
                 '<div class="btn-group btn-group-sm">{0}'
+                '<button type="button" class="btn btn-outline-primary btn-editar-nomina solo-admin" data-uuid="{1}" '
+                'data-empleado-uuid="{2}" data-empleado-nombre="{3}" title="Editar" aria-label="Editar nómina">'
+                '<i class="bi bi-pencil"></i></button>'
                 '<button type="button" class="btn btn-outline-warning btn-anular-contabilizada solo-admin" '
                 'data-uuid="{1}" title="Anular con motivo y eliminar su asiento" '
                 'aria-label="Anular nómina contabilizada"><i class="bi bi-slash-circle"></i></button></div>',
                 botones,
                 record.uuid,
+                record.empleado.uuid,
+                record.empleado.nombre_completo,
             )
         return format_html(
             '<div class="btn-group btn-group-sm">{0}'

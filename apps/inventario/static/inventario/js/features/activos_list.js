@@ -208,51 +208,14 @@
                 const uuid = btnDelete.dataset.uuid;
                 if (!uuid) return;
 
-                let activoRes;
-                if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-                    // T-9: delega a la SSoT de endpoints (inventario.api.js).
-                    activoRes = await w.Sintel.Inventario.API.activos.get(uuid);
-                } else {
-                    console.error(`${MOD} API no disponible`);
-                    return;
-                }
-                if (!activoRes.ok || !activoRes.data) {
-                    if (w.UIManager?.handleError) w.UIManager.handleError(activoRes, MOD);
-                    return;
-                }
-
-                const activo = activoRes.data;
-                if (activo.estado === 'ACTIVO') {
-                    if (w.SintelFeedback?.error) w.SintelFeedback.error('El activo está activo. Desactívelo primero.');
-                    return;
-                }
-
-                if (!(await w.UIManager?.confirm('¿Está seguro de eliminar este activo fijo?'))) return;
-
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    const deleteRes = await w.Sintel.Inventario.API.activos.delete(uuid);
-                    if (!deleteRes.ok) {
-                        if (w.UIManager?.handleError) w.UIManager.handleError(deleteRes, MOD);
-                        return;
-                    }
-
+                // Borra el activo con su ficha contable y sus movimientos, en cualquier estado.
+                if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/inventario/activos/${uuid}/`, 'el activo fijo')) {
                     const offcanvasActivo = d.getElementById('offcanvas-activos');
                     if (offcanvasActivo && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
                         const instance = bootstrap.Offcanvas.getInstance(offcanvasActivo);
                         if (instance) instance.hide();
                     }
-
-                    if (w.SintelFeedback?.success) w.SintelFeedback.success('Activo fijo eliminado correctamente');
                     refresh();
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar activo:`, error);
-                    if (w.SintelFeedback?.error) w.SintelFeedback.error('Error al eliminar el activo');
-                } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
                 }
                 return;
             }

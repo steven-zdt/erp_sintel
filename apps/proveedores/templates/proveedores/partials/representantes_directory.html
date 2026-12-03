@@ -155,14 +155,8 @@
       w.Sintel?.Proveedores?.abrirFormRepresentante?.(uuid, null);
     } else if (btnDelete) {
       const uuid = btnDelete.dataset.uuid;
-      if (await w.UIManager?.confirm('¿Está seguro de eliminar este representante?')) {
-        w.Sintel?.Representante?.eliminar?.(uuid).then(() => {
-          showNotification('Representante eliminado correctamente', 'success');
-          reloadDirectorio();
-        }).catch(err => {
-          showNotification(`Error: ${err.message || 'Error eliminando representante'}`, 'danger');
-        });
-      }
+      const url = `/api/v1/proveedores/representantes/${uuid}/`;
+      if (await w.Sintel.Core.Eliminacion.confirmar(url, 'el representante')) reloadDirectorio();
     }
   });
 

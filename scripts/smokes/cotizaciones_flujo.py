@@ -197,7 +197,7 @@ def run(ctx):
         )
         if dx.get("uuid"):
             r = api("DELETE", f"{COT}{dx['uuid']}/", admin)
-            chk(f"borrar la de aplica_aiu={marca} -> 204", r.status_code == 204, r.status_code)
+            chk(f"borrar la de aplica_aiu={marca} -> 200", r.status_code == 200, r.status_code)
     chk("2 items", len(d.get("items", [])) == 2)
     cot = Cot.get(uuid=uc)
     URL = f"{COT}{uc}/"
@@ -440,7 +440,10 @@ def run(ctx):
         r.status_code < 500,
         f"{r.status_code} {r.text[:200]}",
     )
-    chk("DELETE de cotizacion APROBADA -> 4xx", 400 <= api("DELETE", URL, admin).status_code < 500)
+    chk(
+        "vista previa de borrar una cotizacion APROBADA -> 200",
+        api("GET", URL + "vista-previa-eliminacion/", admin).status_code == 200,
+    )
 
     # ---- 6. Cierre administrativo ----
     r = api("POST", URL + "archivar/", admin)
@@ -467,7 +470,7 @@ def run(ctx):
     if u2:
         U2 = f"{COT}{u2}/"
         chk("VISOR DELETE -> 403", api("DELETE", U2, visor).status_code == 403)
-        chk("DELETE en BORRADOR -> 204", api("DELETE", U2, admin).status_code == 204)
+        chk("DELETE en BORRADOR -> 200", api("DELETE", U2, admin).status_code == 200)
         chk("ya no existe", not Cot.filter(uuid=u2).exists())
         chk("DELETE de nuevo -> 404", api("DELETE", U2, admin).status_code == 404)
 
@@ -628,8 +631,8 @@ def run(ctx):
         api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
     )
     chk(
-        "eliminar borrador de plantilla -> 204",
-        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+        "eliminar borrador de plantilla -> 200",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 200,
     )
     r = api("POST", COT, admin, json={**cuerpo, "tipo_cotizacion": "SERVICIOS", "items": [_item()]})
     chk(

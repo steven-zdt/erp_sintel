@@ -505,6 +505,7 @@ class CarteraSelector:
         )
         return {
             str(r.factura_uuid): {
+                "uuid": r.uuid,
                 "valor_pagado": r.valor_pagado,
                 "valor_retenciones": r.valor_retenciones,
                 "saldo": r.saldo,

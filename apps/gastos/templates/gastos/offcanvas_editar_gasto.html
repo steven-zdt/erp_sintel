@@ -82,13 +82,16 @@
                 <div class="row g-3">
                     <div class="col-12">
                         <label for="resolucion" class="form-label">Resolución DIAN *</label>
+                        {% if instance.resolucion_dian %}
                         <select class="form-select" id="resolucion" name="resolucion" required
-                                data-selected="{{ instance.resolucion.id }}">
-                            <option value="">Cargando...</option>
-                            {% if instance.resolucion %}
-                            <option value="{{ instance.resolucion.id }}" selected>{{ instance.resolucion.prefijo|default:'' }} {{ instance.resolucion.numero_resolucion }}</option>
-                            {% endif %}
+                                data-selected="{{ instance.resolucion_dian.id }}">
+                            <option value="{{ instance.resolucion_dian.id }}" selected>{{ instance.resolucion_dian.prefijo }} {{ instance.resolucion_dian.numero_resolucion }}</option>
                         </select>
+                        {% else %}
+                        <select class="form-select" id="resolucion" name="resolucion" disabled>
+                            <option value="" selected>{{ instance.prefijo }} — resolución eliminada</option>
+                        </select>
+                        {% endif %}
                     </div>
                     <div class="col-md-6">
                         <label for="fecha" class="form-label">Fecha Emisión *</label>

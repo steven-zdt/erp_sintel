@@ -249,13 +249,12 @@ def test_operador_no_edita_ni_quita_la_aplicacion_a_una_compra(api_operador, api
     ):
         r = api_operador.patch(url, cambio, format="json")
         assert r.status_code == 403 and r.json()["error"] == "pago_proveedor_requiere_admin", cambio
-    r = api_operador.delete(url)
-    assert r.status_code == 403 and r.json()["error"] == "pago_proveedor_requiere_admin"
+    assert api_operador.delete(url).status_code == 403  # eliminar es solo de ADMIN
     c.refresh_from_db()
     assert c.valor_pagado == Decimal("400000.00")
 
     assert api_admin.patch(url, {"monto_aplicado": "500000.00"}, format="json").status_code == 200
-    assert api_admin.delete(url).status_code == 204
+    assert api_admin.delete(url).status_code == 200
     c.refresh_from_db()
     assert c.valor_pagado == 0
 

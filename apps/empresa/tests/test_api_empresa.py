@@ -86,7 +86,7 @@ def test_crud_sede_por_uuid(api_admin):
     assert resp.json()["telefono"] == "123"
 
     assert api_admin.get(f"{URL_SEDES}{uuid}/").json()["nombre"] == "Norte"
-    assert api_admin.delete(f"{URL_SEDES}{uuid}/").status_code == 204
+    assert api_admin.delete(f"{URL_SEDES}{uuid}/").status_code == 200
     assert not Sede.objects.exists()
 
 
@@ -97,10 +97,14 @@ def test_sede_nombre_duplicado(api_admin):
     assert "Ya existe" in resp.json()["error"]
 
 
-def test_no_elimina_sede_con_areas(api_admin):
-    sede = asegurar_estructura_organizacional_inicial()
+def test_elimina_sede_con_sus_areas(api_admin):
+    """Decision del usuario 2026-11-30: «eliminar» borra en cascada, tambien las areas de la sede."""
+    sede = Sede.objects.create(nombre="Sede cascada")
+    area = Area.objects.create(sede=sede, nombre="Area cascada")
     resp = api_admin.delete(f"{URL_SEDES}{sede.uuid}/")
-    assert resp.status_code == 400
+    assert resp.status_code == 200, resp.content
+    assert not Sede.objects.filter(pk=sede.pk).exists()
+    assert not Area.objects.filter(pk=area.pk).exists()
 
 
 def test_operador_no_crea_sede(api_operador):
@@ -124,7 +128,7 @@ def test_crud_area_con_sede_por_uuid(api_admin):
 
     listado = api_admin.get(URL_AREAS, {"sede_uuid": str(sede.uuid)}).json()
     assert listado["count"] == 1
-    assert api_admin.delete(f"{URL_AREAS}{uuid}/").status_code == 204
+    assert api_admin.delete(f"{URL_AREAS}{uuid}/").status_code == 200
     assert not Area.objects.exists()
 
 

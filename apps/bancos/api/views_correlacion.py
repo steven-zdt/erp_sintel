@@ -29,6 +29,7 @@ from apps.bancos.services.correlacion_pagos_service import (
 from apps.bancos.services.correlacion_propuestas_service import CorrelacionPropuestasService
 from apps.bancos.services.correlacion_revision_service import CorrelacionRevisionService
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsOperadorOrAdminOrReadOnly
@@ -286,7 +287,7 @@ class _FiltrosBandejaSerializer(serializers.Serializer):
     hasta = serializers.DateField(required=False)
 
 
-class CorrelacionPropuestaViewSet(ServiceErrorMixin, BaseModelViewSet):
+class CorrelacionPropuestaViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     Bandeja de propuestas de correlacion (las genera `ejecutar/` con `modo=proponer`).
     GET lista (por defecto las abiertas: `estado=PROPUESTA`; `estado=TODAS` para todas; filtros `resultado`,
@@ -300,7 +301,7 @@ class CorrelacionPropuestaViewSet(ServiceErrorMixin, BaseModelViewSet):
 
     queryset = CorrelacionPropuesta.objects.all()
     serializer_class = CorrelacionPropuestaSerializer
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
     permission_classes = [IsOperadorOrAdminOrReadOnly]

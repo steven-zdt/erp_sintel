@@ -14,6 +14,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
@@ -49,7 +50,9 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class ProductoViewSet(ProductoServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class ProductoViewSet(
+    EliminacionEnCascadaMixin, ProductoServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     serializer_class = ProductoSerializer
     permission_classes = [IsAdminOrReadOnly]
     queryset = Producto.objects.none()
@@ -79,13 +82,6 @@ class ProductoViewSet(ProductoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
             return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(self.get_serializer(updated).data)
 
-    def destroy(self, request, *args, **kwargs):
-        """DELETE via Service Layer (antes bypaseaba a business/crud service --
-        hallazgo real, auditoria REL Cotizaciones FASE 5, 2026-08-26)."""
-        instance = self.get_object()
-        self.service_eliminar_producto(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
     @action(
         detail=True,
         methods=["get"],
@@ -105,7 +101,9 @@ class ProductoViewSet(ProductoServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         )
 
 
-class ServicioViewSet(ServicioServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class ServicioViewSet(
+    EliminacionEnCascadaMixin, ServicioServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     serializer_class = ServicioSerializer
     permission_classes = [IsAdminOrReadOnly]
     queryset = Servicio.objects.none()
@@ -129,13 +127,6 @@ class ServicioViewSet(ServicioServiceMixin, ServiceErrorMixin, BaseModelViewSet)
         updated = self.service_actualizar_servicio(instance, serializer)
         return Response(self.get_serializer(updated).data)
 
-    def destroy(self, request, *args, **kwargs):
-        """DELETE via Service Layer (antes bypaseaba a business/crud service --
-        hallazgo real, auditoria REL Cotizaciones FASE 5, 2026-08-26)."""
-        instance = self.get_object()
-        self.service_eliminar_servicio(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
     @action(
         detail=True,
         methods=["get"],
@@ -153,7 +144,11 @@ class ServicioViewSet(ServicioServiceMixin, ServiceErrorMixin, BaseModelViewSet)
 
 
 class CotizacionViewSet(
-    FechaEnEjercicioMixin, CotizacionServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    CotizacionServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     campo_fecha_ejercicio = "fecha_emision"
     lookup_field = "uuid"
@@ -230,16 +225,6 @@ class CotizacionViewSet(
         serializer.is_valid(raise_exception=True)
         updated = self.service_actualizar_cotizacion(instance, serializer)
         return Response(self.get_serializer(updated).data, status=status.HTTP_200_OK)
-
-    def destroy(self, request, *args, **kwargs):
-        """DELETE via Service Layer -- antes usaba el destroy() por defecto
-        de DRF (hard-delete directo, sin ningun chequeo de trazabilidad).
-        Bloqueado si la cotizacion ya fue vinculada a una Factura (ver
-        CotizacionService.eliminar_cotizacion) -- hallazgo real, auditoria
-        REL Cotizaciones FASE 5, 2026-08-26."""
-        instance = self.get_object()
-        self.service_eliminar_cotizacion(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["get"], url_path="exportar-pdf")
     def exportar_pdf(self, request, **kwargs):

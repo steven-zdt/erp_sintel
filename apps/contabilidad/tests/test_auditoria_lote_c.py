@@ -285,13 +285,15 @@ class TestReapertura:
         assert resp.status_code == 422, resp.content
         assert _periodo().estado == "CERRADO"
 
-    def test_un_periodo_con_historial_no_se_elimina(self, api_admin, semillas):
+    def test_un_periodo_con_historial_se_elimina_con_su_historial(self, api_admin, semillas):
+        """Decision del usuario 2026-11-30: se elimina en cualquier estado, con su bitacora de cierres."""
         _cerrar_sin_controles("2026-12")
         api_admin.post(_url("2026-12", "reabrir"), {"motivo": MOTIVO})
 
         resp = api_admin.delete(f"{PERIODOS}{_periodo('2026-12').uuid}/")
 
-        assert resp.status_code == 422, resp.content
+        assert resp.status_code == 200, resp.content
+        assert not PeriodoContable.objects.filter(periodo="2026-12").exists()
 
     def test_la_vista_previa_dice_si_se_contabiliza_solo(self, api_admin, semillas, settings):
         settings.CONTABILIDAD_CONTABILIZACION_AUTOMATICA = True
@@ -546,7 +548,7 @@ class TestCierreAnual:
     def test_se_elimina_y_se_vuelve_a_generar(self, api_admin, anio_terminado):
         primero = _cierre(api_admin).data["uuid"]
 
-        assert api_admin.delete(f"{ASIENTOS}{primero}/").status_code == 204
+        assert api_admin.delete(f"{ASIENTOS}{primero}/").status_code == 200
 
         assert Ejercicio.objects.get(anio=2026).estado == "ABIERTO"
         assert BitacoraPeriodo.objects.filter(accion="ANULA_ANUAL").get().usuario is not None
@@ -569,7 +571,7 @@ class TestCierreAnual:
 
         resp = api_admin.delete(f"{ASIENTOS}{anio_terminado['gasto'].uuid}/")
 
-        assert resp.status_code == 204, resp.content
+        assert resp.status_code == 200, resp.content
         nuevo = CierreAnualService.asiento_de(2026)
         assert nuevo.numero_comprobante == primero.numero_comprobante
         assert nuevo.movimientos.get(cuenta_codigo="360505").haber == D(800)

@@ -12,6 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.permissions import IsAdminOrOperadorReadOnly
 from apps.empleados.models import PlantillaLiquidacion
@@ -61,7 +62,7 @@ class PlantillaLiquidacionSerializer(serializers.ModelSerializer):
         return validar_parametros(value)
 
 
-class PlantillaLiquidacionViewSet(ServiceErrorMixin, BaseModelViewSet):
+class PlantillaLiquidacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     serializer_class = PlantillaLiquidacionSerializer
     permission_classes = [IsAdminOrOperadorReadOnly]
     pagination_class = None  # son pocas plantillas: la pantalla las trae todas
@@ -93,10 +94,6 @@ class PlantillaLiquidacionViewSet(ServiceErrorMixin, BaseModelViewSet):
             serializer.instance, dict(serializer.validated_data)
         )
         return self._responder(plantilla)
-
-    def destroy(self, request, *args, **kwargs):
-        PlantillaLiquidacionService.eliminar(self.get_object())
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
         request=inline_serializer(

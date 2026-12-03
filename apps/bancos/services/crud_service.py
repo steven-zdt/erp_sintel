@@ -67,27 +67,6 @@ class CuentaBancariaCRUDService:
         logger.info(f"[CuentaBancariaCRUD] Reactivada cuenta ID={cuenta.id}")
         return cuenta
 
-    @staticmethod
-    @transaction.atomic
-    def eliminar_cuenta(cuenta: CuentaBancaria) -> None:
-        """Delete a bank account if no statements are linked.
-
-        B-4: mismo estandar que Proveedor/Cliente (bloqueo si activa, fisico
-        si inactiva) -- eliminar_cuenta() ya no es el unico camino para
-        ocultar una cuenta, ver desactivar_cuenta().
-        """
-        if cuenta.activo:
-            raise ValidationError(
-                "No se puede eliminar una cuenta bancaria activa. Desactivela primero."
-            )
-        if cuenta.extractos.exists():
-            raise ValidationError(
-                "No se puede eliminar la cuenta bancaria porque tiene extractos asociados."
-            )
-        cuenta_id = cuenta.id
-        cuenta.delete()
-        logger.info(f"[CuentaBancariaCRUD] Eliminada cuenta ID={cuenta_id}")
-
 
 class ExtractoBancarioCRUDService:
     """Pure CRUD operations for ExtractoBancario."""
@@ -134,118 +113,11 @@ class ExtractoBancarioCRUDService:
         return extracto
 
     @staticmethod
-    def resumen_dependencias(extracto: ExtractoBancario) -> dict:
-        """Lo que cuelga de los movimientos del extracto: lo que se deshace al eliminarlo y los asientos
-        contables que quedarian sin su movimiento."""
-        from apps.bancos.models import CorrelacionPropuesta, SoportePagoCorreo
-
-        txs = extracto.transacciones.all()
-        aplicaciones = MovimientoBancarioAplicacion.objects.filter(transaccion__extracto=extracto)
-        return {
-            "movimientos": txs.count(),
-            "conciliados": txs.filter(conciliado=True).count(),
-            "aplicaciones": aplicaciones.count(),
-            "monto_aplicado": sum((a.monto_aplicado for a in aplicaciones), Decimal("0.00")),
-            "soportes_vinculados": SoportePagoCorreo.objects.filter(
-                transaccion__extracto=extracto
-            ).count(),
-            "propuestas": CorrelacionPropuesta.objects.filter(
-                transaccion__extracto=extracto
-            ).count(),
-            "asientos": ExtractoBancarioCRUDService.asientos_enlazados(extracto),
-        }
-
-    @staticmethod
     def asientos_enlazados(extracto: ExtractoBancario) -> int:
         """Asientos contables cuyo origen es un movimiento de este extracto: no se borran con el."""
         from apps.contabilidad.services.periodo_service import contar_asientos_de_movimientos
 
         return contar_asientos_de_movimientos(extracto.transacciones.values("pk"))
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_extracto(extracto: ExtractoBancario, forzar: bool = False) -> dict:
-        """Elimina un extracto y sus movimientos, deshaciendo lo que dependia de ellos.
-
-        Sin conciliaciones, aplicaciones, soportes vinculados ni propuestas se borra directo. Si
-        las tiene exige `forzar=true` (el mensaje dice que se deshace) y, al forzar, todo en una
-        transaccion:
-        - cada aplicacion se elimina por `eliminar_aplicacion` (reversa su abono en Cartera/CxP);
-        - un movimiento conciliado por el vinculo antiguo (factura en la transaccion) se
-          des-concilia por `conciliar_transaccion` (reversa su abono);
-        - los soportes del correo vinculados vuelven a PENDIENTE (sin movimiento);
-        - las propuestas de correlacion de esos movimientos (y su historial) se eliminan: el
-          movimiento que explicaban deja de existir.
-        """
-        from apps.bancos.models import (
-            CorrelacionEvento,
-            CorrelacionPropuesta,
-            SoportePagoCorreo,
-        )
-
-        extracto = ExtractoBancario.objects.select_for_update().get(pk=extracto.pk)
-        dep = ExtractoBancarioCRUDService.resumen_dependencias(extracto)
-        hay_dependencias = (
-            dep["conciliados"]
-            or dep["aplicaciones"]
-            or dep["propuestas"]
-            or dep["soportes_vinculados"]
-        )
-        if hay_dependencias and not forzar:
-            partes = []
-            if dep["aplicaciones"]:
-                monto = f"{round(dep['monto_aplicado']):,}".replace(",", ".")
-                partes.append(
-                    f"{dep['aplicaciones']} aplicación(es) a facturas por ${monto} "
-                    "(se reversan sus abonos en Cartera y Cuentas por pagar)"
-                )
-            if dep["conciliados"]:
-                partes.append(f"{dep['conciliados']} movimiento(s) conciliado(s)")
-            if dep["soportes_vinculados"]:
-                partes.append(
-                    f"{dep['soportes_vinculados']} soporte(s) del correo vinculado(s) "
-                    "(vuelven a pendientes)"
-                )
-            if dep["propuestas"]:
-                partes.append(f"{dep['propuestas']} propuesta(s) de correlación (se eliminan)")
-            aviso = ""
-            if dep["asientos"]:
-                aviso = (
-                    f"Además, {dep['asientos']} asiento(s) contable(s) quedarán sin su movimiento "
-                    "bancario (no se borran). "
-                )
-            raise ValidationError(
-                {
-                    "detail": (
-                        "Este extracto ya se trabajó: " + "; ".join(partes) + ". Eliminarlo "
-                        f"deshace todo eso. {aviso}Si está seguro, repita con forzar=true."
-                    ),
-                    "code": "extracto_con_dependencias",
-                }
-            )
-
-        for aplicacion in list(
-            MovimientoBancarioAplicacion.objects.filter(transaccion__extracto=extracto)
-        ):
-            MovimientoBancarioAplicacionCRUDService.eliminar_aplicacion(aplicacion)
-        for tx in extracto.transacciones.filter(conciliado=True, factura_uuid__isnull=False):
-            TransaccionBancariaCRUDService.conciliar_transaccion(tx, {"conciliado": False})
-        SoportePagoCorreo.objects.filter(transaccion__extracto=extracto).update(
-            transaccion=None, estado=SoportePagoCorreo.Estado.PENDIENTE
-        )
-        propuestas = CorrelacionPropuesta.objects.filter(transaccion__extracto=extracto)
-        CorrelacionEvento.objects.filter(propuesta__in=propuestas).delete()
-        propuestas.delete()
-
-        extracto_id = extracto.id
-        extracto.delete()  # CASCADE: sus TransaccionBancaria
-        logger.info(
-            "[ExtractoBancarioCRUD] Eliminado extracto ID=%s (forzar=%s) dependencias=%s",
-            extracto_id,
-            forzar,
-            dep,
-        )
-        return dep
 
 
 class TransaccionBancariaCRUDService:
@@ -885,39 +757,6 @@ class MovimientoBancarioAplicacionCRUDService:
             )
         return aplicacion
 
-    @staticmethod
-    @transaction.atomic
-    def eliminar_aplicacion(aplicacion: MovimientoBancarioAplicacion) -> None:
-        aplicacion_uuid = aplicacion.uuid
-        transaccion_id = aplicacion.transaccion_id
-        tipo_previo = aplicacion.tipo_referencia
-        referencia_previa = aplicacion.referencia_uuid
-        monto_previo = aplicacion.monto_aplicado
-        if tipo_previo == "PRESTAMO_RECIBIDO":
-            from apps.bancos.services.prestamo_recibido_service import PrestamoRecibidoService
-
-            PrestamoRecibidoService.antes_de_quitar(aplicacion)
-        aplicacion.delete()
-        if tipo_previo == "PRESTAMO_RECIBIDO":
-            PrestamoRecibidoService.despues_de_quitar(referencia_previa)
-
-        # B-07: borrar la aplicacion revierte el abono que hizo en Cartera/CxP y, si el movimiento
-        # ya no queda aplicado al 100%, vuelve a pendiente.
-        if tipo_previo in ("FACTURA_VENTA", "FACTURA_COMPRA") and referencia_previa:
-            from apps.bancos.services.payment_application_service import (
-                PaymentApplicationService,
-            )
-
-            PaymentApplicationService.revertir_documento(
-                referencia_previa, monto_previo, motivo="Aplicacion bancaria eliminada."
-            )
-        transaccion = TransaccionBancaria.objects.select_for_update().get(pk=transaccion_id)
-        MovimientoBancarioAplicacionCRUDService._sincronizar_conciliado(transaccion)
-        logger.info(
-            "[MovimientoBancarioAplicacionCRUD] Eliminada aplicacion uuid=%s tx_id=%s",
-            aplicacion_uuid,
-            transaccion_id,
-        )
         # Eliminar SI puede bajar el total aplicado por debajo del 100%, pero
         # nunca revertimos `conciliado` automaticamente (ver docstring de
         # clase) -- el usuario decide si quitar el vinculo legado tambien.

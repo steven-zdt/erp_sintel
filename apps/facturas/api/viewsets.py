@@ -18,8 +18,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import ProtectedError, Q
 
 # # WARNING: DEPRECATED v2.40: DataTableSpec y DataTableServer eliminados - usar StandardResultsSetPagination
-from django.http import Http404, HttpResponse
+from django.http import HttpResponse
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
@@ -31,6 +32,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -120,6 +122,7 @@ def mini_error(message: str, code: str, status_code: int) -> Response:
 
 
 class FacturaViewSet(
+    EliminacionEnCascadaMixin,
     FacturaUBLMixin,
     FacturaXMLMixin,
     FacturaImportListMixin,
@@ -131,9 +134,8 @@ class FacturaViewSet(
 
     # WARNING: REGLAS DE NEGOCIO v2.95:
     Las facturas son documentos históricos importados desde sistemas externos.
-    - [OK] ELIMINACIÓN: Se habilita la eliminación directa sin restricciones.
-    - [OK] La factura puede eliminarse incluso si tiene notas de crédito asociadas.
-    - [OK] No hay validaciones que bloqueen la eliminación por vínculos contables o documentos relacionados.
+    - ELIMINACIÓN (2026-11-30): solo ADMIN, en cualquier estado y en cascada (venta, cartera, pagos,
+      notas crédito y asientos), con vista previa; ver apps/facturas/eliminacion.py.
     - # WARNING: EDICIÓN: NUNCA se pueden editar, actualizar o modificar (inmutabilidad solo para edición).
     - Las correcciones fiscales se realizan mediante Notas Crédito/Débito.
 
@@ -142,7 +144,7 @@ class FacturaViewSet(
     - GET /facturas/{id}/ → Detalle de factura (read-only)
     - GET /facturas/{id}/xml/ → XML de factura (auditoría)
     - POST /facturas/upload-ubl/ → Importar factura desde XML UBL (único POST permitido)
-    - DELETE /facturas/{id}/ → Eliminar factura (sin restricciones)
+    - DELETE /facturas/{id}/ → Eliminar factura en cascada (GET .../vista-previa-eliminacion/)
     - PATCH /facturas/{id}/ → Edición limitada: fecha_vencimiento, estado, retenciones, formas de pago (v2.95)
 
     Endpoints bloqueados:
@@ -198,7 +200,6 @@ class FacturaViewSet(
         # WARNING: v2.40: Alineado con Service Layer Pattern y Tabulator Factory.
         - LIST: usa qs_list() (LIST_FIELDS) con soporte ?search=
         - RETRIEVE: usa qs_detail() (DETAIL_FIELDS)
-        - DESTROY: .only() minimo (Zero-Trust DML)
 
         Filtros soportados:
         - naturaleza: VENTA|COMPRA
@@ -212,8 +213,6 @@ class FacturaViewSet(
             qs = self.get_qs_list(search=search)
         elif self.action == "retrieve":
             qs = self.get_qs_detail()
-        elif self.action == "destroy":
-            qs = Factura.objects.only("id", "estado", "sede_id")
         elif self.action in ("partial_update", "update", "cambiar_estado"):
             qs = Factura.objects.all()
         else:
@@ -444,133 +443,6 @@ class FacturaViewSet(
             },
             status=status.HTTP_405_METHOD_NOT_ALLOWED,
         )
-
-    def destroy(self, request: Request, *args, **kwargs) -> Response:
-        """
-        Eliminación directa de facturas — SOLO para facturas en BORRADOR.
-
-        # REM P0-01 (2026-08-28, docs/remediation/REM-P0-01.md): la política
-        v2.95 de abajo (histórica) permitía hard-delete sin restricciones,
-        incluso de una factura ACEPTADA con CUFE ya reconocido por la DIAN,
-        dejando huérfano el AsientoContable ya extraído por Contabilidad
-        (que solo extrae facturas en estado ACEPTADA). Corregido: ahora
-        FacturaBusinessService.eliminar_factura() bloquea el DELETE si
-        `estado != BORRADOR`. Para anular una factura ya enviada/aceptada,
-        use `cambiar_estado` → ANULADA (preserva trazabilidad fiscal).
-
-        # WARNING: POLÍTICA v2.95 (histórica, ya NO vigente sin más):
-        - La factura puede eliminarse incluso si tiene notas de crédito asociadas.
-        - La inmutabilidad solo aplica para EDICIÓN (update/partial_update), no para eliminación.
-        - Esto sigue siendo cierto ÚNICAMENTE para facturas en BORRADOR.
-
-        # WARNING: MAPEO DE ERRORES:
-        - 404 si no existe (DRF maneja automáticamente)
-        - 400 si el estado no es BORRADOR (REM P0-01)
-        - 409 si hay dependencias protegidas a nivel de base de datos (ProtectedError/IntegrityError)
-        - 204 si borra ok
-
-        # WARNING: v2.95: Service Layer Pattern - Usa services.eliminar_factura()
-
-        Returns:
-            204 No Content si se elimina exitosamente
-            400 Bad Request si la factura no está en BORRADOR (REM P0-01)
-            409 Conflict solo si hay restricciones de integridad a nivel de BD (muy raro)
-            500 Internal Server Error solo para errores inesperados
-        """
-        log_del = logging.getLogger("facturas.delete")
-
-        try:
-            instance = self.get_object()  # Si no existe -> DRF lanza 404 automáticamente
-
-            # # WARNING: v2.95: Eliminación directa sin validaciones de negocio
-            # Se eliminan todas las restricciones de CUFE, estado, notas de crédito, etc.
-            # La eliminación se permite siempre, excepto por restricciones de integridad de BD
-
-            # Guardar datos ANTES de eliminar (avoid refresh_from_db() en instancia deletada)
-            factura_id = instance.id
-            factura_numero = instance.numero
-            factura_cufe = instance.cufe
-            factura_estado = instance.estado
-
-            # Eliminar usando servicio (a través del mixin de herencia)
-            self.service_eliminar(instance)
-
-            log_del.info(
-                "delete_ok",
-                extra=safe_extra(
-                    {
-                        "id": factura_id,
-                        "numero": factura_numero,
-                        "cufe": factura_cufe,
-                        "estado": factura_estado,
-                    }
-                ),
-            )
-
-            resp = Response(status=status.HTTP_204_NO_CONTENT)
-            resp["HX-Trigger"] = "listaFacturasChanged"
-            return resp
-
-        except Http404:
-            raise
-        except ProtectedError as ex:
-            # Solo errores de integridad a nivel de BD (muy raro, solo si hay FK con PROTECT)
-            log_del.warning(
-                "protected_relation",
-                extra=safe_extra(
-                    {
-                        "error": str(ex)[:200],
-                    }
-                ),
-            )
-            return Response(
-                {
-                    "error": "protected_relation",
-                    "message": "Existen registros relacionados que impiden la eliminación a nivel de base de datos.",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        except IntegrityError as ex:
-            # Solo errores de integridad a nivel de BD
-            log_del.warning(
-                "integrity_error",
-                extra=safe_extra(
-                    {
-                        "error": str(ex)[:200],
-                    }
-                ),
-            )
-            return Response(
-                {
-                    "error": "integrity_error",
-                    "message": "No se puede eliminar por restricciones de integridad de base de datos.",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )
-        except ValidationError as ex:
-            # REM P0-01: FacturaBusinessService.eliminar_factura() bloquea el
-            # hard-delete de facturas fuera de BORRADOR. Sin esta rama, el
-            # except Exception generico de abajo la convertia en un 500
-            # enganoso ("No fue posible eliminar la factura") en vez de un
-            # 400 con el mensaje real ("use anulacion, no DELETE").
-            log_del.info(
-                "delete_blocked_by_estado",
-                extra=safe_extra(
-                    {
-                        "detail": str(ex.detail)[:200],
-                    }
-                ),
-            )
-            return Response(
-                {"error": "invalid_state", "message": ex.detail}, status=status.HTTP_400_BAD_REQUEST
-            )
-        except Exception:
-            # Loggea el ex pero no expongas detalles sensibles
-            log_del.exception("delete_failed")
-            return Response(
-                {"error": "delete_failed", "message": "No fue posible eliminar la factura."},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
 
     @action(detail=False, methods=["get"], url_path="por-estado")
     def por_estado(self, request: Request) -> Response:
@@ -807,6 +679,16 @@ class FacturaViewSet(
         if isinstance(valor, list):
             return [FacturaViewSet._decimales_a_str(v) for v in valor]
         return valor
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    @action(detail=True, methods=["get"], url_path="estructura-iva")
+    def estructura_iva(self, request: Request, uuid=None) -> Response:
+        """Estructura del IVA de la factura leida del XML linea por linea (solo lectura): tipo (normal 19 %, 5 %,
+        mixta, AIU con IVA solo sobre la utilidad, AIU con IVA pleno...), desglose por tarifa, componentes
+        Administracion/Imprevistos/Utilidad y alertas. No modifica la factura."""
+        from apps.facturas.services.estructura_iva_service import analizar_factura
+
+        return Response(analizar_factura(self.get_object()))
 
     @extend_schema(
         request=ConfirmarModalidadIvaSerializer,
@@ -1374,13 +1256,13 @@ class ItemFacturaViewSet(BaseModelViewSet):
         return qs.order_by("orden")
 
 
-class NotaCreditoViewSet(BaseModelViewSet):
+class NotaCreditoViewSet(EliminacionEnCascadaMixin, BaseModelViewSet):
     """
     NOTAS CRÉDITO — Endpoints para gestión de notas crédito.
 
     # WARNING: REGLAS DE NEGOCIO:
     Las notas crédito son documentos históricos que corrigen facturas.
-    - Solo se pueden eliminar para corregir un error de carga (rollback técnico).
+    - Eliminar una (solo ADMIN) borra sus asientos y revive la factura que anulaba.
     - NUNCA se pueden editar, actualizar o modificar.
     - Se crean únicamente mediante importación XML UBL (pipeline canónico).
 
@@ -1388,7 +1270,7 @@ class NotaCreditoViewSet(BaseModelViewSet):
     - GET /notas-credito/ → Lista de notas crédito (paginada)
     - GET /notas-credito/{uuid}/ → Detalle de nota crédito (read-only)
     - GET /notas-credito/{uuid}/xml/ → XML de nota crédito (artefacto pesado)
-    - DELETE /notas-credito/{uuid}/ → Eliminar nota crédito (rollback de error de carga)
+    - DELETE /notas-credito/{uuid}/ → Eliminar nota crédito en cascada
 
     Endpoints bloqueados:
     - POST /notas-credito/ → 405 Method Not Allowed (solo importación vía pipeline XML)
@@ -1487,24 +1369,3 @@ class NotaCreditoViewSet(BaseModelViewSet):
         response = HttpResponse(nota.xml_content, content_type="application/xml; charset=utf-8")
         response["Content-Disposition"] = f'inline; filename="nota_credito_{nota.numero}.xml"'
         return response
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        DELETE /notas-credito/{id}/ → Eliminar nota crédito (rollback técnico).
-
-        # WARNING: REGLA: Solo para corregir errores de carga.
-        # WARNING: PROTECCIÓN: OneToOneField con PROTECT evita borrado accidental de factura.
-        """
-        try:
-            nota = self.get_object()
-            FacturaBusinessService.eliminar_nota_credito(nota)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except ProtectedError as e:
-            log_up.warning(f"Intento de borrar nota crédito {kwargs.get('pk')} protegida: {str(e)}")
-            return Response(
-                {
-                    "error": "protected",
-                    "message": "No se puede eliminar esta nota crédito porque está protegida.",
-                },
-                status=status.HTTP_409_CONFLICT,
-            )

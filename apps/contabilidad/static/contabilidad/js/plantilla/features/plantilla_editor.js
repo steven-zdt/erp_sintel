@@ -178,14 +178,10 @@
   }
 
   async function handleDelete(uuid) {
-    if (!uuid || !w.PlantillaAPI) return;
-    try {
-      await w.PlantillaAPI.destroy(uuid);
-      showSuccess('Plantilla eliminada');
+    if (!uuid) return;
+    if (await w.Sintel.Core.Eliminacion.confirmar(
+        `/api/v1/contabilidad/plantillas-contables/${uuid}/`, 'la plantilla contable')) {
       reloadList();
-    } catch (err) {
-      console.error(MOD, err);
-      showApiError(err, 'No se pudo eliminar la plantilla.');
     }
   }
 

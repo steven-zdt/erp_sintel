@@ -48,7 +48,7 @@ class FacturaDeleteAPITests(SintelTestCase):
         url = reverse("v1:factura-detail", args=[self.f.uuid])
         resp = self.api_client.delete(url)
 
-        self.assertEqual(resp.status_code, 204, "DELETE exitoso debe retornar 204")
+        self.assertEqual(resp.status_code, 200, "DELETE exitoso devuelve lo borrado")
         self.assertFalse(
             Factura.objects.filter(id=self.f.id).exists(), "La factura debe haber sido eliminada"
         )
@@ -72,7 +72,7 @@ class FacturaDeleteAPITests(SintelTestCase):
         url = reverse("v1:factura-detail", args=[self.f.uuid])
         resp = self.api_client.delete(url)
 
-        self.assertEqual(resp.status_code, 204, "DELETE debe funcionar con anexos (CASCADE)")
+        self.assertEqual(resp.status_code, 200, "DELETE debe funcionar con anexos (CASCADE)")
         self.assertFalse(
             FacturaAnexos.objects.filter(factura_id=self.f.id).exists(),
             "Los anexos deben eliminarse por CASCADE",
@@ -87,34 +87,3 @@ class FacturaDeleteAPITests(SintelTestCase):
         self.assertEqual(resp.status_code, 404)
         # DRF puede retornar 404 sin cuerpo o con {"detail": "Not found."}
         # No validamos el formato exacto aquí, solo que no sea 500
-
-    def test_delete_no_500_por_errores_esperables(self):
-        """
-        Valida que errores esperables (ProtectedError, IntegrityError)
-        se mapean a 409/422, no a 500.
-
-        # WARNING: NOTA: En este modelo, las relaciones son CASCADE,
-        así que no deberíamos tener ProtectedError en condiciones normales.
-        Este test valida que el mapeo funciona si ocurriera.
-        """
-        url = reverse("v1:factura-detail", args=[self.f.uuid])
-        resp = self.api_client.delete(url)
-
-        # Asegurar que no retorna 500
-        self.assertNotEqual(
-            resp.status_code, 500, "DELETE no debe retornar 500 por errores esperables"
-        )
-
-        # Si hay error, debe ser 409 o 422, no 500
-        if resp.status_code != 204:
-            self.assertIn(
-                resp.status_code,
-                [404, 409, 422],
-                f"DELETE debe retornar 204, 404, 409 o 422, no {resp.status_code}",
-            )
-
-            # Si hay error, debe tener formato JSON con error y message
-            if resp.status_code in [409, 422]:
-                data = resp.json()
-                self.assertIn("error", data, "Respuesta de error debe incluir campo 'error'")
-                self.assertIn("message", data, "Respuesta de error debe incluir campo 'message'")

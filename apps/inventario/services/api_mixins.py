@@ -15,7 +15,6 @@ Reglas (heredadas de business_service.py, sin cambios de comportamiento):
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
 
 from apps.inventario.models import (
     ActivoFijo,
@@ -41,15 +40,6 @@ from apps.inventario.services.selectors import (
 
 class CategoriaItemServiceMixin:
     """Mixin para inyectar logica de negocio de Categorias en ViewSets."""
-
-    def service_categoria_destroy(self, instance):
-        """Elimina la categoria desvinculando items relacionados (set NULL)."""
-        with transaction.atomic():
-            Producto.objects.filter(categoria=instance).update(categoria=None)
-            Servicio.objects.filter(categoria=instance).update(categoria=None)
-            ActivoFijo.objects.filter(categoria=instance).update(categoria=None)
-            instance.delete()
-        return True
 
     def service_categoria_get_resumen(self, instance):
         """Retorna conteo de items asociados a la categoria."""
@@ -79,16 +69,6 @@ class CategoriaItemServiceMixin:
 
 class ProductoServiceMixin:
     """Mixin para inyectar logica de negocio de Productos en ViewSets."""
-
-    def service_producto_destroy(self, instance):
-        """Validacion de seguridad: no se eliminan productos activos."""
-        if instance.activo:
-            raise ValidationError(
-                "No se puede eliminar un item activo. Cambielo a 'Inactivo' antes de borrar."
-            )
-        with transaction.atomic():
-            instance.delete()
-        return True
 
     def service_producto_get_stock(self, pk):
         """Retorna solo campos de stock (id, nombre, stock_actual)."""
@@ -143,16 +123,6 @@ class ProductoServiceMixin:
 class ServicioServiceMixin:
     """Mixin para inyectar logica de negocio de Servicios en ViewSets."""
 
-    def service_servicio_destroy(self, instance):
-        """Validacion de seguridad: no se eliminan servicios activos."""
-        if instance.activo:
-            raise ValidationError(
-                "No se puede eliminar un servicio activo. Cambielo a 'Inactivo' antes de borrar."
-            )
-        with transaction.atomic():
-            instance.delete()
-        return True
-
     def service_servicio_get_offcanvas_context(self, id_instancia=None):
         """Centraliza la carga de datos para formularios HTMX de servicios."""
         servicio = None
@@ -179,25 +149,6 @@ class ServicioServiceMixin:
 
 class ActivoFijoServiceMixin:
     """Mixin para inyectar logica de negocio de Activos Fijos en ViewSets."""
-
-    def service_activo_destroy(self, instance):
-        """
-        Elimina el activo fijo.
-
-        Mismo guard de seguridad que ProductoServiceMixin/ServicioServiceMixin
-        (api_mixins.py): no se borra un item en uso, para no perder en CASCADE
-        el historial de Kardex asociado por un clic accidental. Para ActivoFijo
-        el equivalente de "activo=False" es su propio estado terminal
-        (BAJA/VENDIDO) — no se inventa un campo nuevo, se reutiliza el que ya
-        existe en el modelo.
-        """
-        if instance.estado not in (ActivoFijo.Estado.BAJA, ActivoFijo.Estado.VENDIDO):
-            raise ValidationError(
-                "No se puede eliminar un activo fijo en uso. "
-                "Cambie su estado a 'De Baja' o 'Vendido' antes de borrarlo."
-            )
-        instance.delete()
-        return True
 
     def service_activo_list_all(self):
         """QuerySet optimizado para DataTables ajax directo."""
@@ -286,10 +237,6 @@ class MovimientoServiceMixin:
         from apps.perfil.services.crud_service import PerfilCRUDService
 
         return PerfilCRUDService.perfil_de(getattr(self.request, "user", None))
-
-    def service_movimiento_perform_destroy(self, instance):
-        """Elimina movimiento delegando recalculo atomico a KardexService."""
-        KardexService.eliminar_movimiento(movimiento=instance)
 
     def service_movimiento_get_offcanvas_context(self, id_instancia=None):
         """Contexto para formulario de registro/edicion de movimiento (Kardex)."""

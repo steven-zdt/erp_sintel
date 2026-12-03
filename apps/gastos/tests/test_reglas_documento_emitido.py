@@ -243,14 +243,12 @@ class TestGastoContabilizado:
         gasto.refresh_from_db()
         assert gasto.anulado is False
 
-    def test_anulado_pero_contabilizado_no_se_elimina(self, api_admin, gasto):
-        # estado heredado: anulado antes de la regla G-10 y con su asiento aun vigente
-        DocumentoSoporte.objects.filter(pk=gasto.pk).update(anulado=True)
-
+    def test_eliminar_un_contabilizado_borra_su_asiento(self, api_admin, gasto):
         resp = api_admin.delete(f"{GASTOS}{gasto.uuid}/")
 
-        assert resp.status_code == 400, resp.content
-        assert DocumentoSoporte.objects.filter(pk=gasto.pk).exists()
+        assert resp.status_code == 200, resp.content
+        assert not DocumentoSoporte.objects.filter(pk=gasto.pk).exists()
+        assert not AsientoContable.objects.filter(numero="ASI-G-1").exists()
 
 
 @pytest.mark.django_db
@@ -287,12 +285,14 @@ class TestAnularYEliminar:
 
         resp = api_admin.delete(f"{GASTOS}{gasto.uuid}/")
 
-        assert resp.status_code in (200, 204), resp.content
+        assert resp.status_code == 200, resp.content
         assert not DocumentoSoporte.objects.filter(pk=gasto.pk).exists()
         assert not self._retenciones(gasto).exists()
 
-    def test_eliminar_un_gasto_activo_se_rechaza(self, api_admin, gasto):
-        assert api_admin.delete(f"{GASTOS}{gasto.uuid}/").status_code == 400
+    def test_eliminar_un_gasto_activo_se_lleva_sus_retenciones(self, api_admin, gasto):
+        assert api_admin.delete(f"{GASTOS}{gasto.uuid}/").status_code == 200
+        assert not DocumentoSoporte.objects.filter(pk=gasto.pk).exists()
+        assert not self._retenciones(gasto).exists()
 
     def test_visor_no_anula_ni_elimina(self, api_visor, gasto):
         assert (

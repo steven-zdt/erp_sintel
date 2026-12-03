@@ -61,13 +61,13 @@ def test_eliminar_cotizacion_sin_factura_vinculada_funciona(
 
     url = reverse("v1:cotizacion-detail", kwargs={"uuid": cotizacion.uuid})
     response = client.delete(url)
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
 
     assert not Cotizacion.objects.filter(uuid=cotizacion.uuid).exists()
 
 
 @pytest.mark.django_db
-def test_eliminar_cotizacion_con_factura_vinculada_se_bloquea(
+def test_eliminar_cotizacion_con_factura_vinculada_conserva_la_factura(
     empresa, factory_empresa, factory_cliente
 ):
     from apps.facturas.models import Factura
@@ -98,9 +98,12 @@ def test_eliminar_cotizacion_con_factura_vinculada_se_bloquea(
 
     url = reverse("v1:cotizacion-detail", kwargs={"uuid": cotizacion.uuid})
     response = client.delete(url)
-    assert response.status_code == 400, response.content
+    assert response.status_code == 200, response.content
+    assert any("factura" in a for a in response.json()["avisos"])
 
-    assert Cotizacion.objects.filter(uuid=cotizacion.uuid).exists()
+    assert not Cotizacion.objects.filter(uuid=cotizacion.uuid).exists()
+    factura = Factura.objects.get(numero="FV-DELREL-1")
+    assert factura.cotizacion_uuid is None
 
 
 @pytest.mark.django_db
@@ -108,13 +111,11 @@ def test_eliminar_producto_via_api_pasa_por_service_layer(empresa, factory_empre
     empresa = factory_empresa()
     client = _authed_client(empresa)
 
-    producto = Producto.objects.create(
-        nombre="Producto DEL REL", precio_venta="100.00"
-    )
+    producto = Producto.objects.create(nombre="Producto DEL REL", precio_venta="100.00")
 
     url = reverse("v1:producto-detail", kwargs={"uuid": producto.uuid})
     response = client.delete(url)
-    assert response.status_code == 204, response.content
+    assert response.status_code == 200, response.content
 
     assert not Producto.objects.filter(uuid=producto.uuid).exists()
 
@@ -122,13 +123,9 @@ def test_eliminar_producto_via_api_pasa_por_service_layer(empresa, factory_empre
 @pytest.mark.django_db
 def test_producto_codigo_duplicado_viola_constraint_de_bd(empresa, factory_empresa):
     factory_empresa()
-    Producto.objects.create(
-        codigo="COD-REL-1", nombre="Producto A", precio_venta="10.00"
-    )
+    Producto.objects.create(codigo="COD-REL-1", nombre="Producto A", precio_venta="10.00")
     with pytest.raises(IntegrityError):
-        Producto.objects.create(
-            codigo="COD-REL-1", nombre="Producto B", precio_venta="20.00"
-        )
+        Producto.objects.create(codigo="COD-REL-1", nombre="Producto B", precio_venta="20.00")
 
 
 @pytest.mark.django_db
@@ -136,12 +133,8 @@ def test_producto_codigo_vacio_no_colisiona_con_constraint(empresa, factory_empr
     """codigo blank=True -- multiples productos sin codigo deben poder coexistir
     (la UniqueConstraint excluye codigo vacio explicitamente, ver models.py)."""
     factory_empresa()
-    Producto.objects.create(
-        codigo="", nombre="Producto Sin Codigo A", precio_venta="10.00"
-    )
-    Producto.objects.create(
-        codigo="", nombre="Producto Sin Codigo B", precio_venta="20.00"
-    )
+    Producto.objects.create(codigo="", nombre="Producto Sin Codigo A", precio_venta="10.00")
+    Producto.objects.create(codigo="", nombre="Producto Sin Codigo B", precio_venta="20.00")
     assert Producto.objects.filter(codigo="").count() == 2
 
 
@@ -150,9 +143,7 @@ def test_crear_producto_codigo_duplicado_devuelve_400_no_500(empresa, factory_em
     empresa = factory_empresa()
     client = _authed_client(empresa)
 
-    Producto.objects.create(
-        codigo="COD-REL-API", nombre="Producto Original", precio_venta="10.00"
-    )
+    Producto.objects.create(codigo="COD-REL-API", nombre="Producto Original", precio_venta="10.00")
 
     url = reverse("v1:producto-list")
     response = client.post(

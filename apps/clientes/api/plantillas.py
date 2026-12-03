@@ -21,6 +21,7 @@ from apps.clientes.services.plantilla_parametros import (
 )
 from apps.clientes.services.plantilla_service import PlantillaClienteService, resolver
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.permissions import IsAdminOrReadOnly
 
@@ -61,7 +62,7 @@ class PlantillaClienteSerializer(serializers.ModelSerializer):
         return validar_parametros(value, ambito)
 
 
-class PlantillaClienteViewSet(ServiceErrorMixin, BaseModelViewSet):
+class PlantillaClienteViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     serializer_class = PlantillaClienteSerializer
     permission_classes = [IsAdminOrReadOnly]
     pagination_class = None  # son pocas plantillas: la pantalla las trae todas
@@ -93,10 +94,6 @@ class PlantillaClienteViewSet(ServiceErrorMixin, BaseModelViewSet):
             serializer.instance, dict(serializer.validated_data)
         )
         return self._responder(plantilla)
-
-    def destroy(self, request, *args, **kwargs):
-        PlantillaClienteService.eliminar(self.get_object())
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(
         request=inline_serializer(

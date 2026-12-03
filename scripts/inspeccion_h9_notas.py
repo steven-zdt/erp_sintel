@@ -1,10 +1,24 @@
 """Solo lectura: notas credito y filas NC ligadas al caso H9 + GVS sin XML."""
+
 from apps.facturas.models import Factura, FacturaAnexos, NotaCredito
 from services.document_parser.xml_parser.parser import parse_to_dto
 
 print("== NotaCredito (todas) ==")
 for n in NotaCredito.objects.select_related("factura").order_by("fecha_emision"):
-    print(n.numero, "->", n.factura.numero, n.factura.estado, "| nota sub/imp/tot", n.subtotal, n.impuestos, n.total, "| factura total", n.factura.total, "| cude", (n.cude or "")[:8])
+    print(
+        n.numero,
+        "->",
+        n.factura.numero,
+        n.factura.estado,
+        "| nota sub/imp/tot",
+        n.subtotal,
+        n.impuestos,
+        n.total,
+        "| factura total",
+        n.factura.total,
+        "| cude",
+        (n.cude or "")[:8],
+    )
 print("== Facturas tipo NC (filas sombra) de GVS ==")
 for f in Factura.objects.filter(emisor_nit="900298074", tipo="NC"):
     an = FacturaAnexos.objects.filter(factura=f).first()
@@ -22,4 +36,15 @@ for it in d.get("items") or []:
 print({k: d["totales"][k] for k in d["totales"]})
 f = Factura.objects.get(numero="1324636")
 for i in f.items.order_by("orden"):
-    print("ITEM_DB", i.linea_id, i.codigo, i.cantidad, i.valor_unitario, i.porcentaje_iva, i.valor_iva, i.subtotal, i.total, i.orden)
+    print(
+        "ITEM_DB",
+        i.linea_id,
+        i.codigo,
+        i.cantidad,
+        i.valor_unitario,
+        i.porcentaje_iva,
+        i.valor_iva,
+        i.subtotal,
+        i.total,
+        i.orden,
+    )

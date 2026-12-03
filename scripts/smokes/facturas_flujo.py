@@ -386,11 +386,7 @@ def run(ctx):
             api("DELETE", f"/api/v1/facturas/notas-credito/{nc.uuid}/", visor).status_code == 403,
         )
         r = api("DELETE", f"/api/v1/facturas/notas-credito/{nc.uuid}/", admin)
-        chk(
-            "NC DELETE -> 204/400/409 sin 5xx",
-            r.status_code < 500,
-            f"{r.status_code} {r.text[:200]}",
-        )
+        chk("NC DELETE -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
     chk(
         "notas-credito POST -> 405",
         api("POST", "/api/v1/facturas/notas-credito/", admin, json={}).status_code == 405,
@@ -420,11 +416,14 @@ def run(ctx):
 
     # ---- 11. Borrado ----
     chk("DELETE VISOR -> 403", api("DELETE", f"{FAC}{uv}/", visor).status_code == 403)
+    r = api("GET", f"{FAC}{uv}/vista-previa-eliminacion/", admin)
+    chk(
+        "vista previa de la factura 200 y no borra",
+        r.status_code == 200 and F.filter(pk=fv.pk).exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
     r = api("DELETE", f"{FAC}{uv}/", admin)
-    chk("DELETE fuera de BORRADOR -> 400", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
-    F.filter(pk=fv.pk).update(estado="BORRADOR")
-    r = api("DELETE", f"{FAC}{uv}/", admin)
-    chk("DELETE en BORRADOR -> 204", r.status_code == 204, f"{r.status_code} {r.text[:150]}")
+    chk("DELETE de factura -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
     chk("ya no existe", not F.filter(pk=fv.pk).exists())
     chk("DELETE de nuevo -> 404", api("DELETE", f"{FAC}{uv}/", admin).status_code == 404)
 
@@ -484,8 +483,8 @@ def run(ctx):
         api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
     )
     chk(
-        "eliminar borrador de plantilla -> 204",
-        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+        "eliminar borrador de plantilla -> 200",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 200,
     )
 
     from django.utils import timezone

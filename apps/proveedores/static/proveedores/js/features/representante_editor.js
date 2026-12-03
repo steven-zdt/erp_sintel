@@ -305,22 +305,15 @@ window.Sintel.Proveedores = window.Sintel.Proveedores || {};
   };
 
   /**
-   * Elimina un representante con confirmacion.
+   * Elimina un representante, mostrando antes lo que se borra.
    * @param {string}      representanteUuid
    * @param {string|null} proveedorUuid  Para recargar la tabla correcta tras eliminar.
    */
   mod.eliminarRepresentante = async (representanteUuid, proveedorUuid) => {
-    if (!(await w.UIManager?.confirm('¿Está seguro de eliminar este representante?'))) return false;
-    try {
-      await api.eliminar(representanteUuid);
-      _notify('Representante eliminado correctamente', 'success');
-      _recargarTabla(proveedorUuid || '');
-      return true;
-    } catch (error) {
-      console.error('[representante_editor] Error eliminando:', error);
-      _notify('Error: ' + (error.message || 'No se pudo eliminar'), 'danger');
-      return false;
-    }
+    const url = `/api/v1/proveedores/representantes/${representanteUuid}/`;
+    if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'el representante'))) return false;
+    _recargarTabla(proveedorUuid || '');
+    return true;
   };
 
   // ─────────────────────── helpers internos ──────────────────────────────────

@@ -133,6 +133,7 @@ def run(ctx):
     )
     r = api("POST", REP, admin, json={"valor": "100000", "nota": TAG})
     chk("reponer 100000 -> 201", r.status_code == 201, f"{r.status_code} {r.text[:150]}")
+    repo = _json(r)
 
     CER = f"{BASE}fondos/{uuid}/cerrar/"
     chk(
@@ -163,4 +164,44 @@ def run(ctx):
         "ADMIN lista los egresos del fondo",
         r.status_code == 200 and _json(r).get("count", 0) == 1,
         r.text[:150],
+    )
+
+    # ---- eliminar en cascada (decision del usuario 2026-11-30): solo ADMIN, con vista previa
+    fondos = _m("proveedores.FondoCajaMenor").filter(uuid=uuid)
+    chk(
+        "VISOR DELETE reposicion -> 403",
+        api("DELETE", f"{BASE}reposiciones/{repo.get('uuid', CERO)}/", visor).status_code == 403,
+    )
+    r = api("DELETE", f"{BASE}reposiciones/{repo.get('uuid', CERO)}/", admin)
+    chk(
+        "DELETE reposicion de un fondo cerrado -> 200 y avisa del arqueo",
+        r.status_code == 200 and "diferencia" in r.text,
+        f"{r.status_code} {r.text[:200]}",
+    )
+    chk(
+        "el fondo cerrado queda con la diferencia recalculada",
+        _m("proveedores.FondoCajaMenor").get(uuid=uuid).diferencia == 100000,
+        _m("proveedores.FondoCajaMenor").get(uuid=uuid).diferencia,
+    )
+    chk(
+        "VISOR DELETE egreso -> 403",
+        api("DELETE", f"{BASE}egresos/{e1.get('uuid', CERO)}/", visor).status_code == 403,
+    )
+    r = api("DELETE", f"{BASE}egresos/{e1.get('uuid', CERO)}/", admin)
+    chk("DELETE egreso aprobado -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    r = api("GET", f"{BASE}fondos/{uuid}/vista-previa-eliminacion/", admin)
+    chk(
+        "fondo: la vista previa 200 y no borra",
+        r.status_code == 200 and fondos.exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk(
+        "VISOR DELETE fondo -> 403",
+        api("DELETE", f"{BASE}fondos/{uuid}/", visor).status_code == 403,
+    )
+    r = api("DELETE", f"{BASE}fondos/{uuid}/", admin)
+    chk(
+        "DELETE fondo -> 200 y desaparece",
+        r.status_code == 200 and not fondos.exists(),
+        f"{r.status_code} {r.text[:150]}",
     )

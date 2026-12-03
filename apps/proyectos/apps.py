@@ -6,3 +6,8 @@ class ProyectosConfig(AppConfig):
     name = "apps.proyectos"
     label = "proyectos"
     verbose_name = "Proyectos"
+
+    def ready(self) -> None:
+        from apps.proyectos import eliminacion
+
+        eliminacion.conectar()

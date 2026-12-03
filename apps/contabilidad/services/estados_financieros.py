@@ -82,14 +82,16 @@ RUBROS_ESF = [
         4,
         ("13",),
     ),
-    # Los anticipos y saldos a favor de impuestos (1355: retencion a favor, IVA pagado, ICA pagado, anticipo de renta)
+    # IVA: lo que se DEBE (IVA generado en ventas, 240801) es pasivo; lo que se puede RECLAMAR (IVA descontable en compras,
+    # 240802/240810, "IVA por cobrar") es activo. Decision del usuario 2026-12-03: no se presentan compensados en un solo
+    # saldo de 2408. Los anticipos y saldos a favor de impuestos (1355: retencion a favor, IVA pagado, ICA pagado, anticipo de renta)
     # NO son cartera comercial: se presentan aparte para que la cartera muestre solo lo que deben los clientes.
     (
         "activos_impuestos_corrientes",
         "Activos por Impuestos Corrientes",
         ACTIVO_CORRIENTE,
         8,
-        ("1355",),
+        ("1355", "240802", "240810"),
     ),
     (
         "otros_activos_no_financieros_corrientes",
@@ -1548,7 +1550,10 @@ NOTAS_DEFINICION = [
 BLOQUES_NOTAS = {
     8: (
         ("pasivos_impuestos_corrientes", "Impuestos por pagar (pasivo)"),
-        ("activos_impuestos_corrientes", "Anticipos y saldos a favor (activo)"),
+        (
+            "activos_impuestos_corrientes",
+            "IVA por cobrar (descontable de compras), anticipos y saldos a favor (activo)",
+        ),
     ),
     16: (("gastos_financieros", "Gastos financieros"), ("otros_gastos", "Otros gastos")),
 }

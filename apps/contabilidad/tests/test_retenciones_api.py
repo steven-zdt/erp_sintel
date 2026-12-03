@@ -241,7 +241,7 @@ class ConfiguracionRetencionesAPITestCase(APITestCase):
         """Test: DELETE /api/v1/contabilidad/configuraciones-retenciones/{uuid}/"""
         url = f"{self.api_url}{self.config.uuid}/"
         response = self.tdelete(url)
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
 
         config_exists = ConfiguracionRetenciones.objects.filter(id=self.config.id).exists()
         self.assertFalse(config_exists)

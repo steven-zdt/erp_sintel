@@ -69,26 +69,10 @@
             }
         },
 
-        eliminarGasto: async function(uuid, isAnulado) {
-            if (!isAnulado) {
-                w.UIManager?.notifyError("El gasto está activo. Debe anularlo antes de poder eliminarlo permanentemente.");
-                return;
-            }
-
-            const confirmed = await w.UIManager?.confirm("¿Está seguro de eliminar este gasto de forma PERMANENTE? Esta acción no se puede deshacer.");
-            if (!confirmed) return;
-
-            try {
-                const response = await w.Sintel.Gastos.API.eliminar(uuid);
-                if (response.ok || response.success || response.status === 204 || response.message) {
-                    w.UIManager?.notifySuccess("Gasto eliminado permanentemente");
-                    this.refresh();
-                } else {
-                    const msg = response.data?.detail || response.data?.message || "Error al eliminar el gasto";
-                    w.UIManager?.notifyError(msg);
-                }
-            } catch (error) {
-                w.UIManager?.handleError(error);
+        // Borra el gasto con su contabilidad, mostrando antes lo que se va.
+        eliminarGasto: async function(uuid) {
+            if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/gastos/${uuid}/`, 'el gasto')) {
+                this.refresh();
             }
         },
 
@@ -269,7 +253,7 @@
             '<button type="button" class="btn btn-outline-secondary btn-view-gasto" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
             '<button type="button" class="btn ' + editCls + ' btn-edit-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + editTitle + '" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
             '<button type="button" class="btn ' + cancelCls + ' btn-cancel-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="' + cancelTitle + '" aria-label="Anular"><i class="bi bi-x-circle"></i></button>' +
-            '<button type="button" class="btn btn-outline-danger btn-delete-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" data-anulado="' + (anulado ? 'true' : 'false') + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+            '<button type="button" class="btn btn-outline-danger btn-delete-gasto solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
             '</div>';
     }
 
@@ -414,7 +398,9 @@
         }
         return '<div class="btn-group btn-group-sm">' +
             '<button type="button" class="btn btn-outline-secondary btn-edit-resolucion solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) +
-            '" title="Editar" aria-label="Editar resolución"><i class="bi bi-pencil"></i></button>' + desactivarBtn + '</div>';
+            '" title="Editar" aria-label="Editar resolución"><i class="bi bi-pencil"></i></button>' + desactivarBtn +
+            '<button type="button" class="btn btn-outline-danger btn-delete-resolucion solo-admin" data-uuid="' + escapeHtmlGasto(row.uuid) +
+            '" title="Eliminar (los gastos se conservan)" aria-label="Eliminar resolución"><i class="bi bi-trash"></i></button></div>';
     }
 
     var RESOLUCIONES_COLUMNS = [
@@ -551,8 +537,7 @@
                     e.preventDefault();
                     e.stopPropagation();
                     const uuid = btnDel.getAttribute('data-uuid');
-                    const anulado = btnDel.getAttribute('data-anulado') === 'true';
-                    if (uuid) GastoList.eliminarGasto(uuid, anulado);
+                    if (uuid) GastoList.eliminarGasto(uuid);
                     return;
                 }
 
@@ -572,6 +557,18 @@
                 if (!e.target.closest('#tabla-resoluciones')) return;
                 const btnEdit = e.target.closest('.btn-edit-resolucion');
                 const btnDeactivate = e.target.closest('.btn-deactivate-resolucion');
+                const btnDelete = e.target.closest('.btn-delete-resolucion');
+
+                if (btnDelete) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const url = `/api/v1/gastos/resoluciones/${btnDelete.getAttribute('data-uuid')}/`;
+                    if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la resolución')) {
+                        ResolucionList.reload();
+                        GastoList.refresh();
+                    }
+                    return;
+                }
 
                 if (btnEdit) {
                     e.preventDefault();

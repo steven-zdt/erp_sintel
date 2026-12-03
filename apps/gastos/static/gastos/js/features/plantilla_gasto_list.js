@@ -23,7 +23,6 @@
     let plantillas = [];
     let esquema = null;        // { esquema: [...], defecto: {...} }
     let editando = null;       // plantilla abierta en el offcanvas (null = nueva)
-    let confirmando = null;    // boton de eliminar en espera de segundo clic
 
     function el(tag, clase, texto) {
         const e = d.createElement(tag);
@@ -112,9 +111,9 @@
                 if (!p.activa) {
                     acc.append(' ');
                     acc.appendChild(boton('bi-check2-circle', 'Dejar como vigente', 'btn-outline-success', 'activar', p.uuid));
-                    acc.append(' ');
-                    acc.appendChild(boton('bi-trash', 'Eliminar', 'btn-outline-danger', 'eliminar', p.uuid));
                 }
+                acc.append(' ');
+                acc.appendChild(boton('bi-trash', 'Eliminar', 'btn-outline-danger', 'eliminar', p.uuid));
             }
         });
         cont.appendChild(tabla);
@@ -273,31 +272,18 @@
 
     async function accion(tipo, uuid, boton) {
         if (tipo === 'abrir') return abrir(uuid);
-        if (tipo === 'eliminar') {
-            if (confirmando !== boton) {  // primer clic: pide confirmar
-                confirmando = boton;
-                boton.classList.replace('btn-outline-danger', 'btn-danger');
-                boton.title = 'Clic otra vez para eliminar';
-                setTimeout(() => {
-                    if (confirmando === boton) {
-                        confirmando = null;
-                        boton.classList.replace('btn-danger', 'btn-outline-danger');
-                        boton.title = 'Eliminar';
-                    }
-                }, 4000);
-                return;
-            }
-            confirmando = null;
+        if (tipo === 'eliminar') {  // los gastos que la usaron se conservan
+            if (await w.Sintel.Core.Eliminacion.confirmar(BASE + uuid + '/', 'la plantilla')) await reload();
+            return;
         }
         const llamada = {
             duplicar: () => http().request('POST', BASE + uuid + '/duplicar/', {}),
             activar: () => http().request('POST', BASE + uuid + '/activar/', {}),
-            eliminar: () => http().request('DELETE', BASE + uuid + '/'),
         }[tipo];
         if (!llamada) return;
         const res = await llamada();
         if (!res.ok) { w.UIManager?.notifyError(mensajeError(res, 'No se pudo completar la acción.')); return; }
-        w.UIManager?.notifySuccess({ duplicar: 'Versión nueva creada', activar: 'Plantilla vigente', eliminar: 'Plantilla eliminada' }[tipo]);
+        w.UIManager?.notifySuccess({ duplicar: 'Versión nueva creada', activar: 'Plantilla vigente' }[tipo]);
         await reload();
     }
 

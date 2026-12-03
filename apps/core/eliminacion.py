@@ -29,6 +29,7 @@ MOTIVO = "Eliminado por el usuario"
 _SIGUE_LA_CASCADA = (models.CASCADE, models.PROTECT, models.RESTRICT)
 _ANTES: dict[str, list[Callable]] = defaultdict(list)
 _CONSERVAN: set[str] = set()
+_REEMPLAZOS: dict[str, Callable] = {}
 
 
 def antes_de_eliminar(etiqueta: str, funcion: Callable) -> None:
@@ -41,6 +42,13 @@ def conservar_al_eliminar(*vinculos: str) -> None:
     """`app.Modelo.campo`: al borrar lo que ese campo apunta, el registro se conserva sin el vinculo
     (decision del usuario 2026-11-30 para las plantillas: cada documento guarda su copia de las reglas)."""
     _CONSERVAN.update(vinculos)
+
+
+def reemplazar_eliminacion(etiqueta: str, funcion: Callable) -> None:
+    """Registra `funcion(objeto, eliminacion)` que borra ese modelo EN LUGAR del recorrido normal. Para los
+    registros que solo se pueden borrar completos y por su servicio (p. ej. un asiento contable con sus
+    movimientos: borrarlos sueltos descuadra y lo frena la guarda de periodos cerrados)."""
+    _REEMPLAZOS[etiqueta] = funcion
 
 
 def _texto(objeto) -> str:
@@ -63,10 +71,15 @@ class Eliminacion:
         self._nombres: dict[str, str] = {}
         self._al_terminar: dict = {}
         self._desvinculados: dict[str, list[int]] = defaultdict(list)
+        self.datos: dict = {}  # lo que un efecto necesita acumular hasta terminar
 
     def incluye(self, etiqueta: str, pk) -> bool:
         """Si ese registro ya esta dentro de esta eliminacion."""
         return (etiqueta, pk) in self._visitados
+
+    def marcar(self, objeto) -> None:
+        """Da por incluido un registro que una funcion de reemplazo borro por su cuenta."""
+        self._visitados.add((objeto._meta.label, objeto.pk))
 
     def aviso(self, texto: str) -> None:
         if texto not in self.avisos:
@@ -96,6 +109,9 @@ class Eliminacion:
                 {"detail": f"No se puede eliminar {objeto._meta.verbose_name}: {_texto(objeto)}."}
             )
         self._visitados.add((etiqueta, pk))
+        if etiqueta in _REEMPLAZOS:
+            _REEMPLAZOS[etiqueta](objeto, self)
+            return
         for relacion in objeto._meta.get_fields(include_hidden=True):
             if not (
                 relacion.auto_created

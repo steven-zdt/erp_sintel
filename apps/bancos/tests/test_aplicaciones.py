@@ -140,7 +140,7 @@ class AplicacionesTests(SintelTestCase):
         aplicacion_uuid = resp.data["uuid"]
 
         resp_del = self.api_client.delete(f"/api/v1/bancos/aplicaciones/{aplicacion_uuid}/")
-        self.assertEqual(resp_del.status_code, status.HTTP_204_NO_CONTENT, resp_del.content)
+        self.assertEqual(resp_del.status_code, status.HTTP_200_OK, resp_del.content)
         self.assertFalse(MovimientoBancarioAplicacion.objects.filter(uuid=aplicacion_uuid).exists())
 
     def test_referencia_sin_resolver_no_bloquea_clasificacion_manual(self):

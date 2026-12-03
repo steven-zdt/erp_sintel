@@ -255,3 +255,41 @@ def test_municipio_prestacion_se_edita_por_api_con_codigo_dane(api_admin, empres
     assert f.municipio_prestacion == "25175"
     r = api_admin.patch(url, {"municipio_prestacion": "Chia"}, format="json")
     assert 400 <= r.status_code < 500
+
+
+@pytest.mark.django_db
+def test_aiu_con_utilidad_como_unica_linea_gravada_es_aiu():
+    # Administracion e Imprevistos sin IVA; solo la utilidad lleva IVA: contra el contrato la base es reducida.
+    def linea(n, valor, base, iva, tarifa):
+        return (
+            f"<cac:InvoiceLine><cbc:ID>{n}</cbc:ID><cbc:LineExtensionAmount>{valor}</cbc:LineExtensionAmount>"
+            f"<cac:TaxTotal><cbc:TaxAmount>{iva}</cbc:TaxAmount><cac:TaxSubtotal>"
+            f"<cbc:TaxableAmount>{base}</cbc:TaxableAmount><cbc:TaxAmount>{iva}</cbc:TaxAmount>"
+            f"<cac:TaxCategory><cbc:Percent>{tarifa}</cbc:Percent>"
+            f"<cac:TaxScheme><cbc:ID>01</cbc:ID></cac:TaxScheme></cac:TaxCategory>"
+            f"</cac:TaxSubtotal></cac:TaxTotal></cac:InvoiceLine>"
+        )
+
+    xml = (
+        f"<Invoice {_NS}><cbc:ID>T1</cbc:ID><cbc:Note>{NOTA_AIU}</cbc:Note>"
+        + linea(1, "1000.00", "0.00", "0.00", "0.00")
+        + linea(2, "100.00", "0.00", "0.00", "0.00")
+        + linea(3, "50.00", "50.00", "9.50", "19.00")
+        + "</Invoice>"
+    )
+    r = evidencia_xml(xml)
+    assert r["valor_lineas_total"] == Decimal("1150.00")
+    assert r["base_gravable_reducida"] is False  # por linea no lo parece
+    f = _factura("1150.00", "9.50", xml=xml, numero="FMOD-UTIL")
+    det = detectar_modalidad_iva(f, ubl_xml=xml)
+    assert det["modalidad"] == "AIU"
+    assert det["base_gravable"] == Decimal("50.00")
+
+
+@pytest.mark.django_db
+def test_endpoint_estructura_iva_lee_el_xml(api_admin):
+    f = _factura("6788795.00", "1289871.05", xml=XML_NOTA_SIN_BASE, numero="FMOD-EST")
+    r = api_admin.get(f"{FACTURAS}{f.uuid}/estructura-iva/")
+    assert r.status_code == 200, r.content
+    assert r.json()["tipo"] == "AIU_IVA_PLENO"
+    assert r.json()["numero"] == "FMOD-EST"

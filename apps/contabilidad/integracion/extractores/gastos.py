@@ -52,6 +52,7 @@ class ExtractorGastos(AbstractExtractor):
                 # retefuente/reteica_porcentaje eliminados en v3.7.1 Pull Model
                 # usar doc.total_retefuente / doc.total_reteica (@property → Retencion table)
                 "resolucion_dian__prefijo",
+                "prefijo_conservado",
                 "observaciones",
                 "proveedor__numero_documento",
                 "proveedor__razon_social",

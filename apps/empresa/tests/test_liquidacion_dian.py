@@ -223,7 +223,8 @@ def test_contrato_aiu_con_iva_sobre_todo_el_valor_avisa(sede):
     )
     r = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))
     assert r["ventas"]["aiu"]["base_no_gravada"] == Decimal("0.00")
-    assert any("no hay A + I excluido" in a for a in r["avisos"])
+    assert r["ventas"]["aiu"]["con_iva_pleno"] == [f.numero]
+    assert any("cobraron el IVA sobre TODO el valor" in a and f.numero in a for a in r["avisos"])
 
 
 # ── Factura anulada por su nota credito (2026-11-20): la nota no se resta dos veces ────────────

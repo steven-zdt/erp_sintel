@@ -585,8 +585,8 @@ def run(ctx):
         api("POST", f"{PLT}{plt}/activar/", visor).status_code == 403,
     )
     chk(
-        "eliminar borrador de plantilla -> 204",
-        api("DELETE", f"{PLT}{dup}/", admin).status_code == 204,
+        "eliminar borrador de plantilla -> 200",
+        api("DELETE", f"{PLT}{dup}/", admin).status_code == 200,
     )
     r = api("POST", PRY, admin, json={**base, "nombre": f"{TAG} con copia"})
     chk(
@@ -601,7 +601,7 @@ def run(ctx):
     if u2:
         U2 = f"{PRY}{u2}/"
         chk("VISOR DELETE proyecto -> 403", api("DELETE", U2, visor).status_code == 403)
-        chk("DELETE proyecto -> 204", api("DELETE", U2, admin).status_code == 204)
+        chk("DELETE proyecto -> 200", api("DELETE", U2, admin).status_code == 200)
         chk("ya no existe", not Pry.filter(uuid=u2).exists())
         chk("DELETE de nuevo -> 404", api("DELETE", U2, admin).status_code == 404)
     r = api("DELETE", URL, admin)

@@ -346,62 +346,19 @@
                 const uuid = btnDelete.dataset.uuid;
                 if (!uuid) return;
 
-                let productoRes;
-                if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-                    productoRes = await w.Sintel.Core.Http.request('GET', `${CORE_API_BASE}/${uuid}/`);
-                } else {
-                    console.error(`${MOD} API no disponible`);
-                    return;
-                }
-                if (!productoRes.ok || !productoRes.data) {
-                    if (w.UIManager?.handleError) w.UIManager.handleError(productoRes, MOD);
-                    return;
-                }
-
-                const producto = productoRes.data;
-                if (producto.activo) {
-                    if (w.SintelFeedback?.error) w.SintelFeedback.error('El producto está activo. Desactívelo primero.');
-                    return;
-                }
-
-                let mensajeConfirmacion = '¿Está seguro de eliminar este producto?';
-                const stock = parseFloat(producto.stock_actual || 0);
-                if (stock > 0) {
-                    mensajeConfirmacion += `\n\nEste producto tiene ${stock} unidades en stock.`;
-                }
-                mensajeConfirmacion += '\n\n⚠️ ADVERTENCIA: Esta acción eliminará:';
-                mensajeConfirmacion += '\n- El producto';
-                mensajeConfirmacion += '\n- Todo el stock asociado';
-                mensajeConfirmacion += '\n- Todo el historial de movimientos (Kardex)';
-                mensajeConfirmacion += '\n\nEsta acción es irreversible.';
-
-                if (!(await w.UIManager?.confirm(mensajeConfirmacion))) return;
-
+                // Borra el producto con su existencia y su kardex; las ventas lo conservan sin el vinculo.
+                if (_eliminandoProducto) return;
                 _eliminandoProducto = true;
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
                 try {
-                    const deleteRes = await w.Sintel.Core.Http.request('DELETE', `${CORE_API_BASE}/${uuid}/`);
-                    if (!deleteRes.ok) {
-                        if (w.UIManager?.handleError) w.UIManager.handleError(deleteRes, MOD);
-                        return;
+                    if (await w.Sintel.Core.Eliminacion.confirmar(`${CORE_API_BASE}/${uuid}/`, 'el producto')) {
+                        const offcanvasProducto = d.getElementById('offcanvas-inventario');
+                        if (offcanvasProducto && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
+                            const instance = bootstrap.Offcanvas.getInstance(offcanvasProducto);
+                            if (instance) instance.hide();
+                        }
+                        refresh();
                     }
-
-                    const offcanvasProducto = d.getElementById('offcanvas-inventario');
-                    if (offcanvasProducto && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
-                        const instance = bootstrap.Offcanvas.getInstance(offcanvasProducto);
-                        if (instance) instance.hide();
-                    }
-
-                    if (w.SintelFeedback?.success) w.SintelFeedback.success('Producto eliminado correctamente. Stock y kardex eliminados.');
-                    refresh();
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar producto:`, error);
-                    if (w.SintelFeedback?.error) w.SintelFeedback.error('Error al eliminar el producto');
                 } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
                     _eliminandoProducto = false;
                 }
                 return;

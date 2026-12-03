@@ -64,8 +64,8 @@
             return _fetch('PATCH', API_ROOT + uuid + '/', data);
         },
 
-        eliminar: function (uuid, motivo) {
-            return _fetch('DELETE', API_ROOT + uuid + '/', { motivo: motivo || '' });
+        url: function (uuid) {
+            return API_ROOT + uuid + '/';
         },
 
         // ── Acciones de maquina de estados ──────────────────────────────
@@ -76,13 +76,6 @@
 
         anular: function (uuid, motivo) {
             return _fetch('POST', API_ROOT + uuid + '/anular/', { motivo: motivo || '' });
-        },
-
-        // PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: elimina una Venta
-        // creada/vinculada por "Sincronizar y validar facturas" -- nunca
-        // toca la Factura origen (SSoT fiscal).
-        eliminarSincronizada: function (uuid) {
-            return _fetch('DELETE', API_ROOT + uuid + '/eliminar-sincronizada/');
         },
 
         // FACTURAS-VENTAS-COMPRAS-01: asociacion MANUAL de una Factura ya
@@ -179,8 +172,8 @@
                 return _fetch('PATCH', RESOLUCIONES_ROOT + uuid + '/', data);
             },
 
-            eliminar: function (uuid) {
-                return _fetch('DELETE', RESOLUCIONES_ROOT + uuid + '/');
+            url: function (uuid) {
+                return RESOLUCIONES_ROOT + uuid + '/';
             },
 
             renderCrear: function () {

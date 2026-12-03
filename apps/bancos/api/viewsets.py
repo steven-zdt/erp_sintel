@@ -15,7 +15,6 @@ from apps.bancos.api.guardia_pago_proveedor import (
     TIPOS_QUE_PAGAN_PROVEEDOR,
     conciliacion_mueve_pago_a_proveedor,
     respuesta_si_no_es_admin,
-    respuesta_si_quita_prestamo_contabilizado,
 )
 from apps.bancos.api.serializers import (
     AnalizarExtractoInputSerializer,
@@ -68,6 +67,7 @@ from apps.bancos.services.selectors import (
 )
 from apps.bancos.services.soportes_correo_service import SoportesPagoCorreoService
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
@@ -103,7 +103,9 @@ def _page_size(request, por_defecto: int, maximo: int) -> int:
     return max(1, min(valor, maximo))
 
 
-class CuentaBancariaViewSet(CuentaBancariaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class CuentaBancariaViewSet(
+    EliminacionEnCascadaMixin, CuentaBancariaServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet to manage CuentaBancaria. get_qs_list()/get_qs_detail()
     (BaseServiceMixin) usan el selector con sus propios .only().
@@ -181,14 +183,6 @@ class CuentaBancariaViewSet(CuentaBancariaServiceMixin, ServiceErrorMixin, BaseM
         except Exception as e:
             return self.handle_service_error(e)
 
-    def destroy(self, request, *args, **kwargs):
-        try:
-            instance = self.get_object()
-            self.service_eliminar_cuenta(instance)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as e:
-            return self.handle_service_error(e)
-
     @action(detail=True, methods=["post"], url_path="desactivar")
     def desactivar(self, request, uuid=None):
         """B-4: soft delete -- oculta la cuenta sin perder su historial."""
@@ -244,7 +238,9 @@ class CuentaBancariaViewSet(CuentaBancariaServiceMixin, ServiceErrorMixin, BaseM
         return Response(context, template_name="bancos/offcanvas_editar_cuenta.html")
 
 
-class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class ExtractoBancarioViewSet(
+    EliminacionEnCascadaMixin, ExtractoBancarioServiceMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet to manage ExtractoBancario and execute statement processing.
     """
@@ -319,23 +315,6 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
                 extracto, context=self.get_serializer_context()
             )
             return Response(response_serializer.data, status=status.HTTP_201_CREATED)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    def get_permissions(self):
-        # Borrar un extracto es destructivo: solo ADMIN (subirlo y procesarlo: tambien OPERADOR).
-        if self.action == "destroy":
-            return [IsAdminOrReadOnly()]
-        return super().get_permissions()
-
-    def destroy(self, request, *args, **kwargs):
-        try:
-            instance = self.get_object()
-            forzar = str(
-                request.query_params.get("forzar") or request.data.get("forzar") or ""
-            ).strip().lower() in ("true", "1", "si", "yes", "on")
-            self.service_eliminar_extracto(instance, forzar=forzar)
-            return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
 
@@ -500,7 +479,7 @@ class ExtractoBancarioViewSet(ExtractoBancarioServiceMixin, ServiceErrorMixin, B
 
 
 class TransaccionBancariaViewSet(
-    TransaccionBancariaServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin, TransaccionBancariaServiceMixin, ServiceErrorMixin, BaseModelViewSet
 ):
     """
     ViewSet para TransaccionBancaria.
@@ -512,7 +491,7 @@ class TransaccionBancariaViewSet(
 
     queryset = TransaccionBancaria.objects.none()
     serializer_class = TransaccionBancariaDetailSerializer
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
 
@@ -931,6 +910,7 @@ class TransaccionBancariaViewSet(
 
 
 class MovimientoBancarioAplicacionViewSet(
+    EliminacionEnCascadaMixin,
     MovimientoBancarioAplicacionServiceMixin,
     ServiceErrorMixin,
     BaseModelViewSet,
@@ -977,23 +957,8 @@ class MovimientoBancarioAplicacionViewSet(
         except Exception as e:
             return self.handle_service_error(e)
 
-    def destroy(self, request, *args, **kwargs):
-        try:
-            instance = self.get_object()
-            denegado = (
-                respuesta_si_no_es_admin(request)
-                if instance.tipo_referencia in TIPOS_QUE_PAGAN_PROVEEDOR
-                else None
-            ) or respuesta_si_quita_prestamo_contabilizado(request, instance)
-            if denegado:
-                return denegado
-            self.service_eliminar_aplicacion(instance)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as e:
-            return self.handle_service_error(e)
 
-
-class SincronizacionBancariaViewSet(ServiceErrorMixin, BaseModelViewSet):
+class SincronizacionBancariaViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     Abonos y reversas de movimientos bancarios que no se pudieron reflejar en Cartera/CxP (auditoria bancos #1).
     GET /sincronizaciones/?estado=PENDIENTE lista los pendientes (la UI muestra el aviso con su conteo);
@@ -1002,7 +967,7 @@ class SincronizacionBancariaViewSet(ServiceErrorMixin, BaseModelViewSet):
 
     queryset = SincronizacionBancaria.objects.all()
     serializer_class = SincronizacionBancariaSerializer
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
     permission_classes = [IsOperadorOrAdminOrReadOnly]
@@ -1047,7 +1012,7 @@ class SincronizacionBancariaViewSet(ServiceErrorMixin, BaseModelViewSet):
             return self.handle_service_error(e)
 
 
-class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
+class SoportePagoCorreoViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     Soportes de pago (comprobantes, desprendibles) hallados en el buzon de correo, para identificar las
     cuentas de origen y los bancos de los clientes en la conciliacion bancaria.
@@ -1059,7 +1024,7 @@ class SoportePagoCorreoViewSet(ServiceErrorMixin, BaseModelViewSet):
 
     queryset = SoportePagoCorreo.objects.all()
     serializer_class = SoportePagoCorreoSerializer
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
     permission_classes = [IsOperadorOrAdminOrReadOnly]

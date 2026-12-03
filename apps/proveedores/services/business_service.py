@@ -521,37 +521,6 @@ class ProveedorBusinessService:
         """Cambia el estado del proveedor a inactivo."""
         return self.crud.update(proveedor, {"activo": False})
 
-    def eliminar_proveedor(self, proveedor):
-        """
-        Elimina el proveedor de forma segura (hard delete con cascada automática).
-
-        Comportamiento:
-        - Si el proveedor está activo → Error (debe inactivarse primero)
-        - Si el proveedor está inactivo → Eliminación física completa
-        - Los DocumentoSoporte asociados se eliminan en cascada (CASCADE FK)
-        """
-        # Paso 1: Validar que no esté activo
-        if proveedor.activo:
-            raise ValidationError(
-                {
-                    "error": "active_record",
-                    "message": "No se puede eliminar un proveedor activo. Márquelo como 'Inactivo' primero.",
-                }
-            )
-
-        # El historial de cuentas por pagar (CASCADE) no se pierde por borrar al proveedor.
-        if proveedor.cuentas_pagar.exists():
-            raise ValidationError(
-                {
-                    "error": "tiene_cuentas_por_pagar",
-                    "message": "No se puede eliminar el proveedor porque tiene cuentas por pagar "
-                    "registradas; eliminarlo borraria ese historial.",
-                }
-            )
-
-        # Paso 2: Hard delete (CASCADE automático de DocumentoSoporte)
-        return self.crud.delete(proveedor)
-
     @transaction.atomic
     def registrar_proveedor_con_contactos(self, datos_proveedor, lista_contactos):
         """
@@ -1156,45 +1125,6 @@ class CuentasPagarBusinessService:
                 total += 1
         return total
 
-    @staticmethod
-    @transaction.atomic
-    def eliminar_cuenta_pagar(cuenta_pagar_uuid: str):
-        """
-        Elimina una Cuenta por Pagar preservando integridad financiera.
-
-        Regla (decision explicita, no se inventa un estado ANULADA nuevo --
-        la maquina de estados de CuentasPagar se mantiene minima a
-        proposito, ver PROVEEDORES_AUDIT.md):
-          - Debe ser una CuentasPagar real, SIN Factura asociada
-            (factura_uuid IS NULL). Una fila originada en una Factura NUNCA
-            es eliminable desde aqui -- el documento fiscal sigue existiendo
-            en Facturas y volveria a aparecer en el listado unificado en la
-            siguiente carga; "eliminar" esa fila no elimina la obligacion
-            real, solo la trazabilidad de sus abonos.
-          - valor_pagado == 0 -> hard delete permitido (no hay historial de
-            pagos que perder).
-          - valor_pagado > 0 -> rechazado (400), preserva el historial
-            financiero. No hard-delete parcial ni soft-delete disponible hoy.
-        """
-        from apps.proveedores.models import CuentasPagar
-
-        cuenta_pagar_obj = (
-            CuentasPagar.objects.select_for_update().filter(uuid=cuenta_pagar_uuid).first()
-        )
-        if not cuenta_pagar_obj:
-            raise ValidationError("Registro de Cuentas por Pagar no encontrado.")
-        if cuenta_pagar_obj.factura_uuid:
-            raise ValidationError(
-                "Esta obligacion proviene de una Factura registrada -- "
-                "no puede eliminarse desde Cuentas por Pagar."
-            )
-        if cuenta_pagar_obj.valor_pagado > Decimal("0"):
-            raise ValidationError(
-                "No se puede eliminar una obligacion con pagos registrados "
-                f"(valor pagado: {cuenta_pagar_obj.valor_pagado})."
-            )
-        cuenta_pagar_obj.delete()
-
 
 # ==============================================================================
 # Representante Business Service (DSV + Validaciones)
@@ -1327,32 +1257,3 @@ class RepresentanteBusinessService:
 
         # CRUD: Actualizar
         return self.crud.update(representante, data)
-
-    def eliminar_representante(self, representante_uuid: str):
-        """
-        Orquesta la eliminación de un representante con validaciones.
-        """
-        # DSV: Representante existe
-        representante = RepresentanteSelector.get_by_uuid(representante_uuid)
-        if not representante:
-            raise ValidationError({"representante": ["El representante no existe."]})
-
-        # Validación: No eliminar el único representante principal
-        otros_principales = (
-            Representante.objects.filter(proveedor_id=representante.proveedor_id, es_principal=True)
-            .exclude(uuid=representante_uuid)
-            .exists()
-        )
-
-        if representante.es_principal and not otros_principales:
-            raise ValidationError(
-                {
-                    "error": [
-                        "No se puede eliminar el único representante principal. "
-                        "Asigne primero otro representante como principal."
-                    ]
-                }
-            )
-
-        # CRUD: Eliminar
-        return self.crud.delete(representante)

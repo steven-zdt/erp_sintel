@@ -70,8 +70,10 @@ class VincularFacturasTests(APITestCase):
             "ENVIADA",
             "APROBADA",
         ]
-        # no se puede borrar una cotizacion ya facturada
-        assert self.client.delete(f"{URL}{cot.uuid}/").status_code in (400, 422)
+        # se borra aunque este facturada: la factura se conserva sin el vinculo
+        assert self.client.delete(f"{URL}{cot.uuid}/").status_code == 200
+        fac.refresh_from_db()
+        assert fac.cotizacion_uuid is None
 
     def test_otro_cliente_no_se_asocia_aunque_el_valor_coincida(self):
         self._cot("800000.00")

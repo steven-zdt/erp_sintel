@@ -131,7 +131,7 @@
       if (btnEliminar) {
         ev.preventDefault();
         const uuid = btnEliminar.dataset.uuid;
-        if (uuid && (await w.UIManager?.confirm('¿Está seguro de que desea eliminar esta cuenta contable?'))) {
+        if (uuid) {
           if (w.CuentaEditor && typeof w.CuentaEditor.delete === 'function') {
             w.CuentaEditor.delete(uuid);
           }

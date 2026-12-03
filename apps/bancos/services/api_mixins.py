@@ -35,9 +35,6 @@ class CuentaBancariaServiceMixin(BaseServiceMixin):
     def service_editar_cuenta(self, cuenta, data):
         return self.crud_service_class.editar_cuenta(cuenta, data)
 
-    def service_eliminar_cuenta(self, cuenta):
-        return self.crud_service_class.eliminar_cuenta(cuenta)
-
     def service_desactivar_cuenta(self, cuenta):
         return self.crud_service_class.desactivar_cuenta(cuenta)
 
@@ -67,9 +64,6 @@ class ExtractoBancarioServiceMixin(BaseServiceMixin):
 
     def service_editar_extracto(self, extracto, data):
         return self.crud_service_class.editar_extracto(extracto, data)
-
-    def service_eliminar_extracto(self, extracto, forzar=False):
-        return self.crud_service_class.eliminar_extracto(extracto, forzar=forzar)
 
     def service_procesar_extracto(self, extracto, forzar=False):
         return self.business_service_class.procesar_archivo_extracto(extracto, forzar=forzar)
@@ -131,6 +125,3 @@ class MovimientoBancarioAplicacionServiceMixin(BaseServiceMixin):
 
     def service_editar_aplicacion(self, aplicacion, data):
         return self.crud_service_class.editar_aplicacion(aplicacion, data)
-
-    def service_eliminar_aplicacion(self, aplicacion):
-        return self.crud_service_class.eliminar_aplicacion(aplicacion)

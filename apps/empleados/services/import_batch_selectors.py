@@ -45,19 +45,11 @@ ROW_FIELDS = (
 class EmpleadoImportSelectors:
     @staticmethod
     def qs_batches():
-        return (
-            EmpleadoImportBatch.objects.all()
-            .only(*BATCH_FIELDS)
-            .order_by("-created_at")
-        )
+        return EmpleadoImportBatch.objects.all().only(*BATCH_FIELDS).order_by("-created_at")
 
     @staticmethod
     def get_batch(batch_uuid: str) -> EmpleadoImportBatch | None:
-        return (
-            EmpleadoImportBatch.objects.filter(uuid=batch_uuid)
-            .only(*BATCH_FIELDS)
-            .first()
-        )
+        return EmpleadoImportBatch.objects.filter(uuid=batch_uuid).only(*BATCH_FIELDS).first()
 
     @staticmethod
     def qs_rows(batch_uuid: str, status: str | None = None):

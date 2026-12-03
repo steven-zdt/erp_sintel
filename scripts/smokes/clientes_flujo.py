@@ -406,13 +406,17 @@ def run(ctx):
         .filter(cliente__numero_documento="962000002", es_representante_legal=True)
         .first()
     )
-    r = api("DELETE", f"{CON}{rep.uuid}/", admin)
-    chk("borrar el unico representante legal de una JURIDICA -> 4xx", c4(r), f"{r.status_code}")
     r = api("PATCH", f"{CON}{rep.uuid}/", admin, json={"activo": False})
     chk("desactivar el unico representante legal -> 4xx", c4(r), f"{r.status_code}")
     r = api("PATCH", f"{CON}{rep.uuid}/", admin, json={"es_representante_legal": False})
     chk("quitar la marca al unico representante legal -> 4xx", c4(r), f"{r.status_code}")
-    chk("DELETE contacto -> 204", api("DELETE", f"{CON}{ct3_uuid}/", admin).status_code == 204)
+    chk("DELETE contacto -> 200", api("DELETE", f"{CON}{ct3_uuid}/", admin).status_code == 200)
+    r = api("GET", f"{CON}{rep.uuid}/vista-previa-eliminacion/", admin)
+    chk(
+        "borrar el unico representante legal de una JURIDICA avisa",
+        r.status_code == 200 and any("representante" in a for a in _json(r).get("avisos", [])),
+        f"{r.status_code} {r.text[:150]}",
+    )
     chk("DELETE contacto 404", api("DELETE", f"{CON}{CERO}/", admin).status_code == 404)
 
     # ------------------------------------------------------------------ cartera
@@ -530,8 +534,14 @@ def run(ctx):
         f"{r.status_code} {r.text[:150]}",
     )
     chk("saldo = 600000", str(_json(r).get("saldo")) in ("600000.00", "600000"))
-    r = api("DELETE", f"{CAR}{cr_uuid}/", admin)
-    chk("DELETE obligacion con abonos -> 4xx", c4(r), f"{r.status_code}")
+    r = api("GET", f"{CAR}{cr_uuid}/vista-previa-eliminacion/", admin)
+    chk(
+        "vista previa de obligacion con abonos: avisa y no borra",
+        r.status_code == 200
+        and _json(r).get("avisos")
+        and _m("clientes.Cartera").filter(uuid=cr_uuid).exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
     r = api("POST", AB, admin, json={"monto": "600000"})
     chk(
         "abono final -> PAGADA",
@@ -802,37 +812,26 @@ def run(ctx):
         f"{PLT}{_json(api('POST', f'{PLT}{plt}/duplicar/', admin, json={})).get('uuid')}/",
         admin,
     )
-    chk("eliminar borrador de plantilla -> 204", r.status_code == 204, f"{r.status_code}")
+    chk("eliminar borrador de plantilla -> 200", r.status_code == 200, f"{r.status_code}")
 
     # ------------------------------------------------------------------ borrado
-    r = api("DELETE", f"{CLI}{cn_uuid}/", admin)
-    chk("DELETE cliente activo -> 4xx", c4(r), f"{r.status_code}")
     chk("VISOR DELETE cliente -> 403", api("DELETE", f"{CLI}{cn_uuid}/", visor).status_code == 403)
-    r = api("PATCH", f"{CLI}{cn_uuid}/", admin, json={"activo": False})
+    del_cliente = _m("clientes.Cartera").filter(cliente__numero_documento="962000001")
+    pagos = _m("clientes.PagoCliente").filter(cartera__cliente__numero_documento="962000001")
+    if pagos.exists():
+        r = api("DELETE", f"/api/v1/clientes/pagos/{pagos.first().uuid}/", admin)
+        chk("DELETE de un cobro -> 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    r = api("GET", f"{CLI}{cn_uuid}/vista-previa-eliminacion/", admin)
     chk(
-        "inactivar cliente con cartera -> 200",
-        r.status_code == 200 and _json(r).get("activo") is False,
+        "vista previa del cliente 200 y no borra",
+        r.status_code == 200 and del_cliente.exists(),
         f"{r.status_code} {r.text[:150]}",
     )
     r = api("DELETE", f"{CLI}{cn_uuid}/", admin)
     chk(
-        "DELETE cliente con cartera y contactos: 4xx (no se pierde el historial)",
-        c4(r),
-        f"{r.status_code}",
-    )
-    chk(
-        "la cartera sigue ahi",
-        _m("clientes.Cartera").filter(cliente__numero_documento="962000001").exists(),
-    )
-    # sin historial se puede borrar (los cobros PROTEGEN la obligacion: primero reversos, luego cobros)
-    for solo_reversos in (True, False):
-        cobros = _m("clientes.PagoCliente").filter(cartera__cliente__numero_documento="962000001")
-        (cobros.filter(reversa_de__isnull=False) if solo_reversos else cobros).delete()
-    _m("clientes.Cartera").filter(cliente__numero_documento="962000001").delete()
-    r = api("DELETE", f"{CLI}{cn_uuid}/", admin)
-    chk(
-        "DELETE cliente inactivo sin cartera -> 204",
-        r.status_code == 204,
+        "DELETE cliente con cartera, cobros y contactos -> 200",
+        r.status_code == 200,
         f"{r.status_code} {r.text[:150]}",
     )
+    chk("la cartera se fue con el cliente", not del_cliente.exists() and not pagos.exists())
     chk("DELETE cliente 404", api("DELETE", f"{CLI}{CERO}/", admin).status_code == 404)

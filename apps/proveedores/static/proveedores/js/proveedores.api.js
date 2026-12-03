@@ -33,7 +33,6 @@
     // Alta desde el RUT leido (POST /api/v1/proveedores/desde-rut/): {datos, sobrescribir, ajustes, representante}
     createDesdeRut: (body) => w.Sintel.Core.Http.request('POST', `${API_URL}desde-rut/`, body),
     update: (id, data) => w.Sintel.Core.Http.request('PATCH', `${API_URL}${id}/`, normalizePayload(data)),
-    delete: (id) => w.Sintel.Core.Http.request('DELETE', `${API_URL}${id}/`),
     // Importar/Exportar (PLAN_IMPORTAR_EXPORTAR_PROVEEDORES_EXCEL_CSV_LOOP.md)
     importExport: {
       preview:   `${API_URL}import/preview/`,

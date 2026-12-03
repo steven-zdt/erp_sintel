@@ -8,6 +8,10 @@ class FacturasConfig(AppConfig):
     verbose_name = "Facturas"
 
     def ready(self) -> None:
+        from apps.facturas import eliminacion
+
+        eliminacion.conectar()
+
         # Registro explicito (sin signals) de InvoiceHandler en el Document Intake Service.
         from apps.facturas.document_intake import register as register_intake
 

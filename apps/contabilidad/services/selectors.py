@@ -665,6 +665,7 @@ PENDIENTE_FACTURA_FIELDS = (
 PENDIENTE_GASTO_FIELDS = (
     "id",
     "consecutivo",
+    "prefijo_conservado",
     "fecha",
     "subtotal",
     "total",
@@ -813,6 +814,7 @@ def get_documento_pendiente(app_label: str, modelo: str, documento_id: int):
                 "proveedor__razon_social",
                 "resolucion_dian__prefijo",
                 "resolucion_dian__consecutivo",
+                "prefijo_conservado",
             )
             .first()
         )

@@ -821,22 +821,6 @@ class ContabilidadBusinessService:
         cuenta = self.crud.actualizar_cuenta(cuenta_id, payload)
         return {"id": cuenta.id, "uuid": str(cuenta.uuid), "status": "updated"}
 
-    @transaction.atomic
-    def eliminar_cuenta(self, cuenta_id: int) -> dict[str, Any]:
-        """Elimina una cuenta si no tiene movimientos ni hijos."""
-        cuenta = CuentaContable.objects.get(id=cuenta_id)
-
-        if cuenta.cuentas_hijas.exists():
-            raise ValidationError({"detail": "No se puede eliminar una cuenta con subcuentas."})
-
-        if MovimientoContable.objects.filter(cuenta=cuenta).exists():
-            raise ValidationError(
-                {"detail": "No se puede eliminar una cuenta con movimientos contables."}
-            )
-
-        cuenta.delete()
-        return {"status": "deleted"}
-
     # ============================================================================
     # CRUD PERIODOS (ORQUESTACIÓN)
     # ============================================================================
@@ -936,22 +920,6 @@ class ContabilidadBusinessService:
 
         periodo = self.crud.actualizar_periodo(periodo_id, payload)
         return {"id": periodo.id, "uuid": str(periodo.uuid), "status": "updated"}
-
-    @transaction.atomic
-    def eliminar_periodo(self, periodo_id: int) -> dict[str, Any]:
-        """Elimina un periodo si no está cerrado."""
-        from apps.contabilidad.models import PeriodoContable
-
-        periodo = PeriodoContable.objects.get(id=periodo_id)
-        if periodo.estado == "CERRADO":
-            raise ValidationError({"detail": "No se puede eliminar un periodo cerrado."})
-        if periodo.bitacora.exists():
-            raise ValidationError(
-                {"detail": "El periodo tiene historial de cierres: no se elimina."}
-            )
-
-        periodo.delete()
-        return {"status": "deleted"}
 
     @transaction.atomic
     def pre_close_validation(self, periodo) -> dict[str, Any]:
@@ -1286,11 +1254,15 @@ class ContabilidadBusinessService:
         # contabiliza (regla "sin certeza = revision manual"); primero se confirma en Facturas.
         if (dto.app_label, dto.modelo) == ("facturas", "Factura"):
             from apps.contabilidad.integracion.extractores.facturas import (
+                motivo_bloqueo_iva_venta,
                 motivo_bloqueo_modalidad_iva,
             )
 
-            motivo = motivo_bloqueo_modalidad_iva(
-                modelo_origen.objects.only("numero", "modalidad_iva").get(pk=dto.documento_id)
+            factura_origen = modelo_origen.objects.only(
+                "numero", "modalidad_iva", "naturaleza", "impuestos", "iva_xml"
+            ).get(pk=dto.documento_id)
+            motivo = motivo_bloqueo_modalidad_iva(factura_origen) or motivo_bloqueo_iva_venta(
+                factura_origen
             )
             if motivo:
                 raise ValidationError({"documento": motivo})

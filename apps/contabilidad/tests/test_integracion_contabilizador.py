@@ -328,7 +328,9 @@ class TestCamposEstructuradosMovimiento(TestCase):
         assert _campos_estructurados("IVA_GENERADO", Decimal("190000")) == {
             "iva_generado": Decimal("190000"),
         }
-        assert _campos_estructurados("RETEFUENTE", Decimal("25000")) == {"retefuente": Decimal("25000")}
+        assert _campos_estructurados("RETEFUENTE", Decimal("25000")) == {
+            "retefuente": Decimal("25000")
+        }
         assert _campos_estructurados("RETEICA", Decimal("3000")) == {"reteica": Decimal("3000")}
         # conceptos sin columna estructurada (base, total, parafiscales) -> vacio
         assert _campos_estructurados("INGRESO_PRINCIPAL", Decimal("1000000")) == {}

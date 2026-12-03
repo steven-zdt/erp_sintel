@@ -44,19 +44,3 @@ def conciliacion_mueve_pago_a_proveedor(transaccion, datos) -> bool:
     from apps.facturas.models import Factura
 
     return Factura.objects.filter(uuid__in=facturas, naturaleza="COMPRA").exists()
-
-
-def respuesta_si_quita_prestamo_contabilizado(request, aplicacion):
-    """None si se puede quitar; 403 si no es ADMIN y la aplicacion es un prestamo que ya tiene asiento."""
-    if aplicacion.tipo_referencia != "PRESTAMO_RECIBIDO" or _es_admin(request):
-        return None
-    from apps.contabilidad.services.business_service import ContabilidadBusinessService
-
-    if not ContabilidadBusinessService.tiene_asiento_de_origen(
-        "bancos", "MovimientoBancarioAplicacion", aplicacion.pk
-    ):
-        return None
-    return _denegado(
-        "prestamo_contabilizado_requiere_admin",
-        "Este préstamo ya está contabilizado: quitarlo borra su asiento y lo hace un ADMIN.",
-    )

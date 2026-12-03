@@ -137,3 +137,39 @@ class IvaAiuCascadaContabilidadTests(SintelTestCase):
         self.assertEqual(lineas["GASTO_GENERAL"], D("162196.00"))  # 161.411 + INC 785
         asiento = Contabilizador().contabilizar(dto)
         self.assertEqual(asiento.movimientos.get(iva_descontable__gt=0).debe, D("30668.00"))
+
+    # Auditoria de ventas 2026-12-03: IVA generado = el del XML; otros impuestos mezclados no se contabilizan solos.
+
+    def test_venta_normal_usa_el_iva_del_xml(self):
+        factura = self._factura(modalidad="NORMAL")
+        Factura.objects.filter(pk=factura.pk).update(
+            subtotal=D("1000000.00"),
+            impuestos=D("190000.00"),
+            total=D("1190000.00"),
+            iva_xml=D("190000.00"),
+        )
+        dto = self._dto(factura)
+        lineas = {ln.concepto: ln.monto for ln in dto.lineas}
+        self.assertEqual(lineas["IVA_GENERADO"], D("190000.00"))
+
+    def test_venta_con_otros_impuestos_en_la_cabecera_no_se_contabiliza_sola(self):
+        from apps.contabilidad.integracion.extractores.facturas import motivo_bloqueo_iva_venta
+
+        factura = self._factura(modalidad="NORMAL")
+        Factura.objects.filter(pk=factura.pk).update(
+            subtotal=D("1000000.00"),
+            impuestos=D("200000.00"),
+            total=D("1200000.00"),
+            iva_xml=D("190000.00"),
+        )
+        factura.refresh_from_db()
+        self.assertIn("INC", motivo_bloqueo_iva_venta(factura))
+        numeros = [d.documento_numero for d in ExtractorFacturas().extraer_pendientes()]
+        self.assertNotIn(factura.numero, numeros)
+
+    def test_venta_sin_xml_usa_la_cabecera(self):
+        from apps.contabilidad.integracion.extractores.facturas import motivo_bloqueo_iva_venta
+
+        factura = self._factura(modalidad="NORMAL")
+        self.assertIsNone(factura.iva_xml)
+        self.assertIsNone(motivo_bloqueo_iva_venta(factura))

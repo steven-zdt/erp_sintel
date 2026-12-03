@@ -177,13 +177,21 @@ class TestRevisionNominaIndividual(APITestCase):
         self.assertEqual(self._estado()["estado"], "PAGADO")
         self.assertIn("Pagada", self._tabla_periodo())
 
-    def test_nomina_aprobada_no_se_puede_editar(self):
-        Devengo.objects.filter(pk=self.devengo.pk).update(estado_pago="APROBADO")
+    def test_nomina_aprobada_o_pagada_se_puede_editar(self):
+        # Pedido del usuario 2026-12-01 (CRUD completo): revierte el bloqueo del rediseño 2026-10-29.
+        for estado in ("APROBADO", "PAGADO"):
+            Devengo.objects.filter(pk=self.devengo.pk).update(estado_pago=estado, dias_laborados=15)
+            self.assertIn("btn-editar-nomina", self._tabla_periodo(), estado)
+            res = self.tpatch(f"{URL_DEVENGOS}{self.devengo.uuid}/", data={"dias_laborados": "10"})
+            self.assertEqual(res.status_code, 200, (estado, res.content))
+            self.devengo.refresh_from_db()
+            self.assertEqual(self.devengo.dias_laborados, Decimal("10"), estado)
+            self.assertEqual(self.devengo.estado_pago, estado)
+
+    def test_nomina_anulada_no_se_puede_editar(self):
+        Devengo.objects.filter(pk=self.devengo.pk).update(anulado=True)
         res = self.tpatch(f"{URL_DEVENGOS}{self.devengo.uuid}/", data={"dias_laborados": "10"})
         self.assertIn(res.status_code, (400, 422), res.content)
-        self.devengo.refresh_from_db()
-        self.assertEqual(self.devengo.dias_laborados, Decimal("15"))
-        # Sin boton Editar en la fila.
         self.assertNotIn("btn-editar-nomina", self._tabla_periodo())
 
     def test_extractor_contable_solo_toma_nominas_aprobadas(self):

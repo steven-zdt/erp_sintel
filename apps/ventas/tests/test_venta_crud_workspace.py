@@ -12,7 +12,7 @@ Verifica:
 - CREATE: POST /api/v1/ventas/ (crea en BORRADOR)
 - READ: GET /api/v1/ventas/{uuid}/
 - UPDATE: PATCH /api/v1/ventas/{uuid}/
-- DELETE: DELETE /api/v1/ventas/{uuid}/ (anula la venta)
+- DELETE: DELETE /api/v1/ventas/{uuid}/ (elimina la venta)
 - Negativos: sin items, sin fecha_emision, UUID inexistente
 """
 
@@ -86,9 +86,10 @@ class VentaCrudWorkspaceTests(SintelTestCase):
         items = resp.json().get("results", resp.json())
         self.assertEqual(len(items), initial_count + 1)
 
-        # 6. DELETE (anula la venta, no hard-delete)
+        # 6. DELETE (elimina la venta)
         resp = self.api_client.delete(f"/api/v1/ventas/{venta_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(Venta.objects.filter(uuid=venta_uuid).exists())
 
     def test_venta_create_sin_items_es_rechazada(self):
         payload = self._payload_valido()

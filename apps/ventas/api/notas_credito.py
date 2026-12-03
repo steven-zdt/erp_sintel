@@ -17,6 +17,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdmin, IsOperadorOrAdminOrReadOnly
 from apps.ventas.models import CargaNotaCredito
@@ -73,12 +74,12 @@ class LeerNotaSerializer(serializers.Serializer):
     archivo = serializers.FileField(help_text="XML de la nota credito")
 
 
-class NotaCreditoVentaViewSet(ServiceErrorMixin, BaseModelViewSet):
+class NotaCreditoVentaViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     serializer_class = CargaNotaCreditoSerializer
     queryset = CargaNotaCredito.objects.all()
     permission_classes = [IsOperadorOrAdminOrReadOnly]
     parser_classes = [MultiPartParser, FormParser, JSONParser]
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         return CargaNotaCredito.objects.order_by("-created_at")

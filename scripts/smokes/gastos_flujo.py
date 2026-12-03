@@ -174,7 +174,12 @@ def run(ctx):
     chk("resolucion VISOR POST 403", r.status_code == 403, r.status_code)
     r = api("post", RES, ctx.admin, json={**res_payload, "rango_hasta": 1})
     chk("resolucion rango_hasta <= rango_desde 400", r.status_code in (400, 422), r.text[:150])
-    r = api("post", RES, ctx.admin, json={**res_payload, "fecha_fin": str(dt.date.today() - dt.timedelta(days=90))})
+    r = api(
+        "post",
+        RES,
+        ctx.admin,
+        json={**res_payload, "fecha_fin": str(dt.date.today() - dt.timedelta(days=90))},
+    )
     chk("resolucion fecha_fin anterior a la emision 400", r.status_code in (400, 422), r.text[:150])
     r = api("post", RES, ctx.admin, json=res_payload)
     if not chk("resolucion POST 201", r.status_code == 201, r.text[:300]):
@@ -392,12 +397,14 @@ def run(ctx):
     # Resolucion con documentos: numeracion inmutable, no se elimina
     r = api("patch", url_r1, ctx.admin, json={"prefijo": "ZZ"})
     chk("con documentos no se cambia el prefijo", 400 <= r.status_code < 500, r.text[:150])
-    r = api("delete", url_r1, ctx.admin)
+    r = api("get", url_r1 + "vista-previa-eliminacion/", ctx.admin)
     chk(
-        "resolucion con documentos no se elimina",
-        400 <= r.status_code < 500,
+        "resolucion con documentos: la vista previa avisa y no borra",
+        r.status_code == 200 and _m("gastos.ResolucionDIAN").filter(uuid=r1["uuid"]).exists(),
         f"{r.status_code} {r.text[:150]}",
     )
+    r = api("delete", url_r1, ctx.visor)
+    chk("eliminar resolucion VISOR 403", r.status_code == 403, r.status_code)
 
     # =====================================================================
     # 4. Lectura, filtros y pantallas
@@ -735,10 +742,10 @@ def run(ctx):
     chk("anular VISOR 403", r.status_code == 403, r.status_code)
     r = api("post", url_g1 + "anular/", ctx.admin, json={})
     chk("anular sin motivo 400", r.status_code == 400, r.status_code)
-    r = api("delete", url_g1, ctx.admin)
+    r = api("get", url_g1 + "vista-previa-eliminacion/", ctx.admin)
     chk(
-        "eliminar un gasto activo rechazado",
-        r.status_code == 400,
+        "gasto activo y contabilizado: la vista previa lista lo que se borra y no borra",
+        r.status_code == 200 and _m("gastos.DocumentoSoporte").filter(id=g1["id"]).exists(),
         f"{r.status_code} {r.text[:150]}",
     )
 
@@ -801,20 +808,46 @@ def run(ctx):
         r.status_code in (200, 400, 409),
         f"{r.status_code} {r.text[:200]}",
     )
-    if r.status_code == 200:
-        r = api("delete", url_g1, ctx.admin)
-        chk(
-            "eliminar un gasto anulado que ya tiene asiento se rechaza",
-            400 <= r.status_code < 500,
-            f"{r.status_code} {r.text[:150]}",
-        )
-        chk(
-            "el asiento no queda huerfano",
-            _m("contabilidad.AsientoContable")
-            .filter(documento_origen_app="gastos", documento_origen_id=g1["id"])
-            .exists()
-            == _m("gastos.DocumentoSoporte").filter(id=g1["id"]).exists(),
-        )
+    r = api("delete", url_g1, ctx.admin)
+    chk(
+        "eliminar un gasto contabilizado -> 200 (cascada)",
+        r.status_code == 200,
+        f"{r.status_code} {r.text[:150]}",
+    )
+    chk(
+        "el gasto y su asiento se borran juntos (sin asiento huerfano)",
+        not _m("gastos.DocumentoSoporte").filter(id=g1["id"]).exists()
+        and not _m("contabilidad.AsientoContable")
+        .filter(documento_origen_app="gastos", documento_origen_id=g1["id"])
+        .exists(),
+    )
+
+    # Resolucion de usar y tirar: borrarla conserva el gasto con su numero
+    r = api(
+        "post",
+        RES,
+        ctx.admin,
+        json={**res_payload, "numero_resolucion": f"{TAG}-DEL", "prefijo": "GD", "vigente": False},
+    )
+    if chk("resolucion de prueba 201", r.status_code == 201, r.text[:200]):
+        rd = r.json()
+        r = api("post", GAS, ctx.admin, json=gasto(p1, rd, 70))
+        if chk("gasto de la resolucion de prueba 201", r.status_code == 201, r.text[:200]):
+            gd = r.json()
+            numero = _json(api("get", f"{GAS}{gd['uuid']}/", ctx.admin)).get("numero_documento")
+            r = api("delete", f"{RES}{rd['uuid']}/", ctx.admin)
+            chk(
+                "DELETE resolucion con gastos -> 200",
+                r.status_code == 200,
+                f"{r.status_code} {r.text[:150]}",
+            )
+            conservado = _json(api("get", f"{GAS}{gd['uuid']}/", ctx.admin))
+            chk(
+                "el gasto se conserva con su numero, sin la resolucion",
+                conservado.get("numero_documento") == numero
+                and conservado.get("resolucion_dian") is None,
+                (numero, conservado.get("numero_documento"), conservado.get("resolucion_dian")),
+            )
 
     # =====================================================================
     # 10. Importacion masiva CSV

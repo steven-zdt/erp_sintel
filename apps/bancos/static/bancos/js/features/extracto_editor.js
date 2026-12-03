@@ -279,6 +279,26 @@
 
     if (!form || !concUuid) return;
 
+    // Eliminar el movimiento elegido, con lo que tenga aplicado y sus asientos.
+    container.querySelector('#btn-eliminar-movimiento')?.addEventListener('click', async () => {
+      const uuid = concUuid.value;
+      if (!uuid) return;
+      const url = `/api/v1/bancos/transacciones/${uuid}/`;
+      if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'el movimiento'))) return;
+      const fila = container.querySelector(`.tx-row[data-uuid="${uuid}"]`);
+      if (fila) {
+        fila.remove();
+        rows.splice(rows.indexOf(fila), 1);
+        const total = container.querySelector('#kpi-total');
+        if (total) total.textContent = String(Math.max(0, (parseInt(total.textContent, 10) || 0) - 1));
+        _recalcularKpiConciliacion(container);
+      }
+      concUuid.value = '';
+      form.classList.remove('visible');
+      if (placeholder) placeholder.style.display = '';
+      w.Sintel.Bancos.ExtractoList?.refresh();
+    });
+
     // ── Click en fila → flujo cíclico 3 pasos ──────────────────────
     rows.forEach(row => {
       row.addEventListener('click', () => {
@@ -798,7 +818,7 @@
         </div>
         <div class="d-flex align-items-center gap-2 flex-shrink-0">
           <span class="fw-bold">$${_fmt(a.monto_aplicado)}</span>
-          <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-eliminar-aplicacion solo-escritura" data-uuid="${a.uuid}" title="Quitar">
+          <button type="button" class="btn btn-sm btn-link text-danger p-0 btn-eliminar-aplicacion solo-admin" data-uuid="${a.uuid}" title="Quitar (deshace el abono)" aria-label="Quitar aplicación">
             <i class="bi bi-x-circle"></i>
           </button>
         </div>
@@ -808,13 +828,10 @@
       btn.addEventListener('click', async () => {
         const aplicacionUuid = btn.dataset.uuid;
         const txUuid = container.querySelector('#conc-uuid')?.value;
-        btn.disabled = true;
-        const res = await w.Sintel.Bancos.API.aplicaciones.eliminar(aplicacionUuid);
-        if (res?.ok && txUuid) {
-          await _cargarAplicaciones(container, txUuid);
-        } else {
-          btn.disabled = false;
-        }
+        const url = `/api/v1/bancos/aplicaciones/${aplicacionUuid}/`;
+        if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'la aplicación'))) return;
+        if (txUuid) await _cargarAplicaciones(container, txUuid);
+        w.Sintel.Bancos.ExtractoList?.refresh();
       });
     });
   }

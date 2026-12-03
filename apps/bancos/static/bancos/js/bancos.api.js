@@ -45,7 +45,7 @@
     return typeof detalle === 'string' ? detalle : '';
   };
 
-  // Borrar o reprocesar un extracto ya trabajado: la API pide forzar=true y explica que se deshace.
+  // Reprocesar un extracto ya trabajado: la API pide forzar=true y explica que se deshace.
   w.Sintel.Bancos.requiereForzar = function (res) {
     return res?.status === 422 && /forzar=true/i.test(w.Sintel.Bancos.mensajeError(res));
   };
@@ -76,11 +76,6 @@
         console.log(`[${MOD}] cuentas.update(${uuid})`, payload);
         if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
         return callHttp('PUT', `${API_BASE}/cuentas/${uuid}/`, payload);
-      },
-      delete: async (uuid) => {
-        console.log(`[${MOD}] cuentas.delete(${uuid})`);
-        if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
-        return callHttp('DELETE', `${API_BASE}/cuentas/${uuid}/`);
       },
       desactivar: async (uuid) => {
         console.log(`[${MOD}] cuentas.desactivar(${uuid})`);
@@ -117,11 +112,6 @@
           return { ok: false, status: 400, data: { detail: 'Se requiere un objeto FormData' } };
         }
         return callHttp('POST', `${API_BASE}/extractos/analizar/`, formData);
-      },
-      delete: async (uuid, forzar = false) => {
-        console.log(`[${MOD}] extractos.delete(${uuid}, forzar=${forzar})`);
-        if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
-        return callHttp('DELETE', `${API_BASE}/extractos/${uuid}/${forzar ? '?forzar=true' : ''}`);
       },
       procesar: async (uuid, forzar = false) => {
         console.log(`[${MOD}] extractos.procesar(${uuid}, forzar=${forzar})`);
@@ -172,11 +162,6 @@
         console.log(`[${MOD}] aplicaciones.editar(${uuid})`, payload);
         if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
         return callHttp('PATCH', `${API_BASE}/aplicaciones/${uuid}/`, payload);
-      },
-      eliminar: async (uuid) => {
-        console.log(`[${MOD}] aplicaciones.eliminar(${uuid})`);
-        if (!uuid) return { ok: false, status: 400, data: { detail: 'UUID requerido' } };
-        return callHttp('DELETE', `${API_BASE}/aplicaciones/${uuid}/`);
       },
     },
   };

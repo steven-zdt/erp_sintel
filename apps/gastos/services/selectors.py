@@ -70,6 +70,7 @@ DOCUMENTO_DETAIL_FIELDS = (
     "anulado",
     "numero_documento_proveedor",
     "resolucion_dian_id",
+    "prefijo_conservado",
     "proveedor_id",
     "movimiento_inventario_uuid",
     "proyecto_uuid",  # GASTOS_PROYECTOS_01

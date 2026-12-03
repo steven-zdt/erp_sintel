@@ -146,6 +146,7 @@ def evidencia_xml(ubl_xml: str | bytes | None) -> dict[str, Any] | None:
 
     base_iva = Decimal("0")
     valor_gravado = Decimal("0")
+    valor_total = Decimal("0")
     reducida = False
     lineas = xpath(
         raiz,
@@ -153,6 +154,7 @@ def evidencia_xml(ubl_xml: str | bytes | None) -> dict[str, Any] | None:
     )
     for linea in lineas:
         valor_linea = _dec(text(first(linea, "./*[local-name()='LineExtensionAmount']")))
+        valor_total += valor_linea or Decimal("0")
         # Cargos de la linea (ChargeIndicator=true) van dentro del valor de la linea pero no son base
         # del IVA (p. ej. compras de supermercado: 23.465,58 - cargo 3.916 = base 19.549,58): no son AIU.
         if valor_linea:
@@ -180,6 +182,9 @@ def evidencia_xml(ubl_xml: str | bytes | None) -> dict[str, Any] | None:
         "base_gravable_reducida": reducida,
         "base_gravable_iva": base_iva.quantize(Decimal("0.01")) if valor_gravado else None,
         "valor_lineas_gravadas": valor_gravado.quantize(Decimal("0.01")) if valor_gravado else None,
+        # Valor de TODAS las lineas (con y sin IVA): en un AIU con Administracion e Imprevistos sin IVA, la utilidad
+        # puede ser la unica linea gravada y la base solo se ve reducida frente al contrato completo.
+        "valor_lineas_total": valor_total.quantize(Decimal("0.01")) if valor_total else None,
     }
 
 
@@ -205,6 +210,15 @@ def detectar_modalidad_iva(factura, ubl_xml: str | None = None) -> dict[str, Any
     if evidencia is not None:
         nota, reducida = evidencia["nota_aiu"], evidencia["base_gravable_reducida"]
         base = evidencia["base_gravable_iva"]
+        total_lineas = evidencia.get("valor_lineas_total")
+        if (
+            nota
+            and not reducida
+            and base is not None
+            and total_lineas
+            and base < total_lineas * UMBRAL_AIU
+        ):
+            reducida = True  # con la nota AIU, la base frente al contrato completo tambien prueba la utilidad
         if nota and reducida:
             return {
                 **resultado,

@@ -79,18 +79,9 @@ class ProductoCrudWorkspaceTests(SintelTestCase):
         items = resp.json().get("results", resp.json())
         self.assertEqual(len(items), initial_count + 1)
 
-        # 6. DELETE negativo: producto activo no se puede eliminar (regla real de negocio)
+        # 6. DELETE: se elimina aunque este activo (decision del usuario 2026-11-30)
         resp = self.api_client.delete(f"/api/v1/inventario/productos/{producto_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
-
-        # 7. Inactivar, luego DELETE positivo
-        resp = self.api_client.patch(
-            f"/api/v1/inventario/productos/{producto_uuid}/", data={"activo": False}, format="json"
-        )
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
-
-        resp = self.api_client.delete(f"/api/v1/inventario/productos/{producto_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
         self.assertFalse(Producto.objects.filter(uuid=producto_uuid).exists())
 
     def test_producto_create_campos_requeridos_vacios(self):

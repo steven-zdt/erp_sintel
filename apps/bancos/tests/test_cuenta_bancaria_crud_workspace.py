@@ -75,40 +75,23 @@ class CuentaBancariaCrudWorkspaceTests(SintelTestCase):
         items = resp.json().get("results", resp.json())
         self.assertEqual(len(items), initial_count + 1)
 
-        # 6. DELETE positivo (sin extractos asociados)
-        # B-4: eliminar_cuenta() ahora exige desactivar primero (mismo
-        # estandar que Proveedor/Cliente: bloqueo si activo, fisico si
-        # inactivo) -- una cuenta activa ya no se puede borrar directamente.
-        resp = self.api_client.post(f"/api/v1/bancos/cuentas/{cuenta_uuid}/desactivar/")
-        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
-        self.assertFalse(resp.json()["activo"])
-
+        # 6. DELETE: en cascada y en cualquier estado (2026-11-30)
         resp = self.api_client.delete(f"/api/v1/bancos/cuentas/{cuenta_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertFalse(CuentaBancaria.objects.filter(uuid=cuenta_uuid).exists())
 
-    def test_cuenta_bancaria_delete_con_extractos_asociados_es_rechazada(self):
+    def test_eliminar_la_cuenta_borra_sus_extractos(self):
         resp = self.api_client.post(
             "/api/v1/bancos/cuentas/", data=self._payload_valido(), format="json"
         )
         cuenta_uuid = resp.json()["uuid"]
         cuenta = CuentaBancaria.objects.get(uuid=cuenta_uuid)
-        ExtractoBancario.objects.create(cuenta=cuenta, mes=1, anio=2026)
-
-        # B-4: desactivar primero para aislar especificamente la guarda de
-        # extractos (sin esto, el rechazo real seria "cuenta activa", no
-        # "tiene extractos asociados" -- falso positivo de cobertura).
-        resp = self.api_client.post(f"/api/v1/bancos/cuentas/{cuenta_uuid}/desactivar/")
-        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        extracto = ExtractoBancario.objects.create(cuenta=cuenta, mes=1, anio=2026)
 
         resp = self.api_client.delete(f"/api/v1/bancos/cuentas/{cuenta_uuid}/")
-        self.assertIn(
-            resp.status_code,
-            (status.HTTP_400_BAD_REQUEST, status.HTTP_422_UNPROCESSABLE_ENTITY),
-            resp.content,
-        )
-        self.assertIn(b"extractos asociados", resp.content)
-        self.assertTrue(CuentaBancaria.objects.filter(uuid=cuenta_uuid).exists())
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(CuentaBancaria.objects.filter(uuid=cuenta_uuid).exists())
+        self.assertFalse(ExtractoBancario.objects.filter(pk=extracto.pk).exists())
 
     def test_cuenta_bancaria_create_campos_requeridos_vacios(self):
         # CuentaBancariaViewSet.create() enruta ValidationError via
@@ -136,21 +119,9 @@ class CuentaBancariaCrudWorkspaceTests(SintelTestCase):
         cuenta_db = CuentaBancaria.objects.get(uuid=cuenta_uuid)
         self.assertFalse(cuenta_db.activo)
 
-        # Activa -> eliminar directo esta bloqueado (ya cubierto en otro test);
-        # reactivar debe revertir el estado.
+        # Reactivar debe revertir el estado.
         resp = self.api_client.post(f"/api/v1/bancos/cuentas/{cuenta_uuid}/activar/")
         self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertTrue(resp.json()["activo"])
         cuenta_db.refresh_from_db()
         self.assertTrue(cuenta_db.activo)
-
-    def test_b4_eliminar_cuenta_activa_es_rechazada(self):
-        resp = self.api_client.post(
-            "/api/v1/bancos/cuentas/", data=self._payload_valido(), format="json"
-        )
-        cuenta_uuid = resp.json()["uuid"]
-
-        resp = self.api_client.delete(f"/api/v1/bancos/cuentas/{cuenta_uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_422_UNPROCESSABLE_ENTITY, resp.content)
-        self.assertIn(b"activa", resp.content)
-        self.assertTrue(CuentaBancaria.objects.filter(uuid=cuenta_uuid).exists())

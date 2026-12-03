@@ -1366,7 +1366,7 @@ def run(ctx):
             r.text[:150],
         )
         chk("plantilla DELETE VISOR 403", api("delete", url_pl, ctx.visor).status_code == 403)
-        chk("plantilla DELETE ADMIN 204", api("delete", url_pl, ctx.admin).status_code == 204)
+        chk("plantilla DELETE ADMIN 200", api("delete", url_pl, ctx.admin).status_code == 200)
         chk("plantilla borrada: GET 404", api("get", url_pl, ctx.admin).status_code == 404)
     r = api("get", PLA + "esquema/", ctx.admin)
     chk("esquema de reglas 200", r.status_code == 200 and "esquema" in r.json(), r.status_code)

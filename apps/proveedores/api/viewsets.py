@@ -12,6 +12,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole, IsOperadorOrAdmin
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -68,7 +69,9 @@ def _cuerpo_error(exc) -> dict:
     return {"error": str(exc)}
 
 
-class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelViewSet):
+class ProveedorViewSet(
+    EliminacionEnCascadaMixin, ProveedorImportMixin, ProveedorServiceMixin, BaseModelViewSet
+):
     """ViewSet para Proveedores v3.5 - Refactorizado a Service Layer."""
 
     lookup_field = "uuid"
@@ -311,15 +314,6 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
             )
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def destroy(self, request, *args, **kwargs):
-        """Eliminación delegando lógica de protección al Business Service."""
-        proveedor = self.get_object()
-        try:
-            self.proveedor_service.eliminar_proveedor(proveedor)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as e:
-            return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
     @action(
         detail=False,
         methods=["get"],
@@ -439,7 +433,7 @@ class ProveedorViewSet(ProveedorImportMixin, ProveedorServiceMixin, BaseModelVie
 # ==============================================================================
 
 
-class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
+class CuentasPagarViewSet(EliminacionEnCascadaMixin, CuentasPagarServiceMixin, BaseModelViewSet):
     """
     ViewSet para el sub-modulo de Cuentas por Pagar (Control de Deudas a Proveedores).
 
@@ -1044,20 +1038,6 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
             return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
         return Response(resultado)
 
-    def destroy(self, request, *args, **kwargs):
-        """
-        Elimina una Cuenta por Pagar (solo registros SIN Factura asociada y
-        sin pagos -- ver CuentasPagarBusinessService.eliminar_cuenta_pagar).
-        """
-        uuid_val = self.kwargs.get("uuid")
-        try:
-            self.cuentas_pagar_service.eliminar_cuenta_pagar(
-                cuenta_pagar_uuid=uuid_val,
-            )
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as exc:
-            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
-
     @action(
         detail=False,
         methods=["get"],
@@ -1150,7 +1130,7 @@ class CuentasPagarViewSet(CuentasPagarServiceMixin, BaseModelViewSet):
 # ==============================================================================
 
 
-class RepresentanteViewSet(RepresentanteServiceMixin, BaseModelViewSet):
+class RepresentanteViewSet(EliminacionEnCascadaMixin, RepresentanteServiceMixin, BaseModelViewSet):
     """
     ViewSet para Representantes de Proveedores (v3.17.0).
     Router plano: GET /api/v1/proveedores/representantes/?proveedor_uuid=<uuid>
@@ -1280,15 +1260,4 @@ class RepresentanteViewSet(RepresentanteServiceMixin, BaseModelViewSet):
             return Response(output_serializer.data, status=status.HTTP_200_OK)
         except Exception as exc:
             logger.exception(f"Error actualizando representante: {exc}")
-            return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)
-
-    def destroy(self, request, *args, **kwargs):
-        """Elimina un representante (con guard representante principal)."""
-        representante_uuid = self.kwargs.get("uuid")
-
-        try:
-            self.representante_service.eliminar_representante(representante_uuid=representante_uuid)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as exc:
-            logger.exception(f"Error eliminando representante: {exc}")
             return Response(_cuerpo_error(exc), status=status.HTTP_400_BAD_REQUEST)

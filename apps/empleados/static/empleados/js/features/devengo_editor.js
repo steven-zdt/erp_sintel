@@ -73,11 +73,13 @@
     // openParaEmpleado() -- el formulario llega pre-llenado desde el server
     // (render_offcanvas_editar), este flujo solo bloquea el selector y
     // puebla el panel de info del empleado con la misma logica ya probada.
-    async function openEditar(devengoUuid, empleadoUuid, empleadoNombre) {
+    // periodoUuid (opcional): si se edita desde el detalle de un periodo, al guardar se
+    // reabre ese panel con sus tablas refrescadas (ver htmx:afterRequest mas abajo).
+    async function openEditar(devengoUuid, empleadoUuid, empleadoNombre, periodoUuid) {
         if (!devengoUuid) return;
         _precargarEmpleado = true;
         _empleadoPreseleccionado = { uuid: empleadoUuid, nombre: empleadoNombre || 'Empleado' };
-        _periodoContexto = null;
+        _periodoContexto = periodoUuid || null;
 
         const url = `${API_URL}devengos/${devengoUuid}/render-offcanvas/editar/`;
         console.log(`${MOD} Abriendo formulario de edicion: devengo=${devengoUuid}`);

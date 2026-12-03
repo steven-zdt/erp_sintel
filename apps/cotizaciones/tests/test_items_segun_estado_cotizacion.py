@@ -1,4 +1,4 @@
-﻿"""
+"""
 Q-01 (plan_accion_logicanegocio.md): los items de una cotizacion siguen la regla de su cabecera:
 solo se crean, editan y borran con la cotizacion en BORRADOR y sin aprobacion pendiente.
 """
@@ -99,4 +99,3 @@ class TestItemsDeCotizacion:
             == 403
         )
         assert api_visor.delete(f"{ITEMS}{item.uuid}/").status_code == 403
-

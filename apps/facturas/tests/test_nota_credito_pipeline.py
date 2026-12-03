@@ -297,7 +297,7 @@ class NotaCreditoPipelineSmokeTests(SintelTestCase):
         nc_uuid = payload.get("uuid")
 
         response = self.api_client.delete(f"/api/v1/facturas/notas-credito/{nc_uuid}/")
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(NotaCredito.objects.filter(uuid=nc_uuid).exists())
 
     @override_settings(FEATURE_XML_PIPELINE=True)
@@ -375,7 +375,7 @@ class NotaCreditoAnulaFacturaTests(NotaCreditoPipelineSmokeTests):
         self.assertEqual(self.factura.estado, "ANULADA")
 
         response = self.api_client.delete(f"/api/v1/facturas/notas-credito/{payload['uuid']}/")
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.factura.refresh_from_db()
         self.assertEqual(self.factura.estado, "ACEPTADA")
 
@@ -427,7 +427,7 @@ class NotaCreditoAnulaFacturaTests(NotaCreditoPipelineSmokeTests):
         self.assertEqual(venta.estado, "ANULADA")
 
         response = self.api_client.delete(f"/api/v1/facturas/notas-credito/{payload['uuid']}/")
-        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         venta.refresh_from_db()
         self.assertEqual(venta.estado, "FACTURADA_DIAN")
 

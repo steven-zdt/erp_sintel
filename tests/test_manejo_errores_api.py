@@ -1,4 +1,4 @@
-﻿"""
+"""
 T-01 / P-01 / B-01 (plan_accion_logicanegocio.md): errores de datos y de integridad son 4xx, los
 ValueError de los servicios son errores de entrada y un 500 no filtra el texto interno.
 """
@@ -113,4 +113,3 @@ class TestExtractoSinPatch:
 
         assert api_admin.patch(url, {"mes": 1}, format="json").status_code == 405
         assert api_admin.put(url, {"mes": 1}, format="json").status_code == 405
-

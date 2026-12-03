@@ -540,18 +540,12 @@
   }
 
   /**
-   * Acción de eliminación
+   * Eliminación en cascada: muestra lo que se borra y pide confirmación.
    */
   async function eliminar(id) {
-    if (!(await w.UIManager?.confirm('¿Seguro que desea eliminar este proveedor?'))) return;
+    const url = `/api/v1/proveedores/${id}/`;
+    if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'el proveedor'))) return;
 
-    const api = w.Sintel.Proveedores.API;
-    if (!api) return;
-
-    const res = await api.delete(id);
-    if (!res.ok) return w.UIManager?.handleError(res, MOD);
-
-    w.SintelFeedback?.success('Proveedor eliminado');
     w.Sintel.Proveedores.Main?.refresh();
     d.body.dispatchEvent(new Event('proveedor-updated'));
   }

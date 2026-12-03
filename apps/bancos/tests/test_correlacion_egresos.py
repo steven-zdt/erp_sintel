@@ -264,21 +264,17 @@ class TestRevisionYAplicacion:
         with pytest.raises(ValidationError):
             S.revertir(p, perfil, "ya aplicada")
 
-    def test_reversar_la_aplicacion_deja_reverso_enlazado_y_libera_la_factura(
-        self, extracto, perfil
-    ):
-        from apps.bancos.services.crud_service import MovimientoBancarioAplicacionCRUDService
+    def test_eliminar_la_aplicacion_borra_el_pago_y_libera_la_factura(self, extracto, perfil):
+        from apps.core.eliminacion import eliminar_en_cascada
 
         f, tx, p = self._lista(extracto, perfil)
         S.confirmar(p, perfil)
         S.aplicar(p, perfil)
         ap = MovimientoBancarioAplicacion.objects.get(transaccion=tx)
-        MovimientoBancarioAplicacionCRUDService.eliminar_aplicacion(ap)
+        eliminar_en_cascada(ap)
         f.refresh_from_db()
         assert f.saldo == Decimal("200000.00")
-        original = PagoProveedor.objects.get(monto__gt=0, origen="BANCOS")
-        reverso = PagoProveedor.objects.get(monto__lt=0)
-        assert original.estado == "REVERSADO" and reverso.reversa_de_id == original.pk
+        assert not PagoProveedor.objects.exists()
 
 
 class TestGuardEgreso:

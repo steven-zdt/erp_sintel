@@ -115,13 +115,18 @@ class TestKardex:
             400,
             422,
         )
-        assert api_admin.delete(f"{MOV}{ent}/").status_code in (400, 422)
         assert api_admin.patch(
             f"{MOV}{ent}/", {"tipo": "SALIDA_VENTA"}, format="json"
         ).status_code in (400, 422)
         producto.refresh_from_db()
         assert producto.stock_actual == Decimal("0")
         assert MovimientoInventario.objects.get(uuid=ent).cantidad == Decimal("10")
+        # Borrar la entrada si se permite (decision del usuario 2026-11-30): avisa del stock negativo.
+        resp = api_admin.delete(f"{MOV}{ent}/")
+        assert resp.status_code == 200, resp.content
+        assert any("negativa" in a for a in resp.json()["avisos"])
+        producto.refresh_from_db()
+        assert producto.stock_actual == Decimal("-10")
 
     def test_activo_dado_de_baja_no_admite_movimientos(self, api_admin):
         activo = ActivoFijo.objects.create(codigo="REG-A2", nombre="a", estado="BAJA")

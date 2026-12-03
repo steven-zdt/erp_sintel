@@ -99,7 +99,11 @@ def parsear_archivo(content: bytes, filename: str) -> list[dict[str, Any]]:
     """
     formato = detectar_formato(filename)
 
-    df = normalize_csv_to_dataframe(content) if formato == "csv" else normalize_excel_to_dataframe(content)
+    df = (
+        normalize_csv_to_dataframe(content)
+        if formato == "csv"
+        else normalize_excel_to_dataframe(content)
+    )
 
     if df is None:
         raise EmpleadoImportParsingError("pandas/openpyxl no estan instalados en este entorno.")

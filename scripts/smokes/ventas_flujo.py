@@ -564,16 +564,22 @@ def run(ctx):
         _m("ventas.Venta").get(uuid=va["uuid"]).estado == "ANULADA",
     )
 
-    # DELETE de BORRADOR = anular (204) y sigue consultable
+    # DELETE = eliminar (solo ADMIN), con vista previa que no borra
     r = api("post", VEN, ctx.admin, json=base)
     vb = r.json()
     r = api("delete", f"{VEN}{vb['uuid']}/", ctx.visor)
     chk("venta DELETE VISOR 403", r.status_code == 403, r.status_code)
-    r = api("delete", f"{VEN}{vb['uuid']}/", ctx.admin)
-    chk("DELETE de BORRADOR anula (204)", r.status_code == 204, r.status_code)
+    r = api("get", f"{VEN}{vb['uuid']}/vista-previa-eliminacion/", ctx.admin)
     chk(
-        "la venta eliminada queda ANULADA y consultable",
-        _json(api("get", f"{VEN}{vb['uuid']}/", ctx.admin)).get("estado") == "ANULADA",
+        "vista previa de la venta 200 y no borra",
+        r.status_code == 200 and _m("ventas.Venta").filter(uuid=vb["uuid"]).exists(),
+        f"{r.status_code} {r.text[:150]}",
+    )
+    r = api("delete", f"{VEN}{vb['uuid']}/", ctx.admin)
+    chk("DELETE de la venta 200", r.status_code == 200, f"{r.status_code} {r.text[:150]}")
+    chk(
+        "la venta eliminada ya no existe",
+        api("get", f"{VEN}{vb['uuid']}/", ctx.admin).status_code == 404,
     )
 
     # =====================================================================
@@ -657,8 +663,12 @@ def run(ctx):
     chk("una venta facturada no se edita", r.status_code == 400, r.status_code)
     r = api("post", url_v1 + "anular/", ctx.admin)
     chk("una venta facturada no se anula (nota credito)", r.status_code == 400, r.status_code)
-    r = api("delete", url_v1, ctx.admin)
-    chk("DELETE de una venta facturada rechazado", r.status_code == 400, r.status_code)
+    r = api("get", url_v1 + "vista-previa-eliminacion/", ctx.admin)
+    chk(
+        "una venta facturada se puede eliminar (vista previa 200)",
+        r.status_code == 200,
+        f"{r.status_code} {r.text[:150]}",
+    )
     r = api("post", url_v1 + "procesar-facturar/", ctx.admin, json={})
     chk(
         "procesar-facturar de una ya facturada es idempotente (200)",
@@ -788,21 +798,15 @@ def run(ctx):
         r.text[:150],
     )
     if v_sync:
-        r = api("delete", f"{VEN}{v_sync.uuid}/eliminar-sincronizada/", ctx.visor)
-        chk("eliminar-sincronizada VISOR 403", r.status_code == 403, r.status_code)
-        r = api("delete", f"{VEN}{v_sync.uuid}/eliminar-sincronizada/", ctx.admin)
-        chk("eliminar-sincronizada 200", r.status_code == 200, r.text[:150])
+        r = api("delete", f"{VEN}{v_sync.uuid}/", ctx.visor)
+        chk("eliminar venta sincronizada VISOR 403", r.status_code == 403, r.status_code)
+        r = api("delete", f"{VEN}{v_sync.uuid}/", ctx.admin)
+        chk("eliminar venta sincronizada 200", r.status_code == 200, r.text[:150])
         chk(
             "la factura origen no se toca y vuelve a pendiente",
             _m("facturas.Factura").filter(pk=fs1.pk).exists()
             and not _m("ventas.Venta").filter(factura_asociada=fs1).exists(),
         )
-    r = api("delete", f"{VEN}{v2['uuid']}/eliminar-sincronizada/", ctx.admin)
-    chk(
-        "eliminar-sincronizada de una venta sin factura rechazado",
-        r.status_code == 400,
-        r.status_code,
-    )
 
     # =====================================================================
     # 8. Reportes (Reporting Hub): las ventas anuladas no suman
@@ -908,8 +912,8 @@ def run(ctx):
         api("post", f"{PLT}{plt}/activar/", ctx.visor).status_code == 403,
     )
     chk(
-        "eliminar borrador de plantilla -> 204",
-        api("delete", f"{PLT}{dup}/", ctx.admin).status_code == 204,
+        "eliminar borrador de plantilla -> 200",
+        api("delete", f"{PLT}{dup}/", ctx.admin).status_code == 200,
     )
     r = api("post", VEN, ctx.admin, json={**base, "items": [item("Gob", "1", "1000", "0")]})
     chk(

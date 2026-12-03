@@ -31,45 +31,20 @@
   }
 
   /**
-   * Elimina una Cuenta por Pagar (solo aplica a obligaciones manuales sin
-   * Factura asociada y sin pagos registrados -- backend rechaza el resto,
-   * ver CuentasPagarBusinessService.eliminar_cuenta_pagar).
+   * Elimina una Cuenta por Pagar con sus pagos y asientos, mostrando antes lo que se borra.
    */
   async function eliminarCuentaPagar(uuid) {
     if (!uuid) return;
-    if (!(await w.UIManager?.confirm('¿Eliminar esta obligación de Cuentas por Pagar? Esta acción no se puede deshacer.'))) return;
+    if (!(await w.Sintel.Core.Eliminacion.confirmar(`${API_URL}${uuid}/`, 'la obligación'))) return;
+    w.Sintel.Proveedores.CuentasPagarList?.refresh?.();
+  }
 
-    try {
-      const response = await fetch(`${API_URL}${uuid}/`, {
-        method: 'DELETE',
-        headers: {
-          'X-CSRFToken': w.Sintel?.CSRFToken || d.querySelector('[name=csrfmiddlewaretoken]')?.value || ''
-        }
-      });
-
-      if (response.status === 204) {
-        if (w.UIManager?.notifySuccess) {
-          w.UIManager.notifySuccess('Cuenta por pagar eliminada correctamente.');
-        }
-        if (w.Sintel.Proveedores.CuentasPagarList?.refresh) {
-          w.Sintel.Proveedores.CuentasPagarList.refresh();
-        }
-        return;
-      }
-
-      const data = await response.json().catch(() => ({}));
-      const mensaje = data.error || 'No se pudo eliminar la cuenta por pagar.';
-      if (w.UIManager?.notifyError) {
-        w.UIManager.notifyError(mensaje);
-      } else {
-        alert(mensaje);
-      }
-    } catch (err) {
-      console.error(`${MOD} Error de red:`, err);
-      if (w.UIManager?.notifyError) {
-        w.UIManager.notifyError('Error de conexion de red.');
-      }
-    }
+  /** Elimina un pago: la obligación y la factura recuperan el saldo. */
+  async function eliminarPago(pagoUuid) {
+    const url = `/api/v1/proveedores/pagos/${pagoUuid}/`;
+    if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'el pago'))) return;
+    w.Sintel.Proveedores.CuentasPagarList?.refresh?.();
+    cargarHistorialPagos();
   }
 
   /**
@@ -239,6 +214,18 @@
           b.dataset.pagoUuid = p.uuid;
           b.textContent = 'Reversar';
           fila.appendChild(b);
+        }
+        if (esAdmin) {
+          const borrar = d.createElement('button');
+          borrar.type = 'button';
+          borrar.className = 'btn btn-sm btn-outline-danger btn-eliminar-pago-cxp flex-shrink-0';
+          borrar.dataset.pagoUuid = p.uuid;
+          borrar.title = 'Eliminar el pago';
+          borrar.setAttribute('aria-label', 'Eliminar el pago');
+          const icono = d.createElement('i');
+          icono.className = 'bi bi-trash';
+          borrar.appendChild(icono);
+          fila.appendChild(borrar);
         }
         cont.appendChild(fila);
       });
@@ -455,6 +442,12 @@
       if (btnReversar && btnReversar.dataset.pagoUuid) {
         e.preventDefault();
         reversarPago(btnReversar.dataset.pagoUuid);
+      }
+
+      const btnBorrarPago = e.target.closest('.btn-eliminar-pago-cxp');
+      if (btnBorrarPago) {
+        e.preventDefault();
+        eliminarPago(btnBorrarPago.dataset.pagoUuid);
       }
     });
 

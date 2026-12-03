@@ -1416,43 +1416,6 @@ class VentaBusinessService:
                 documento_origen_id=item.id,
             )
 
-    @staticmethod
-    def _revertir_salida_inventario(venta: Venta) -> int:
-        """
-        Devuelve al stock lo que la venta saco al vincularse a su factura (V-10): por cada ItemVenta con una
-        SALIDA_VENTA registrada, una ENTRADA_DEVOLUCION de la misma cantidad, al mismo costo y en la misma sede, para
-        que Kardex y Contabilidad (Pull) queden cuadrados. Idempotente por ('ventas', 'ItemVenta', item.id,
-        ENTRADA_DEVOLUCION). Sin salida registrada no hay nada que devolver. Retorna cuantos items se devolvieron.
-        Auditoria ventas #1 (2026-10-24): borrar la venta dejaba el stock descontado.
-        """
-        from apps.inventario.models import MovimientoInventario as Mov
-        from apps.inventario.services.business_service import KardexService
-
-        devueltos = 0
-        for item in venta.items.filter(producto__isnull=False).only("id", "producto_id"):
-            salida = Mov.objects.filter(
-                documento_origen_app="ventas",
-                documento_origen_modelo="ItemVenta",
-                documento_origen_id=item.id,
-                tipo=Mov.TipoMovimiento.SALIDA_VENTA,
-            ).first()
-            if salida is None:
-                continue
-            KardexService.registrar_movimiento(
-                producto_id=item.producto_id,
-                tipo=Mov.TipoMovimiento.ENTRADA_DEVOLUCION,
-                cantidad=salida.cantidad,
-                costo_unitario=salida.costo_unitario,
-                origen_referencia=f"Reversa venta {venta.uuid}",
-                observaciones="Venta sincronizada eliminada: se devuelve el stock de su salida.",
-                sede_id=salida.sede_id,
-                documento_origen_app="ventas",
-                documento_origen_modelo="ItemVenta",
-                documento_origen_id=item.id,
-            )
-            devueltos += 1
-        return devueltos
-
     # ------------------------------------------------------------------
     # Anular
     # ------------------------------------------------------------------
@@ -1502,46 +1465,6 @@ class VentaBusinessService:
         except Exception as exc:
             logger.error("[VentaBS] anular_venta error: %s", exc, exc_info=True)
             return False, {"detail": "Error al anular la venta."}, 500
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_venta_sincronizada(venta_uuid: str) -> tuple:
-        """PLAN_SINCRONIZACION_FACTURAS_VENTAS_FASES: permite eliminar desde
-        Ventas una Venta que fue creada/vinculada por "Sincronizar y validar
-        facturas" -- a diferencia de `anular_venta()` (bloqueada en
-        FACTURADA_DIAN, pensada para una emision fiscal real), esta accion
-        es exclusiva para Ventas con `factura_asociada` (nunca hubo emision
-        DIAN real -- EMISION_FISCAL_VENTA_AUTORIZADA=False lo bloquea
-        estructuralmente). Elimina solo la Venta; la Factura (SSoT fiscal)
-        nunca se toca y vuelve a quedar disponible para sincronizar."""
-        try:
-            venta = Venta.objects.filter(uuid=venta_uuid).first()
-            if not venta:
-                return False, {"detail": "Venta no encontrada."}, 404
-            if not venta.factura_asociada_id:
-                return (
-                    False,
-                    {
-                        "detail": "Esta accion es solo para Ventas sincronizadas desde una Factura. "
-                        "Use anular para una Venta en Borrador.",
-                    },
-                    400,
-                )
-            # Todo o nada (atomic): el stock vuelve, se borran retenciones y venta; si algo falla, nada cambia.
-            devueltos = VentaBusinessService._revertir_salida_inventario(venta)
-            VentaRetencionesService.eliminar(venta)
-            VentaCRUDService.eliminar_venta_sincronizada(venta)
-            detalle = "Venta sincronizada eliminada. La Factura no fue modificada."
-            if devueltos:
-                detalle += f" Se devolvio al inventario el stock de {devueltos} producto(s)."
-            return True, {"detail": detalle}, 200
-        except DjangoValidationError as exc:
-            transaction.set_rollback(True)
-            return False, {"detail": "; ".join(exc.messages)}, 422
-        except Exception as exc:
-            transaction.set_rollback(True)
-            logger.error("[VentaBS] eliminar_venta_sincronizada error: %s", exc, exc_info=True)
-            return False, {"detail": "Error al eliminar la venta sincronizada."}, 500
 
 
 class FacturaVentaSyncService:
@@ -1772,22 +1695,3 @@ class ResolucionFacturacionBusinessService:
         except Exception as exc:
             logger.error("[ResolucionBS] actualizar_resolucion error: %s", exc, exc_info=True)
             return False, {"detail": str(exc)}, 400
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_resolucion(resolucion_uuid: str) -> tuple:
-        """Elimina una resolucion DIAN sin ventas asociadas."""
-        from apps.ventas.models import ResolucionFacturacion
-        from apps.ventas.services.crud_service import ResolucionFacturacionCRUDService
-
-        try:
-            resolucion = ResolucionFacturacion.objects.filter(uuid=resolucion_uuid).first()
-            if not resolucion:
-                return False, {"detail": "ResolucionFacturacion no encontrada."}, 404
-            ResolucionFacturacionCRUDService.eliminar_resolucion(resolucion)
-            return True, None, 204
-        except ValueError as exc:
-            return False, {"detail": str(exc)}, 400
-        except Exception as exc:
-            logger.error("[ResolucionBS] eliminar_resolucion error: %s", exc, exc_info=True)
-            return False, {"detail": str(exc)}, 500

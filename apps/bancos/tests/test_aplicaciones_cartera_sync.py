@@ -12,7 +12,7 @@ from decimal import Decimal
 from rest_framework import status
 
 from apps.bancos.models import CuentaBancaria, ExtractoBancario, TransaccionBancaria
-from apps.clientes.models import Cartera, Cliente
+from apps.clientes.models import Cartera, Cliente, PagoCliente
 from apps.facturas.models import Factura
 from tests.base import SintelTestCase
 
@@ -252,14 +252,14 @@ class AplicacionesCarteraSyncTests(SintelTestCase):
         self.assertTrue(tx.conciliado)
 
         resp_del = self.api_client.delete(f"/api/v1/bancos/aplicaciones/{resp.data['uuid']}/")
-        self.assertEqual(resp_del.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(resp_del.status_code, status.HTTP_200_OK)
 
         cartera.refresh_from_db()
         tx.refresh_from_db()
         self.assertEqual(cartera.valor_pagado, Decimal("0"))
         self.assertEqual(cartera.estado_pago, "SIN_PAGO")
         self.assertFalse(tx.conciliado)
-        self.assertTrue(cartera.notas.filter(texto__contains="Reverso").exists())
+        self.assertFalse(PagoCliente.objects.exists())  # el cobro se borra, sin reverso
 
     def test_reasignar_a_otra_factura_mueve_el_abono(self):
         c1 = self._cartera(valor_total="1000000.00")
@@ -364,7 +364,7 @@ class ReversoCxPTests(SintelTestCase):
         self.assertEqual(cxp.valor_pagado, Decimal("600000.00"))
 
         resp = self.api_client.delete(f"/api/v1/bancos/aplicaciones/{resp.data['uuid']}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK)
         cxp.refresh_from_db()
         self.assertEqual(cxp.valor_pagado, Decimal("0"))
         self.assertEqual(cxp.estado_pago, "SIN_PAGO")

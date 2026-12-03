@@ -15,6 +15,7 @@ from apps.clientes.services.plantilla_parametros import (
     validar_parametros,
 )
 from apps.clientes.services.plantilla_service import PlantillaClienteService, resolver
+from apps.core.eliminacion import eliminar_en_cascada
 
 CLIENTES = "/api/v1/clientes/"
 PLANTILLAS = "/api/v1/clientes/plantillas/"
@@ -124,13 +125,11 @@ def test_duplicar_crea_version_inactiva_y_activar_desactiva_la_anterior():
 
 
 @pytest.mark.django_db
-def test_no_se_elimina_la_vigente():
-    from rest_framework.exceptions import ValidationError
-
-    with pytest.raises(ValidationError):
-        PlantillaClienteService.eliminar(
-            PlantillaCliente.objects.get(ambito="NATURAL", activa=True)
-        )
+def test_la_vigente_se_elimina_con_aviso():
+    vigente = PlantillaCliente.objects.get(ambito="NATURAL", activa=True)
+    resumen = eliminar_en_cascada(vigente)
+    assert any("vigente" in a for a in resumen["avisos"]), resumen
+    assert not PlantillaCliente.objects.filter(pk=vigente.pk).exists()
 
 
 @pytest.mark.django_db
@@ -373,8 +372,8 @@ def test_api_crud_duplicar_activar_y_eliminar(api_admin):
         ).status_code
         == 400
     )
-    assert api_admin.delete(f"{PLANTILLAS}{uuid}/").status_code == 400  # vigente
-    assert api_admin.delete(f"{PLANTILLAS}{nueva}/").status_code == 204
+    assert api_admin.delete(f"{PLANTILLAS}{uuid}/").status_code == 200  # la vigente tambien
+    assert api_admin.delete(f"{PLANTILLAS}{nueva}/").status_code == 200
 
 
 @pytest.mark.django_db

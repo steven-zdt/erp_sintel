@@ -71,9 +71,7 @@ with transaction.atomic():
 
         lineas = dto.get("items") or []
         if len(lineas) != len(items):
-            print(
-                f"  {f.numero}: XML con {len(lineas)} lineas, BD con {len(items)} items, omitida"
-            )
+            print(f"  {f.numero}: XML con {len(lineas)} lineas, BD con {len(items)} items, omitida")
             omitidas_lineas_no_coinciden += 1
             continue
 

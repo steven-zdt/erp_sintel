@@ -42,6 +42,7 @@ from apps.clientes.services.selectors import (
     CarteraSelector,
 )
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole, IsOperadorOrAdmin
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
@@ -55,6 +56,7 @@ logger = logging.getLogger(__name__)
 
 
 class ClienteViewSet(
+    EliminacionEnCascadaMixin,
     ClienteServiceMixin,
     ContactoClienteServiceMixin,
     CarteraServiceMixin,
@@ -313,17 +315,6 @@ class ClienteViewSet(
         logger.error(f"[ClienteViewSet.partial_update] Errores de validación: {serializer.errors}")
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
-    def destroy(self, request, *args, **kwargs):
-        """
-        [Zero Trust] DSV via get_object and delegation to CRUD service.
-        """
-        cliente = self.get_object()
-        try:
-            self.cliente_crud.delete_cliente(cliente)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except serializers.ValidationError as exc:
-            return Response(exc.detail, status=status.HTTP_400_BAD_REQUEST)
-
     @action(
         detail=False,
         methods=["get"],
@@ -470,7 +461,9 @@ class ClienteViewSet(
         )
 
 
-class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
+class ContactoClienteViewSet(
+    EliminacionEnCascadaMixin, ContactoClienteServiceMixin, BaseModelViewSet
+):
     """ViewSet para Contactos de Cliente."""
 
     lookup_field = "uuid"
@@ -535,15 +528,6 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
             return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
         output = self.get_serializer(contacto, context=self.get_serializer_context())
         return Response(output.data, status=status.HTTP_200_OK)
-
-    def destroy(self, request, *args, **kwargs):
-        """DSV + Delegate deletion."""
-        contacto = self.get_object()
-        try:
-            self.contacto_crud.delete_contacto(contacto)
-        except ValidationError as e:
-            return Response(e.detail, status=status.HTTP_400_BAD_REQUEST)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(
         detail=False,
@@ -658,7 +642,7 @@ class ContactoClienteViewSet(ContactoClienteServiceMixin, BaseModelViewSet):
         )
 
 
-class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
+class CarteraViewSet(EliminacionEnCascadaMixin, CarteraServiceMixin, BaseModelViewSet):
     """ViewSet for accounts receivable (Cartera) management."""
 
     lookup_field = "uuid"
@@ -1192,25 +1176,6 @@ class CarteraViewSet(CarteraServiceMixin, BaseModelViewSet):
         serializer.is_valid(raise_exception=True)
         updated = self.cartera_crud.update_cartera(cartera, serializer.validated_data)
         return Response(CarteraDetailSerializer(updated).data)
-
-    def destroy(self, request, uuid=None, *args, **kwargs):
-        """
-        DELETE /api/v1/clientes/cartera/{uuid}/ — Elimina obligación.
-        Solo permitido si estado_pago == SIN_PAGO (sin abonos aplicados).
-        """
-        cartera = self.get_object()
-        if cartera.estado_pago != "SIN_PAGO":
-            return Response(
-                {
-                    "detail": "Solo se puede eliminar una obligación con estado SIN_PAGO (sin abonos registrados)."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            self.cartera_crud.delete_cartera(cartera)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     @action(
         detail=False,

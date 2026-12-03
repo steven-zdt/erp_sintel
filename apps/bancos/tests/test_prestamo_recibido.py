@@ -21,7 +21,8 @@ from apps.contabilidad.integracion.extractores.prestamos_recibidos import (
     ExtractorPrestamosRecibidos,
 )
 from apps.contabilidad.models import AsientoContable
-from apps.proveedores.models import CuentasPagar, Proveedor
+from apps.core.eliminacion import eliminar_en_cascada
+from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor
 from apps.proveedores.services.business_service import CuentasPagarBusinessService
 from tests.base import SintelTestCase
 
@@ -113,19 +114,19 @@ class PrestamoRecibidoTests(SintelTestCase):
         with self.assertRaises(ValidationError):
             Apl.editar_aplicacion(apl, {"monto_aplicado": D("1000")})
 
-    def test_quitar_la_aplicacion_borra_la_deuda_sin_abonos(self):
+    def test_quitar_la_aplicacion_borra_la_deuda_con_sus_abonos(self):
         pagado = PrestamoRecibidoService.registrar(self.tx("500000"), self.socio)
         CuentasPagarBusinessService.registrar_abono(
             str(pagado.referencia_uuid), D("1000"), "x", fecha=self.hoy
         )
-        with self.assertRaises(ValidationError):  # ya se le devolvio algo al socio
-            Apl.eliminar_aplicacion(pagado)
-        assert CuentasPagar.objects.filter(uuid=pagado.referencia_uuid).exists()
+        eliminar_en_cascada(pagado)
+        assert not CuentasPagar.objects.filter(uuid=pagado.referencia_uuid).exists()
+        assert not PagoProveedor.objects.exists()
 
         tx = self.tx("2000000")
         apl = PrestamoRecibidoService.registrar(tx, self.socio)
         cxp_uuid = apl.referencia_uuid
-        Apl.eliminar_aplicacion(apl)
+        eliminar_en_cascada(apl)
         assert not CuentasPagar.objects.filter(uuid=cxp_uuid).exists()
         tx.refresh_from_db()
         assert not tx.conciliado
@@ -154,29 +155,30 @@ class PrestamoRecibidoTests(SintelTestCase):
         fila = next(f for f in filas if f["tipo_deuda"] == "PRESTAMO_SOCIO")
         assert fila["proveedor_nombre"] == "Socio de Prueba"
         assert fila["fecha_emision"][:10] == self.hoy.isoformat()
-        assert fila["puede_eliminar"] is False
+        assert fila["puede_eliminar"] is True
 
-    def test_solo_un_admin_quita_un_prestamo_contabilizado(self):
-        """H13-7: quitarlo borra su asiento; sin contabilizar tambien lo quita un OPERADOR."""
+    def test_solo_un_admin_quita_un_prestamo_y_se_borra_su_asiento(self):
         operador = APIClient()
         operador.force_authenticate(
             get_user_model().objects.create_user(
                 email="op@t.co", username="operadorp", password="x", rol="OPERADOR"
             )
         )
-        sin_asiento = PrestamoRecibidoService.registrar(self.tx("300000"), self.socio)
-        r = operador.delete(f"/api/v1/bancos/aplicaciones/{sin_asiento.uuid}/")
-        assert r.status_code == 204, r.content
-
         apl = PrestamoRecibidoService.registrar(self.tx("700000"), self.socio)
         assert not ExtractorPrestamosRecibidos().contabilizar_pendientes()["errores"]
+        asientos = AsientoContable.objects.filter(
+            documento_origen_app="bancos",
+            documento_origen_modelo="MovimientoBancarioAplicacion",
+            documento_origen_id=apl.pk,
+        )
+        assert asientos.exists()
         url = f"/api/v1/bancos/aplicaciones/{apl.uuid}/"
-        r = operador.delete(url)
-        assert r.status_code == 403, r.content
-        assert r.json()["error"] == "prestamo_contabilizado_requiere_admin"
-        assert CuentasPagar.objects.filter(uuid=apl.referencia_uuid).exists()
+        assert operador.delete(url).status_code == 403
         assert MovimientoBancarioAplicacion.objects.filter(pk=apl.pk).exists()
-        assert self.api_client.delete(url).status_code == 204
+
+        assert self.api_client.delete(url).status_code == 200
+        assert not asientos.exists()
+        assert not CuentasPagar.objects.filter(uuid=apl.referencia_uuid).exists()
 
     def test_un_prestamo_sin_su_deuda_queda_para_revision(self):
         apl = PrestamoRecibidoService.registrar(self.tx("700000"), self.socio)

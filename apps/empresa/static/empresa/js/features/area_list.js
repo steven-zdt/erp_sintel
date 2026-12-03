@@ -53,23 +53,9 @@
                 e.preventDefault();
                 e.stopPropagation();
                 const uuid = btnDelete.getAttribute('data-uuid');
-                if (!uuid || !(await w.UIManager?.confirm('Eliminar esta area?'))) return;
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    const res = await w.Sintel.Core.Http.request('DELETE', `/api/v1/empresas/areas/${uuid}/`);
-                    if (res.ok) {
-                        w.SintelFeedback?.success?.('Area eliminada correctamente');
-                        d.dispatchEvent(new Event('areaGuardada'));
-                    } else {
-                        w.SintelFeedback?.error?.(res.data?.error || 'Error al eliminar el area');
-                    }
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar area:`, error);
-                } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
+                if (!uuid) return;
+                if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/empresas/areas/${uuid}/`, 'el área')) {
+                    d.dispatchEvent(new Event('areaGuardada'));
                 }
             }
         });

@@ -6,3 +6,8 @@ class BancosConfig(AppConfig):
     name = "apps.bancos"
     label = "bancos"
     verbose_name = "Bancos"
+
+    def ready(self) -> None:
+        from apps.bancos import eliminacion
+
+        eliminacion.conectar()

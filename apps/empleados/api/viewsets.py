@@ -3032,6 +3032,7 @@ class PeriodoNominaViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseMod
         data = [
             {
                 "uuid": str(d.uuid),
+                "empleado_uuid": str(d.empleado.uuid),
                 "empleado_nombre": d.empleado.nombre_completo,
                 "empleado_documento": d.empleado.numero_documento,
                 "dias_laborados": str(d.dias_laborados),

@@ -53,23 +53,9 @@
                 e.preventDefault();
                 e.stopPropagation();
                 const uuid = btnDelete.getAttribute('data-uuid');
-                if (!uuid || !(await w.UIManager?.confirm('Eliminar esta sede?'))) return;
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.disabled = true;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    const res = await w.Sintel.Core.Http.request('DELETE', `/api/v1/empresas/sedes/${uuid}/`);
-                    if (res.ok) {
-                        w.SintelFeedback?.success?.('Sede eliminada correctamente');
-                        d.dispatchEvent(new Event('sedeGuardada'));
-                    } else {
-                        w.SintelFeedback?.error?.(res.data?.error || 'Error al eliminar la sede');
-                    }
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar sede:`, error);
-                } finally {
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
+                if (!uuid) return;
+                if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/empresas/sedes/${uuid}/`, 'la sede')) {
+                    d.dispatchEvent(new Event('sedeGuardada'));
                 }
             }
         });

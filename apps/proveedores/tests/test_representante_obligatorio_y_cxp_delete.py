@@ -8,8 +8,8 @@
    nuevo como principal degrada cualquier otro principal existente.
 5. Cuentas por Pagar: abono sobre una fila originada en una Factura (sin
    CuentasPagar aun) materializa correctamente y queda reflejado en el
-   listado unificado despues. DELETE respeta la politica: sin Factura +
-   sin pagos -> permitido; con pagos o con Factura asociada -> rechazado.
+   listado unificado despues. DELETE (2026-11-30) borra en cascada con
+   pagos o con Factura asociada; la factura se conserva como no pagada.
 """
 
 from datetime import timedelta
@@ -18,7 +18,7 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
-from apps.proveedores.models import CuentasPagar, Proveedor, Representante
+from apps.proveedores.models import CuentasPagar, PagoProveedor, Proveedor, Representante
 from apps.proveedores.services.business_service import (
     CuentasPagarBusinessService,
     ProveedorBusinessService,
@@ -261,41 +261,40 @@ class CuentasPagarMaterializacionYDeleteTests(SintelTestCase):
         self.assertEqual(fila_despues.valor_pagado, Decimal("400.00"))
         self.assertEqual(fila_despues.saldo, Decimal("600.00"))
         self.assertEqual(fila_despues.estado_pago, "PAGO_PARCIAL")
-        self.assertFalse(fila_despues.puede_eliminar)
+        self.assertTrue(fila_despues.puede_eliminar)
 
-    def test_delete_cxp_manual_sin_pagos_permitido(self):
-        cxp = CuentasPagar.objects.create(
+    def _borrar(self, uuid):
+        return self.api_client.delete(f"/api/v1/proveedores/cuentas-pagar/{uuid}/")
+
+    def _cxp_manual(self, numero):
+        return CuentasPagar.objects.create(
             proveedor=self.proveedor,
-            numero_factura="OC-100",
+            numero_factura=numero,
             valor_total=Decimal("500.00"),
             fecha_emision=timezone.now().date(),
             fecha_vencimiento=timezone.now().date() + timedelta(days=15),
         )
-        CuentasPagarBusinessService.eliminar_cuenta_pagar(
-            cuenta_pagar_uuid=str(cxp.uuid),
-        )
+
+    def test_delete_cxp_manual_sin_pagos(self):
+        cxp = self._cxp_manual("OC-100")
+        resp = self._borrar(cxp.uuid)
+        self.assertEqual(resp.status_code, 200, resp.content)
         self.assertFalse(CuentasPagar.objects.filter(uuid=cxp.uuid).exists())
 
-    def test_delete_cxp_con_pagos_es_rechazado(self):
-        cxp = CuentasPagar.objects.create(
-            proveedor=self.proveedor,
-            numero_factura="OC-101",
-            valor_total=Decimal("500.00"),
-            fecha_emision=timezone.now().date(),
-            fecha_vencimiento=timezone.now().date() + timedelta(days=15),
-        )
+    def test_delete_cxp_con_pagos_los_borra_y_avisa(self):
+        cxp = self._cxp_manual("OC-101")
         CuentasPagarBusinessService.registrar_abono(
             cuenta_pagar_uuid=str(cxp.uuid),
             monto="100.00",
             observaciones="",
         )
-        with self.assertRaises(ValidationError):
-            CuentasPagarBusinessService.eliminar_cuenta_pagar(
-                cuenta_pagar_uuid=str(cxp.uuid),
-            )
-        self.assertTrue(CuentasPagar.objects.filter(uuid=cxp.uuid).exists())
+        resp = self._borrar(cxp.uuid)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertIn("no devuelve el dinero", " ".join(resp.json()["avisos"]))
+        self.assertFalse(CuentasPagar.objects.filter(uuid=cxp.uuid).exists())
+        self.assertFalse(PagoProveedor.objects.exists())
 
-    def test_delete_cxp_con_factura_asociada_es_rechazado(self):
+    def test_delete_cxp_con_factura_la_conserva_sin_pagos(self):
         factura = self._crear_factura_compra(numero="FC-002")
         CuentasPagarBusinessService.registrar_abono(
             cuenta_pagar_uuid=str(factura.uuid),
@@ -303,16 +302,13 @@ class CuentasPagarMaterializacionYDeleteTests(SintelTestCase):
             observaciones="",
         )
         cxp = CuentasPagar.objects.get(factura_uuid=factura.uuid)
-        with self.assertRaises(ValidationError):
-            CuentasPagarBusinessService.eliminar_cuenta_pagar(
-                cuenta_pagar_uuid=str(cxp.uuid),
-            )
-        self.assertTrue(CuentasPagar.objects.filter(uuid=cxp.uuid).exists())
+        resp = self._borrar(cxp.uuid)
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertFalse(CuentasPagar.objects.filter(uuid=cxp.uuid).exists())
+        factura.refresh_from_db()
+        self.assertEqual(factura.valor_pagado, Decimal("0.00"))
 
-    def test_delete_cxp_inexistente_falla(self):
+    def test_delete_cxp_inexistente_es_404(self):
         import uuid as uuid_lib
 
-        with self.assertRaises(ValidationError):
-            CuentasPagarBusinessService.eliminar_cuenta_pagar(
-                cuenta_pagar_uuid=str(uuid_lib.uuid4()),
-            )
+        self.assertEqual(self._borrar(uuid_lib.uuid4()).status_code, 404)

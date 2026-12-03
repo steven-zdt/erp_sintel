@@ -168,8 +168,8 @@
       }
     }
 
-    // Eliminar: solo BORRADOR/ENVIADA (APROBADA/RECHAZADA/ARCHIVADA nunca admiten hard delete).
-    if (estado === 'BORRADOR' || estado === 'ENVIADA') {
+    // Eliminar: en cualquier estado (borra en cascada; decision del usuario 2026-11-30).
+    {
       html += '<button class="btn btn-outline-danger btn-delete-cotizacion solo-admin" data-uuid="' + u + '" title="Eliminar" aria-label="Eliminar cotización"><i class="bi bi-trash"></i></button>';
     }
 

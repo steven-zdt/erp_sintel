@@ -68,17 +68,6 @@ window.Sintel.Representante = window.Sintel.Representante || {};
     return res.data;
   };
 
-  /**
-   * DELETE /api/v1/proveedores/representantes/{uuid}/
-   * Elimina un representante.
-   * Retorna: true si exitoso.
-   */
-  api.eliminar = async (uuid) => {
-    const res = await w.Sintel.Core.Http.request('DELETE', `${BASE_URL}/${uuid}/`);
-    if (!res.ok) _fail(res, 'Error eliminando representante');
-    return true;
-  };
-
   api.getTipoDocumentoDisplay = (tipoDoc) => {
     const map = {
       CC:  'Cedula de Ciudadania',

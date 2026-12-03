@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 from rest_framework.exceptions import ValidationError
 
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.proyectos.choices.ambito_plantilla import (
     AMBITOS_PLANTILLA_PROYECTO,
     TIPOS_SERVICIO_PROYECTO,
@@ -113,9 +114,8 @@ def test_duplicar_activar_y_eliminar():
     PlantillaProyectoService.activar(copia)
     base.refresh_from_db()
     assert copia.activa and not base.activa
-    with pytest.raises(ValidationError):
-        PlantillaProyectoService.eliminar(copia)  # la vigente no se borra
-    PlantillaProyectoService.eliminar(base)
+    eliminar_en_cascada(base)
+    assert not PlantillaProyecto.objects.filter(pk=base.pk).exists()
 
 
 # ── Validacion al crear y editar ───────────────────────────────────────────────────────────────

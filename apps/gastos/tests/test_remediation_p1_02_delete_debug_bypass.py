@@ -1,10 +1,7 @@
 """
-REM P1-02 (docs/remediation/REM-P1-02.md): GastoViewSet.destroy() se saltaba
-el guard "debe estar anulado antes de eliminar" cuando settings.DEBUG=True.
-La integridad del dato no debe depender de una variable de entorno --
-corregido para aplicar el guard siempre. El test fuerza DEBUG=True via
-override_settings (el entorno de test real corre con DEBUG=False), que es
-exactamente el escenario donde antes el bug era invisible.
+REM P1-02 (docs/remediation/REM-P1-02.md) exigia anular antes de eliminar, tambien con DEBUG=True.
+Desde 2026-11-30 (decision del usuario) un gasto se elimina en cualquier estado; se conserva la
+cobertura de que el resultado no depende de settings.DEBUG.
 """
 
 from decimal import Decimal
@@ -49,14 +46,14 @@ class GastoDeleteDebugBypassP1_02Tests(SintelTestCase):
         )
 
     @override_settings(DEBUG=True)
-    def test_delete_gasto_no_anulado_es_rechazado_incluso_en_debug(self):
+    def test_delete_gasto_vigente_en_debug(self):
         documento = self._crear_documento(anulado=False)
         resp = self.api_client.delete(f"/api/v1/gastos/{documento.uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_400_BAD_REQUEST, resp.content)
-        self.assertTrue(DocumentoSoporte.objects.filter(id=documento.id).exists())
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
+        self.assertFalse(DocumentoSoporte.objects.filter(id=documento.id).exists())
 
-    def test_delete_gasto_anulado_es_permitido(self):
+    def test_delete_gasto_anulado(self):
         documento = self._crear_documento(anulado=True)
         resp = self.api_client.delete(f"/api/v1/gastos/{documento.uuid}/")
-        self.assertEqual(resp.status_code, status.HTTP_204_NO_CONTENT, resp.content)
+        self.assertEqual(resp.status_code, status.HTTP_200_OK, resp.content)
         self.assertFalse(DocumentoSoporte.objects.filter(id=documento.id).exists())

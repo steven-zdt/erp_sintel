@@ -9,8 +9,6 @@
 
   const MOD = '[bancos:main]';
   let initialized = false;
-  let currentDeleteUuid = null;
-  let currentDeleteType = null; // 'cuenta' o 'extracto'
 
   function init() {
     if (initialized) return;
@@ -147,53 +145,14 @@
     });
   }
 
+  // Eliminacion en cascada: muestra lo que se borra (movimientos, aplicaciones, abonos y asientos).
   async function confirmarEliminacion(uuid, type) {
-    const confirmado = await w.UIManager?.confirm('Esta seguro de que desea eliminar este registro? Esta accion no se puede deshacer y puede afectar las transacciones asociadas.');
-    if (!confirmado) return;
-    currentDeleteUuid = uuid;
-    currentDeleteType = type;
-    await ejecutarEliminacion();
-  }
-
-  async function ejecutarEliminacion() {
-    if (!currentDeleteUuid) return;
-
-    let res;
-    if (currentDeleteType === 'cuenta') {
-      res = await w.Sintel.Bancos.API.cuentas.delete(currentDeleteUuid);
-    } else if (currentDeleteType === 'extracto') {
-      res = await w.Sintel.Bancos.API.extractos.delete(currentDeleteUuid);
-      // Un extracto ya trabajado (conciliaciones, aplicaciones, soportes, propuestas) pide
-      // forzar=true: se muestra lo que se deshace y se pide una segunda confirmacion.
-      if (!res.ok && w.Sintel.Bancos.requiereForzar(res)) {
-        const pregunta = w.Sintel.Bancos.preguntaForzar(res, '¿Eliminar de todos modos?');
-        if (await w.UIManager?.confirm(pregunta)) {
-          res = await w.Sintel.Bancos.API.extractos.delete(currentDeleteUuid, true);
-        } else {
-          currentDeleteUuid = null;
-          currentDeleteType = null;
-          return;
-        }
-      }
-    }
-
-    if (res && res.ok) {
-      if (w.UIManager?.showSuccess) {
-        w.UIManager.showSuccess('Registro eliminado exitosamente');
-      }
-      if (currentDeleteType === 'cuenta') {
-        w.Sintel.Bancos.CuentaList?.refresh();
-      } else {
-        w.Sintel.Bancos.ExtractoList?.refresh();
-      }
-    } else {
-      if (w.UIManager?.handleError) {
-        w.UIManager.handleError(res, MOD);
-      }
-    }
-
-    currentDeleteUuid = null;
-    currentDeleteType = null;
+    const recurso = type === 'cuenta' ? 'cuentas' : 'extractos';
+    const nombre = type === 'cuenta' ? 'la cuenta bancaria' : 'el extracto';
+    const url = `/api/v1/bancos/${recurso}/${uuid}/`;
+    if (!(await w.Sintel.Core.Eliminacion.confirmar(url, nombre))) return;
+    w.Sintel.Bancos.Main.refresh();
+    d.body.dispatchEvent(new CustomEvent('bancos:sync-cambio', { bubbles: true }));
   }
 
   // Registro en Namespace Global

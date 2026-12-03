@@ -28,15 +28,6 @@ class FacturaServiceMixin:
         return FacturaSelectors.get_summary()
 
     # --- Acceso a CRUD Service ---
-    def service_eliminar(self, instance):
-        """
-        Elimina una factura y sus relacionados -- solo si esta en BORRADOR
-        (REM P0-01, docs/remediation/REM-P0-01.md). Delegado a
-        FacturaBusinessService.eliminar_factura() para que la validacion de
-        estado viva en la capa de negocio, no en el CRUD puro.
-        """
-        return FacturaBusinessService.eliminar_factura(instance)
-
     # --- Acceso a Business Service ---
     def service_importar_documento(self, file_bytes, **kwargs):
         """Orquesta la importación de un documento UBL/PDF."""

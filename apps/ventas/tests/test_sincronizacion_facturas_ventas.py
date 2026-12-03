@@ -17,12 +17,12 @@ import pytest
 from django.db import connection
 
 from apps.clientes.models import Cliente
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.empresa.models import Empresa
 from apps.facturas.models import Factura, ItemFactura
 from apps.ventas.models import Venta
 from apps.ventas.services.business_service import (
     FacturaVentaSyncService,
-    VentaBusinessService,
 )
 from tests.base import SintelTestCase
 
@@ -298,10 +298,7 @@ class SincronizarMasivoTests(SintelTestCase):
 
 
 class EliminarVentaSincronizadaTests(SintelTestCase):
-    """Bug report (2026-09-18): permitir eliminar desde Ventas una Venta
-    creada/vinculada por sincronizacion, sin tocar la Factura origen --
-    `anular_venta()` la rechaza (esta en FACTURADA_DIAN, pensado para una
-    emision fiscal real que aqui nunca ocurre)."""
+    """Eliminar una venta (tambien la creada por sincronizacion) no toca su Factura."""
 
     def setUp(self):
         super().setUp()
@@ -312,43 +309,17 @@ class EliminarVentaSincronizadaTests(SintelTestCase):
         self.venta_sincronizada = Venta.objects.get(uuid=resultado["venta_uuid"])
 
     def test_elimina_venta_sincronizada_sin_tocar_la_factura(self):
-        ok, result, code = VentaBusinessService.eliminar_venta_sincronizada(
-            str(self.venta_sincronizada.uuid),
-        )
-        self.assertTrue(ok, result)
-        self.assertEqual(code, 200)
+        resumen = eliminar_en_cascada(self.venta_sincronizada)
         self.assertFalse(Venta.objects.filter(uuid=self.venta_sincronizada.uuid).exists())
         self.factura.refresh_from_db()
         self.assertEqual(self.factura.numero, "SYNC-DEL-01")
         self.assertFalse(hasattr(self.factura, "venta_origen"))
+        self.assertTrue(any("se conservan" in a for a in resumen["avisos"]), resumen)
 
     def test_factura_vuelve_a_quedar_pendiente_tras_eliminar(self):
-        VentaBusinessService.eliminar_venta_sincronizada(
-            str(self.venta_sincronizada.uuid),
-        )
+        eliminar_en_cascada(self.venta_sincronizada)
         pendientes = FacturaVentaSyncService.listar_pendientes()
         self.assertIn(self.factura, list(pendientes))
-
-    def test_rechaza_eliminar_venta_manual_sin_factura_asociada(self):
-        cliente = Cliente.objects.create(
-            tipo_persona="JURIDICA",
-            tipo_documento="NIT",
-            numero_documento="SYNC-DEL-CLI",
-            razon_social="Cliente Manual SAS",
-            regimen_tributario="ORDINARIO",
-        )
-        venta_manual = Venta.objects.create(
-            cliente=cliente,
-            fecha_emision="2026-06-20",
-            subtotal=Decimal("1.00"),
-            total_neto=Decimal("1.00"),
-        )
-        ok, result, code = VentaBusinessService.eliminar_venta_sincronizada(
-            str(venta_manual.uuid),
-        )
-        self.assertFalse(ok)
-        self.assertEqual(code, 400)
-        self.assertTrue(Venta.objects.filter(uuid=venta_manual.uuid).exists())
 
 
 class FormatoNumericoSinTruncarCentavosTests(SintelTestCase):

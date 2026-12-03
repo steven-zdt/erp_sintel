@@ -300,6 +300,12 @@
     el('bancos-egr-estado').addEventListener('change', cargar);
     el('bancos-egr-aplicacion').addEventListener('change', cargar);
     el('bancos-egr-proponer').addEventListener('click', proponer);
+    el('bancos-egr-eliminar').addEventListener('click', async () => {
+      if (!actual) return;
+      if (!(await w.Sintel.Core.Eliminacion.confirmar(API + actual.uuid + '/', 'la propuesta'))) return;
+      w.bootstrap?.Offcanvas.getInstance(el('bancos-egr-detalle'))?.hide();
+      cargar();
+    });
     el('bancos-egr-confirmar').addEventListener('click', () => revisar('confirmar', null, 'Propuesta confirmada.'));
     el('bancos-egr-rechazar').addEventListener('click', () => revisar('rechazar',
       '¿Rechazar esta propuesta? No volverá a aparecer mientras la evidencia sea la misma.', 'Propuesta rechazada.'));

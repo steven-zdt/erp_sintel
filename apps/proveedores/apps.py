@@ -6,3 +6,8 @@ class ProveedoresConfig(AppConfig):
     name = "apps.proveedores"
     label = "proveedores"
     verbose_name = "Proveedores"
+
+    def ready(self) -> None:
+        from apps.proveedores.eliminacion import conectar
+
+        conectar()

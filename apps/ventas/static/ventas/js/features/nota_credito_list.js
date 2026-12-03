@@ -113,6 +113,20 @@
     return caja;
   }
 
+  // Borra la nota credito (y devuelve vigencia e inventario a su factura) o el registro sin vincular.
+  function botonEliminar(raiz, f) {
+    const btn = el('button', 'btn btn-outline-danger btn-sm mt-1 d-block');
+    btn.type = 'button';
+    btn.title = 'Eliminar';
+    btn.setAttribute('aria-label', 'Eliminar nota crédito ' + (f.numero || ''));
+    btn.dataset.eliminarNota = f.uuid;
+    btn.appendChild(el('i', 'bi bi-trash'));
+    btn.addEventListener('click', async () => {
+      if (await w.Sintel.Core.Eliminacion.confirmar(API + f.uuid + '/', 'la nota crédito')) cargar(raiz);
+    });
+    return btn;
+  }
+
   function pintarFilas(raiz) {
     const tb = q(raiz, 'filas');
     tb.replaceChildren();
@@ -168,6 +182,7 @@
       c6.appendChild(el('span', 'badge ' + clase, txt));
       if (f.mensaje && f.estado !== 'VINCULADA') c6.appendChild(el('div', 'small text-muted mt-1', f.mensaje));
       if (f.puede_asociar && esAdmin()) c6.appendChild(formAsociar(raiz, f));
+      if (esAdmin()) c6.appendChild(botonEliminar(raiz, f));
       tr.appendChild(c6);
       tb.appendChild(tr);
     });

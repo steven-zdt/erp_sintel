@@ -624,15 +624,10 @@ class DevengoBusinessService:
         if instance and instance.anulado:
             raise ValidationError({"anulado": "No se puede actualizar una nomina anulada."})
 
-        # Rediseño UI (2026-10-29): aprobada o pagada queda bloqueada; para corregirla se anula
-        # (si aun no se pago) y se recalcula.
-        if instance and instance.estado_pago != "PENDIENTE":
-            raise ValidationError(
-                {
-                    "estado_pago": "No se puede editar una nomina ya aprobada o pagada: "
-                    "quedo bloqueada al aprobarse."
-                }
-            )
+        # Pedido del usuario (2026-12-01, CRUD completo de nomina): una nomina aprobada o pagada
+        # tambien se edita (revierte el bloqueo del rediseño 2026-10-29). Su asiento y el del pago
+        # del periodo se generan de nuevo al guardar (sin reversos, decision 2026-11-27).
+        estado_previo = instance.estado_pago if instance else None
 
         # WARNING: mision PERIODOS-NOMINA-01 (2026-09-11): lock de fila para
         # serializar creaciones concurrentes del mismo empleado -- sin esto,
@@ -708,6 +703,8 @@ class DevengoBusinessService:
             devengo = DevengoCRUDService.actualizar_devengo(instance, data)
             if cambia_contrato or cambia_cuota:
                 DevengoBusinessService._restar_cuota_prestamo(devengo)
+            if estado_previo != "PENDIENTE":
+                DevengoBusinessService._rehacer_asientos(devengo)
         elif historico or not parametros_activos(contrato.tipo, contrato).flag(
             "naturaleza", "nomina_electronica"
         ):
@@ -850,6 +847,17 @@ class DevengoBusinessService:
             DevengoBusinessService._restar_cuota_prestamo(devengo)
 
         return devengo
+
+    @staticmethod
+    def _rehacer_asientos(devengo: Devengo) -> None:
+        """Una nomina ya contabilizada que cambia: su asiento y el del pago del periodo se generan
+        de nuevo (None si no tienen). Si no se pueden generar lanza y no se guarda la edicion."""
+        from apps.contabilidad.services.business_service import ContabilidadBusinessService
+
+        servicio = ContabilidadBusinessService()
+        servicio.recrear_asiento_de_origen("empleados", "Devengo", devengo.pk)
+        if devengo.periodo_id:
+            servicio.recrear_asiento_de_origen("empleados", "PeriodoNomina", devengo.periodo_id)
 
     @staticmethod
     def _restar_cuota_prestamo(devengo: Devengo) -> None:
@@ -1924,15 +1932,35 @@ class NominaCalculationService:
                 }
             )
 
-        # Cuantizar SOLO en el retorno (no en intermedios para no acumular error de redondeo)
+        # Cuantizar SOLO en el retorno (no en intermedios para no acumular error de redondeo),
+        # pero el neto sale de los componentes YA redondeados que se guardan: si se calculara con los
+        # crudos, devengos - descuentos de lo guardado podria diferir en $0,01 y el asiento de nomina
+        # (que suma esas columnas) no cuadraria (Plan credito H-07, devengo 644: 1.010.000,00 vs ,01).
+        q = lambda v: v.quantize(MONEY_Q, rounding=ROUND_HALF_UP)  # noqa: E731
+        salario_q, auxilio_q, extras_q = (
+            q(salario_base),
+            q(auxilio_transporte),
+            q(valor_horas_extras),
+        )
+        salud_q, pension_q = q(salud_empleado), q(pension_empleado)
+        neto_q = (
+            salario_q
+            + auxilio_q
+            + extras_q
+            + q(otros)
+            - salud_q
+            - pension_q
+            - q(p_prestamos)
+            - q(p_descuentos)
+        )
         return {
-            "salario_base": str(salario_base.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
-            "auxilio_transporte": str(auxilio_transporte.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
-            "ibc": str(ibc.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
-            "valor_horas_extras": str(valor_horas_extras.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
-            "salud_empleado": str(salud_empleado.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
-            "pension_empleado": str(pension_empleado.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
-            "neto_pagar": str(neto_pagar.quantize(MONEY_Q, rounding=ROUND_HALF_UP)),
+            "salario_base": str(salario_q),
+            "auxilio_transporte": str(auxilio_q),
+            "ibc": str(q(ibc)),
+            "valor_horas_extras": str(extras_q),
+            "salud_empleado": str(salud_q),
+            "pension_empleado": str(pension_q),
+            "neto_pagar": str(neto_q),
         }
 
     @staticmethod

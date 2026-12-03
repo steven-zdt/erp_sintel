@@ -289,6 +289,7 @@
                 boton.addEventListener('click', () => formularioReverso(tarjeta, boton, p, fila, cuerpo));
                 tarjeta.appendChild(boton);
             }
+            if (esAdmin()) tarjeta.appendChild(botonEliminarPago(p, fila, cuerpo));
             cuerpo.appendChild(tarjeta);
         });
     }
@@ -323,6 +324,26 @@
             error.textContent = Object.values(mensajesDeError(res)).flat().join(' ');
             error.classList.remove('d-none');
         });
+    }
+
+    // ── Eliminacion (solo ADMIN) ──────────────────────────────────────────────
+    // La factura se conserva como no pagada; se borran la cartera, sus pagos y asientos.
+    async function eliminarCartera(fila) {
+        const url = `/api/v1/clientes/cartera/${fila.cartera_uuid}/`;
+        if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la cartera de esta factura')) refrescarCartera();
+    }
+
+    function botonEliminarPago(pago, fila, cuerpo) {
+        const boton = el('button', { clase: 'btn btn-link btn-sm text-danger mt-2 ms-2',
+            texto: 'Eliminar', attrs: { type: 'button', 'data-eliminar-pago': pago.uuid } });
+        boton.addEventListener('click', async () => {
+            const url = `/api/v1/clientes/pagos/${pago.uuid}/`;
+            if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'el pago'))) return;
+            refrescarCartera();
+            const nuevo = await w.AppCliente.carteraApi.historialPagos(fila.uuid);
+            if (nuevo.ok) pintarHistorial(cuerpo, fila, Array.isArray(nuevo.data) ? nuevo.data : []);
+        });
+        return boton;
     }
 
     // ── Estado de cuenta en PDF: se elige el cliente (o viene de la fila) ─────
@@ -419,6 +440,7 @@
         if (!fila) return;
         if (boton.dataset.carteraAccion === 'pagar' && puedeRegistrar()) abrirPago(fila);
         else if (boton.dataset.carteraAccion === 'historial') abrirHistorial(fila);
+        else if (boton.dataset.carteraAccion === 'eliminar') eliminarCartera(fila);
         else if (boton.dataset.carteraAccion === 'estado-cuenta') abrirEstadoCuenta({ uuid: fila.cliente_uuid, nombre: fila.cliente_nombre, documento: fila.cliente_documento });
     });
 

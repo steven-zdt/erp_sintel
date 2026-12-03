@@ -3,10 +3,11 @@ Regresiones de la pasada de flujos de Clientes:
 
 - CLI-02: un id de contacto basura en `contactos` anidados daba 500; un correo invalido se aceptaba.
 - CLI-03: un cliente tiene un solo contacto principal.
-- CLI-04: una persona juridica no pierde su ultimo representante legal activo por el CRUD de contactos.
+- CLI-04: editar contactos no deja a una persona juridica sin representante legal activo (eliminarlo si,
+  con aviso: decision 2026-11-30).
 - CLI-05: `gestor-offcanvas/?cliente_id=zz` daba 500.
 - CLI-06: editar una obligacion no puede dejar el vencimiento antes de la emision.
-- CLI-07: borrar un cliente con cartera borraba (CASCADE) todo su historial.
+- CLI-07 (reemplazada 2026-11-30): borrar un cliente borra su cartera, anunciandolo antes.
 """
 
 import datetime as dt
@@ -97,13 +98,19 @@ class TestContactos:
         assert principales.count() == 1
         assert principales.first().email == "otro@x.test"
 
-    def test_ultimo_representante_no_se_borra_ni_desactiva(self, api_admin, juridica):
+    def test_ultimo_representante_no_se_desactiva(self, api_admin, juridica):
         rep = ContactoCliente.objects.get(cliente=juridica)
-        assert api_admin.delete(f"{CON}{rep.uuid}/").status_code == 400
         for cambio in ({"activo": False}, {"es_representante_legal": False}):
             resp = api_admin.patch(f"{CON}{rep.uuid}/", cambio, format="json")
             assert resp.status_code == 400, resp.content
         assert ContactoCliente.objects.filter(pk=rep.pk, activo=True, es_representante_legal=True)
+
+    def test_ultimo_representante_se_elimina_con_aviso(self, api_admin, juridica):
+        rep = ContactoCliente.objects.get(cliente=juridica)
+        resp = api_admin.delete(f"{CON}{rep.uuid}/")
+        assert resp.status_code == 200, resp.content
+        assert any("representante legal" in a for a in resp.json()["avisos"])
+        assert not ContactoCliente.objects.filter(pk=rep.pk).exists()
 
     def test_con_otro_representante_si_se_puede_quitar(self, api_admin, juridica):
         ContactoCliente.objects.create(
@@ -113,7 +120,7 @@ class TestContactos:
             es_representante_legal=True,
         )
         rep = ContactoCliente.objects.get(cliente=juridica, email="rep@x.test")
-        assert api_admin.delete(f"{CON}{rep.uuid}/").status_code == 204
+        assert api_admin.delete(f"{CON}{rep.uuid}/").status_code == 200
 
     def test_gestor_offcanvas_con_cliente_id_basura(self, api_admin):
         resp = api_admin.get(CON + "gestor-offcanvas/?cliente_id=zz")
@@ -141,12 +148,11 @@ class TestCartera:
         )
         assert resp.status_code in (400, 422), resp.content
 
-    def test_cliente_con_cartera_no_se_borra(self, api_admin, juridica, obligacion):
-        Cliente.objects.filter(pk=juridica.pk).update(activo=False)
+    def test_cliente_con_cartera_se_borra_con_ella(self, api_admin, juridica, obligacion):
         resp = api_admin.delete(f"{CLI}{juridica.uuid}/")
-        assert resp.status_code == 400, resp.content
-        assert Cartera.objects.filter(pk=obligacion.pk).exists()
+        assert resp.status_code == 200, resp.content
+        assert not Cartera.objects.filter(pk=obligacion.pk).exists()
+        assert not Cliente.objects.filter(pk=juridica.pk).exists()
 
-    def test_cliente_inactivo_sin_cartera_se_borra(self, api_admin, juridica):
-        Cliente.objects.filter(pk=juridica.pk).update(activo=False)
-        assert api_admin.delete(f"{CLI}{juridica.uuid}/").status_code == 204
+    def test_cliente_sin_cartera_se_borra(self, api_admin, juridica):
+        assert api_admin.delete(f"{CLI}{juridica.uuid}/").status_code == 200

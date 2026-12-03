@@ -19,6 +19,7 @@ import datetime
 import pytest
 from rest_framework.exceptions import ValidationError
 
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.cotizaciones.models import Cotizacion, CotizacionHistorialEstado
 from apps.cotizaciones.services import CotizacionService
 
@@ -190,9 +191,7 @@ def test_transicion_idempotente_mismo_estado_no_es_error(empresa, factory_empres
 
     de_nuevo = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.APROBADA)
     assert de_nuevo.estado == Cotizacion.Estado.APROBADA
-    assert (
-        CotizacionHistorialEstado.objects.filter(cotizacion=cotizacion).count() == filas_antes
-    )
+    assert CotizacionHistorialEstado.objects.filter(cotizacion=cotizacion).count() == filas_antes
 
 
 @pytest.mark.django_db
@@ -279,33 +278,20 @@ def test_no_se_puede_editar_cotizacion_fuera_de_borrador(empresa, factory_empres
 
 
 @pytest.mark.django_db
-def test_no_se_puede_eliminar_cotizacion_aprobada(empresa, factory_empresa, factory_cliente):
+@pytest.mark.parametrize("final", ["BORRADOR", "APROBADA", "ARCHIVADA"])
+def test_cotizacion_se_elimina_en_cualquier_estado(
+    empresa, factory_empresa, factory_cliente, final
+):
+    """Decision del usuario 2026-11-30: «eliminar» borra en cascada, sin importar el estado."""
     empresa = factory_empresa()
     cliente = factory_cliente(empresa=empresa)
     cotizacion = _crear_cotizacion(cliente)
-    cotizacion = _forzar_enviada(cotizacion)
-    cotizacion = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.APROBADA)
-    with pytest.raises(ValidationError):
-        CotizacionService.eliminar_cotizacion(cotizacion)
-    assert Cotizacion.objects.filter(pk=cotizacion.pk).exists()
-
-
-@pytest.mark.django_db
-def test_no_se_puede_eliminar_cotizacion_archivada(empresa, factory_empresa, factory_cliente):
-    empresa = factory_empresa()
-    cliente = factory_cliente(empresa=empresa)
-    cotizacion = _crear_cotizacion(cliente)
-    cotizacion = _forzar_enviada(cotizacion)
-    cotizacion = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.RECHAZADA)
-    cotizacion = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.ARCHIVADA)
-    with pytest.raises(ValidationError):
-        CotizacionService.eliminar_cotizacion(cotizacion)
-
-
-@pytest.mark.django_db
-def test_borrador_sigue_siendo_eliminable(empresa, factory_empresa, factory_cliente):
-    empresa = factory_empresa()
-    cliente = factory_cliente(empresa=empresa)
-    cotizacion = _crear_cotizacion(cliente)
-    CotizacionService.eliminar_cotizacion(cotizacion)
+    if final != "BORRADOR":
+        cotizacion = _forzar_enviada(cotizacion)
+        if final == "APROBADA":
+            cotizacion = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.APROBADA)
+        else:
+            cotizacion = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.RECHAZADA)
+            cotizacion = CotizacionService.cambiar_estado(cotizacion, Cotizacion.Estado.ARCHIVADA)
+    eliminar_en_cascada(cotizacion)
     assert not Cotizacion.objects.filter(pk=cotizacion.pk).exists()

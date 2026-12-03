@@ -261,28 +261,11 @@
       console.error(MOD, 'ID de periodo requerido');
       return;
     }
-
-    if (!w.PeriodoAPI) {
-      console.error(MOD, 'PeriodoAPI no está disponible');
-      return;
-    }
-
-    try {
-      await w.PeriodoAPI.delete(id);
-
-      // Éxito: Recargar tabla
-      if (w.PeriodoList && typeof w.PeriodoList.reload === 'function') {
-        w.PeriodoList.reload();
-      }
-
-      // Mostrar feedback de éxito
-      if (w.SintelFeedback) {
-        w.SintelFeedback.success('Periodo eliminado correctamente');
-      }
-    } catch (error) {
-      // ⚠️ Error Boundary: Delegar manejo de errores a UIManager
-      console.error(MOD, 'Error eliminando periodo:', error);
-      w.SintelFeedback?.error(textoDeError(error));
+    // Borra el periodo con sus asientos y su historial de cierres, tambien si esta cerrado.
+    const borrado = await w.Sintel.Core.Eliminacion.confirmar(
+      `/api/v1/contabilidad/periodos-contables/${id}/`, 'el periodo contable');
+    if (borrado && w.PeriodoList && typeof w.PeriodoList.reload === 'function') {
+      w.PeriodoList.reload();
     }
   }
 

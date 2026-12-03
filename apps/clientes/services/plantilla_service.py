@@ -274,11 +274,3 @@ class PlantillaClienteService:
         plantilla.vigente_desde = datetime.date.today()
         plantilla.save(update_fields=["activa", "vigente_desde", "updated_at"])
         return plantilla
-
-    @staticmethod
-    def eliminar(plantilla: PlantillaCliente) -> None:
-        if plantilla.activa:
-            raise ValidationError(
-                {"detail": "No se elimina la plantilla vigente: active otra primero."}
-            )
-        plantilla.delete()

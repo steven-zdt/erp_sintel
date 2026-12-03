@@ -16,6 +16,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdmin
 from apps.empresa.models import DatoContadorF2593, Empresa
@@ -78,7 +79,7 @@ class DatoContadorF2593Serializer(serializers.ModelSerializer):
         return attrs
 
 
-class DatoContadorF2593ViewSet(ServiceErrorMixin, BaseModelViewSet):
+class DatoContadorF2593ViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     serializer_class = DatoContadorF2593Serializer
     queryset = DatoContadorF2593.objects.all()
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]

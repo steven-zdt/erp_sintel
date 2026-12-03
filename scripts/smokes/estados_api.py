@@ -33,12 +33,8 @@ CAMPOS_ESTADO = (
 # (recurso, campo, valor) -> {"patch": rechazado?, "delete": rechazado?}. True = debe responder 4xx.
 REGLAS: dict[tuple[str, str, str], dict[str, bool]] = {
     ("/api/v1/gastos/", "anulado", "True"): {"patch": True},
-    ("/api/v1/cotizaciones/", "estado", "APROBADA"): {"delete": True},
-    ("/api/v1/cotizaciones/", "estado", "RECHAZADA"): {"delete": True},
-    ("/api/v1/cotizaciones/", "estado", "ARCHIVADA"): {"delete": True},
-    ("/api/v1/ventas/", "estado", "FACTURADA_DIAN"): {"patch": True, "delete": True},
+    ("/api/v1/ventas/", "estado", "FACTURADA_DIAN"): {"patch": True},
     ("/api/v1/ventas/", "estado", "ANULADA"): {"patch": True},
-    ("/api/v1/inventario/activos/", "estado", "MANTENIMIENTO"): {"delete": True},
 }
 
 FILAS: list[str] = []

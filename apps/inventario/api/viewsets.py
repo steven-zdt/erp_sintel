@@ -14,6 +14,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import (
@@ -135,7 +136,9 @@ class BaseViewSet(BaseModelViewSet):
         return super().destroy(request, *args, **kwargs)
 
 
-class CategoriaItemViewSet(BaseViewSet, inv_services.CategoriaItemServiceMixin):
+class CategoriaItemViewSet(
+    EliminacionEnCascadaMixin, BaseViewSet, inv_services.CategoriaItemServiceMixin
+):
     """
     v2.61: ViewSet para CATEGORIAS de Inventario con Inyeccion de Servicio.
     """
@@ -160,18 +163,6 @@ class CategoriaItemViewSet(BaseViewSet, inv_services.CategoriaItemServiceMixin):
             # 500 en vez de 404. Se propaga el mismo fix aqui (Batch 2, mision
             # UI/UX) -- nunca se habia aplicado a este ViewSet.
             raise NotFound("Categoria no encontrada.") from exc
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        Garantiza que la logica de borrado (set null) viva en el Service Layer.
-        """
-        ok, reason = self._check_enforced_mode(request)
-        if not ok:
-            return Response({"detail": reason}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
-
-        instance = self.get_object()
-        self.service_categoria_destroy(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["get"], url_path="resumen")
     def resumen(self, request, uuid=None):
@@ -214,7 +205,7 @@ def _filtrar_por_estado_de_stock(qs, estado):
     return qs.filter(condicion, activo=True)
 
 
-class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
+class ProductoViewSet(EliminacionEnCascadaMixin, BaseViewSet, inv_services.ProductoServiceMixin):
     """
     WARNING: v2.61: ViewSet para PRODUCTOS con Inyección de Servicio.
     """
@@ -387,56 +378,6 @@ class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
         )
         return Response(resultado, status=status.HTTP_200_OK)
 
-    def destroy(self, request, *args, **kwargs):
-        """
-        WARNING: REGLA DE SEGURIDAD DE ELIMINACIÓN (Inactivar antes de Borrar):
-        - No se puede eliminar un producto activo.
-        - El producto debe estar inactivo (activo=False) antes de poder eliminarlo.
-        - Al eliminar un producto, se eliminan automáticamente:
-          * Todos sus movimientos de inventario (Kardex) - CASCADE
-          * El stock se elimina junto con el producto (es parte del registro)
-
-        WARNING: STANDALONE MODULE: Este módulo es independiente y no depende de otros módulos.
-
-        Returns:
-            400 Bad Request si el producto está activo
-            204 No Content si se elimina exitosamente
-        """
-        ok, reason = self._check_enforced_mode(request)
-        if not ok:
-            return Response({"detail": reason}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
-
-        instance = self.get_object()
-
-        # Validar que el producto no esté activo
-        if instance.activo:
-            return Response(
-                {
-                    "error": "active_record",
-                    "message": "No se puede eliminar un ítem activo. Cámbielo a 'Inactivo' en el formulario de edición antes de intentar borrarlo.",
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-
-        # Mantener el ViewSet libre de queries directas a modelos; la eliminacion real
-        # y el cascade del kardex permanecen delegados al ORM/model layer.
-        stock_actual = instance.stock_actual or 0
-
-        # Log informativo (opcional, para auditoria)
-        import logging
-
-        logger = logging.getLogger(__name__)
-        logger.info(
-            f"Eliminando producto {instance.id} ({instance.codigo} - {instance.nombre}). "
-            f"Stock actual: {stock_actual}. "
-            "Los movimientos de kardex asociados se eliminaran automaticamente (CASCADE)."
-        )
-
-        # CASCADE: Django eliminara automaticamente los movimientos al eliminar el producto
-        # debido a on_delete=models.CASCADE en el modelo MovimientoInventario
-        # El stock se elimina junto con el producto ya que es parte del registro
-        return super().destroy(request, *args, **kwargs)
-
     @action(
         detail=False,
         methods=["get"],
@@ -453,7 +394,7 @@ class ProductoViewSet(BaseViewSet, inv_services.ProductoServiceMixin):
         return Response(context, template_name="inventario/offcanvas_producto.html")
 
 
-class ServicioViewSet(BaseViewSet, inv_services.ServicioServiceMixin):
+class ServicioViewSet(EliminacionEnCascadaMixin, BaseViewSet, inv_services.ServicioServiceMixin):
     """
     v2.61: ViewSet para SERVICIOS con Inyeccion de Servicio.
     """
@@ -476,21 +417,6 @@ class ServicioViewSet(BaseViewSet, inv_services.ServicioServiceMixin):
             # Mismo bug ya identificado en MovimientoInventarioViewSet
             # (OSF Fase F13). Ver nota en ProductoViewSet.get_object().
             raise NotFound("Servicio no encontrado.") from exc
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        Delega la validacion de seguridad (inactivar antes de borrar) al Service Layer.
-        """
-        ok, reason = self._check_enforced_mode(request)
-        if not ok:
-            return Response({"detail": reason}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
-
-        instance = self.get_object()
-        try:
-            self.service_servicio_destroy(instance)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except ValidationError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=["post"], url_path="dt")
     def dt(self, request):
@@ -552,7 +478,9 @@ class ServicioViewSet(BaseViewSet, inv_services.ServicioServiceMixin):
         return Response(context, template_name="inventario/offcanvas_historial_servicio.html")
 
 
-class ActivoFijoViewSet(BaseViewSet, inv_services.ActivoFijoServiceMixin):
+class ActivoFijoViewSet(
+    EliminacionEnCascadaMixin, BaseViewSet, inv_services.ActivoFijoServiceMixin
+):
     """
     v2.61: ViewSet para ACTIVOS FIJOS con Inyeccion de Servicio.
     """
@@ -575,21 +503,6 @@ class ActivoFijoViewSet(BaseViewSet, inv_services.ActivoFijoServiceMixin):
             # Mismo bug ya identificado en MovimientoInventarioViewSet
             # (OSF Fase F13). Ver nota en ProductoViewSet.get_object().
             raise NotFound("Activo fijo no encontrado.") from exc
-
-    def destroy(self, request, *args, **kwargs):
-        """
-        Delega la eliminacion al Service Layer.
-        """
-        ok, reason = self._check_enforced_mode(request)
-        if not ok:
-            return Response({"detail": reason}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
-
-        instance = self.get_object()
-        try:
-            self.service_activo_destroy(instance)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except ValidationError as e:
-            return Response({"detail": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=["get"], url_path="list-all")
     def list_all(self, request):
@@ -642,11 +555,20 @@ class ActivoFijoViewSet(BaseViewSet, inv_services.ActivoFijoServiceMixin):
 
 
 class MovimientoInventarioViewSet(
-    FechaEnEjercicioMixin, BaseViewSet, inv_services.MovimientoServiceMixin
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    BaseViewSet,
+    inv_services.MovimientoServiceMixin,
 ):
     """
     v2.61: ViewSet para KARDEX con Inyeccion de Servicio.
     """
+
+    def objeto_a_eliminar(self):
+        """Un movimiento que nacio de un documento se corrige en su documento."""
+        movimiento = self.get_object()
+        inv_services.KardexService._exigir_movimiento_manual(movimiento)
+        return movimiento
 
     acciones_operador = (
         "create",
@@ -754,17 +676,10 @@ class MovimientoInventarioViewSet(
         kwargs["partial"] = True
         return self.partial_update(request, *args, **kwargs)
 
-    def destroy(self, request, *args, **kwargs):
-        # Mismo bug de seguridad que partial_update() arriba -- ver comentario.
-        ok, reason = self._check_enforced_mode(request)
-        if not ok:
-            return Response({"detail": reason}, status=status.HTTP_405_METHOD_NOT_ALLOWED)
-        instance = self.get_object()
-        self.service_movimiento_perform_destroy(instance)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
-
-class HistorialServicioViewSet(BaseViewSet, inv_services.HistorialServiceMixin):
+class HistorialServicioViewSet(
+    EliminacionEnCascadaMixin, BaseViewSet, inv_services.HistorialServiceMixin
+):
     """
     ViewSet para Historial de Servicios via Service Layer.
     """
@@ -833,7 +748,9 @@ class HistorialServicioViewSet(BaseViewSet, inv_services.HistorialServiceMixin):
         return Response({"status": "ok", "proyecto_uuid": str(proyecto_uuid_val)})
 
 
-class TrasladoInventarioViewSet(BaseViewSet, inv_services.TrasladoInventarioServiceMixin):
+class TrasladoInventarioViewSet(
+    EliminacionEnCascadaMixin, BaseViewSet, inv_services.TrasladoInventarioServiceMixin
+):
     """
     ViewSet para Traslado de Inventario entre Sedes (F21):
     SOLICITADO -> APROBADO -> EN_TRANSITO -> RECIBIDO (o CANCELADO).
@@ -845,7 +762,7 @@ class TrasladoInventarioViewSet(BaseViewSet, inv_services.TrasladoInventarioServ
         "create",
     )  # el OPERADOR solicita; aprobar, enviar, recibir y cancelar: ADMIN
 
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_serializer_class(self):
         if self.action == "list":

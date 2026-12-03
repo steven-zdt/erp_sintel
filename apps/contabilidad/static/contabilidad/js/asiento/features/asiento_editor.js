@@ -464,21 +464,12 @@
    * Maneja la eliminación de un asiento
    */
   async function handleDelete(id) {
-    if (!id || !w.AsientoAPI) return;
-
-    try {
-      await w.AsientoAPI.delete(id);
-      if (w.AsientoList && typeof w.AsientoList.reload === 'function') {
-        w.AsientoList.reload();
-      }
-      if (w.SintelFeedback) {
-        w.SintelFeedback.success('Asiento eliminado correctamente');
-      }
-    } catch (error) {
-      console.error(MOD, 'Error eliminando asiento:', error);
-      if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-        w.UIManager.handleError(error, MOD);
-      }
+    if (!id) return;
+    // Borra el asiento completo (movimientos e impuestos) y los que dependen de el; sin reversos.
+    const borrado = await w.Sintel.Core.Eliminacion.confirmar(
+      `/api/v1/contabilidad/asientos-contables/${id}/`, 'el asiento');
+    if (borrado && w.AsientoList && typeof w.AsientoList.reload === 'function') {
+      w.AsientoList.reload();
     }
   }
 

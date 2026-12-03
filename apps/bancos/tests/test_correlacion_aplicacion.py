@@ -24,8 +24,8 @@ from apps.bancos.services.correlacion_revision_service import (
     CorrelacionRevisionService as Revision,
 )
 from apps.bancos.services.correlacion_revision_service import EstadoNoPermitido
-from apps.bancos.services.crud_service import MovimientoBancarioAplicacionCRUDService
 from apps.clientes.models import Cartera, Cliente, PagoCliente
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.facturas.models import Factura
 from apps.perfil.services.crud_service import PerfilCRUDService
 from tests.base import SintelTestCase
@@ -242,7 +242,7 @@ class AplicacionCarteraTests(SintelTestCase):
         with self.assertRaises(ValidationError):  # con aplicaciones vivas no se revierte
             Revision.revertir(p, self.perfil, "Reabrir la revision")
         for a in MovimientoBancarioAplicacion.objects.filter(propuesta_correlacion=p):
-            MovimientoBancarioAplicacionCRUDService.eliminar_aplicacion(a)
+            eliminar_en_cascada(a)
         self.c1.refresh_from_db()
         self.assertEqual(self.c1.saldo, Decimal("600000.00"))  # Cartera reversada por Bancos
         p = Revision.revertir(p, self.perfil, "Reabrir la revision")

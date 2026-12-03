@@ -2,7 +2,6 @@ import logging
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
-from django.apps import apps as django_apps
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -527,63 +526,6 @@ class CotizacionService:
         _generar_pdf_sincronizado(updated_instance)
 
         return updated_instance
-
-    @classmethod
-    def eliminar_cotizacion(cls, instance):
-        """
-        DELETE fisico -- bloqueado en 2 casos:
-
-        1. (COTIZACIONES-01) Existe trazabilidad real que se romperia: una
-           Factura vinculada via Factura.cotizacion_uuid (bridge de
-           solo-enlace, CotizacionBridge en
-           apps/facturas/services/selectors.py). Sin este chequeo,
-           borrar la cotizacion dejaba el cotizacion_uuid de la Factura
-           apuntando a un registro inexistente sin ningun error (hallazgo
-           real, auditoria REL Cotizaciones FASE 5, 2026-08-26). Lectura
-           Pull directa (mismo patron ya usado por los extractores de
-           Contabilidad: import local, sin pasar por el Service Layer de
-           Facturas ya que es solo lectura).
-
-        2. (COTIZACIONES-02 Fase 12) El estado ya no es BORRADOR/ENVIADA:
-           APROBADA/RECHAZADA nunca permiten hard delete ("no borrar para
-           representar cancelacion" -- para eso existe RECHAZADA/ARCHIVADA
-           como estados reales); ARCHIVADA es de solo lectura salvo
-           acciones administrativas justificadas (no implementadas en esta
-           fase por falta de evidencia de que se necesiten -- DEFERRED, ver
-           docs/comercial/COTIZACIONES_02_CICLO_COMERCIAL.md).
-        """
-        from rest_framework.exceptions import ValidationError
-
-        if instance.estado not in (Cotizacion.Estado.BORRADOR, Cotizacion.Estado.ENVIADA):
-            raise ValidationError(
-                {
-                    "estado": [
-                        f"No se puede eliminar una cotizacion en estado {instance.estado}. "
-                        f"Solo BORRADOR/ENVIADA admiten eliminacion (con trazabilidad intacta)."
-                    ]
-                }
-            )
-
-        tiene_factura_vinculada = (
-            django_apps.get_model("facturas", "Factura")
-            .objects.filter(cotizacion_uuid=instance.uuid)
-            .exists()
-        )
-        if tiene_factura_vinculada:
-            raise ValidationError(
-                {
-                    "error": "cotizacion_vinculada",
-                    "message": "Esta cotizacion ya fue vinculada a una factura y no puede eliminarse.",
-                }
-            )
-
-        with transaction.atomic():
-            from apps.approvals.services.business_service import ApprovalBusinessService
-
-            ApprovalBusinessService.cancelar_pendientes_de_documento(
-                instance.uuid, "Cancelada automaticamente: la cotizacion fue eliminada."
-            )
-            CotizacionCRUDService.delete_cotizacion(instance)
 
     # ==================================================================
     # Maquina de estados (COTIZACIONES-01, extendida en COTIZACIONES-02)

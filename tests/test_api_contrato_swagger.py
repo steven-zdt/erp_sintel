@@ -196,8 +196,14 @@ def test_error_de_representante_sin_repr_de_python(api_admin, empresa):
         numero_documento="1020304050",
         es_principal=True,
     )
+    # Lote B3 (2026-11-30): ya no se rechaza borrar al unico principal; la vista previa lo avisa.
+    previa = api_admin.get(
+        f"/api/v1/proveedores/representantes/{rep.uuid}/vista-previa-eliminacion/"
+    )
+    assert previa.status_code == 200
+    assert any("principal" in aviso for aviso in previa.json()["avisos"])
     r = api_admin.delete(f"/api/v1/proveedores/representantes/{rep.uuid}/")
-    assert r.status_code == 400
+    assert r.status_code == 200
     assert "ErrorDetail" not in r.content.decode()
 
 

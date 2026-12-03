@@ -49,9 +49,7 @@ def test_crear_cotizacion_valida(empresa, factory_empresa, factory_cliente):
     # explicita en el payload (2026-03-30) pero nunca la aseveraba --
     # por eso el bug nunca se detecto.
     assert cotizacion.fecha_emision == datetime.date(2026, 3, 30)
-    assert cotizacion.fecha_vencimiento == datetime.date(2026, 3, 30) + datetime.timedelta(
-        days=15
-    )
+    assert cotizacion.fecha_vencimiento == datetime.date(2026, 3, 30) + datetime.timedelta(days=15)
 
 
 @pytest.mark.django_db

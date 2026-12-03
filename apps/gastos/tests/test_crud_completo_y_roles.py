@@ -67,8 +67,6 @@ def test_crud_completo_del_operador_y_eliminacion_del_admin(
     assert r.status_code == 200, r.content
     assert api_operador.get(f"{GASTOS}{uuid}/").json()["descripcion"] == "editada"
 
-    # DELETE: un gasto vigente no se elimina (ni el ADMIN); hay que anularlo antes
-    assert api_admin.delete(f"{GASTOS}{uuid}/").status_code == 400
     # ANULAR: el OPERADOR puede, y exige motivo
     assert api_operador.post(f"{GASTOS}{uuid}/anular/", {}, format="json").status_code == 400
     r = api_operador.post(f"{GASTOS}{uuid}/anular/", {"motivo": "error de captura"}, format="json")

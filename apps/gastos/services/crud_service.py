@@ -70,25 +70,6 @@ class ResolucionCRUDService:
         logger.info(f"[ResolucionCRUD] Desactivada resolucion ID={resolucion.id}")
         return resolucion
 
-    @staticmethod
-    def puede_eliminar(resolucion: ResolucionDIAN) -> bool:
-        """Verifica si una resolucion puede ser eliminada."""
-        return not DocumentoSoporte.objects.filter(resolucion_dian=resolucion).exists()
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_resolucion(resolucion: ResolucionDIAN):
-        """Elimina una resolucion."""
-        if not ResolucionCRUDService.puede_eliminar(resolucion):
-            raise ValidationError(
-                "No se puede eliminar la resolucion porque tiene documentos asociados"
-            )
-
-        resolucion_id = resolucion.id
-        resolucion.delete()
-        ResolucionCRUDService._invalidar_cache_vigente()
-        logger.info(f"[ResolucionCRUD] Eliminada resolucion ID={resolucion_id}")
-
 
 class DocumentoCRUDService:
     """Operaciones CRUD puras para DocumentoSoporte."""
@@ -135,14 +116,6 @@ class DocumentoCRUDService:
         logger.info(f"[DocumentoCRUD] Desactivado documento ID={documento.id}")
         documento.refresh_from_db()
         return documento
-
-    @staticmethod
-    @transaction.atomic
-    def eliminar_documento(documento: DocumentoSoporte):
-        """Elimina fisicamente un documento."""
-        doc_id = documento.id
-        documento.delete()
-        logger.info(f"[DocumentoCRUD] Eliminado fisicamente documento ID={doc_id}")
 
     @staticmethod
     def _obtener_siguiente_consecutivo(resolucion: ResolucionDIAN) -> int:

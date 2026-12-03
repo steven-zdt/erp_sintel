@@ -1,7 +1,6 @@
 import logging
 
 from django.db import IntegrityError, transaction
-from django.db.models import ProtectedError
 from rest_framework.exceptions import ValidationError
 
 from ..models import Cliente, ContactoCliente
@@ -41,31 +40,6 @@ class ClienteCRUDService:
                 ) from e
             raise e
 
-    @staticmethod
-    @transaction.atomic
-    def delete_cliente(cliente: Cliente):
-        """Deletes a client only if inactive and without cartera (CASCADE borraria el historial)."""
-        if cliente.activo:
-            raise ValidationError(
-                {"detail": "No se puede eliminar un cliente activo. Inactívelo primero."}
-            )
-        if cliente.carteras.exists():
-            raise ValidationError(
-                {
-                    "detail": "No se puede eliminar el cliente porque tiene obligaciones de "
-                    "cartera registradas; eliminarlo borraria ese historial."
-                }
-            )
-        try:
-            cliente.delete()
-        except ProtectedError as e:
-            modelos = ", ".join({obj.__class__.__name__ for obj in e.protected_objects})
-            raise ValidationError(
-                {
-                    "detail": f"No se puede eliminar el cliente porque tiene registros vinculados: {modelos}."
-                }
-            ) from e
-
 
 class ContactoCRUDService:
     """Atomic database mutations for ContactoCliente."""
@@ -104,12 +78,6 @@ class ContactoCRUDService:
                     {"email": ["Ya existe otro contacto con este email para este cliente."]}
                 ) from e
             raise e
-
-    @staticmethod
-    @transaction.atomic
-    def delete_contacto(contacto: ContactoCliente):
-        ContactoCRUDService._exigir_representante(contacto, quitando=True)
-        contacto.delete()
 
     @staticmethod
     def _un_solo_principal(contacto: ContactoCliente) -> None:
@@ -190,19 +158,6 @@ class CarteraCRUDService:
                     }
                 ) from e
             raise e
-
-    @staticmethod
-    @transaction.atomic
-    def delete_cartera(cartera):
-        try:
-            cartera.delete()
-        except ProtectedError as e:
-            modelos = ", ".join({obj.__class__.__name__ for obj in e.protected_objects})
-            raise ValidationError(
-                {
-                    "detail": f"No se puede eliminar el registro de cartera porque tiene registros vinculados: {modelos}."
-                }
-            ) from e
 
 
 class ClienteCuentaBancariaCRUDService:

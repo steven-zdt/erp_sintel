@@ -3,7 +3,7 @@ Regresiones del Lote 2 de plan_accion_logicanegocio.md:
 
 - F-01: los items de una factura son datos del XML UBL: solo se edita la vinculacion con inventario
   (item_inventario_*) y solo se borran en una factura en BORRADOR (recalculando sus totales).
-- F-02: una nota credito ya contabilizada, o de un periodo contable cerrado, no se elimina.
+- Eliminar una nota credito (decision 2026-11-30): tambien contabilizada o de un mes cerrado, solo ADMIN.
 """
 
 import datetime as dt
@@ -132,12 +132,12 @@ class TestEliminarNotaCredito:
 
         resp = api_admin.delete(f"{NOTAS}{nota.uuid}/")
 
-        assert resp.status_code == 204, resp.content
+        assert resp.status_code == 200, resp.content
         assert not NotaCredito.objects.filter(pk=nota.pk).exists()
 
-    def test_nota_contabilizada_no_se_elimina(self, api_admin):
+    def test_nota_contabilizada_se_elimina_con_su_asiento(self, api_admin):
         nota = self._nota()
-        AsientoContable.objects.create(
+        asiento = AsientoContable.objects.create(
             numero="ASI-NC-1",
             fecha=dt.date(2026, 6, 25),
             descripcion="nc",
@@ -149,10 +149,11 @@ class TestEliminarNotaCredito:
 
         resp = api_admin.delete(f"{NOTAS}{nota.uuid}/")
 
-        assert 400 <= resp.status_code < 500, resp.content
-        assert NotaCredito.objects.filter(pk=nota.pk).exists()
+        assert resp.status_code == 200, resp.content
+        assert not NotaCredito.objects.filter(pk=nota.pk).exists()
+        assert not AsientoContable.objects.filter(pk=asiento.pk).exists()
 
-    def test_nota_en_periodo_cerrado_no_se_elimina(self, api_admin):
+    def test_nota_de_un_mes_cerrado_tambien_se_elimina(self, api_admin):
         PeriodoContable.objects.create(
             periodo="2026-06",
             fecha_inicio=dt.date(2026, 6, 1),
@@ -163,8 +164,8 @@ class TestEliminarNotaCredito:
 
         resp = api_admin.delete(f"{NOTAS}{nota.uuid}/")
 
-        assert 400 <= resp.status_code < 500, resp.content
-        assert NotaCredito.objects.filter(pk=nota.pk).exists()
+        assert resp.status_code == 200, resp.content
+        assert not NotaCredito.objects.filter(pk=nota.pk).exists()
 
     def test_visor_no_elimina_notas(self, api_visor):
         nota = self._nota(numero="NC-3")

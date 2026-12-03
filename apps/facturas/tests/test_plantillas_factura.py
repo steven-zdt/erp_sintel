@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.facturas.choices.ambito_plantilla import AMBITOS_PLANTILLA_FACTURA
 from apps.facturas.models import Factura, NotaCredito, PlantillaFactura
 from apps.facturas.services.business_service import FacturaBusinessService
@@ -132,9 +133,9 @@ def test_duplicar_activar_y_eliminar():
     PlantillaFacturaService.activar(copia)
     base.refresh_from_db()
     assert copia.activa and not base.activa
-    with pytest.raises(ValidationError):
-        PlantillaFacturaService.eliminar(copia)  # la vigente no se borra
-    PlantillaFacturaService.eliminar(base)
+    eliminar_en_cascada(base)
+    eliminar_en_cascada(copia)  # la vigente tambien se borra (con aviso)
+    assert not PlantillaFactura.objects.filter(pk__in=[base.pk, copia.pk]).exists()
 
 
 @pytest.mark.django_db

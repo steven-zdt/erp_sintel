@@ -588,7 +588,7 @@ class CuentasPagarSelector:
                         estado_pago=mapa.get(cxp.estado_pago, "NO_PAGADA"),
                         factura_uuid=f.uuid,
                         origen="FACTURA",
-                        puede_eliminar=False,
+                        puede_eliminar=True,
                     )
                 )
             else:
@@ -656,11 +656,7 @@ class CuentasPagarSelector:
                     estado_pago=mapa.get(c.estado_pago, "NO_PAGADA"),
                     factura_uuid=None,
                     origen="MANUAL",
-                    # Un prestamo de socio se deshace desde Bancos (quitando su aplicacion), no aqui.
-                    puede_eliminar=(
-                        c.valor_pagado == Decimal("0.00")
-                        and c.tipo_deuda != CuentasPagar.TipoDeuda.PRESTAMO_SOCIO
-                    ),
+                    puede_eliminar=True,
                     tipo_deuda=c.tipo_deuda,
                 )
             )
@@ -721,7 +717,7 @@ class CuentasPagarSelector:
                 estado_pago=mapa.get(cxp.estado_pago, "NO_PAGADA"),
                 factura_uuid=cxp.factura_uuid,
                 origen=("FACTURA" if cxp.factura_uuid else "MANUAL"),
-                puede_eliminar=(not cxp.factura_uuid and cxp.valor_pagado == Decimal("0.00")),
+                puede_eliminar=True,
                 anulada=cxp.anulada,
             )
 
@@ -777,9 +773,7 @@ class CuentasPagarSelector:
         if vencidas:
             from django.utils import timezone
 
-            qs = qs.filter(fecha_vencimiento__lt=timezone.localdate()).exclude(
-                estado_pago="PAGADA"
-            )
+            qs = qs.filter(fecha_vencimiento__lt=timezone.localdate()).exclude(estado_pago="PAGADA")
         return qs.order_by("fecha_vencimiento")
 
     @staticmethod

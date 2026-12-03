@@ -96,15 +96,11 @@
   }
 
   function renderProveedorAcciones(data, type, row) {
-    var isActive = row.activo === true;
-    var deleteDisabled = isActive ? 'disabled' : '';
-    var deleteClass = isActive ? 'opacity-50' : '';
-    var deleteTitle = isActive ? 'Inactívalo antes de eliminarlo' : 'Eliminar';
     return '<div class="btn-group btn-group-sm">' +
       '<button type="button" class="btn btn-outline-secondary btn-view-proveedor" data-id="' + escapeHtmlProv(row.uuid) + '" title="Ver detalle" aria-label="Ver detalle"><i class="bi bi-eye"></i></button>' +
       '<button type="button" class="btn btn-outline-secondary btn-edit-proveedor solo-admin" data-id="' + escapeHtmlProv(row.uuid) + '" title="Editar" aria-label="Editar"><i class="bi bi-pencil"></i></button>' +
       '<button type="button" class="btn btn-outline-secondary btn-representantes-proveedor" data-id="' + escapeHtmlProv(row.uuid) + '" title="Representantes" aria-label="Representantes"><i class="bi bi-person-check"></i></button>' +
-      '<button type="button" class="btn btn-outline-danger btn-delete-proveedor ' + deleteClass + ' solo-admin" data-id="' + escapeHtmlProv(row.uuid) + '" ' + deleteDisabled + ' title="' + deleteTitle + '" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
+      '<button type="button" class="btn btn-outline-danger btn-delete-proveedor solo-admin" data-id="' + escapeHtmlProv(row.uuid) + '" title="Eliminar" aria-label="Eliminar"><i class="bi bi-trash"></i></button>' +
       '</div>';
   }
 

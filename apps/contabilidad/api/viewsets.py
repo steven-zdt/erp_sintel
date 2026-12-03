@@ -118,6 +118,7 @@ from apps.contabilidad.services.selectors import (
     retenciones_declaracion_selector,
 )
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin, SintelServiceMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsAdminRole
@@ -182,7 +183,9 @@ class ContabilidadServiceMixin(SintelServiceMixin):
         return model_class.objects.only(*fields)
 
 
-class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
+class CuentaContableViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+):
     """
     ViewSet para CuentaContable.
     [ARCHITECTURE v3.5]
@@ -289,15 +292,6 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
         except Exception as e:
             return self.handle_service_error(e)
 
-    def destroy(self, request, *args, **kwargs):
-        try:
-            cuenta_identifier = kwargs.get("uuid") or kwargs.get("pk")
-            cuenta = get_cuenta_by_identifier(cuenta_identifier)
-            self.service.eliminar_cuenta(cuenta.id)
-            return Response(status=status.HTTP_204_NO_CONTENT)
-        except Exception as e:
-            return self.handle_service_error(e)
-
     @action(
         detail=False,
         methods=["get"],
@@ -391,7 +385,11 @@ class CuentaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMod
 
 
 class AsientoContableViewSet(
-    FechaEnEjercicioMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    ServiceErrorMixin,
+    ContabilidadServiceMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para AsientoContable.
@@ -503,23 +501,6 @@ class AsientoContableViewSet(
             asiento = AsientoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = AsientoContableDetailSerializer(asiento, context={"request": request})
             return Response(serializer.data)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    def destroy(self, request, *args, **kwargs):
-        identifier = str(kwargs.get("uuid") or kwargs.get("pk") or "")
-        if not identifier:
-            return Response(
-                {"error": "missing_id", "message": "UUID requerido"},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        try:
-            asiento = get_asiento_by_identifier(identifier)
-            # Cualquier estado: se corrige borrando (y generando de nuevo), sin reversos
-            self.service.eliminar_asiento(
-                asiento.id, usuario=PerfilCRUDService.perfil_de(request.user)
-            )
-            return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
 
@@ -1087,7 +1068,9 @@ class MovimientoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Bas
             return self.handle_service_error(e)
 
 
-class CatalogoMaestroNIIFViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
+class CatalogoMaestroNIIFViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+):
     """
     ViewSet para CatalogoMaestroNIIF (Catálogo oficial NIIF Colombia).
     [ARCHITECTURE v3.5]
@@ -1158,7 +1141,9 @@ class CatalogoMaestroNIIFViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Ba
             return self.handle_service_error(e)
 
 
-class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
+class PeriodoContableViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+):
     """
     ViewSet para PeriodoContable.
     [ARCHITECTURE v3.5]
@@ -1237,15 +1222,6 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             periodo = PeriodoContableSelector.get_qs_detail().get(id=resultado["id"])
             serializer = PeriodoContableDetailSerializer(periodo, context={"request": request})
             return Response(serializer.data)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    def destroy(self, request, *args, **kwargs):
-        try:
-            periodo_identifier = kwargs.get("uuid") or kwargs.get("pk")
-            periodo = get_periodo_by_identifier(periodo_identifier)
-            self.service.eliminar_periodo(periodo.id)
-            return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
 
@@ -1474,7 +1450,9 @@ class PeriodoContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseMo
             return Response({"detail": [str(e)]}, status=_status_de_error(e))
 
 
-class TipoComprobanteViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
+class TipoComprobanteViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+):
     """
     ViewSet para TipoComprobante.
     Permite configurar plantillas de comprobantes (CC, RC, NC, etc.) con prefijos y consecutivos.
@@ -1969,7 +1947,9 @@ class DocumentosPendientesViewSet(ServiceErrorMixin, ContabilidadServiceMixin, B
             return self.handle_service_error(e)
 
 
-class ConfiguracionRetencionesViewSet(ServiceErrorMixin, BaseModelViewSet):
+class ConfiguracionRetencionesViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet
+):
     """
     ViewSet para ConfiguracionRetenciones (v3.7.1).
     Gestiona configuración de tasas de retención por tercero.
@@ -2432,7 +2412,9 @@ class LibroDiarioViewSet(ServiceErrorMixin, ContabilidadServiceMixin, viewsets.V
         return response
 
 
-class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet):
+class PlantillaContableViewSet(
+    EliminacionEnCascadaMixin, ServiceErrorMixin, ContabilidadServiceMixin, BaseModelViewSet
+):
     """
     ViewSet para PlantillaContable + LineaPlantilla (Motor Fase 3 v3.16.2).
 
@@ -2564,14 +2546,6 @@ class PlantillaContableViewSet(ServiceErrorMixin, ContabilidadServiceMixin, Base
             plantilla.save()
             serializer = PlantillaContableDetailSerializer(plantilla)
             return Response(serializer.data)
-        except Exception as e:
-            return self.handle_service_error(e)
-
-    def destroy(self, request, *args, **kwargs):
-        plantilla = self.get_object()
-        try:
-            plantilla.delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
         except Exception as e:
             return self.handle_service_error(e)
 

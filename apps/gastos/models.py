@@ -163,9 +163,18 @@ class DocumentoSoporte(BaseModel):
     # [FIELDS FIRST]
     resolucion_dian = models.ForeignKey(
         ResolucionDIAN,
-        on_delete=models.PROTECT,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
         related_name="documentos_soporte",
         verbose_name=_("Resolucion DIAN"),
+    )
+    prefijo_conservado = models.CharField(
+        max_length=10,
+        blank=True,
+        default="",
+        editable=False,
+        help_text=_("Prefijo del numero cuando la resolucion DIAN se elimino."),
     )
 
     consecutivo = models.IntegerField(db_index=True, editable=False, verbose_name=_("Consecutivo"))
@@ -368,12 +377,16 @@ class DocumentoSoporte(BaseModel):
 
     @property
     def prefijo(self):
-        """Retorna el prefijo de la resolucion asociada."""
+        """Prefijo de la resolucion, o el que quedo al eliminarla."""
+        if self.resolucion_dian is None:
+            return self.prefijo_conservado
         return self.resolucion_dian.prefijo
 
     @property
     def numero_documento(self):
         """Retorna el numero completo usando la funcion de la resolucion."""
+        if self.resolucion_dian is None:
+            return f"{self.prefijo_conservado} {self.consecutivo}".strip()
         return self.resolucion_dian.formar_consecutivo(self.consecutivo)
 
     def _get_retencion_model(self):

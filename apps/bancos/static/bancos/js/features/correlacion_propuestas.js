@@ -401,6 +401,12 @@
     el('bancos-corr-resultado').addEventListener('change', cargar);
     el('bancos-corr-aplicacion').addEventListener('change', cargar);
     el('bancos-corr-proponer').addEventListener('click', proponer);
+    el('bancos-corr-eliminar').addEventListener('click', async () => {
+      if (!actual) return;
+      if (!(await w.Sintel.Core.Eliminacion.confirmar(API + actual.uuid + '/', 'la propuesta'))) return;
+      w.bootstrap?.Offcanvas.getInstance(el('bancos-corr-detalle'))?.hide();
+      cargar();
+    });
     el('bancos-corr-confirmar').addEventListener('click', () => revisar('confirmar', null, 'Vínculo confirmado.'));
     el('bancos-corr-rechazar').addEventListener('click', () => revisar('rechazar',
       '¿Rechazar esta propuesta? No volverá a aparecer mientras la evidencia sea la misma.', 'Propuesta rechazada.'));

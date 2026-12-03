@@ -90,7 +90,9 @@ def test_facturar_venta_crea_factura_venta_vinculada(empresa, factory_empresa, f
 
 @pytest.mark.django_db
 @_EMISION_HABILITADA
-def test_facturar_venta_es_idempotente_no_duplica_factura(empresa, factory_empresa, factory_cliente):
+def test_facturar_venta_es_idempotente_no_duplica_factura(
+    empresa, factory_empresa, factory_cliente
+):
     """Mandato §7/24: doble click no duplica Factura. Hereda la proteccion
     real de VentaBusinessService.procesar_y_facturar_venta (COMERCIAL-04):
     la 2a llamada ve Venta.estado==FACTURADA_DIAN y devuelve la misma sin

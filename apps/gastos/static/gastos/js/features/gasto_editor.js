@@ -124,7 +124,7 @@
      */
     async function cargarResoluciones(form) {
         const select = form.querySelector('#resolucion');
-        if (!select) return;
+        if (!select || select.disabled) return;  // gasto cuya resolucion se elimino
 
         const currentValue = select.dataset.selected || select.dataset.value || select.value;
 

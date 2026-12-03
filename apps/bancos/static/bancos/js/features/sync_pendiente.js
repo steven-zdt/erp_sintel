@@ -35,7 +35,17 @@
       const btn = texto('button', 'btn btn-outline-secondary btn-sm flex-shrink-0', 'Reintentar');
       btn.type = 'button';
       btn.addEventListener('click', () => reintentar(API_SYNC + s.uuid + '/reintentar/', btn));
-      li.append(info, btn);
+      const borrar = texto('button', 'btn btn-outline-danger btn-sm flex-shrink-0 solo-admin', 'Eliminar');
+      borrar.type = 'button';
+      borrar.addEventListener('click', async () => {
+        if (await w.Sintel.Core.Eliminacion.confirmar(API_SYNC + s.uuid + '/', 'la sincronización pendiente')) {
+          await actualizar();
+        }
+      });
+      const acciones = d.createElement('div');
+      acciones.className = 'd-flex gap-1 flex-shrink-0';
+      acciones.append(btn, borrar);
+      li.append(info, acciones);
       ul.appendChild(li);
     });
   }

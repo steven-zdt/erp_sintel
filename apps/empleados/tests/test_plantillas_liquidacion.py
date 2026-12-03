@@ -154,9 +154,9 @@ def test_admin_crea_edita_duplica_y_activa(api_admin, activa):
     assert activa.activa is False  # la anterior pasa a historica
     assert PlantillaLiquidacion.objects.filter(activa=True, ambito="GENERAL").count() == 1
 
-    # La vigente no se elimina; una historica si.
-    assert api_admin.delete(f"{PLANTILLAS}{uuid}/").status_code in (400, 422)
-    assert api_admin.delete(f"{PLANTILLAS}{activa.uuid}/").status_code == 204
+    # Decision del usuario 2026-11-30: se elimina en cualquier estado, tambien la vigente.
+    assert api_admin.delete(f"{PLANTILLAS}{uuid}/").status_code == 200
+    assert api_admin.delete(f"{PLANTILLAS}{activa.uuid}/").status_code == 200
 
 
 def test_parametros_invalidos_se_rechazan_por_api(api_admin):
@@ -553,3 +553,27 @@ def test_smlmv_fecha_invalida_deja_warning_sin_reventar(settings, caplog):
         parametros = parametros_defecto()
     assert "no es una fecha" in caplog.text
     assert "smlmv" in parametros["general"]  # nunca bloquea la creacion de la plantilla
+
+
+def test_neto_de_nomina_es_la_suma_de_los_componentes_redondeados(activa):
+    """H-07 del plan de credito: el neto es devengos - descuentos de lo que se guarda, al centavo.
+
+    Si no, el asiento de nomina (que suma esas columnas) no cuadra por $0,01
+    (devengo 644: DEBE 1.010.000,00 contra HABER 1.010.000,01).
+    """
+    contrato = _contrato("7110", salario="1750905")
+    for dias in range(1, 31):
+        r = NominaCalculationService.calcular_liquidacion(
+            contrato, dias_laborados=dias, otros_devengos=100000, prestamos=100000
+        )
+        d = {k: Decimal(v) for k, v in r.items()}
+        esperado = (
+            d["salario_base"]
+            + d["auxilio_transporte"]
+            + d["valor_horas_extras"]
+            + Decimal("100000")
+            - d["salud_empleado"]
+            - d["pension_empleado"]
+            - Decimal("100000")
+        )
+        assert d["neto_pagar"] == esperado, dias

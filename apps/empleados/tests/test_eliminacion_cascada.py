@@ -257,3 +257,26 @@ def test_borrar_el_periodo_pagado_no_deja_asientos(api_admin, empresa):
 
     assert r.status_code == 200, r.content
     assert AsientoContable.objects.count() == 0 and not Devengo.objects.exists()
+
+
+@pytest.mark.django_db
+def test_editar_una_nomina_pagada_rehace_sus_asientos(api_admin, empresa):
+    """Pedido del usuario 2026-12-01: la nomina aprobada o pagada se edita y su contabilidad se rehace."""
+    periodo, (primera, segunda) = _periodo_pagado(empresa)
+    antes_pago = _pagado_del_periodo(periodo)
+    filtro = {"documento_origen_app": "empleados", "documento_origen_modelo": "Devengo"}
+    asientos_antes = AsientoContable.objects.filter(
+        **filtro, documento_origen_id=primera.pk
+    ).count()
+
+    r = api_admin.patch(NOMINA.format(primera.uuid), {"dias_laborados": "15"}, format="json")
+
+    assert r.status_code == 200, r.content
+    primera.refresh_from_db()
+    assert primera.estado_pago == "PAGADO"
+    assert primera.dias_laborados == Decimal("15")
+    assert _pagado_del_periodo(periodo) != antes_pago
+    assert (
+        AsientoContable.objects.filter(**filtro, documento_origen_id=primera.pk).count()
+        == asientos_antes
+    )

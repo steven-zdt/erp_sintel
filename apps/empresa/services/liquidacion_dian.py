@@ -15,8 +15,8 @@ Reglas:
 - IVA = el del XML (esquema 01, `Factura.iva_xml`); sin XML (listado DIAN), `impuestos` de la cabecera. La cabecera
   suma tambien otros impuestos (INC de telefonia movil, impuesto a las bolsas) que no son IVA ni descontables: se
   informan aparte (`otros_impuestos`). El desglose por tarifa sale de los items; si difiere se avisa.
-- El IVA de compras es solo un candidato a descontable: la procedencia (proveedor responsable, bien o servicio
-  gravado, relacion con la actividad) la decide el contador.
+- Todo el IVA de compras es descontable (decision de la gerencia 2026-12-03: los enseres de cafeteria, la manutencion
+  del personal y los proyectos son parte de la actividad, supermercados incluidos): el ERP no excluye ninguna compra.
 - IVA AIU (`Factura.modalidad_iva`, detectado al cargar el XML): el IVA va solo sobre la utilidad. El IVA y los
   ingresos brutos no cambian (cabecera del XML), pero el desglose por tarifa no toma los items de esas facturas (su
   base de linea es el contrato completo): se informa aparte la base gravada (utilidad) y el resto (A + I). Las
@@ -104,6 +104,7 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "base_gravable": CERO,
         "iva": CERO,
         "numeros": [],
+        "con_iva_pleno": [],
     }
     for f in (
         validas.filter(modalidad_iva="AIU")
@@ -116,6 +117,10 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         aiu["base_gravable"] += signo * (f["aiu_base_gravable"] or CERO)
         aiu["iva"] += signo * (f["impuestos"] or CERO)
         aiu["numeros"].append(f["numero"])
+        # Auditoria 2026-12-03: contrato AIU cuyo IVA se cobro sobre TODO el valor (base gravable = subtotal): no es
+        # el tratamiento AIU, se informa aparte por factura (la gerencia lo mantiene como se emitio y se pago).
+        if f["tipo"] != "NC" and (f["aiu_base_gravable"] or CERO) >= (f["subtotal"] or CERO):
+            aiu["con_iva_pleno"].append(f["numero"])
     aiu["base_no_gravada"] = _q(aiu["base_contrato"] - aiu["base_gravable"])
     for k in ("base_contrato", "base_gravable", "iva"):
         aiu[k] = _q(aiu[k])
@@ -254,7 +259,7 @@ def liquidacion_periodo(
     avisos = [
         "Valores preliminares calculados con las facturas aceptadas; el ERP no presenta ni transmite "
         "declaraciones: el contador los digita en el portal MUISCA.",
-        "El IVA de compras es solo candidato a descontable: la procedencia la decide el contador.",
+        "Todo el IVA de compras se toma como descontable (decision de la gerencia 2026-12-03).",
     ]
     if tarifa_simple is None:
         referencia = (
@@ -293,11 +298,11 @@ def liquidacion_periodo(
                 "base del IVA. Los ingresos brutos del Simple son el contrato completo. Como se reporta A + I en el "
                 "formulario lo define el contador."
             )
-            if a["base_no_gravada"] == CERO:
+            if a["con_iva_pleno"]:
                 avisos.append(
-                    f"En {nombre}, los contratos AIU del periodo cobran el IVA sobre todo el valor (su XML declara "
-                    "esa base): no hay A + I excluido. Si el IVA debia ir solo sobre la utilidad, la factura se "
-                    "corrige con una nota credito; el ERP no lo cambia."
+                    f"En {nombre}, estos contratos AIU cobraron el IVA sobre TODO el valor (su XML declara esa base), "
+                    f"no solo sobre la utilidad: {', '.join(a['con_iva_pleno'])}. Se mantienen como AIU tal como se "
+                    "emitieron y se pagaron (decision de la gerencia 2026-12-03); el IVA cobrado es el que se declara."
                 )
         if lado["modalidad_por_revisar"]:
             p = lado["modalidad_por_revisar"]

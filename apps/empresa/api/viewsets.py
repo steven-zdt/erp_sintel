@@ -27,6 +27,7 @@ from rest_framework.response import Response
 from rest_framework_simplejwt.authentication import JWTAuthentication
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.permissions import (
     IsAdminOrReadOnly,
     IsOperadorOrAdmin,
@@ -477,7 +478,7 @@ class _CatalogoViewSet(BaseModelViewSet):
         return self.update(request, *args, **kwargs)
 
 
-class SedeViewSet(_CatalogoViewSet):
+class SedeViewSet(EliminacionEnCascadaMixin, _CatalogoViewSet):
     def get_serializer_class(self):
         if self.action == "list":
             return SedeListSerializer
@@ -511,13 +512,6 @@ class SedeViewSet(_CatalogoViewSet):
             return self._error(e)
         return Response(SedeDetailSerializer(sede).data)
 
-    def destroy(self, request, *args, **kwargs):
-        try:
-            SedeService.eliminar_sede(self.get_object().uuid)
-        except ValueError as e:
-            return self._error(e)
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
     @action(detail=False, methods=["get"], url_path="render-offcanvas", url_name="render-offcanvas")
     def render_offcanvas(self, request: Request, *args, **kwargs) -> HttpResponse:
         sede_uuid = request.query_params.get("uuid")
@@ -533,7 +527,7 @@ class SedeViewSet(_CatalogoViewSet):
         return HttpResponse(html, content_type="text/html")
 
 
-class AreaViewSet(_CatalogoViewSet):
+class AreaViewSet(EliminacionEnCascadaMixin, _CatalogoViewSet):
     def get_serializer_class(self):
         if self.action == "list":
             return AreaListSerializer
@@ -584,10 +578,6 @@ class AreaViewSet(_CatalogoViewSet):
             return self._error(e)
         return Response(AreaDetailSerializer(area).data)
 
-    def destroy(self, request, *args, **kwargs):
-        AreaService.eliminar_area(self.get_object().uuid)
-        return Response(status=status.HTTP_204_NO_CONTENT)
-
     @action(detail=False, methods=["get"], url_path="render-offcanvas", url_name="render-offcanvas")
     def render_offcanvas(self, request: Request, *args, **kwargs) -> HttpResponse:
         area_uuid = request.query_params.get("uuid")
@@ -606,7 +596,7 @@ class AreaViewSet(_CatalogoViewSet):
         return HttpResponse(html, content_type="text/html")
 
 
-class MailInboxConfigViewSet(_CatalogoViewSet):
+class MailInboxConfigViewSet(EliminacionEnCascadaMixin, _CatalogoViewSet):
     """
     Buzones de correo para la ingesta de facturas (Fase 6).
 
@@ -661,10 +651,6 @@ class MailInboxConfigViewSet(_CatalogoViewSet):
         except ValueError as e:
             return self._error(e)
         return self._detalle(config)
-
-    def destroy(self, request, *args, **kwargs):
-        MailInboxConfigService.eliminar(self.get_object().uuid)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(responses={(200, "text/html"): OpenApiTypes.STR})
     @action(detail=False, methods=["get"], url_path="render-offcanvas", url_name="render-offcanvas")

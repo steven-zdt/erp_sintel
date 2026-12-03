@@ -160,11 +160,14 @@ class TestResolucion:
         for cuerpo in ({"prefijo": "ZZ"}, {"rango_desde": 5}, {"numero_resolucion": "OTRA"}):
             resp = api_admin.patch(f"{RES}{res['uuid']}/", cuerpo, format="json")
             assert resp.status_code == 400, (cuerpo, resp.content)
-        assert api_admin.delete(f"{RES}{res['uuid']}/").status_code == 400
         assert (
             api_admin.patch(f"{RES}{res['uuid']}/", {"rango_hasta": 99}, format="json").status_code
             == 200
         )
+        # Eliminarla si se permite (2026-11-30): la venta se conserva sin la resolucion.
+        assert api_admin.delete(f"{RES}{res['uuid']}/").status_code == 200
+        venta.refresh_from_db()
+        assert venta.resolucion_id is None
 
 
 @pytest.mark.django_db

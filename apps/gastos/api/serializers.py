@@ -229,7 +229,7 @@ class DocumentoSoporteListSerializer(serializers.ModelSerializer):
 
     def get_ds_prefijo(self, obj) -> str:
         try:
-            return obj.resolucion_dian.prefijo
+            return obj.prefijo
         except Exception:
             return ""
 
@@ -285,7 +285,7 @@ class DocumentoSoporteDetailSerializer(serializers.ModelSerializer):
     )
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
-    prefijo = serializers.CharField(source="resolucion_dian.prefijo", read_only=True)
+    prefijo = serializers.CharField(read_only=True)
 
     categoria_contable_display = serializers.CharField(
         source="get_categoria_contable_display", read_only=True

@@ -12,6 +12,7 @@ from decimal import Decimal
 import pytest
 
 from apps.clientes.models import Cliente
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.facturas.models import Factura
 from apps.inventario.models import MovimientoInventario, Producto
 from apps.inventario.services.business_service import KardexService
@@ -140,11 +141,11 @@ class TestVinculoGeneraSalida:
 
 
 def _eliminar(api, venta):
-    return api.delete(f"{VENTAS}{venta.uuid}/eliminar-sincronizada/")
+    return api.delete(f"{VENTAS}{venta.uuid}/")
 
 
 @pytest.mark.django_db
-def test_eliminar_devuelve_el_stock_al_mismo_costo(api, cliente):
+def test_eliminar_la_venta_quita_su_salida_de_inventario(api, cliente):
     producto = _producto("10")
     venta = _venta(api, cliente, producto, cantidad="2")
     factura = _factura(cliente, venta.total_neto)
@@ -153,36 +154,31 @@ def test_eliminar_devuelve_el_stock_al_mismo_costo(api, cliente):
     assert producto.stock_actual == Decimal("8")
 
     resp = _eliminar(api, venta)
+
     assert resp.status_code == 200, resp.content
-    assert "devolvio al inventario" in resp.json()["detail"]
     producto.refresh_from_db()
     assert producto.stock_actual == Decimal("10")
-    entrada = MovimientoInventario.objects.get(producto=producto, tipo="ENTRADA_DEVOLUCION")
-    assert entrada.cantidad == Decimal("2.000") and entrada.costo_unitario == Decimal("500.00")
-    assert entrada.origen_referencia.startswith("Reversa venta")
+    assert not MovimientoInventario.objects.filter(documento_origen_modelo="ItemVenta").exists()
     assert not Venta.objects.filter(uuid=venta.uuid).exists()
     assert Factura._default_manager.filter(uuid=factura.uuid).exists()  # la Factura no se toca
 
 
 @pytest.mark.django_db
 def test_si_la_eliminacion_falla_no_queda_nada_a_medias(api, cliente, monkeypatch):
-    from apps.ventas.services import business_service as bs
-
     producto = _producto("10")
     venta = _venta(api, cliente, producto, cantidad="2")
     assert _vincular(api, venta, _factura(cliente, venta.total_neto)).status_code == 200
 
-    def roto(_venta):
+    def roto(_producto_id):
         raise RuntimeError("fallo simulado")
 
-    monkeypatch.setattr(bs.VentaRetencionesService, "eliminar", roto)
-    resp = _eliminar(api, venta)
-    assert resp.status_code == 500
+    monkeypatch.setattr(KardexService, "recalcular_stock_producto", roto)
+    with pytest.raises(RuntimeError):
+        eliminar_en_cascada(venta)
+
     producto.refresh_from_db()
-    assert producto.stock_actual == Decimal("8")  # la devolucion se deshizo junto con todo lo demas
-    assert not MovimientoInventario.objects.filter(
-        producto=producto, tipo="ENTRADA_DEVOLUCION"
-    ).exists()
+    assert producto.stock_actual == Decimal("8")
+    assert MovimientoInventario.objects.filter(producto=producto, tipo="SALIDA_VENTA").exists()
     assert Venta.objects.filter(uuid=venta.uuid).exists()
 
 
@@ -228,5 +224,5 @@ def test_operador_crea_y_edita_ventas_y_resoluciones_pero_no_borra(
     ruuid = r.json()["uuid"]
     assert api_operador.delete(f"{VENTAS}resoluciones/{ruuid}/").status_code == 403
     assert api_admin.delete(f"{VENTAS}resoluciones/{ruuid}/").status_code in (200, 204)
-    # eliminar-sincronizada tambien es destructiva: el OPERADOR no la ejecuta
-    assert api_operador.delete(f"{VENTAS}{uuid}/eliminar-sincronizada/").status_code == 403
+    # eliminar la venta es destructivo: el OPERADOR no lo ejecuta
+    assert api_operador.delete(f"{VENTAS}{uuid}/").status_code == 403

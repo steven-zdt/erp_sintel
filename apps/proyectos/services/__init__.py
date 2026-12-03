@@ -30,7 +30,6 @@ from .cotizacion_planeacion_service import (
 from .crud_service import (
     delete_asignacion,
     delete_pedido,
-    delete_proyecto,
     delete_tarea_corta,
     save_asignacion,
     save_pedido,
@@ -96,7 +95,6 @@ __all__ = [
     "mapear_tipo_item_a_recurso",
     "delete_asignacion",
     "delete_pedido",
-    "delete_proyecto",
     "delete_tarea_corta",
     "save_asignacion",
     "save_pedido",

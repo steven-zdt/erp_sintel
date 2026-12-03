@@ -104,28 +104,15 @@
   /**
    * Confirmar eliminacion (muestra modal Bootstrap)
    */
-  function confirmarEliminar(uuid, data) {
-    var estado = data ? data.estado : 'BORRADOR';
-    var codigo = data ? (data.codigo_unico || data.numero_cotizacion) : 'N/A';
-
-    // Borrado seguro -- regla real: CotizacionService.eliminar_cotizacion()
-    // solo admite BORRADOR/ENVIADA (APROBADA/RECHAZADA/ARCHIVADA nunca se
-    // borran, la trazabilidad se conserva via esos estados). Hallazgo real
-    // (2026-09-25): esta condicion comparaba contra 'CANCELADA', el nombre
-    // de estado anterior al rename de COTIZACIONES-02 -- nunca coincidia
-    // con un valor real.
-    if (estado !== 'BORRADOR' && estado !== 'ENVIADA') {
-      if (w.UIManager && typeof w.UIManager.notifyError === 'function') {
-        w.UIManager.notifyError('La cotización "' + codigo + '" está en estado ' + estado + ' y ya no admite eliminación.');
-      } else {
-        alert('La cotización ya no admite eliminación en este estado.');
-      }
-      return;
-    }
-
-    _deleteUuid = uuid;
-    if (w.UIManager && typeof w.UIManager.handleModal === 'function') {
-      w.UIManager.handleModal('#modal-eliminar-cotizacion', 'show');
+  async function confirmarEliminar(uuid, data) {
+    var codigo = data ? (data.codigo_unico || data.numero_cotizacion) : '';
+    // Se borra en cualquier estado, con sus items y soportes; la factura, venta o proyecto vinculados se conservan.
+    var borrada = await w.Sintel.Core.Eliminacion.confirmar(
+      w.Sintel.Cotizaciones.api.deleteUrl(uuid),
+      'la cotización' + (codigo ? ' ' + codigo : '')
+    );
+    if (borrada && w.Sintel.Cotizaciones.table && typeof w.Sintel.Cotizaciones.table.refresh === 'function') {
+      w.Sintel.Cotizaciones.table.refresh();
     }
   }
 

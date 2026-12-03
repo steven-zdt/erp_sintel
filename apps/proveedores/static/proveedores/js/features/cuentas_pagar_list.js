@@ -140,6 +140,10 @@
       botones = '<button type="button" class="btn btn-outline-primary btn-pagar-cuentas-pagar" ' +
         'data-uuid="' + escapeHtml(row.uuid) + '" title="Registrar pago" aria-label="Registrar pago"><i class="bi bi-cash-coin"></i></button>' + botones;
     }
+    if (row.puede_eliminar) {
+      botones += '<button type="button" class="btn btn-outline-danger btn-eliminar-cuentas-pagar solo-admin" ' +
+        'data-uuid="' + escapeHtml(row.uuid) + '" title="Eliminar obligación" aria-label="Eliminar obligación"><i class="bi bi-trash"></i></button>';
+    }
     return '<div class="btn-group btn-group-sm">' + botones + '</div>';
   }
 

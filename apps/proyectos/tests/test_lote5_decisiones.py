@@ -11,9 +11,9 @@ import datetime as dt
 import pytest
 from rest_framework.exceptions import ValidationError
 
+from apps.core.eliminacion import eliminar_en_cascada
 from apps.proyectos.models import Proyecto, TareaCorta, TareaDiariaProyecto
 from apps.proyectos.services.business_service import TareasCortasBusinessService
-from apps.proyectos.services.crud_service import delete_proyecto
 from apps.proyectos.services.tareas_service import TareasDiariasBusinessService
 
 HOY = dt.date.today()
@@ -69,19 +69,15 @@ class TestTareasCerradas:
 
 @pytest.mark.django_db
 class TestBorrarProyecto:
-    def test_borrador_sin_documentos_se_elimina(self):
-        proyecto = _proyecto()
-        assert delete_proyecto(proyecto) is True
+    """Decision del usuario 2026-11-30: se borra en cualquier fase; lo vinculado se conserva sin el vinculo."""
+
+    @pytest.mark.parametrize("fase", ["BORRADOR", "INICIO", "PLANEACION", "EJECUCION", "CIERRE"])
+    def test_se_elimina_en_cualquier_fase(self, fase):
+        proyecto = _proyecto(fase_actual=fase)
+        eliminar_en_cascada(proyecto)
         assert not Proyecto.objects.filter(pk=proyecto.pk).exists()
 
-    @pytest.mark.parametrize("fase", ["INICIO", "PLANEACION", "EJECUCION", "CIERRE"])
-    def test_proyecto_iniciado_no_se_elimina(self, fase):
-        proyecto = _proyecto(fase_actual=fase)
-        with pytest.raises(ValidationError):
-            delete_proyecto(proyecto)
-        assert Proyecto.objects.filter(pk=proyecto.pk).exists()
-
-    def test_con_gastos_vinculados_no_se_elimina(self):
+    def test_con_gastos_vinculados_el_gasto_se_conserva(self):
         from apps.gastos.models import DocumentoSoporte, ResolucionDIAN
         from apps.proveedores.models import Proveedor
 
@@ -108,7 +104,7 @@ class TestBorrarProyecto:
             consecutivo=1,
             proyecto_uuid=proyecto.uuid,
         )
-        with pytest.raises(ValidationError) as exc:
-            delete_proyecto(proyecto)
-        assert "gastos" in str(exc.value.detail)
-        assert Proyecto.objects.filter(pk=proyecto.pk).exists()
+        gasto = DocumentoSoporte.objects.get(proyecto_uuid=proyecto.uuid)
+        eliminar_en_cascada(proyecto)
+        gasto.refresh_from_db()
+        assert gasto.proyecto_uuid is None

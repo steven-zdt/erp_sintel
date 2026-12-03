@@ -144,7 +144,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         """ERP paso 11: borrar el documento no deja la solicitud huerfana
         PENDIENTE en la bandeja/KPIs del Centro."""
         from apps.approvals.services.selectors import SolicitudAprobacionSelector
-        from apps.cotizaciones.services.business_service import CotizacionService
+        from apps.core.eliminacion import eliminar_en_cascada
 
         # La de setUp esta vinculada a la requisicion (FK PROTECT).
         cotizacion = Cotizacion.objects.create(
@@ -159,7 +159,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         self.assertTrue(ok, solicitud)
         self.assertEqual(SolicitudAprobacionSelector.get_resumen()["pendientes"], 1)
 
-        CotizacionService.eliminar_cotizacion(cotizacion)
+        eliminar_en_cascada(cotizacion)
 
         solicitud.refresh_from_db()
         self.assertEqual(solicitud.estado, SolicitudAprobacion.Estado.CANCELADA)

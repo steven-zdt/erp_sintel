@@ -144,7 +144,7 @@
       if (btnEliminar) {
         ev.preventDefault();
         const uuid = btnEliminar.dataset.uuid;
-        if (uuid && (await w.UIManager?.confirm('¿Está seguro de que desea eliminar este periodo contable?'))) {
+        if (uuid) {
           if (w.PeriodoEditor && typeof w.PeriodoEditor.delete === 'function') {
             w.PeriodoEditor.delete(uuid);
           }

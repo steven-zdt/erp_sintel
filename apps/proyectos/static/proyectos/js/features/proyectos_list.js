@@ -273,24 +273,9 @@
                 e.stopPropagation();
                 const uuid = btnDel.getAttribute('data-uuid');
                 if (!uuid) return;
-                if (!(await w.UIManager?.confirm('¿Eliminar este proyecto? Esta acción no se puede deshacer.'))) return;
-                const orig = btnDel.innerHTML;
-                btnDel.disabled = true;
-                btnDel.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    // T-9: delega a la SSoT de endpoints (proyectos.api.js).
-                    const res = await w.proyectosAPI.delete(uuid);
-                    if (res.ok) {
-                        w.SintelFeedback?.success?.('Proyecto eliminado correctamente');
-                        w.refreshProyectosTable?.();
-                    } else {
-                        w.UIManager?.handleError?.(res, MOD) || w.SintelFeedback?.error?.('Error al eliminar el proyecto');
-                    }
-                } catch (_) {
-                    w.SintelFeedback?.error?.('Error al eliminar el proyecto');
-                } finally {
-                    btnDel.disabled = false;
-                    btnDel.innerHTML = orig;
+                // Borra el proyecto con su presupuesto, costos, tareas y equipo; lo vinculado se conserva.
+                if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/proyectos/${uuid}/`, 'el proyecto')) {
+                    w.refreshProyectosTable?.();
                 }
                 return;
             }

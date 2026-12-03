@@ -6,3 +6,8 @@ class EmpresaConfig(AppConfig):
     name = "apps.empresa"
     label = "empresa"
     verbose_name = "Empresa"
+
+    def ready(self) -> None:
+        from apps.empresa import eliminacion
+
+        eliminacion.conectar()

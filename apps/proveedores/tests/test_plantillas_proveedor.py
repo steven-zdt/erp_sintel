@@ -114,12 +114,10 @@ def test_resolver_prefiere_la_del_tipo_y_cae_a_la_general():
 
 
 @pytest.mark.django_db
-def test_duplicar_activar_y_eliminar():
+def test_duplicar_y_activar():
     vigente = PlantillaProveedor.objects.get(ambito="NATURAL", activa=True)
     copia = PlantillaProveedorService.duplicar(vigente)
     assert (copia.version, copia.activa) == (vigente.version + 1, False)
-    with pytest.raises(ValidationError):
-        PlantillaProveedorService.eliminar(vigente)
     PlantillaProveedorService.activar(copia)
     vigente.refresh_from_db()
     assert not vigente.activa
@@ -361,8 +359,10 @@ def test_api_crud_duplicar_activar_y_eliminar(api_admin):
         ).status_code
         == 400
     )
-    assert api_admin.delete(f"{PLANTILLAS}{uuid}/").status_code == 400  # vigente
-    assert api_admin.delete(f"{PLANTILLAS}{nueva}/").status_code == 204
+    previa = api_admin.get(f"{PLANTILLAS}{uuid}/vista-previa-eliminacion/")
+    assert previa.status_code == 200 and "vigente" in " ".join(previa.json()["avisos"])
+    assert api_admin.delete(f"{PLANTILLAS}{uuid}/").status_code == 200  # tambien la vigente
+    assert api_admin.delete(f"{PLANTILLAS}{nueva}/").status_code == 200
 
 
 @pytest.mark.django_db

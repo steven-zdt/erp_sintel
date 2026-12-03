@@ -6,3 +6,8 @@ class CotizacionesConfig(AppConfig):
     name = "apps.cotizaciones"
     label = "cotizaciones"
     verbose_name = "Cotizaciones"
+
+    def ready(self) -> None:
+        from apps.cotizaciones import eliminacion
+
+        eliminacion.conectar()

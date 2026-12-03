@@ -6,3 +6,8 @@ class ClientesConfig(AppConfig):
     name = "apps.clientes"
     label = "clientes"
     verbose_name = "Clientes"
+
+    def ready(self) -> None:
+        from apps.clientes import eliminacion
+
+        eliminacion.conectar()

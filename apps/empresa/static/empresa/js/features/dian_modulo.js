@@ -324,7 +324,7 @@
     return [
       'Liquidación preliminar ' + r.fecha_inicio + ' a ' + r.fecha_fin + ' (apoyo, no es una declaración)',
       'Ventas: base neta ' + cop(r.ventas.base_neta) + ' · IVA generado ' + cop(r.ventas.iva_neto),
-      'Compras: base neta ' + cop(r.compras.base_neta) + ' · IVA candidato a descontable ' + cop(r.compras.iva_neto),
+      'Compras: base neta ' + cop(r.compras.base_neta) + ' · IVA descontable ' + cop(r.compras.iva_neto),
       'ReteIVA sufrida: ' + cop(r.iva.reteiva_sufrida),
       'IVA preliminar: ' + (aFavor ? 'saldo a favor ' : 'a pagar ') + cop(Math.abs(Number(r.iva.saldo_preliminar))),
       'Retefuente practicada: ' + cop(pr.RETEFUENTE) + ' · ReteIVA practicada: ' + cop(pr.RETEIVA) + ' · ReteICA practicada: ' + cop(pr.RETEICA),
@@ -357,7 +357,7 @@
     rejilla.append(
       bloqueDatos('IVA (F-300)', [
         ['IVA generado en ventas', cop(r.ventas.iva_neto)],
-        ['IVA de compras (candidato a descontable)', cop(r.compras.iva_neto)],
+        ['IVA de compras (descontable)', cop(r.compras.iva_neto)],
         ['ReteIVA que le practicaron', cop(r.iva.reteiva_sufrida)],
         [aFavor ? 'Saldo a favor preliminar' : 'A pagar preliminar', cop(Math.abs(Number(r.iva.saldo_preliminar))), aFavor ? 'text-success fw-semibold' : 'fw-semibold'],
       ]),

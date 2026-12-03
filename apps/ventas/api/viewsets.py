@@ -9,6 +9,7 @@ from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
@@ -31,7 +32,13 @@ from apps.ventas.services.selectors import VentaSelector
 logger = logging.getLogger(__name__)
 
 
-class VentaViewSet(FechaEnEjercicioMixin, VentaServiceMixin, ServiceErrorMixin, BaseModelViewSet):
+class VentaViewSet(
+    EliminacionEnCascadaMixin,
+    FechaEnEjercicioMixin,
+    VentaServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
+):
     """Ventas comerciales: Service Layer (VentaServiceMixin -> VentaBusinessService)."""
 
     campo_fecha_ejercicio = "fecha_emision"
@@ -144,19 +151,6 @@ class VentaViewSet(FechaEnEjercicioMixin, VentaServiceMixin, ServiceErrorMixin, 
     @extend_schema(request=VentaActualizacionSerializer, responses={200: VentaDetailSerializer})
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)
-
-    @extend_schema(
-        description=(
-            "Anula la venta (solo en BORRADOR): no la borra, queda en estado ANULADA "
-            "y sigue consultable. Responde 204."
-        )
-    )
-    def destroy(self, request, *args, **kwargs):
-        venta = self.get_object()
-        ok, result, status_code = self.service_anular_venta(str(venta.uuid))
-        if not ok:
-            return Response(result, status=status_code)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     # ------------------------------------------------------------------
     # Acciones de estado
@@ -412,22 +406,6 @@ class VentaViewSet(FechaEnEjercicioMixin, VentaServiceMixin, ServiceErrorMixin, 
             template_name="ventas/offcanvas_sincronizar_facturas.html",
         )
 
-    @action(
-        detail=True,
-        methods=["delete"],
-        url_path="eliminar-sincronizada",
-        permission_classes=[IsAdminOrReadOnly],  # destructivo: solo ADMIN
-    )
-    def eliminar_sincronizada(self, request, uuid=None):
-        """Elimina (hard delete) una Venta creada/vinculada por "Sincronizar
-        y validar facturas" -- la Factura origen (SSoT fiscal) nunca se
-        modifica; queda de nuevo disponible como pendiente de sincronizar."""
-        venta = self.get_object()
-        ok, result, status_code = self.service_eliminar_venta_sincronizada(str(venta.uuid))
-        if not ok:
-            return Response(result, status=status_code)
-        return Response(result, status=status.HTTP_200_OK)
-
     @action(detail=False, methods=["post"], url_path="sincronizar-facturas")
     def sincronizar_facturas(self, request):
         """FASE 11: sincronizacion unitaria o masiva -- misma ruta para
@@ -443,7 +421,10 @@ class VentaViewSet(FechaEnEjercicioMixin, VentaServiceMixin, ServiceErrorMixin, 
 
 
 class ResolucionFacturacionViewSet(
-    ResolucionFacturacionServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    EliminacionEnCascadaMixin,
+    ResolucionFacturacionServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     queryset = ResolucionFacturacion.objects.none()
     serializer_class = ResolucionFacturacionSerializer
@@ -500,19 +481,6 @@ class ResolucionFacturacionViewSet(
 
     def update(self, request, *args, **kwargs):
         return self.partial_update(request, *args, **kwargs)
-
-    def get_permissions(self):
-        # Borrar una resolucion de facturacion es destructivo: solo ADMIN (crear/editar: tambien OPERADOR).
-        if self.action == "destroy":
-            return [IsAdminOrReadOnly()]
-        return super().get_permissions()
-
-    def destroy(self, request, *args, **kwargs):
-        resolucion = self.get_object()
-        ok, result, status_code = self.service_eliminar_resolucion(str(resolucion.uuid))
-        if not ok:
-            return Response(result, status=status_code)
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     # ------------------------------------------------------------------
     # HTMX offcanvas renders

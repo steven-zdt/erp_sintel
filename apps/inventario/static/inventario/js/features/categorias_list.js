@@ -59,31 +59,9 @@
                 e.preventDefault();
                 const uuid = btnDelete.dataset.uuid;
                 if (!uuid) return;
-                if (!(await w.UIManager?.confirm('¿Está seguro de eliminar esta categoría? Los ítems asociados quedarán sin categoría.'))) return;
-
-                btnDelete.disabled = true;
-                const originalHTML = btnDelete.innerHTML;
-                btnDelete.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-                try {
-                    // T-9: delega a la SSoT de endpoints (inventario.api.js).
-                    const res = await w.Sintel.Inventario.API.categorias.delete(uuid);
-                    if (!res.ok) {
-                        if (w.UIManager?.handleError) {
-                            w.UIManager.handleError(res, MOD);
-                        } else if (w.SintelFeedback?.error) {
-                            w.SintelFeedback.error('Error al eliminar la categoría');
-                        }
-                        btnDelete.disabled = false;
-                        btnDelete.innerHTML = originalHTML;
-                        return;
-                    }
-                    if (w.SintelFeedback?.success) w.SintelFeedback.success('Categoría eliminada correctamente');
+                // Los ítems de la categoría se conservan, sin categoría.
+                if (await w.Sintel.Core.Eliminacion.confirmar(`/api/v1/inventario/categorias/${uuid}/`, 'la categoría')) {
                     refresh();
-                } catch (error) {
-                    console.error(`${MOD} Error al eliminar categoría:`, error);
-                    if (w.SintelFeedback?.error) w.SintelFeedback.error('Error al eliminar la categoría');
-                    btnDelete.disabled = false;
-                    btnDelete.innerHTML = originalHTML;
                 }
                 return;
             }

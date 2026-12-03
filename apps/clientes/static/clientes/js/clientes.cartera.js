@@ -272,6 +272,9 @@
         if (row.cliente_uuid) {
             botones.push(boton('btn-outline-secondary', 'estado-cuenta', 'bi-file-earmark-pdf', 'Estado de cuenta del cliente'));
         }
+        if (rol === 'ADMIN' && row.cartera_uuid) {
+            botones.push(boton('btn-outline-danger', 'eliminar', 'bi-trash', 'Eliminar la cartera y sus pagos'));
+        }
         return `<div class="btn-group btn-group-sm">${botones.join('')}</div>`;
     }
     // ── Table Load ───────────────────────────────────────────────────────────

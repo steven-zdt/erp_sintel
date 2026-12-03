@@ -8,6 +8,10 @@ class InventarioConfig(AppConfig):
     verbose_name = "Inventario"
 
     def ready(self) -> None:
+        from apps.inventario import eliminacion
+
+        eliminacion.conectar()
+
         from apps.inventario.reporting import register
 
         register()

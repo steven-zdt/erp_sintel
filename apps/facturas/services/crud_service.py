@@ -72,31 +72,6 @@ class FacturaCRUDService:
 
     @staticmethod
     @transaction.atomic
-    def eliminar(factura: Factura) -> None:
-        """
-        Elimina una factura y sus registros relacionados (v2.95).
-        """
-        # Eliminar nota de crédito asociada primero (OneToOne PROTECT workaround)
-        # Usar la relación inversa "nota_credito" definida en el modelo
-        if hasattr(factura, "nota_credito") and factura.nota_credito:
-            try:
-                factura.nota_credito.delete()
-            except Exception as e:
-                logger.warning(f"Error al eliminar NotaCredito: {str(e)}")
-
-        # Anexos se eliminan por cascada o manualmente por seguridad
-        try:
-            anexos = FacturaAnexos.objects.get(factura=factura)
-            anexos.delete()
-        except FacturaAnexos.DoesNotExist:
-            pass
-
-        # Items se eliminan por CASCADE en el modelo
-        factura.delete()
-        logger.info(f"Factura {factura.numero} eliminada exitosamente.")
-
-    @staticmethod
-    @transaction.atomic
     def actualizar(factura: Factura, update_data: dict[str, Any]) -> Factura:
         """
         Actualiza campos específicos de una factura.

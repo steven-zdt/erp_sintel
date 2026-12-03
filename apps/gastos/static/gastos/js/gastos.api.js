@@ -86,10 +86,6 @@
             return _fetch('POST', this.gastos.anular(uuid), { motivo: motivo });
         },
 
-        eliminar: function(uuid) {
-            return _fetch('DELETE', this.gastos.detail(uuid));
-        },
-
         // Importar/Exportar (PLAN_IMPORTAR_EXPORTAR_GASTOS_EXCEL_CSV_LOOP.md)
         importExport: {
             preview:   `${API_ROOT}import/preview/`,

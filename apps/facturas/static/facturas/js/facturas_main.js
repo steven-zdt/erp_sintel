@@ -192,44 +192,11 @@
             return false;
         }
 
-        // Confirmación
-        if (!(await w.UIManager?.confirm('¿Está seguro de eliminar esta factura? Esta acción no se puede deshacer.'))) {
-            return false;
-        }
+        // Borra la factura con su venta, cartera o cuenta por pagar, pagos y asientos.
+        const url = `/api/v1/facturas/${facturaId}/`;
+        if (!(await w.Sintel.Core.Eliminacion.confirmar(url, 'la factura'))) return false;
 
-        // ⚠️ Aislamiento Gradual: Usar facturasAPI (Capa de Datos)
-        let res;
-        if (w.facturasAPI && typeof w.facturasAPI.deleteFactura === 'function') {
-            res = await w.facturasAPI.deleteFactura(facturaId);
-        } else if (w.Sintel && w.Sintel.Core && w.Sintel.Core.Http) {
-            res = await w.Sintel.Core.Http.request('DELETE', `/api/v1/facturas/${facturaId}/`);
-        } else {
-            console.error(`${MOD} No hay API disponible para eliminar factura`);
-            if (w.SintelFeedback && typeof w.SintelFeedback.error === 'function') {
-                w.SintelFeedback.error('Error: API no disponible');
-            }
-            return false;
-        }
-
-        // ⚠️ Error Boundary: Manejar errores
-        if (!res.ok) {
-            if (w.UIManager && typeof w.UIManager.handleError === 'function') {
-                w.UIManager.handleError(res, MOD);
-            } else {
-                alert(res.data?.detail || 'Error al eliminar la factura');
-            }
-            return false;
-        }
-
-        // ⚠️ Éxito: Cerrar Offcanvas si está abierto y recargar tabla
         hideOffcanvas();
-
-        // Feedback visual
-        if (w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-            w.SintelFeedback.success('Factura eliminada correctamente');
-        }
-
-        // Recargar tabla de facturas
         recargar();
 
         return true;

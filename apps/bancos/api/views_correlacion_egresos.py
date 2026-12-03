@@ -20,6 +20,7 @@ from rest_framework.views import APIView
 from apps.bancos.models import PropuestaPagoProveedor
 from apps.bancos.services.correlacion_egresos_service import CorrelacionEgresosService
 from apps.core.api.base import BaseModelViewSet
+from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminRole, IsOperadorOrAdminOrReadOnly
@@ -104,12 +105,12 @@ class CorrelacionEgresosEjecutarView(APIView):
         )
 
 
-class PropuestaPagoProveedorViewSet(ServiceErrorMixin, BaseModelViewSet):
+class PropuestaPagoProveedorViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """Bandeja de propuestas de pago a proveedores (por defecto las abiertas; `estado=TODAS` para todas)."""
 
     queryset = PropuestaPagoProveedor.objects.all()
     serializer_class = PropuestaPagoProveedorSerializer
-    http_method_names = ["get", "post", "head", "options"]
+    http_method_names = ["get", "post", "delete", "head", "options"]
     pagination_class = StandardResultsSetPagination
     renderer_classes = [JSONRenderer]
     permission_classes = [IsOperadorOrAdminOrReadOnly]

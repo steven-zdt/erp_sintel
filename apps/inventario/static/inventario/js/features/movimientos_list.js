@@ -288,32 +288,11 @@
 
     async function eliminar(uuid, modulo, btn) {
         const esServicio = modulo === 'SERVICIO';
-        const msgConfirm = esServicio
-            ? 'Eliminar este registro de Historial de Servicio? Esta accion es irreversible.'
-            : 'Eliminar este movimiento? El stock del producto sera recalculado automaticamente.';
-
-        if (!(await w.UIManager?.confirm(msgConfirm))) return;
-
-        const original = btn.innerHTML;
-        btn.disabled = true;
-        btn.innerHTML = '<i class="bi bi-hourglass-split"></i>';
-
-        try {
-            const apiBase = esServicio ? API_HIST : API_MOV;
-            const res = await w.Sintel.Core.Http.request('DELETE', apiBase + '/' + uuid + '/');
-            if (!res.ok) {
-                mostrarError(res.data?.detail || 'Error al eliminar.');
-                return;
-            }
-            const msg = esServicio ? 'Historial eliminado.' : 'Movimiento eliminado. Stock recalculado.';
-            w.SintelFeedback?.success?.(msg);
+        const apiBase = esServicio ? API_HIST : API_MOV;
+        // Un movimiento que nacio de un documento se corrige en su documento: el servidor lo rechaza.
+        const nombre = esServicio ? 'el registro del historial de servicio' : 'el movimiento';
+        if (await w.Sintel.Core.Eliminacion.confirmar(apiBase + '/' + uuid + '/', nombre)) {
             table?.replaceData();
-        } catch (err) {
-            console.error(MOD, err);
-            mostrarError('Error inesperado al eliminar.');
-        } finally {
-            btn.disabled = false;
-            btn.innerHTML = original;
         }
     }
 

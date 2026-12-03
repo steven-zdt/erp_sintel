@@ -130,11 +130,7 @@ def _resolver_sede_o_area(modelo, nombre: str):
     nombre = (nombre or "").strip()
     if not nombre:
         return None, None  # vacio es valido -- sede/area son opcionales
-    matches = list(
-        modelo.objects.filter(nombre__iexact=nombre).only("id", "nombre")[
-            :2
-        ]
-    )
+    matches = list(modelo.objects.filter(nombre__iexact=nombre).only("id", "nombre")[:2])
     if not matches:
         return None, f"'{nombre}' no existe -- créela primero en Configuración antes de importar."
     if len(matches) > 1:
@@ -460,7 +456,9 @@ class EmpleadoImportBusinessService:
                 rows_failed += 1
 
         final_status = (
-            EmpleadoImportBatch.Status.PARTIAL if rows_failed else EmpleadoImportBatch.Status.COMPLETED
+            EmpleadoImportBatch.Status.PARTIAL
+            if rows_failed
+            else EmpleadoImportBatch.Status.COMPLETED
         )
         EmpleadoImportCRUDService.actualizar_batch(
             batch,
