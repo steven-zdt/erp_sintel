@@ -770,6 +770,19 @@
             <div class="card-body">
               <h6 class="text-primary mb-3"><i class="bi bi-shield-check me-2"></i>Personal, herramientas y seguridad (SST)</h6>
               <div class="row g-3">
+                <div class="col-md-12">
+                  <label for="proyecto-responsable-operativo-select" class="form-label">Responsable Operativo (Nómina)</label>
+                  <select class="form-select border-primary" id="proyecto-responsable-operativo-select">
+                    <option value="">-- Seleccionar Responsable --</option>
+                    {% for empleado in empleados %}
+                      <option value="{{ empleado.id }}" {% if proyecto and proyecto.responsable_operativo_id == empleado.id %}selected{% endif %}>
+                        {{ empleado.primer_nombre }} {{ empleado.primer_apellido }}
+                      </option>
+                    {% endfor %}
+                  </select>
+                  <input type="hidden" id="proyecto-responsable-operativo-id"     name="responsable_operativo_id"     value="{% if proyecto %}{{ proyecto.responsable_operativo_id }}{% endif %}">
+                  <input type="hidden" id="proyecto-responsable-operativo-nombre" name="responsable_operativo_nombre" value="{% if proyecto %}{{ proyecto.responsable_operativo_nombre }}{% endif %}">
+                </div>
                 <div class="col-md-4">
                   <label for="pry-nivel-riesgo" class="form-label">Nivel de riesgo del cliente</label>
                   <select class="form-select" id="pry-nivel-riesgo">
@@ -1074,19 +1087,6 @@
           </h5>
           
           <div class="row g-3">
-            <div class="col-md-12">
-              <label for="proyecto-responsable-operativo-select" class="form-label">Responsable Operativo (Nómina)</label>
-              <select class="form-select border-primary" id="proyecto-responsable-operativo-select">
-                <option value="">-- Seleccionar Responsable --</option>
-                {% for empleado in empleados %}
-                  <option value="{{ empleado.id }}" {% if proyecto and proyecto.responsable_operativo_id == empleado.id %}selected{% endif %}>
-                    {{ empleado.primer_nombre }} {{ empleado.primer_apellido }}
-                  </option>
-                {% endfor %}
-              </select>
-              <input type="hidden" id="proyecto-responsable-operativo-id"     name="responsable_operativo_id"     value="{% if proyecto %}{{ proyecto.responsable_operativo_id }}{% endif %}">
-              <input type="hidden" id="proyecto-responsable-operativo-nombre" name="responsable_operativo_nombre" value="{% if proyecto %}{{ proyecto.responsable_operativo_nombre }}{% endif %}">
-            </div>
 
             <!-- Avance y Estado de Ejecucion (PLAN_REESTRUCTURACION_FASE_3_
                  EJECUCION_FASE_4_CIERRE, Seccion 4/5/50: movidos desde Fase

@@ -211,8 +211,15 @@
             errorContainer.textContent = '';
         }
 
+        // Registro nuevo en la Fase 0: el boton dice «Guardar y pasar a Cotización y Alcance»,
+        // asi que se queda en el asistente y avanza al paso 1 en vez de cerrar el panel.
+        const pasarAlPaso1 = isCreation && !silent && currentStep === 0;
+        if (pasarAlPaso1 && w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
+            w.SintelFeedback.success('Proyecto creado. Continúe con Cotización y Alcance.');
+        }
+
         // Si no es silencioso, cerrar Offcanvas y dar feedback
-        if (!silent) {
+        if (!silent && !pasarAlPaso1) {
             if (offcanvasEl && w.UIManager?.handleOffcanvas) {
                 w.UIManager.handleOffcanvas(offcanvasEl, 'hide');
             } else if (offcanvasEl && typeof bootstrap !== 'undefined' && bootstrap.Offcanvas) {
@@ -255,6 +262,9 @@
             renderStepLocks();
             populateStepDetails();
         }
+
+        if (currentProyecto && w.Sintel.ProyectosFlujoFases) w.Sintel.ProyectosFlujoFases.refresh(currentProyecto);
+        if (pasarAlPaso1) irAStep(1);
 
         // Disparar recarga reactiva del grid
         d.dispatchEvent(new Event('proyectoGuardado'));
@@ -308,6 +318,7 @@
         currentProyecto = res.data;
         renderStepLocks();
         populateStepDetails();
+        if (w.Sintel.ProyectosFlujoFases) w.Sintel.ProyectosFlujoFases.refresh(currentProyecto);
 
         // Ir al step correspondiente
         const targetStep = phaseMap[targetFase] || 0;
