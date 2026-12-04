@@ -344,6 +344,40 @@ class Proyecto(BaseModel):
     acta_entrega_archivo = models.FileField(upload_to="proyectos/entregas/", null=True, blank=True)
     informe_final_archivo = models.FileField(upload_to="proyectos/finales/", null=True, blank=True)
 
+    # --- FASE 1: ALCANCE VENDIDO (plan de reestructuracion del flujo) ---
+    alcance_vendido = models.TextField(
+        _("Alcance vendido"),
+        blank=True,
+        default="",
+        help_text=_("Que se vendio exactamente y que exclusiones aplica."),
+    )
+
+    # --- FASE 4: CIERRE, BALANCE Y MEJORA (plan de reestructuracion del flujo) ---
+    observaciones_cierre = models.TextField(_("Observaciones de cierre"), blank=True, default="")
+    resumen_administrativo = models.TextField(
+        _("Resumen administrativo"), blank=True, default=""
+    )
+    retroalimentacion = models.TextField(
+        _("Retroalimentacion del proyecto"),
+        blank=True,
+        default="",
+        help_text=_("Que salio bien, desviaciones de presupuesto/tiempo y causas raiz."),
+    )
+    acciones_mejora = models.JSONField(
+        _("Acciones de mejora"),
+        default=list,
+        blank=True,
+        help_text=_('Lista de compromisos: [{"accion": str, "responsable": str, "tipo": str}].'),
+    )
+    tiempo_real_dias = models.PositiveIntegerField(_("Tiempo real (dias)"), null=True, blank=True)
+    cierre_definitivo_en = models.DateTimeField(
+        _("Cierre definitivo"),
+        null=True,
+        blank=True,
+        editable=False,
+        help_text=_("Momento en que se cerro definitivamente (Fase 4). Despues es solo lectura."),
+    )
+
     # --- ESTADO ---
     fase_actual = models.CharField(
         _("Fase Actual"), max_length=20, choices=FASES, default="BORRADOR"
@@ -412,7 +446,7 @@ class Proyecto(BaseModel):
     def estado_general(self) -> str:
         if self.fase_actual == "BORRADOR":
             return "POR_INICIAR"
-        if self.fase_actual == "CIERRE":
+        if self.fase_actual == "CIERRE" and self.cierre_definitivo_en:
             return "CERRADO"
         return "EN_PROCESO"
 
@@ -849,6 +883,7 @@ class ItemPresupuestoProyecto(BaseModel):
         MANO_OBRA = "MANO_OBRA", _("Mano de Obra")
         EQUIPOS = "EQUIPOS", _("Equipos")
         MATERIALES = "MATERIALES", _("Materiales")
+        OTROS = "OTROS", _("Otros / Viaticos")
 
     # WARNING: [ARQ-A1] UUID Lookup Field (AGENTS.md §25)
     uuid = models.UUIDField(
@@ -924,6 +959,30 @@ class ItemPresupuestoProyecto(BaseModel):
         blank=True,
         db_index=True,
         help_text=_("UUID del CotizacionItem origen cuando origen=COTIZACION."),
+    )
+
+    # --- Fase 2 (Planeacion operativa): abastecimiento. Referencias blandas (sin FK) a
+    # proveedores y compras, mismo patron zero-coupling del resto del modelo.
+    proveedor_asignado_id = models.IntegerField(
+        _("Proveedor sugerido (ID)"), null=True, blank=True, db_index=True
+    )
+    proveedor_asignado_nombre = models.CharField(
+        _("Proveedor sugerido"), max_length=255, blank=True, default=""
+    )
+    costo_planeado_fecha = models.DecimalField(
+        _("Costo estimado a la fecha"),
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        help_text=_("Valor unitario cotizado/estimado hoy, para comparar con el valor vendido."),
+    )
+    requisicion_uuid = models.UUIDField(
+        _("Requisicion generada"),
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text=_("UUID de la RequisicionCompra creada desde la planeacion."),
     )
 
     class Meta(BaseModel.Meta):
@@ -1168,6 +1227,15 @@ class TareaDiariaProyecto(BaseModel):
         blank=True,
         help_text=_("Actualizaciones diarias sobre la ejecucion"),
     )
+    # Fase 3 (plan de reestructuracion): solicitudes especiales / adicionales en campo, que
+    # pueden requerir material o alcance adicional.
+    es_solicitud_especial = models.BooleanField(_("Solicitud especial / adicional"), default=False)
+    detalle_solicitud = models.TextField(
+        _("Detalle de la solicitud"),
+        blank=True,
+        default="",
+        help_text=_("Material o alcance adicional que requiere la solicitud."),
+    )
 
     # --- Bitacora de Ejecucion (Ciclo de Vida Controlado v4.0) ---
     avance = models.PositiveIntegerField(
@@ -1314,3 +1382,80 @@ class TareaCorta(BaseModel):
             else f"{self.fecha_inicio} - {self.fecha_fin}"
         )
         return f"[{rango}] {self.titulo} - {self.get_estado_display()}"
+
+
+class ChecklistPlaneacionProyecto(BaseModel):
+    """
+    Checklist operativo, documental y de SST de la Fase 2 (Planeacion operativa).
+    Uno por proyecto (OneToOne). Los items criticos deben estar CUMPLIDO o NO_APLICA
+    para pasar a Ejecucion (gate en `business_service.cambiar_fase_proyecto`).
+    """
+
+    class Riesgo(models.TextChoices):
+        BAJO = "BAJO", _("Bajo")
+        MEDIO = "MEDIO", _("Medio")
+        ALTO = "ALTO", _("Alto")
+        CRITICO = "CRITICO", _("Critico")
+
+    class Verificacion(models.TextChoices):
+        PENDIENTE = "PENDIENTE", _("Pendiente")
+        CUMPLIDO = "CUMPLIDO", _("Cumplido")
+        NO_APLICA = "NO_APLICA", _("No aplica")
+
+    # Items verificables (clave -> etiqueta en lenguaje de usuario).
+    ITEMS_VERIFICABLES = (
+        ("pila_verificada", "Planilla PILA vigente del personal asignado"),
+        ("permisos_alturas", "Certificados de trabajo en alturas vigentes"),
+        ("permisos_trabajo", "Permisos de trabajo / ingreso exigidos por el cliente"),
+        ("epp_completo", "Dotacion y EPP completos"),
+        ("escaleras_andamios", "Certificacion/inspeccion de escaleras y andamios"),
+        ("ats_charla", "ATS (Analisis de Trabajo Seguro) / charla preoperacional"),
+    )
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.OneToOneField(
+        Proyecto,
+        on_delete=models.CASCADE,
+        related_name="checklist_planeacion",
+        verbose_name=_("Proyecto"),
+    )
+    nivel_riesgo_cliente = models.CharField(
+        _("Nivel de riesgo del cliente"),
+        max_length=10,
+        choices=Riesgo.choices,
+        default=Riesgo.BAJO,
+    )
+    cantidad_personal = models.PositiveIntegerField(_("Cantidad de personal requerido"), default=0)
+    requiere_alturas = models.BooleanField(_("Requiere trabajo en alturas"), default=False)
+    requiere_andamios = models.BooleanField(_("Requiere andamios"), default=False)
+    requiere_escaleras = models.BooleanField(_("Requiere escaleras"), default=False)
+    herramientas_requeridas = models.TextField(
+        _("Herramientas y equipos especiales"), blank=True, default=""
+    )
+
+    pila_verificada = models.CharField(
+        max_length=10, choices=Verificacion.choices, default=Verificacion.PENDIENTE
+    )
+    permisos_alturas = models.CharField(
+        max_length=10, choices=Verificacion.choices, default=Verificacion.PENDIENTE
+    )
+    permisos_trabajo = models.CharField(
+        max_length=10, choices=Verificacion.choices, default=Verificacion.PENDIENTE
+    )
+    epp_completo = models.CharField(
+        max_length=10, choices=Verificacion.choices, default=Verificacion.PENDIENTE
+    )
+    escaleras_andamios = models.CharField(
+        max_length=10, choices=Verificacion.choices, default=Verificacion.PENDIENTE
+    )
+    ats_charla = models.CharField(
+        max_length=10, choices=Verificacion.choices, default=Verificacion.PENDIENTE
+    )
+    observaciones = models.TextField(_("Observaciones"), blank=True, default="")
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Checklist de Planeacion")
+        verbose_name_plural = _("Checklists de Planeacion")
+
+    def __str__(self):
+        return f"Checklist {self.proyecto_id}"

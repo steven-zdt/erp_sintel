@@ -32,6 +32,14 @@ from apps.proyectos.services.plantilla_service import (
     resolver,
 )
 
+# Datos de la Fase 0 (registro) que exige toda captura manual de un proyecto.
+REGISTRO = {
+    "cliente_nombre": "Cliente Test",
+    "fecha_inicio": "2026-01-15",
+    "responsable_comercial_id": 1,
+    "responsable_comercial_nombre": "Asesor Test",
+}
+
 PROYECTOS = "/api/v1/proyectos/"
 PLANTILLAS = "/api/v1/proyectos/plantillas/"
 
@@ -52,7 +60,7 @@ def _nueva_plantilla(ambito, **cambios):
 
 
 def _cuerpo(**extra):
-    return {"nombre": "Proyecto gobernado", "tipo_servicio": "INSTALACION", **extra}
+    return {"nombre": "Proyecto gobernado", "tipo_servicio": "INSTALACION", **REGISTRO, **extra}
 
 
 # ── Esquema, siembra y valores por defecto ─────────────────────────────────────────────────────
@@ -123,33 +131,33 @@ def test_duplicar_activar_y_eliminar():
 
 @pytest.mark.django_db
 def test_requisitos_al_crear_y_copia_en_el_proyecto(api_admin):
-    plantilla = _nueva_plantilla("INSTALACION", requisitos={"cliente": True, "sede": True})
+    plantilla = _nueva_plantilla("INSTALACION", requisitos={"descripcion": True, "sede": True})
     r = api_admin.post(PROYECTOS, _cuerpo(), format="json")
     assert r.status_code == 400, r.content
     errores = str(r.json())
-    assert "cliente_id" in errores and "sede" in errores
+    assert "descripcion" in errores and "sede" in errores
 
-    r = api_admin.post(PROYECTOS, _cuerpo(cliente_nombre="Cliente Gob"), format="json")
+    r = api_admin.post(PROYECTOS, _cuerpo(descripcion="Con descripcion"), format="json")
     assert r.status_code == 400 and "sede" in str(r.json())
 
     from apps.empresa.models import Sede
 
     sede = Sede.objects.create(nombre="Sede gobernanza")
     r = api_admin.post(
-        PROYECTOS, _cuerpo(cliente_nombre="Cliente Gob", sede=str(sede.uuid)), format="json"
+        PROYECTOS, _cuerpo(descripcion="Con descripcion", sede=str(sede.uuid)), format="json"
     )
     assert r.status_code == 201, r.content
     cuerpo = r.json()
     assert cuerpo["plantilla"] == str(plantilla.uuid)
-    assert cuerpo["plantilla_snapshot"]["parametros"]["requisitos"]["cliente"] is True
+    assert cuerpo["plantilla_snapshot"]["parametros"]["requisitos"]["descripcion"] is True
     assert "plantilla_uuid" not in cuerpo
 
     # Editar la plantilla no cambia lo ya creado
     PlantillaProyectoService.actualizar(
-        plantilla, {"parametros": _parametros("INSTALACION", requisitos={"cliente": False})}
+        plantilla, {"parametros": _parametros("INSTALACION", requisitos={"descripcion": False})}
     )
     proyecto = Proyecto.objects.get(uuid=cuerpo["uuid"])
-    assert proyecto.plantilla_snapshot["parametros"]["requisitos"]["cliente"] is True
+    assert proyecto.plantilla_snapshot["parametros"]["requisitos"]["descripcion"] is True
 
 
 @pytest.mark.django_db
@@ -260,7 +268,7 @@ def test_exigencias_de_planeacion_cierre_y_ejecucion():
 
 
 @pytest.mark.django_db
-def test_avanzar_fase_exige_el_margen_de_la_plantilla(api_admin):
+def test_avanzar_fase_exige_el_margen_de_la_plantilla(api_admin, gate_inicio_abierto):
     _nueva_plantilla("INSTALACION", fases={"ejecucion_margen_minimo_pct": 20})
     proyecto = orchestrate_create_proyecto(
         {"nombre": "Margen", "tipo_servicio": "INSTALACION", "fase_actual": "PLANEACION"}

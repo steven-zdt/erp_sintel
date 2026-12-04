@@ -76,13 +76,32 @@ class ProyectoCierreGateService:
         if tareas_abiertas:
             razones.append(f"Existen {tareas_abiertas} tarea(s) pendientes de finalizar.")
 
-        if not proyecto.acta_entrega_archivo:
-            razones.append("Falta cargar el Acta de Entrega.")
+        return razones
 
+    @staticmethod
+    def bloqueos_definitivo(proyecto) -> list[str]:
+        """Razones por las que el proyecto (ya en Fase 4) no puede cerrarse DEFINITIVAMENTE.
+        El Acta de Entrega firmada se carga en Fase 4 (ya no en Ejecucion)."""
+        razones = []
+        if not proyecto.acta_entrega_archivo:
+            razones.append("Falta cargar el Acta de Entrega firmada.")
         if not proyecto.informe_final_archivo:
             razones.append("Falta cargar el Informe Final del Proyecto.")
-
+        if not (proyecto.retroalimentacion or "").strip():
+            razones.append("Falta registrar la retroalimentacion del proyecto.")
         return razones
+
+    @staticmethod
+    def validar_definitivo_o_fallar(proyecto):
+        bloqueos = ProyectoCierreGateService.bloqueos_definitivo(proyecto)
+        if bloqueos:
+            raise ValidationError(
+                {
+                    "detail": "No se puede cerrar definitivamente el proyecto.",
+                    "error": "cierre_definitivo_bloqueado",
+                    "bloqueos_cierre": bloqueos,
+                }
+            )
 
     @staticmethod
     def puede_cerrar(proyecto) -> bool:
@@ -163,6 +182,24 @@ class ProyectoCierreResumenService:
         gastos_count_total = DocumentoSelector.get_by_proyecto(proyecto.uuid).count()
 
         bloqueos = ProyectoCierreGateService.bloqueos(proyecto)
+        bloqueos_definitivo = ProyectoCierreGateService.bloqueos_definitivo(proyecto)
+
+        # --- Balance Cotizado vs Real (Fase 4): utilidad y tiempo ---
+        dias_reales = proyecto.tiempo_real_dias
+        if dias_reales is None and proyecto.fecha_inicio:
+            from datetime import date
+
+            fin = proyecto.fecha_cierre_real or date.today()
+            dias_reales = max((fin - proyecto.fecha_inicio).days, 0)
+        dias_planeados = None
+        if proyecto.fecha_inicio and proyecto.fecha_fin_estimada:
+            dias_planeados = max((proyecto.fecha_fin_estimada - proyecto.fecha_inicio).days, 0)
+        if resultado_final < 0:
+            semaforo = "ROJO"
+        elif margen_final is not None and margen_final < Decimal("10"):
+            semaforo = "AMARILLO"
+        else:
+            semaforo = "VERDE"
 
         return {
             "inicio": inicio,
@@ -205,6 +242,24 @@ class ProyectoCierreResumenService:
                 "acta_entrega": bool(proyecto.acta_entrega_archivo),
                 "informe_final": bool(proyecto.informe_final_archivo),
             },
+            "balance": {
+                "valor_cotizado": str(_q(valor_vendido)),
+                "gastos_reales": str(costo_real_total),
+                "utilidad_real": str(resultado_final),
+                "utilidad_real_pct": str(margen_final) if margen_final is not None else None,
+                "dias_reales": dias_reales,
+                "dias_planeados": dias_planeados,
+                "semaforo": semaforo,
+            },
+            "retroalimentacion": {
+                "observaciones_cierre": proyecto.observaciones_cierre,
+                "resumen_administrativo": proyecto.resumen_administrativo,
+                "retroalimentacion": proyecto.retroalimentacion,
+                "acciones_mejora": proyecto.acciones_mejora or [],
+            },
             "bloqueos_cierre": bloqueos,
             "puede_cerrar": not bloqueos,
+            "bloqueos_cierre_definitivo": bloqueos_definitivo,
+            "puede_cerrar_definitivamente": not bloqueos_definitivo,
+            "cerrado_definitivamente": bool(proyecto.cierre_definitivo_en),
         }

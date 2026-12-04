@@ -34,8 +34,12 @@ class TestProyectoFaseValidation:
             "nombre": "Proyecto Test",
             "tipo_servicio": "PROYECTO_INTEGRAL",
             "fase_actual": "BORRADOR",
-            # Empty/missing responsables - should NOT fail
-            "responsable_comercial_id": "",
+            # Fase 0 exige cliente, fecha de inicio y comercial; los demas responsables
+            # vacios NO deben fallar.
+            "cliente_nombre": "Cliente Test",
+            "fecha_inicio": "2026-01-15",
+            "responsable_comercial_id": 1,
+            "responsable_comercial_nombre": "Asesor Test",
             "responsable_tecnico_id": "",
             "responsable_operativo_id": "",
             "responsable_administrativo_id": "",
@@ -54,9 +58,7 @@ class TestProyectoFaseValidation:
 
         # Verify responsables are None, not empty strings
         proyecto = Proyecto.objects.get(uuid=response.data["uuid"])
-        assert (
-            proyecto.responsable_comercial_id is None or proyecto.responsable_comercial_id == ""
-        ), f"responsable_comercial_id should be None/empty, got {proyecto.responsable_comercial_id}"
+        assert proyecto.responsable_comercial_id == 1  # la Fase 0 lo exige
         assert proyecto.responsable_tecnico_id is None or proyecto.responsable_tecnico_id == "", (
             f"responsable_tecnico_id should be None/empty, got {proyecto.responsable_tecnico_id}"
         )

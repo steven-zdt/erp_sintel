@@ -21,6 +21,9 @@ HOY = dt.date.today()
 def _cuerpo(**extra):
     return {
         "nombre": "Proyecto Reg",
+        "cliente_nombre": "Cliente Test",
+        "responsable_comercial_id": 1,
+        "responsable_comercial_nombre": "Asesor Test",
         "tipo_servicio": "INSTALACION",
         "valor_contrato_proyectado": "1000000",
         "fecha_inicio": str(HOY),

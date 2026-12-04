@@ -14,6 +14,8 @@ mutado, no lo que quedo persistido.
 Ver docs/remediation/AUDIT_BASELINE_20260912.md hallazgo P-1.
 """
 
+from datetime import date
+
 import pytest
 from django.contrib.auth import get_user_model
 from rest_framework import status
@@ -36,6 +38,11 @@ class TestAvanzarFasePersistencia:
         proyecto = Proyecto.objects.create(
             nombre="Proyecto Avanzar Fase",
             fase_actual="BORRADOR",
+            cliente_id=1,
+            cliente_nombre="Cliente Test",
+            fecha_inicio=date(2026, 1, 15),
+            responsable_comercial_id=1,
+            responsable_comercial_nombre="Asesor Test",
         )
 
         client = APIClient()
@@ -70,6 +77,11 @@ class TestAvanzarFasePersistencia:
         proyecto = Proyecto.objects.create(
             nombre="Proyecto Avanzar Fase Responsable",
             fase_actual="BORRADOR",
+            cliente_id=1,
+            cliente_nombre="Cliente Test",
+            fecha_inicio=date(2026, 1, 15),
+            responsable_comercial_id=1,
+            responsable_comercial_nombre="Asesor Test",
         )
 
         client = APIClient()

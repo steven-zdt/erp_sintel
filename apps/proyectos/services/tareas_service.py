@@ -33,6 +33,8 @@ TAREA_FIELDS = [
     "prioridad",
     "asignado_a",
     "notas_progreso",
+    "es_solicitud_especial",
+    "detalle_solicitud",
     "avance",
     "bloqueos",
     "incidencias",
@@ -149,6 +151,8 @@ class TareasDiariasBusinessService:
         avance=None,
         bloqueos="",
         incidencias="",
+        es_solicitud_especial=False,
+        detalle_solicitud="",
     ):
         """
         Crea una nueva TareaDiariaProyecto.
@@ -196,6 +200,8 @@ class TareasDiariasBusinessService:
             avance=avance,
             bloqueos=bloqueos,
             incidencias=incidencias,
+            es_solicitud_especial=es_solicitud_especial,
+            detalle_solicitud=detalle_solicitud if es_solicitud_especial else "",
             estado="PENDIENTE",
         )
 
@@ -276,6 +282,8 @@ class TareasDiariasBusinessService:
             "avance",
             "bloqueos",
             "incidencias",
+            "es_solicitud_especial",
+            "detalle_solicitud",
         ]
         for key, value in data.items():
             if key in permitidos:

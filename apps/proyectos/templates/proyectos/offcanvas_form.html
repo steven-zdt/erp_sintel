@@ -159,23 +159,23 @@
       </div>
       <div class="step-node active" data-step="0">
         <div class="step-circle"><i class="bi bi-file-earmark-text"></i></div>
-        <div class="step-label">0. Oportunidad</div>
+        <div class="step-label">0. Registro</div>
       </div>
       <div class="step-node locked" data-step="1" id="node-step-1">
         <div class="step-circle"><i class="bi bi-play-fill"></i></div>
-        <div class="step-label">1. Inicio</div>
+        <div class="step-label">1. Cotización y Alcance</div>
       </div>
       <div class="step-node locked" data-step="2" id="node-step-2">
         <div class="step-circle"><i class="bi bi-pencil-square"></i></div>
-        <div class="step-label">2. Planeación <i class="bi bi-lock-fill text-danger d-none" id="icono-planeacion-bloqueada" title="Pendiente de aprobacion administrativa del Inicio"></i></div>
+        <div class="step-label">2. Planeación y SST <i class="bi bi-lock-fill text-danger d-none" id="icono-planeacion-bloqueada" title="Pendiente de aprobacion administrativa del Inicio"></i></div>
       </div>
       <div class="step-node locked" data-step="3" id="node-step-3">
         <div class="step-circle"><i class="bi bi-gear-fill"></i></div>
-        <div class="step-label">3. Ejecución</div>
+        <div class="step-label">3. Ejecución y Seguimiento</div>
       </div>
       <div class="step-node locked" data-step="4" id="node-step-4">
         <div class="step-circle"><i class="bi bi-check2-all"></i></div>
-        <div class="step-label">4. Cierre</div>
+        <div class="step-label">4. Cierre y Mejora</div>
       </div>
     </div>
 
@@ -186,10 +186,10 @@
       <input type="hidden" id="proyecto-uuid" name="uuid" value="{% if proyecto %}{{ proyecto.uuid }}{% endif %}">
       <input type="hidden" id="proyecto-historial-uuid" name="historial_uuid" value="{% if historial_prefill %}{{ historial_prefill.uuid }}{% endif %}">
       
-      <!-- STEP 0: Borrador / Oportunidad -->
+      <!-- STEP 0: Registro e Identificación -->
       <div class="step-pane active" id="pane-step-0">
         <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
-          <i class="bi bi-info-circle me-2"></i>Fase 0: Borrador / Oportunidad
+          <i class="bi bi-info-circle me-2"></i>Fase 0: Registro e Identificación
         </h5>
         
         <div class="row g-3">
@@ -213,15 +213,6 @@
             </select>
             <div id="proyecto-reglas-tipo" class="form-text d-none"></div>
           </div>
-          <div class="col-md-6">
-            <label for="proyecto-estado" class="form-label">Estado de Tarea</label>
-            <select class="form-select" id="proyecto-estado" name="estado_tarea">
-              {% for value, label in estados_tarea %}
-                <option value="{{ value }}" {% if proyecto and proyecto.estado_tarea == value %}selected{% elif not proyecto and value == 'PENDIENTE' %}selected{% endif %}>{{ label }}</option>
-              {% endfor %}
-            </select>
-          </div>
-          
           <div class="col-md-12">
             <label for="proyecto-cliente-select" class="form-label">Vincular Cliente</label>
             <select class="form-select" id="proyecto-cliente-select">
@@ -236,20 +227,24 @@
             <input type="hidden" id="proyecto-cliente-nombre" name="cliente_nombre" value="{% if proyecto %}{{ proyecto.cliente_nombre }}{% endif %}">
           </div>
 
-          <div class="col-md-12">
-            <label for="proyecto-movimiento-inventario-search" class="form-label">Movimiento de Inventario (Opcional)</label>
-            <div class="position-relative">
-              <input type="text" class="form-control" id="proyecto-movimiento-inventario-search"
-                     placeholder="Buscar por producto, activo, código..." autocomplete="off"
-                     {% if proyecto and proyecto.movimiento_referencia %}
-                     data-current-label="{{ proyecto.movimiento_referencia.item_tipo|default:'' }}: {{ proyecto.movimiento_referencia.item_nombre|default:'' }} ({{ proyecto.movimiento_referencia.tipo_display|default:'' }})"
-                     {% endif %}>
-              <input type="hidden" id="proyecto-movimiento-inventario-uuid" name="movimiento_inventario_uuid"
-                     value="{{ proyecto.movimiento_inventario_uuid|default:'' }}">
-              <div id="proyecto-movimiento-inventario-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1060;"></div>
+            <div class="col-md-6">
+              <label for="proyecto-fecha-inicio" class="form-label">Fecha Estimada de Inicio *</label>
+              <input type="date" class="form-control" id="proyecto-fecha-inicio" name="fecha_inicio"
+                     value="{% if proyecto and proyecto.fecha_inicio %}{{ proyecto.fecha_inicio|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}">
             </div>
-            <div class="form-text text-muted">Vincule este proyecto a un movimiento del Kardex de inventario.</div>
-          </div>
+          <div class="col-md-6">
+              <label for="proyecto-responsable-comercial-select" class="form-label">Comercial / Asesor que cotizó *</label>
+              <select class="form-select border-primary" id="proyecto-responsable-comercial-select">
+                <option value="">-- Seleccionar asesor --</option>
+                {% for empleado in empleados %}
+                  <option value="{{ empleado.id }}" {% if proyecto and proyecto.responsable_comercial_id == empleado.id %}selected{% endif %}>
+                    {{ empleado.primer_nombre }} {{ empleado.primer_apellido }}
+                  </option>
+                {% endfor %}
+              </select>
+              <input type="hidden" id="proyecto-responsable-comercial-id"     name="responsable_comercial_id"     value="{% if proyecto %}{{ proyecto.responsable_comercial_id }}{% endif %}">
+              <input type="hidden" id="proyecto-responsable-comercial-nombre" name="responsable_comercial_nombre" value="{% if proyecto %}{{ proyecto.responsable_comercial_nombre }}{% endif %}">
+            </div>
 
           <div class="col-12">
             <label for="proyecto-descripcion" class="form-label">Descripción General</label>
@@ -274,7 +269,7 @@
         
         <div class="unlocked-content" id="unlocked-step-1">
           <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
-            <i class="bi bi-play-fill me-2"></i>Fase 1: Inicio (Validación Comercial y Viabilidad)
+            <i class="bi bi-play-fill me-2"></i>Fase 1: Cotización y Alcance
           </h5>
           <p class="text-muted small mb-3">
             Complete estos pasos en orden para enviar el proyecto a aprobación: asigne
@@ -285,18 +280,97 @@
           </p>
 
           <div class="row g-3">
+            
             <div class="col-md-12">
-              <label for="proyecto-responsable-comercial-select" class="form-label">① Responsable Comercial (Nómina)</label>
-              <select class="form-select border-primary" id="proyecto-responsable-comercial-select">
-                <option value="">-- Seleccionar Responsable --</option>
+              <h6 class="text-primary mb-3"><i class="bi bi-file-earmark-check me-2"></i>Cotización aprobada del cliente</h6>
+
+              <div id="cotizacion-sin-vincular">
+                <div class="d-flex justify-content-between align-items-center p-2 bg-light border rounded">
+                  <small class="text-muted" id="cotizacion-sin-vincular-msg"><i class="bi bi-info-circle me-1"></i>No hay cotización vinculada.</small>
+                  <button type="button" id="btn-vincular-cotizacion" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-search"></i> Traer valores de la cotización aprobada
+                  </button>
+                </div>
+                <div id="cotizacion-buscador" class="d-none mt-2 p-2 bg-light border rounded position-relative">
+                  <input type="text" id="cotizacion-search" class="form-control form-control-sm"
+                         placeholder="Buscar por número o cliente..." autocomplete="off">
+                  <div id="cotizacion-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050; top: 100%; left: 0;"></div>
+                </div>
+              </div>
+
+              <div id="cotizacion-vinculada" class="d-none">
+                <div class="d-flex justify-content-between align-items-start p-2 bg-info-subtle border border-info-subtle rounded">
+                  <div>
+                    <div class="fw-bold" id="cot-plan-numero">—</div>
+                    <div class="small text-muted" id="cot-plan-cliente">Cliente: —</div>
+                    <div class="small text-muted">
+                      Estado: <span id="cot-plan-estado" class="badge bg-success">APROBADA</span>
+                      · <span id="cot-plan-fecha"></span>
+                    </div>
+                  </div>
+                  <div class="text-end">
+                    <div class="small text-muted">Valor antes de IVA</div>
+                    <div class="fw-bold" id="cot-plan-valor-antes-iva">$ 0</div>
+                    <button type="button" id="btn-desvincular-cotizacion" class="btn btn-sm btn-outline-danger mt-1">
+                      <i class="bi bi-x-circle"></i> Desvincular
+                    </button>
+                  </div>
+                </div>
+
+                <div class="table-responsive border rounded mt-2 mb-2">
+                  <table class="table table-sm mb-0" style="font-size:0.85rem;">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Recursos disponibles</th>
+                        <th class="text-end">Cotizado (antes de IVA)</th>
+                        <th class="text-end">Costo base (antes de IVA)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>Mano de Obra</td>
+                        <td class="text-end" id="cot-plan-mo-cotizado">$ 0</td>
+                        <td class="text-end" id="cot-plan-mo-costobase">$ 0</td>
+                      </tr>
+                      <tr>
+                        <td>Materiales</td>
+                        <td class="text-end" id="cot-plan-mat-cotizado">$ 0</td>
+                        <td class="text-end" id="cot-plan-mat-costobase">$ 0</td>
+                      </tr>
+                      <tr>
+                        <td>Equipos</td>
+                        <td class="text-end" id="cot-plan-eq-cotizado">$ 0</td>
+                        <td class="text-end" id="cot-plan-eq-costobase">$ 0</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <button type="button" id="btn-sincronizar-cotizacion" class="btn btn-sm btn-outline-secondary mb-2">
+                  <i class="bi bi-arrow-repeat"></i> Actualizar valores desde la cotización
+                </button>
+                <div class="small text-muted mb-2" id="cot-plan-ultima-sync"></div>
+              </div>
+            </div>
+
+            <div class="col-md-12">
+              <label for="proyecto-responsable-tecnico-select" class="form-label">Responsable Técnico (ingeniero / líder técnico) *</label>
+              <select class="form-select border-primary" id="proyecto-responsable-tecnico-select">
+                <option value="">-- Seleccionar responsable técnico --</option>
                 {% for empleado in empleados %}
-                  <option value="{{ empleado.id }}" {% if proyecto and proyecto.responsable_comercial_id == empleado.id %}selected{% endif %}>
+                  <option value="{{ empleado.id }}" {% if proyecto and proyecto.responsable_tecnico_id == empleado.id %}selected{% endif %}>
                     {{ empleado.primer_nombre }} {{ empleado.primer_apellido }}
                   </option>
                 {% endfor %}
               </select>
-              <input type="hidden" id="proyecto-responsable-comercial-id"     name="responsable_comercial_id"     value="{% if proyecto %}{{ proyecto.responsable_comercial_id }}{% endif %}">
-              <input type="hidden" id="proyecto-responsable-comercial-nombre" name="responsable_comercial_nombre" value="{% if proyecto %}{{ proyecto.responsable_comercial_nombre }}{% endif %}">
+              <input type="hidden" id="proyecto-responsable-tecnico-id"     name="responsable_tecnico_id"     value="{% if proyecto and proyecto.responsable_tecnico_id %}{{ proyecto.responsable_tecnico_id }}{% endif %}">
+              <input type="hidden" id="proyecto-responsable-tecnico-nombre" name="responsable_tecnico_nombre" value="{% if proyecto %}{{ proyecto.responsable_tecnico_nombre }}{% endif %}">
+            </div>
+            <div class="col-md-12">
+              <label for="pry-alcance-vendido" class="form-label">¿Qué se vendió exactamente y qué exclusiones aplica? *</label>
+              <textarea class="form-control" id="pry-alcance-vendido" name="alcance_vendido" rows="4"
+                        placeholder="Ej. Cableado estructurado de 40 puntos. Excluye obra civil y canalización.">{% if proyecto %}{{ proyecto.alcance_vendido }}{% endif %}</textarea>
+              <div class="form-text">Es obligatorio para pasar a Planeación.</div>
             </div>
 
             {% comment %}Bloque legacy "Factura (centro de costos)" `factura_costo` retirado del
@@ -650,14 +724,14 @@
               <span id="locked-step-2-estado-texto">Complete la información económica y envíela a revisión en la Fase 1.</span>
             </p>
             <button type="button" class="btn btn-outline-primary" onclick="window.ProyectosEditorModule.irAFaseInicio()">
-              <i class="bi bi-arrow-left-circle me-1"></i>Ir a Fase 1: Inicio
+              <i class="bi bi-arrow-left-circle me-1"></i>Ir a Fase 1: Cotización y Alcance
             </button>
           </div>
         </div>
         
         <div class="unlocked-content" id="unlocked-step-2">
           <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
-            <i class="bi bi-pencil-square me-2"></i>Fase 2: Planeación (Diseño y Técnica)
+            <i class="bi bi-pencil-square me-2"></i>Fase 2: Planeación Operativa y SST
           </h5>
 
           {% comment %}D2 (2026-11-15): aviso NO bloqueante. La Planeacion es consultable/editable siempre; la aprobacion del Inicio solo condiciona AVANZAR formalmente de fase (gate en backend).{% endcomment %}
@@ -666,88 +740,77 @@
             <span id="planeacion-aviso-aprobacion-texto">Para avanzar a Planeación, el Inicio debe estar aprobado.</span>
           </div>
 
+          <div class="card mb-3" id="pry-abastecimiento">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="text-primary mb-0"><i class="bi bi-boxes me-2"></i>Abastecimiento: lo vendido vs. lo que cuesta hoy</h6>
+                <span class="badge bg-secondary" id="pry-abast-semaforo">--</span>
+              </div>
+              <div class="small text-muted mb-2" id="pry-abast-resumen">Sin ítems en el presupuesto.</div>
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-2">
+                  <thead>
+                    <tr>
+                      <th style="width:2rem"></th><th>Ítem</th><th class="text-end">Vendido</th>
+                      <th style="min-width:11rem">Proveedor sugerido</th><th style="min-width:8rem">Costo unitario hoy</th>
+                      <th class="text-end">Desviación</th><th>Compra</th>
+                    </tr>
+                  </thead>
+                  <tbody id="pry-abast-tbody"></tbody>
+                </table>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-primary" id="pry-btn-generar-req">
+                <i class="bi bi-cart-plus me-1"></i>Solicitar compra a proveedores
+              </button>
+              <span class="small text-muted ms-2" id="pry-abast-msg"></span>
+            </div>
+          </div>
+
+          <div class="card mb-3" id="pry-checklist-sst">
+            <div class="card-body">
+              <h6 class="text-primary mb-3"><i class="bi bi-shield-check me-2"></i>Personal, herramientas y seguridad (SST)</h6>
+              <div class="row g-3">
+                <div class="col-md-4">
+                  <label for="pry-nivel-riesgo" class="form-label">Nivel de riesgo del cliente</label>
+                  <select class="form-select" id="pry-nivel-riesgo">
+                    <option value="BAJO">Bajo</option><option value="MEDIO">Medio</option>
+                    <option value="ALTO">Alto</option><option value="CRITICO">Crítico</option>
+                  </select>
+                </div>
+                <div class="col-md-4">
+                  <label for="pry-cantidad-personal" class="form-label">Cantidad de personal requerido</label>
+                  <input type="number" min="0" class="form-control" id="pry-cantidad-personal" value="0">
+                </div>
+                <div class="col-md-4 d-flex align-items-end gap-3">
+                  <div class="form-check"><input class="form-check-input" type="checkbox" id="pry-req-alturas"><label class="form-check-label" for="pry-req-alturas">Alturas</label></div>
+                  <div class="form-check"><input class="form-check-input" type="checkbox" id="pry-req-andamios"><label class="form-check-label" for="pry-req-andamios">Andamios</label></div>
+                  <div class="form-check"><input class="form-check-input" type="checkbox" id="pry-req-escaleras"><label class="form-check-label" for="pry-req-escaleras">Escaleras</label></div>
+                </div>
+                <div class="col-12">
+                  <label for="pry-herramientas" class="form-label">Herramientas y equipos especiales requeridos</label>
+                  <textarea class="form-control" id="pry-herramientas" rows="2" placeholder="Taladros, certificadores, escaleras, andamios certificados..."></textarea>
+                </div>
+                <div class="col-12">
+                  <div class="fw-semibold small mb-2">Lista de verificación</div>
+                  <div id="pry-checklist-items" class="row g-2"></div>
+                </div>
+                <div class="col-12">
+                  <label for="pry-checklist-obs" class="form-label">Observaciones</label>
+                  <textarea class="form-control" id="pry-checklist-obs" rows="2"></textarea>
+                </div>
+              </div>
+              <div class="alert alert-warning py-2 small mt-3 mb-2 d-none" id="pry-planeacion-bloqueos-wrap" role="status">
+                <div class="fw-semibold mb-1">Falta para aprobar la planeación:</div>
+                <ul class="mb-0" id="pry-planeacion-bloqueos"></ul>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-secondary" id="pry-btn-guardar-checklist">
+                <i class="bi bi-save me-1"></i>Guardar borrador
+              </button>
+              <span class="small text-muted ms-2" id="pry-checklist-msg"></span>
+            </div>
+          </div>
+
           <div class="row g-3">
-            <!-- Cotizacion del Proyecto (PLAN_PROYECTOS_FASE_2_COTIZACION_RECURSOS_PRESUPUESTO)
-                 Reemplaza "Responsable Tecnico (Nomina)" como primer bloque de esta fase
-                 (Fase 22 del plan: eliminado del formulario -- el campo backend se mantiene
-                 por compatibilidad historica, solo deja de enviarse desde aqui). -->
-            <div class="col-md-12">
-              <h6 class="text-primary mb-3"><i class="bi bi-file-earmark-check me-2"></i>Cotización del Proyecto</h6>
-
-              <div id="cotizacion-sin-vincular">
-                <div class="d-flex justify-content-between align-items-center p-2 bg-light border rounded">
-                  <small class="text-muted" id="cotizacion-sin-vincular-msg"><i class="bi bi-info-circle me-1"></i>No hay cotización vinculada.</small>
-                  <button type="button" id="btn-vincular-cotizacion" class="btn btn-sm btn-outline-primary">
-                    <i class="bi bi-search"></i> Buscar cotización aprobada
-                  </button>
-                </div>
-                <div id="cotizacion-buscador" class="d-none mt-2 p-2 bg-light border rounded position-relative">
-                  <input type="text" id="cotizacion-search" class="form-control form-control-sm"
-                         placeholder="Buscar por número o cliente..." autocomplete="off">
-                  <div id="cotizacion-suggestions" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index: 1050; top: 100%; left: 0;"></div>
-                </div>
-              </div>
-
-              <div id="cotizacion-vinculada" class="d-none">
-                <div class="d-flex justify-content-between align-items-start p-2 bg-info-subtle border border-info-subtle rounded">
-                  <div>
-                    <div class="fw-bold" id="cot-plan-numero">—</div>
-                    <div class="small text-muted" id="cot-plan-cliente">Cliente: —</div>
-                    <div class="small text-muted">
-                      Estado: <span id="cot-plan-estado" class="badge bg-success">APROBADA</span>
-                      · <span id="cot-plan-fecha"></span>
-                    </div>
-                  </div>
-                  <div class="text-end">
-                    <div class="small text-muted">Valor antes de IVA</div>
-                    <div class="fw-bold" id="cot-plan-valor-antes-iva">$ 0</div>
-                    <button type="button" id="btn-desvincular-cotizacion" class="btn btn-sm btn-outline-danger mt-1">
-                      <i class="bi bi-x-circle"></i> Desvincular
-                    </button>
-                  </div>
-                </div>
-
-                <div class="table-responsive border rounded mt-2 mb-2">
-                  <table class="table table-sm mb-0" style="font-size:0.85rem;">
-                    <thead class="table-light">
-                      <tr>
-                        <th>Recursos disponibles</th>
-                        <th class="text-end">Cotizado (antes de IVA)</th>
-                        <th class="text-end">Costo base (antes de IVA)</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr>
-                        <td>Mano de Obra</td>
-                        <td class="text-end" id="cot-plan-mo-cotizado">$ 0</td>
-                        <td class="text-end" id="cot-plan-mo-costobase">$ 0</td>
-                      </tr>
-                      <tr>
-                        <td>Materiales</td>
-                        <td class="text-end" id="cot-plan-mat-cotizado">$ 0</td>
-                        <td class="text-end" id="cot-plan-mat-costobase">$ 0</td>
-                      </tr>
-                      <tr>
-                        <td>Equipos</td>
-                        <td class="text-end" id="cot-plan-eq-cotizado">$ 0</td>
-                        <td class="text-end" id="cot-plan-eq-costobase">$ 0</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <button type="button" id="btn-sincronizar-cotizacion" class="btn btn-sm btn-outline-secondary mb-2">
-                  <i class="bi bi-arrow-repeat"></i> Sincronizar costos de cotización
-                </button>
-                <div class="small text-muted mb-2" id="cot-plan-ultima-sync"></div>
-              </div>
-            </div>
-
-            <div class="col-md-6 mt-3">
-              <label for="proyecto-fecha-inicio" class="form-label">Fecha de Inicio Real</label>
-              <input type="date" class="form-control" id="proyecto-fecha-inicio" name="fecha_inicio"
-                     value="{% if proyecto and proyecto.fecha_inicio %}{{ proyecto.fecha_inicio|date:'Y-m-d' }}{% else %}{{ today|date:'Y-m-d' }}{% endif %}">
-            </div>
             <div class="col-md-6 mt-3">
               <label for="proyecto-fecha-fin" class="form-label">Fecha Fin Estimada</label>
               <input type="date" class="form-control" id="proyecto-fecha-fin" name="fecha_fin_estimada" 
@@ -888,6 +951,7 @@
                     <option value="MANO_OBRA">Mano de Obra</option>
                     <option value="EQUIPOS">Equipos</option>
                     <option value="MATERIALES">Materiales</option>
+                    <option value="OTROS">Otros / Viáticos</option>
                   </select>
                 </div>
                 <div class="col-12 col-md-4">
@@ -1006,7 +1070,7 @@
         
         <div class="unlocked-content" id="unlocked-step-3">
           <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
-            <i class="bi bi-gear-fill me-2"></i>Fase 3: Ejecución (Operativa)
+            <i class="bi bi-gear-fill me-2"></i>Fase 3: Ejecución y Seguimiento
           </h5>
           
           <div class="row g-3">
@@ -1050,30 +1114,6 @@
                 <option value="DETENIDO" {% if proyecto and proyecto.estado_tarea == 'DETENIDO' %}selected{% endif %}>Detenido</option>
                 <option value="COMPLETADO" {% if proyecto and proyecto.estado_tarea == 'COMPLETADO' %}selected{% endif %}>Completado</option>
               </select>
-            </div>
-
-            <!-- Documentos obligatorios de Cierre (Seccion 38 del plan: se
-                 cargan ANTES de cerrar, mientras el proyecto aun esta
-                 editable en Ejecucion -- Fase 4 solo los muestra). -->
-            <div class="col-md-6">
-              <label for="proyecto-acta-entrega-archivo" class="form-label">
-                <i class="bi bi-file-earmark-pdf me-1"></i>Acta de Entrega Firmada
-              </label>
-              <div id="acta-entrega-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
-                <span class="badge bg-success p-2"><i class="bi bi-check-circle me-1"></i>Cargado</span>
-              </div>
-              <input type="file" class="form-control border-primary" id="proyecto-acta-entrega-archivo"
-                     name="acta_entrega_archivo">
-            </div>
-            <div class="col-md-6">
-              <label for="proyecto-informe-final-archivo" class="form-label">
-                <i class="bi bi-file-earmark-text me-1"></i>Informe Final del Proyecto
-              </label>
-              <div id="informe-final-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
-                <span class="badge bg-success p-2"><i class="bi bi-check-circle me-1"></i>Cargado</span>
-              </div>
-              <input type="file" class="form-control border-primary" id="proyecto-informe-final-archivo"
-                     name="informe_final_archivo">
             </div>
 
             <!-- Control de Tiempo (PLAN_PROYECTOS_FASE_3_EJECUCION_TIEMPOS_
@@ -1311,6 +1351,13 @@
                     <option value="ALTA">Alta</option>
                   </select>
                 </div>
+                <div class="col-md-12">
+                  <div class="form-check">
+                    <input class="form-check-input" type="checkbox" id="pry-tareas-es-solicitud">
+                    <label class="form-check-label small" for="pry-tareas-es-solicitud">Es una solicitud especial / adicional del cliente (puede requerir material o alcance extra)</label>
+                  </div>
+                  <input type="text" id="pry-tareas-detalle-solicitud" class="form-control form-control-sm mt-1 d-none" placeholder="Detalle: qué se pidió y qué material/alcance adicional requiere">
+                </div>
                 <div class="col-md-3 d-flex align-items-end">
                   <button type="button" id="btn-agregar-tarea" class="btn btn-sm btn-outline-primary w-100">
                     <i class="bi bi-plus"></i>Agregar
@@ -1369,7 +1416,7 @@
             <div class="col-md-12 mt-4 pt-3 border-top">
               <div id="cierre-checklist-listo" class="alert alert-success d-none mb-3" role="alert">
                 <i class="bi bi-check-circle-fill me-2"></i><strong>Listo para cierre.</strong>
-                Puede finalizar la ejecución y pasar a Fase 4: Cierre.
+                Puede finalizar la ejecución y pasar a Fase 4: Cierre, Balance y Mejora.
               </div>
               <div id="cierre-checklist-bloqueado" class="alert alert-warning d-none mb-3" role="alert">
                 <strong><i class="bi bi-exclamation-triangle-fill me-2"></i>Aún no listo para cierre:</strong>
@@ -1391,7 +1438,7 @@
           <div class="locked-overlay">
             <div class="locked-icon"><i class="bi bi-lock-fill text-danger"></i></div>
             <h4>Fase 4 Bloqueada</h4>
-            <p class="text-muted mb-4">Complete la ejecución en la Fase 3 (avance 100%, tareas finalizadas y documentos obligatorios) para formalizar el cierre.</p>
+            <p class="text-muted mb-4">Complete la ejecución en la Fase 3 (avance 100% y tareas finalizadas) para pasar a cierre.</p>
             <button type="button" class="btn btn-primary btn-avanzar-fase-action" data-target-fase="CIERRE">
               <i class="bi bi-flag-fill me-1"></i>Finalizar Ejecución y Cerrar Proyecto
             </button>
@@ -1400,7 +1447,7 @@
         
         <div class="unlocked-content" id="unlocked-step-4">
           <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-4">
-            <i class="bi bi-file-earmark-text me-2"></i>Fase 4: Informe Ejecutivo de Cierre
+            <i class="bi bi-file-earmark-text me-2"></i>Fase 4: Cierre, Balance y Mejora
           </h5>
 
           <!-- SECCION 1: CONTEXTO (Read-Only Snapshot desde Fase 1) -->
@@ -1570,6 +1617,82 @@
               <div class="col-6"><i class="bi bi-check-circle-fill text-success me-1" id="cierre-doc-informe-icon"></i><span id="cierre-doc-informe-label">Informe Final</span></div>
             </div>
           </div>
+
+          <div class="row g-3 mt-2 pt-3 border-top" id="pry-cierre-definitivo">
+            <h6 class="col-12 text-dark fw-bold"><i class="bi bi-folder-check me-2 text-primary"></i>Documentación y cierre administrativo</h6>
+            <div class="col-md-6">
+              <label for="proyecto-acta-entrega-archivo" class="form-label">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Acta de Entrega Firmada
+              </label>
+              <div id="acta-entrega-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
+                <span class="badge bg-success p-2"><i class="bi bi-check-circle me-1"></i>Cargado</span>
+              </div>
+              <input type="file" class="form-control border-primary" id="proyecto-acta-entrega-archivo"
+                     name="acta_entrega_archivo">
+            </div>
+            <div class="col-md-6">
+              <label for="proyecto-informe-final-archivo" class="form-label">
+                <i class="bi bi-file-earmark-text me-1"></i>Informe Final del Proyecto
+              </label>
+              <div id="informe-final-archivo-existing" class="mb-2 p-2 bg-light border rounded d-none">
+                <span class="badge bg-success p-2"><i class="bi bi-check-circle me-1"></i>Cargado</span>
+              </div>
+              <input type="file" class="form-control border-primary" id="proyecto-informe-final-archivo"
+                     name="informe_final_archivo">
+            </div>
+            <div class="col-12">
+              <label class="form-label">Facturas de venta asociadas</label>
+              <ul class="list-group list-group-flush small mb-2" id="pry-fv-lista"></ul>
+              <div class="input-group input-group-sm">
+                <select class="form-select" id="pry-fv-select"><option value="">-- Factura de venta disponible --</option></select>
+                <button type="button" class="btn btn-outline-primary" id="pry-fv-vincular">Vincular</button>
+              </div>
+              <span class="small text-muted" id="pry-fv-msg"></span>
+            </div>
+            <div class="col-12">
+              <div class="p-2 bg-light border rounded small" id="pry-balance">
+                <div class="fw-semibold mb-1">Balance: cotizado vs. real <span class="badge bg-secondary ms-2" id="pry-balance-semaforo">--</span></div>
+                <div class="row">
+                  <div class="col-6 col-md-3">Valor cotizado: <strong id="pry-bal-cotizado">--</strong></div>
+                  <div class="col-6 col-md-3">Gastos reales: <strong id="pry-bal-gastos">--</strong></div>
+                  <div class="col-6 col-md-3">Utilidad real: <strong id="pry-bal-utilidad">--</strong></div>
+                  <div class="col-6 col-md-3">Días reales / planeados: <strong id="pry-bal-dias">--</strong></div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <label for="pry-observaciones-cierre" class="form-label">Observaciones generales</label>
+              <textarea class="form-control" id="pry-observaciones-cierre" rows="3"></textarea>
+            </div>
+            <div class="col-md-6">
+              <label for="pry-resumen-admin" class="form-label">Resumen administrativo</label>
+              <textarea class="form-control" id="pry-resumen-admin" rows="3"></textarea>
+            </div>
+            <div class="col-12">
+              <label for="pry-retroalimentacion" class="form-label">Retroalimentación: qué salió bien, desviaciones y causas *</label>
+              <textarea class="form-control" id="pry-retroalimentacion" rows="3"></textarea>
+            </div>
+            <div class="col-12">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <label class="form-label mb-0">Acciones de mejora (compromisos)</label>
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="pry-btn-agregar-accion"><i class="bi bi-plus-lg me-1"></i>Agregar acción</button>
+              </div>
+              <div id="pry-acciones-mejora"></div>
+            </div>
+            <div class="col-12">
+              <div class="alert alert-warning py-2 small mb-2 d-none" id="pry-cierre-bloqueos-wrap" role="status">
+                <div class="fw-semibold mb-1">Falta para cerrar definitivamente:</div>
+                <ul class="mb-0" id="pry-cierre-bloqueos"></ul>
+              </div>
+              <button type="button" class="btn btn-outline-secondary" id="pry-btn-guardar-cierre">
+                <i class="bi bi-save me-1"></i>Guardar borrador
+              </button>
+              <button type="button" class="btn btn-danger ms-2" id="pry-btn-cerrar-definitivo">
+                <i class="bi bi-lock-fill me-1"></i>Cerrar Proyecto Definitivamente
+              </button>
+              <span class="small text-muted ms-2" id="pry-cierre-msg"></span>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1587,14 +1710,14 @@
           <button type="button" class="btn btn-primary" id="btn-wizard-next">
             Continuar<i class="bi bi-arrow-right ms-1"></i>
           </button>
-          {# Avanzar formalmente de fase (gate del backend). Se separa de "Continuar" (que solo navega):
+          {% comment %} Avanzar formalmente de fase (gate del backend). Se separa de "Continuar" (que solo navega):
              2026-11-15, tras liberar la navegacion (D2) los botones "Avanzar a Fase X" de los candados
-             quedaron ocultos; este boton del pie los reemplaza para un proyecto ya guardado. #}
+             quedaron ocultos; este boton del pie los reemplaza para un proyecto ya guardado. {% endcomment %}
           <button type="button" class="btn btn-success d-none btn-avanzar-fase-action" id="btn-wizard-avanzar" data-target-fase="">
             <i class="bi bi-check2-circle me-1"></i>Avanzar fase
           </button>
           <button type="submit" class="btn btn-success d-none" id="btn-wizard-save">
-            <i class="bi bi-check-circle me-1"></i>Guardar Todo
+            <i class="bi bi-check-circle me-1"></i><span id="proy-wizard-save-label">Guardar Todo</span>
           </button>
         </div>
       </div>

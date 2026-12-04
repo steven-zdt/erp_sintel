@@ -49,6 +49,8 @@ from ..services import (
     TareasCortasBusinessService,
     TareasDiariasBusinessService,
 )
+from ..services.business_service import cerrar_proyecto_definitivamente
+from ..services.planeacion_service import AbastecimientoService, ChecklistPlaneacionService
 from .mixins import ProyectoServiceMixin
 from .serializers import (
     CotizacionCostoProyectoSerializer,
@@ -679,6 +681,67 @@ class ProyectoViewSet(
         proyecto = self.get_object()
         return Response(ProyectoCierreResumenService.calcular_resumen(proyecto))
 
+    # ==========================================================================
+    # FASE 2 (PLANEACION OPERATIVA Y SST) y FASE 4 (CIERRE DEFINITIVO)
+    # ==========================================================================
+
+    @action(detail=True, methods=["get", "patch"], url_path="planeacion-checklist")
+    def planeacion_checklist(self, request, uuid=None):
+        """GET/PATCH /api/v1/proyectos/{uuid}/planeacion-checklist/ -- checklist operativo,
+        documental y de SST. PATCH = "Guardar borrador" (guardado parcial, sin avanzar de fase)."""
+        proyecto = self.get_object()
+        if request.method == "PATCH":
+            checklist = ChecklistPlaneacionService.actualizar(proyecto, (request.data if isinstance(request.data, dict) else request.data.dict()))
+        else:
+            checklist = ChecklistPlaneacionService.obtener_o_crear(proyecto)
+        return Response(ChecklistPlaneacionService.a_dict(checklist))
+
+    @action(detail=True, methods=["get"], url_path="abastecimiento")
+    def abastecimiento(self, request, uuid=None):
+        """GET /api/v1/proyectos/{uuid}/abastecimiento/ -- matriz de abastecimiento: valor
+        vendido vs costo a la fecha por item, con semaforo de margen."""
+        return Response(AbastecimientoService.matriz(self.get_object()))
+
+    @action(detail=True, methods=["post"], url_path="abastecimiento/actualizar-item")
+    def abastecimiento_actualizar_item(self, request, uuid=None):
+        """POST .../abastecimiento/actualizar-item/ -- Body: {item_uuid, proveedor_id?, costo_planeado_fecha?}"""
+        proyecto = self.get_object()
+        item_uuid = request.data.get("item_uuid")
+        if not item_uuid:
+            raise ValidationError({"item_uuid": "Es obligatorio."})
+        AbastecimientoService.actualizar_item(proyecto, item_uuid, (request.data if isinstance(request.data, dict) else request.data.dict()))
+        return Response(AbastecimientoService.matriz(proyecto))
+
+    @action(detail=True, methods=["post"], url_path="generar-requisiciones")
+    def generar_requisiciones(self, request, uuid=None):
+        """POST .../generar-requisiciones/ -- Body: {items: [uuid, ...]}. Crea las requisiciones
+        de compra de los items elegidos (una por proveedor sugerido)."""
+        proyecto = self.get_object()
+        creadas = AbastecimientoService.generar_requisiciones_desde_planeacion(
+            proyecto,
+            request.data.get("items") or [],
+            usuario=PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response(
+            {
+                "requisiciones": [
+                    {"uuid": str(r.uuid), "numero_documento": r.numero_documento} for r in creadas
+                ],
+                "abastecimiento": AbastecimientoService.matriz(proyecto),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+    @action(detail=True, methods=["post"], url_path="cerrar-definitivamente")
+    def cerrar_definitivamente(self, request, uuid=None):
+        """POST .../cerrar-definitivamente/ -- Fase 4: exige Acta firmada, informe final y
+        retroalimentacion; deja el proyecto CERRADO y de solo lectura."""
+        proyecto = self.get_object()
+        proyecto = cerrar_proyecto_definitivamente(
+            proyecto, usuario=PerfilCRUDService.perfil_de(request.user)
+        )
+        return Response(ProyectoDetailSerializer(proyecto).data)
+
     @action(detail=True, methods=["get"], url_path="facturas-venta/disponibles")
     def facturas_venta_disponibles(self, request, uuid=None):
         """
@@ -1191,6 +1254,8 @@ class TareaDiariaViewSet(ServiceErrorMixin, BaseModelViewSet):
             avance=serializer.validated_data.get("avance"),
             bloqueos=serializer.validated_data.get("bloqueos", ""),
             incidencias=serializer.validated_data.get("incidencias", ""),
+            es_solicitud_especial=serializer.validated_data.get("es_solicitud_especial", False),
+            detalle_solicitud=serializer.validated_data.get("detalle_solicitud", ""),
         )
 
     def perform_update(self, serializer):

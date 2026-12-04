@@ -2,7 +2,7 @@
 Estado general de cara al usuario, DERIVADO de la fase (decision del usuario 2026-11-15, D3 del
 PLAN_ACCION_CORRECCION_APP_PROYECTOS): se mapea sobre los estados existentes, sin columna nueva.
 
-Mapa: BORRADOR -> "Por iniciar"; INICIO/PLANEACION/EJECUCION -> "En proceso"; CIERRE -> "Cerrado".
+Mapa: BORRADOR -> "Por iniciar"; INICIO/PLANEACION/EJECUCION -> "En proceso"; CIERRE -> "En proceso" hasta el cierre definitivo (cierre_definitivo_en) y luego "Cerrado".
 """
 
 from rest_framework import status
@@ -18,13 +18,18 @@ class EstadoGeneralDerivadoTests(SintelTestCase):
             "INICIO": ("EN_PROCESO", "En proceso"),
             "PLANEACION": ("EN_PROCESO", "En proceso"),
             "EJECUCION": ("EN_PROCESO", "En proceso"),
-            "CIERRE": ("CERRADO", "Cerrado"),
+            "CIERRE": ("EN_PROCESO", "En proceso"),  # hasta el cierre definitivo
         }
         proyecto = Proyecto(nombre="P", codigo="EG-1")
         for fase, (codigo, etiqueta) in casos.items():
             proyecto.fase_actual = fase
             assert proyecto.estado_general == codigo, fase
             assert proyecto.estado_general_display == etiqueta, fase
+        from django.utils import timezone
+
+        proyecto.cierre_definitivo_en = timezone.now()
+        assert proyecto.estado_general == "CERRADO"
+        assert proyecto.estado_general_display == "Cerrado"
 
     def test_api_detalle_expone_estado_general(self):
         proyecto = Proyecto.objects.create(
@@ -36,8 +41,13 @@ class EstadoGeneralDerivadoTests(SintelTestCase):
         assert resp.data["estado_general_display"] == "Por iniciar"
 
     def test_api_lista_expone_estado_general(self):
+        from django.utils import timezone
+
         Proyecto.objects.create(
-            nombre="Proyecto lista estado", codigo="EG-API-2", fase_actual="CIERRE"
+            nombre="Proyecto lista estado",
+            codigo="EG-API-2",
+            fase_actual="CIERRE",
+            cierre_definitivo_en=timezone.now(),
         )
         resp = self.client.get("/api/v1/proyectos/")
         assert resp.status_code == status.HTTP_200_OK

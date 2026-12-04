@@ -95,11 +95,6 @@
       return w.Sintel.Core.Http.request('DELETE', `${API_BASE}/${uuid}/`);
     },
 
-    /** GET /api/v1/inventario/movimientos/?search=<q>
-     *  Busqueda de movimientos Kardex para autocomplete (Pull Model v3.8+).
-     */
-    searchMovimientos: (q) => buildUrlWithParams('/api/v1/inventario/movimientos/', { search: q, page_size: 10 }),
-
     /** GET /api/v1/facturas/lista-centro-costos/
      *  Vínculo cross-app para centros de costos.
      */

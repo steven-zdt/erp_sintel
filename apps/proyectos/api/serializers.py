@@ -829,10 +829,22 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
         # para avance/estado/actas (esos campos se completan ANTES de
         # cerrar, en Fase 3). Antes este bloque permitia seguir editandolos
         # incluso despues de CIERRE, contradiciendo "Cierre read-only".
+        # Plan de reestructuracion del flujo (2026-12-04): en Fase 4 se cargan el Acta firmada y
+        # el cierre administrativo (retroalimentacion, acciones de mejora) HASTA el cierre
+        # definitivo; despues todo es de solo lectura.
         if proyecto and proyecto.fase_actual == "CIERRE" and attrs:
-            raise serializers.ValidationError(
-                "El proyecto esta en fase de CIERRE: es un consolidado de solo lectura, no admite modificaciones."
-            )
+            campos_cierre = {
+                "acta_entrega_archivo",
+                "informe_final_archivo",
+                "observaciones_cierre",
+                "resumen_administrativo",
+                "retroalimentacion",
+                "acciones_mejora",
+            }
+            if proyecto.cierre_definitivo_en or set(attrs) - campos_cierre:
+                raise serializers.ValidationError(
+                    "El proyecto esta en fase de CIERRE: es un consolidado de solo lectura, no admite modificaciones."
+                )
 
         # Convert empty strings to None for responsable_*_id fields (avoid
         # "invalid integer" errors). WARNING: los campos _nombre companion
@@ -1045,6 +1057,8 @@ class TareaDiariaSerializer(NormalizationMixin, serializers.ModelSerializer):
             "prioridad_display",
             "asignado_a",
             "notas_progreso",
+            "es_solicitud_especial",
+            "detalle_solicitud",
             "avance",
             "bloqueos",
             "incidencias",

@@ -32,6 +32,10 @@ class ProyectoCrudWorkspaceTests(SintelTestCase):
     def _payload_valido(self, nombre="Proyecto de prueba CRUD"):
         return {
             "nombre": nombre,
+            "cliente_nombre": "Cliente Test",
+            "fecha_inicio": "2026-01-15",
+            "responsable_comercial_id": 1,
+            "responsable_comercial_nombre": "Asesor Test",
             "tipo_servicio": "PROYECTO_INTEGRAL",
             "descripcion": "Proyecto de prueba para el ciclo CRUD completo",
         }

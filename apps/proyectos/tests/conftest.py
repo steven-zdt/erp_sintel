@@ -28,6 +28,18 @@ def gate_inicio_abierto(monkeypatch):
     monkeypatch.setattr(
         ProyectoInicioAprobacionService, "can_enter_planeacion", staticmethod(lambda proyecto: True)
     )
+    # Plan de reestructuracion del flujo (2026-12-04): los tests heredados que recorren las
+    # fases tampoco repiten los requisitos nuevos (registro, alcance, checklist SST); esos gates
+    # los cubre test_flujo_cinco_fases.py sin este fixture.
+    from apps.proyectos.services import business_service, planeacion_service
+
+    monkeypatch.setattr(business_service, "_faltantes_registro", lambda obj: [])
+    monkeypatch.setattr(business_service, "_faltantes_alcance", lambda proyecto: [])
+    monkeypatch.setattr(
+        planeacion_service.ChecklistPlaneacionService,
+        "validar_o_fallar",
+        staticmethod(lambda proyecto: None),
+    )
 
 
 def dejar_listo_para_cierre(proyecto):

@@ -227,7 +227,17 @@ class TestGateAprobacionInicio:
         # verdad en los tests que no estan probando ese bloqueo en si.
         self.otro_aprobador, _ = Perfil.objects.get_or_create(user=usuario_operador)
         self.proyecto = orchestrate_create_proyecto(
-            {"nombre": "Proyecto Gate Test", "tipo_servicio": "PROYECTO_INTEGRAL"}
+            {
+                "nombre": "Proyecto Gate Test",
+                "tipo_servicio": "PROYECTO_INTEGRAL",
+                "cliente_nombre": "Cliente Test",
+                "fecha_inicio": "2026-01-15",
+                "responsable_comercial_id": 1,
+                "responsable_comercial_nombre": "Asesor Test",
+                "alcance_vendido": "Instalacion completa, excluye obra civil",
+                "responsable_tecnico_id": 1,
+                "responsable_tecnico_nombre": "Tecnico Test",
+            }
         )
         cambiar_fase_proyecto(self.proyecto, "INICIO")
         self.proyecto.refresh_from_db()
@@ -372,7 +382,14 @@ class TestSinSolicitudPendiente:
     def setup(self, tenant1, usuario_admin):
         self.usuario, _ = Perfil.objects.get_or_create(user=usuario_admin)
         self.proyecto = orchestrate_create_proyecto(
-            {"nombre": "Proyecto Sin Solicitud", "tipo_servicio": "PROYECTO_INTEGRAL"}
+            {
+                "nombre": "Proyecto Sin Solicitud",
+                "tipo_servicio": "PROYECTO_INTEGRAL",
+                "cliente_nombre": "Cliente Test",
+                "fecha_inicio": "2026-01-15",
+                "responsable_comercial_id": 1,
+                "responsable_comercial_nombre": "Asesor Test",
+            }
         )
         cambiar_fase_proyecto(self.proyecto, "INICIO")
         self.proyecto.refresh_from_db()

@@ -430,6 +430,31 @@ RESPONSABLE_FIELDS = [
 ]
 
 
+def _faltantes_registro(obj) -> list[str]:
+    """Datos de la Fase 0 (Registro e Identificacion). `obj` es un Proyecto o un dict de datos."""
+    get = obj.get if isinstance(obj, dict) else lambda k, d=None: getattr(obj, k, d)
+    faltan = []
+    if not (get("nombre") or "").strip():
+        faltan.append("el nombre del proyecto")
+    if not (get("cliente_id") or get("cliente_nombre")):
+        faltan.append("el cliente")
+    if not get("fecha_inicio"):
+        faltan.append("la fecha estimada de inicio")
+    if not (get("responsable_comercial_id") or get("responsable_comercial_nombre")):
+        faltan.append("el comercial / asesor que cotizo")
+    return faltan
+
+
+def _faltantes_alcance(proyecto) -> list[str]:
+    """Datos de la Fase 1 (Cotizacion y Alcance) que deben estar para pasar a Planeacion."""
+    faltan = []
+    if not (proyecto.alcance_vendido or "").strip():
+        faltan.append("el alcance vendido")
+    if not proyecto.responsable_tecnico_id:
+        faltan.append("el responsable tecnico")
+    return faltan
+
+
 @transaction.atomic
 def cambiar_fase_proyecto(
     proyecto, nueva_fase, responsable_id=None, responsable_nombre=None, usuario=None, motivo=""
@@ -466,6 +491,31 @@ def cambiar_fase_proyecto(
         raise ValidationError(
             {"detail": f"Transicion no permitida: {fase_actual} -> {nueva_fase}."}
         )
+
+    # Plan de reestructuracion del flujo (2026-12-04): requisitos propios de cada fase, en el
+    # Service Layer (nunca solo ocultos en la UI).
+    if fase_actual == "BORRADOR" and nueva_fase == "INICIO":
+        faltan = _faltantes_registro(proyecto_actual)
+        if faltan:
+            raise ValidationError(
+                {
+                    "detail": f"Para pasar a Cotizacion y Alcance falta: {', '.join(faltan)}.",
+                    "error": "registro_incompleto",
+                }
+            )
+    if fase_actual == "INICIO" and nueva_fase == "PLANEACION":
+        faltan = _faltantes_alcance(proyecto_actual)
+        if faltan:
+            raise ValidationError(
+                {
+                    "detail": f"Para confirmar el alcance y pasar a Planeacion falta: {', '.join(faltan)}.",
+                    "error": "alcance_incompleto",
+                }
+            )
+    if fase_actual == "PLANEACION" and nueva_fase == "EJECUCION":
+        from .planeacion_service import ChecklistPlaneacionService
+
+        ChecklistPlaneacionService.validar_o_fallar(proyecto_actual)
 
     # Gobernanza: lo que la plantilla con la que nacio el proyecto exige para avanzar. Los
     # proyectos anteriores a las plantillas (sin copia) no se validan.
@@ -551,6 +601,37 @@ def cambiar_fase_proyecto(
     return proyecto
 
 
+@transaction.atomic
+def cerrar_proyecto_definitivamente(proyecto, usuario=None):
+    """Fase 4: "Cerrar Proyecto Definitivamente". Exige Acta firmada, informe final y
+    retroalimentacion; fija el tiempo real y deja el proyecto en solo lectura."""
+    from django.utils import timezone
+
+    from .cierre_service import ProyectoCierreGateService
+
+    actual = Proyecto.objects.select_for_update().get(pk=proyecto.pk)
+    if actual.fase_actual != "CIERRE":
+        raise ValidationError(
+            {
+                "detail": "Solo se puede cerrar definitivamente un proyecto en Fase 4 (Cierre).",
+                "error": "campo_fuera_de_fase",
+            }
+        )
+    if actual.cierre_definitivo_en:
+        return actual  # idempotente
+    ProyectoCierreGateService.validar_definitivo_o_fallar(actual)
+    fin = actual.fecha_cierre_real or date.today()
+    actual.fecha_cierre_real = fin
+    if actual.fecha_inicio:
+        actual.tiempo_real_dias = max((fin - actual.fecha_inicio).days, 0)
+    actual.cierre_definitivo_en = timezone.now()
+    save_proyecto(
+        actual,
+        update_fields=["fecha_cierre_real", "tiempo_real_dias", "cierre_definitivo_en", "updated_at"],
+    )
+    return actual
+
+
 # ==============================================================================
 # ORQUESTACIoN CRUD (v3.5)
 # ==============================================================================
@@ -569,6 +650,14 @@ def orchestrate_create_proyecto(data, gobernar=False):
     plantilla, reglas = resolver(data.get("tipo_servicio") or "PROYECTO_INTEGRAL", plantilla_uuid)
     if gobernar:
         GobernanzaProyecto.validar_datos(reglas, GobernanzaProyecto.datos_finales(None, data))
+        faltan = _faltantes_registro(data)
+        if faltan:
+            raise ValidationError(
+                {
+                    "detail": f"Para registrar el proyecto falta: {', '.join(faltan)}.",
+                    "error": "registro_incompleto",
+                }
+            )
     data["plantilla"] = plantilla
     data["plantilla_snapshot"] = snapshot(plantilla, reglas)
 

@@ -106,11 +106,16 @@ def run(ctx):
         "nombre": f"{TAG} proyecto uno",
         "tipo_servicio": "INSTALACION",
         "cliente_id": cli.id,
+        "responsable_comercial_id": 1,
+        "responsable_comercial_nombre": f"{TAG} asesor",
         "valor_contrato_proyectado": "10000000",
         "fecha_inicio": str(HOY),
         "fecha_fin_estimada": str(HOY + dt.timedelta(days=60)),
     }
     chk("VISOR crear -> 403", api("POST", PRY, visor, json=base).status_code == 403)
+    # Fase 0 (Registro): cliente, fecha de inicio y comercial son obligatorios
+    r = api("POST", PRY, admin, json={"nombre": f"{TAG} incompleto"})
+    chk("Fase 0 sin cliente/fecha/comercial -> 400", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
 
     # ---- 1. Alta y validaciones ----
     r = api("POST", PRY, admin, json=base)
@@ -335,6 +340,23 @@ def run(ctx):
     chk("INICIO idempotente", api("POST", AV, admin, json={"fase": "INICIO"}).status_code == 200)
     r = api("POST", AV, admin, json={"fase": "PLANEACION"})
     chk(
+        "Fase 1 sin alcance ni responsable tecnico -> 400",
+        r.status_code == 400 and "alcance_incompleto" in r.text,
+        r.text[:200],
+    )
+    r = api(
+        "PATCH",
+        URL,
+        admin,
+        json={
+            "alcance_vendido": f"{TAG} cableado de 40 puntos; excluye obra civil",
+            "responsable_tecnico_id": 2,
+            "responsable_tecnico_nombre": f"{TAG} tecnico",
+        },
+    )
+    chk("Fase 1: alcance y responsable tecnico -> 200", r.status_code == 200, r.text[:200])
+    r = api("POST", AV, admin, json={"fase": "PLANEACION"})
+    chk(
         "PLANEACION sin aprobacion de Inicio -> 400",
         r.status_code == 400 and "aprobacion" in r.text.lower(),
         r.text[:200],
@@ -421,6 +443,34 @@ def run(ctx):
     chk("INICIO -> PLANEACION con aprobacion -> 200", r.status_code == 200, r.text[:250])
     r = api("POST", AV, admin, json={"fase": "INICIO"})
     chk("retroceder de fase -> 400", r.status_code == 400, r.text[:150])
+    # Fase 2: abastecimiento y checklist SST
+    r = api("GET", URL + "abastecimiento/", admin)
+    chk("abastecimiento -> 200", r.status_code == 200 and "semaforo" in r.text, r.text[:150])
+    r = api("POST", URL + "generar-requisiciones/", admin, json={"items": []})
+    chk("requisiciones sin items -> 400", r.status_code == 400, f"{r.status_code} {r.text[:120]}")
+    r = api("POST", AV, admin, json={"fase": "EJECUCION"})
+    chk(
+        "PLANEACION -> EJECUCION sin checklist SST -> 400",
+        r.status_code == 400 and "planeacion_incompleta" in r.text,
+        r.text[:200],
+    )
+    r = api("PATCH", URL + "planeacion-checklist/", admin, json={"pila_verificada": "XX"})
+    chk("checklist valor invalido -> 400", r.status_code == 400, f"{r.status_code}")
+    r = api(
+        "PATCH",
+        URL + "planeacion-checklist/",
+        admin,
+        json={
+            "nivel_riesgo_cliente": "MEDIO",
+            "cantidad_personal": 2,
+            "pila_verificada": "CUMPLIDO",
+            "epp_completo": "CUMPLIDO",
+            "ats_charla": "CUMPLIDO",
+        },
+    )
+    chk("checklist SST guardado (borrador) -> 200", r.status_code == 200, r.text[:200])
+    chk("guardar checklist no avanza de fase", Pry.get(uuid=up).fase_actual == "PLANEACION")
+    api("PATCH", URL, admin, json={"responsable_operativo_id": 3, "responsable_operativo_nombre": f"{TAG} op"})
     r = api("POST", AV, admin, json={"fase": "EJECUCION"})
     chk("PLANEACION -> EJECUCION -> 200", r.status_code == 200, r.text[:250])
 
@@ -491,17 +541,14 @@ def run(ctx):
     r = api("POST", AV, admin, json={"fase": "CIERRE"})
     chk(
         "EJECUCION -> CIERRE con ejecucion incompleta -> 400 con bloqueos",
-        r.status_code == 400 and len(_json(r).get("bloqueos_cierre", [])) >= 3,
+        r.status_code == 400 and len(_json(r).get("bloqueos_cierre", [])) >= 2,
         f"{r.status_code} {r.text[:250]}",
     )
     chk("la fase sigue en EJECUCION", Pry.get(uuid=up).fase_actual == "EJECUCION")
-    # cumple el gate: avance 100 %, estado COMPLETADO, acta e informe cargados
+    # cumple el gate de Ejecucion: avance 100 % y COMPLETADO (el acta firmada ya NO se pide aqui)
     r = api("PATCH", URL, admin, json={"porcentaje_avance": 100, "estado_tarea": "COMPLETADO"})
     chk("avance 100 y COMPLETADO -> 200", r.status_code == 200, r.text[:200])
-    Pry.filter(uuid=up).update(
-        acta_entrega_archivo="proyectos/entregas/pryshk.pdf",
-        informe_final_archivo="proyectos/finales/pryshk.pdf",
-    )
+    chk("sin acta de entrega en Fase 3", not Pry.get(uuid=up).acta_entrega_archivo)
     r = api("POST", AV, admin, json={"fase": "CIERRE"})
     chk(
         "EJECUCION -> CIERRE cumpliendo el gate -> 200",
@@ -510,6 +557,32 @@ def run(ctx):
     )
     if r.status_code == 200:
         chk("fecha_cierre_real asignada", Pry.get(uuid=up).fecha_cierre_real is not None)
+        # Fase 4: cierre definitivo exige acta firmada, informe y retroalimentacion
+        r = api("POST", URL + "cerrar-definitivamente/", admin)
+        chk(
+            "cierre definitivo sin acta -> 400",
+            r.status_code == 400 and "cierre_definitivo_bloqueado" in r.text,
+            f"{r.status_code} {r.text[:200]}",
+        )
+        r = api(
+            "PATCH",
+            URL,
+            admin,
+            json={
+                "retroalimentacion": f"{TAG} salio bien; desviacion por permisos",
+                "acciones_mejora": [{"accion": "Ajustar tiempos", "tipo": "PREVENTIVA"}],
+            },
+        )
+        chk("retroalimentacion en Fase 4 -> 200", r.status_code == 200, r.text[:200])
+        Pry.filter(uuid=up).update(
+            acta_entrega_archivo="proyectos/entregas/pryshk.pdf",
+            informe_final_archivo="proyectos/finales/pryshk.pdf",
+        )
+        r = api("GET", URL + "cierre/", admin)
+        chk("balance de cierre expone utilidad y dias", "balance" in r.text and "dias_reales" in r.text)
+        r = api("POST", URL + "cerrar-definitivamente/", admin)
+        chk("cierre definitivo -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
+        chk("estado CERRADO", _json(r).get("estado_general") == "CERRADO", _json(r).get("estado_general"))
         r = api("PATCH", URL, admin, json={"descripcion": "x"})
         chk("PATCH en CIERRE -> 4xx (solo lectura)", 400 <= r.status_code < 500, f"{r.status_code}")
         r = api("POST", TAREAS, admin, json={**tarea, "titulo": f"{TAG} tarde"})

@@ -83,6 +83,7 @@
         // por compatibilidad historica, solo deja de enviarse desde aqui).
         const responsableFields = [
             'responsable_comercial_id', 'responsable_comercial_nombre',
+            'responsable_tecnico_id', 'responsable_tecnico_nombre',
             'responsable_operativo_id', 'responsable_operativo_nombre',
             'responsable_administrativo_id', 'responsable_administrativo_nombre',
         ];
@@ -111,6 +112,10 @@
      * @param {Boolean} silent Si es true, no cierra el Offcanvas tras éxito
      */
     async function guardarProyecto(silent = false) {
+        // En Fase 4 solo se guarda el cierre administrativo (el resto es consolidado de lectura).
+        if (currentProyecto?.fase_actual === 'CIERRE' && w.Sintel.ProyectosFlujoFases) {
+            return await w.Sintel.ProyectosFlujoFases.guardarCierre();
+        }
         const data = recolectarDatosFormulario();
         if (!data) {
             return false;
@@ -120,6 +125,22 @@
         const offcanvasEl = d.querySelector('#offcanvas-proyecto');
         const historialUuid = d.querySelector('#proyecto-historial-uuid')?.value;
         const isCreation = !uuid;
+
+        if (isCreation) {
+            const faltan = [];
+            if (!d.querySelector('#proyecto-nombre')?.value?.trim()) faltan.push('nombre del proyecto');
+            if (!d.querySelector('#proyecto-cliente-id')?.value) faltan.push('cliente');
+            if (!d.querySelector('#proyecto-fecha-inicio')?.value) faltan.push('fecha estimada de inicio');
+            if (!d.querySelector('#proyecto-responsable-comercial-id')?.value) faltan.push('comercial / asesor que cotizó');
+            if (faltan.length) {
+                const fb = d.querySelector('#form-proyecto-feedback');
+                if (fb) {
+                    fb.classList.remove('d-none');
+                    fb.textContent = `Complete para continuar: ${faltan.join(', ')}.`;
+                }
+                return false;
+            }
+        }
 
         // Error Boundary: Guardar estado original del botón
         const btnGuardar = d.querySelector('#btn-wizard-save');
@@ -362,6 +383,12 @@
             if (stepIdx === 4 || isNew) {
                 btnNext.classList.add('d-none');
                 btnSave.classList.remove('d-none');
+                const saveLabel = d.querySelector('#proy-wizard-save-label');
+                if (saveLabel) {
+                    saveLabel.textContent = (isNew && stepIdx === 0)
+                        ? 'Guardar y pasar a Cotización y Alcance'
+                        : 'Guardar Todo';
+                }
             } else {
                 btnNext.classList.remove('d-none');
                 btnSave.classList.add('d-none');
@@ -459,18 +486,19 @@
             // Las reglas de datos por fase (p. ej. tareas inmutables en Cierre) las aplica cada submodulo.
             if (lockedContainer) lockedContainer.classList.add('d-none');
             if (unlockedContent) unlockedContent.classList.remove('d-none');
-            applyReadOnlyToStep(idx - 1, false);
+            // Fases ya completadas: consulta en modo lectura (stepper del plan de reestructuracion)
+            applyReadOnlyToStep(idx - 1, (idx - 1) < activeFaseIdx);
         }
 
         // Sincronizar badge de fase actual en el header del offcanvas
         const badgeFase = d.querySelector('#proyecto-badge-fase-actual');
         if (badgeFase) {
             const labelMap = {
-                'BORRADOR': '0. Borrador',
-                'INICIO': '1. Inicio',
-                'PLANEACION': '2. Planeación',
-                'EJECUCION': '3. Ejecución',
-                'CIERRE': '4. Cierre'
+                'BORRADOR': '0. Registro',
+                'INICIO': '1. Cotización y Alcance',
+                'PLANEACION': '2. Planeación y SST',
+                'EJECUCION': '3. Ejecución y Seguimiento',
+                'CIERRE': '4. Cierre y Mejora'
             };
             badgeFase.textContent = labelMap[currentFase] || currentFase;
             
@@ -518,7 +546,7 @@
         const btnAvanzar = d.getElementById('btn-wizard-avanzar');
         if (btnAvanzar) {
             const ORDEN = ['BORRADOR', 'INICIO', 'PLANEACION', 'EJECUCION', 'CIERRE'];
-            const LABELS = { INICIO: '1. Inicio', PLANEACION: '2. Planeación', EJECUCION: '3. Ejecución', CIERRE: '4. Cierre' };
+            const LABELS = { INICIO: '1. Cotización y Alcance', PLANEACION: '2. Planeación y SST', EJECUCION: '3. Ejecución y Seguimiento', CIERRE: '4. Cierre y Mejora' };
             const idx = ORDEN.indexOf(currentFase);
             const siguiente = (idx >= 0 && idx < ORDEN.length - 1) ? ORDEN[idx + 1] : null;
             if (currentProyecto && siguiente) {
@@ -598,9 +626,10 @@
         const planMO       = sumCat('MANO_OBRA');
         const planEquipos  = sumCat('EQUIPOS');
         const planMat      = sumCat('MATERIALES');
+        const planOtros    = sumCat('OTROS');
         // Si _items esta vacio (race condition), usar costo_planeado_total del modelo
-        const costoPlanUI  = (planMO + planEquipos + planMat) > 0
-                             ? (planMO + planEquipos + planMat)
+        const costoPlanUI  = (planMO + planEquipos + planMat + planOtros) > 0
+                             ? (planMO + planEquipos + planMat + planOtros)
                              : costoPlan;
 
         const utilPlan   = BASE - costoPlanUI;
@@ -963,80 +992,6 @@
     }
 
     /**
-     * Buscador de movimientos de inventario (Pull Model v3.8+).
-     * Reemplaza cargarServicios() y el select de servicio_asociado.
-     */
-    function initMovimientoSearch() {
-        const searchInput = d.querySelector('#proyecto-movimiento-inventario-search');
-        const uuidInput = d.querySelector('#proyecto-movimiento-inventario-uuid');
-        const suggestions = d.querySelector('#proyecto-movimiento-inventario-suggestions');
-
-        if (!searchInput || !uuidInput || !suggestions) return;
-
-        const currentLabel = searchInput.dataset.currentLabel;
-        if (currentLabel && uuidInput.value && !searchInput.value) {
-            searchInput.value = currentLabel;
-        }
-
-        let debounceTimer;
-        searchInput.addEventListener('input', (e) => {
-            clearTimeout(debounceTimer);
-            const query = e.target.value.trim();
-            if (query.length < 2) {
-                suggestions.classList.add('d-none');
-                return;
-            }
-            debounceTimer = setTimeout(async () => {
-                try {
-                    const url = w.proyectosAPI.searchMovimientos(query);
-                    const res = await w.Sintel.Core.Http.request('GET', url);
-                    const items = (res.data && res.data.results) ? res.data.results : [];
-                    renderMovimientoSuggestions(items, suggestions, searchInput, uuidInput);
-                } catch (err) {
-                    console.error(`${MOD} Error buscando movimientos:`, err);
-                }
-            }, 300);
-        });
-
-        searchInput.addEventListener('change', () => {
-            if (!searchInput.value.trim()) uuidInput.value = '';
-        });
-
-        d.addEventListener('click', (e) => {
-            if (!searchInput.contains(e.target) && !suggestions.contains(e.target)) {
-                suggestions.classList.add('d-none');
-            }
-        });
-    }
-
-    function renderMovimientoSuggestions(items, container, searchInput, uuidInput) {
-        if (items.length === 0) {
-            container.innerHTML = '<div class="list-group-item small text-muted">No se encontraron movimientos</div>';
-        } else {
-            container.innerHTML = items.map(m => {
-                const label = `${m.item_tipo || ''}: ${m.item_nombre || ''} (${m.tipo_display || m.tipo || ''})`;
-                const sub = m.item_codigo ? `Cod: ${m.item_codigo} · Cant: ${m.cantidad || ''}` : `Cant: ${m.cantidad || ''}`;
-                return `<button type="button" class="list-group-item list-group-item-action small py-2"
-                            data-uuid="${m.id}" data-label="${label}">
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span><strong>${m.item_nombre || ''}</strong> — ${m.tipo_display || m.tipo || ''}</span>
-                        <span class="badge bg-light text-muted">${m.item_tipo || ''}</span>
-                    </div>
-                    <small class="text-muted">${sub}</small>
-                </button>`;
-            }).join('');
-        }
-        container.classList.remove('d-none');
-        container.querySelectorAll('button').forEach(btn => {
-            btn.addEventListener('click', () => {
-                searchInput.value = btn.dataset.label;
-                uuidInput.value = btn.dataset.uuid;
-                container.classList.add('d-none');
-            });
-        });
-    }
-
-    /**
      * Carga todos los detalles del proyecto vía API GET (para poblar el wizard tras el renderizado de la UI)
      */
     async function cargarDetallesProyecto(uuid) {
@@ -1070,25 +1025,9 @@
 
         syncSelectInitial('proyecto-cliente-select', currentProyecto.cliente_id);
         syncSelectInitial('proyecto-responsable-comercial-select', currentProyecto.responsable_comercial_id);
+        syncSelectInitial('proyecto-responsable-tecnico-select', currentProyecto.responsable_tecnico_id);
         syncSelectInitial('proyecto-responsable-operativo-select', currentProyecto.responsable_operativo_id);
         syncSelectInitial('proyecto-responsable-administrativo-select', currentProyecto.responsable_administrativo_id);
-
-        // Sincronizar buscador de Movimiento de Inventario (Pull Model v3.8+)
-        const movSearchInput = d.querySelector('#proyecto-movimiento-inventario-search');
-        const movUuidInput = d.querySelector('#proyecto-movimiento-inventario-uuid');
-        if (movSearchInput && movUuidInput) {
-            const movUuid = currentProyecto.movimiento_inventario_uuid;
-            const movRef = currentProyecto.movimiento_referencia;
-            if (movUuid && typeof movUuid === 'string' && movUuid.length === 36) {
-                movUuidInput.value = movUuid;
-                if (movRef && !movSearchInput.value) {
-                    movSearchInput.value = `${movRef.item_tipo || ''}: ${movRef.item_nombre || ''} (${movRef.tipo_display || ''})`;
-                }
-            } else {
-                movUuidInput.value = '';
-                movSearchInput.value = '';
-            }
-        }
 
         // Sincronizar selector de Factura de Venta — API retorna 'factura_costo' (sin _id)
         const facturaVentaSelectEl = d.querySelector('#proyecto-factura-venta-select');
@@ -1126,6 +1065,9 @@
 
         // Rellenar información dinámica de los steps
         populateStepDetails();
+
+        // Flujo de 5 fases: abastecimiento/checklist SST (Fase 2) y cierre (Fase 4)
+        if (w.Sintel.ProyectosFlujoFases) w.Sintel.ProyectosFlujoFases.refresh(currentProyecto);
     }
 
     /**
@@ -1160,9 +1102,6 @@
             return;
         }
         editorEventsInitialized = true;
-
-        // Inicializar buscador de movimientos de inventario (Pull Model v3.8+)
-        initMovimientoSearch();
 
         const form = d.querySelector('#form-proyecto');
         if (!form) {
@@ -1221,6 +1160,7 @@
 
         // Responsables por fases
         setupSelectorSync('proyecto-responsable-comercial-select', 'proyecto-responsable-comercial-id', 'proyecto-responsable-comercial-nombre');
+        setupSelectorSync('proyecto-responsable-tecnico-select', 'proyecto-responsable-tecnico-id', 'proyecto-responsable-tecnico-nombre');
         setupSelectorSync('proyecto-responsable-operativo-select', 'proyecto-responsable-operativo-id', 'proyecto-responsable-operativo-nombre');
         setupSelectorSync('proyecto-responsable-administrativo-select', 'proyecto-responsable-administrativo-id', 'proyecto-responsable-administrativo-nombre');
 
@@ -1845,29 +1785,46 @@
         async _buscar(query) {
             const suggestions = d.getElementById('cotizacion-suggestions');
             if (!suggestions) return;
-            const url = w.proyectosAPI.cotizacionPlaneacion.buscarAprobadas(query);
+            // Solo cotizaciones APROBADAS; sin texto, las del cliente del proyecto.
+            const clienteNombre = (d.getElementById('proyecto-cliente-nombre')?.value || currentProyecto?.cliente_nombre || '').trim();
+            const termino = query || clienteNombre;
+            const url = w.proyectosAPI.cotizacionPlaneacion.buscarAprobadas(termino);
             const resp = await w.Sintel.Core.Http.request('GET', url);
             const items = resp.ok ? (resp.data.results || resp.data || []) : [];
             this._renderSuggestions(items, suggestions);
         },
 
         _renderSuggestions(items, container) {
+            container.textContent = '';
             if (items.length === 0) {
-                container.innerHTML = '<div class="list-group-item small text-muted">No se encontraron cotizaciones aprobadas</div>';
+                const vacio = d.createElement('div');
+                vacio.className = 'list-group-item small text-muted';
+                vacio.textContent = 'No se encontraron cotizaciones aprobadas';
+                container.appendChild(vacio);
             } else {
-                container.innerHTML = items.map(c => `
-                    <button type="button" class="list-group-item list-group-item-action small py-2" data-uuid="${c.uuid}">
-                        <div class="d-flex justify-content-between">
-                            <span><strong>${c.numero_cotizacion || ''}</strong> — ${c.cliente_razon_social || ''}</span>
-                            <span>${w.proyectosAPI.formatCurrency(c.total_con_impuestos)}</span>
-                        </div>
-                        <small class="text-muted">Fecha: ${c.fecha_emision || '—'}</small>
-                    </button>`).join('');
+                items.forEach((c) => {
+                    const btn = d.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'list-group-item list-group-item-action small py-2';
+                    btn.dataset.uuid = c.uuid;
+                    const fila = d.createElement('div');
+                    fila.className = 'd-flex justify-content-between';
+                    const izq = d.createElement('span');
+                    const num = d.createElement('strong');
+                    num.textContent = c.numero_cotizacion || '';
+                    izq.append(num, ` — ${c.cliente_razon_social || ''}`);
+                    const der = d.createElement('span');
+                    der.textContent = w.proyectosAPI.formatCurrency(c.total_con_impuestos);
+                    fila.append(izq, der);
+                    const sub = d.createElement('small');
+                    sub.className = 'text-muted';
+                    sub.textContent = `Fecha: ${c.fecha_emision || '—'}`;
+                    btn.append(fila, sub);
+                    btn.addEventListener('click', () => this.vincular(c.uuid));
+                    container.appendChild(btn);
+                });
             }
             container.classList.remove('d-none');
-            container.querySelectorAll('button').forEach(btn => {
-                btn.addEventListener('click', () => this.vincular(btn.dataset.uuid));
-            });
         },
 
         async vincular(cotizacionUuid, confirmarReemplazo = false) {
@@ -2458,7 +2415,7 @@
                             <div class="card-body p-2">
                                 <div class="d-flex justify-content-between align-items-start gap-2">
                                     <div class="flex-grow-1">
-                                        <h6 class="mb-1 text-dark">${escTxt(tarea.titulo)}</h6>
+                                        <h6 class="mb-1 text-dark">${escTxt(tarea.titulo)}${tarea.es_solicitud_especial ? ' <span class="badge bg-info text-dark" title="' + escTxt(tarea.detalle_solicitud || '') + '">Solicitud especial</span>' : ''}</h6>
                                         <small class="text-muted d-block"><strong>${rango}</strong></small>
                                         ${tarea.descripcion ? `<small class="text-muted d-block">${escTxt(tarea.descripcion)}</small>` : ''}
                                         <small class="text-muted d-block mt-1">
@@ -2542,12 +2499,15 @@
                 return;
             }
 
+            const esSolicitud = !!d.getElementById('pry-tareas-es-solicitud')?.checked;
             const data = {
                 proyecto_uuid: this._proyectoUuid,
                 fecha_inicio: fechaInicio,
                 fecha_fin: fechaFin,
                 titulo: titulo,
-                prioridad: prioridad
+                prioridad: prioridad,
+                es_solicitud_especial: esSolicitud,
+                detalle_solicitud: esSolicitud ? (d.getElementById('pry-tareas-detalle-solicitud')?.value || '') : ''
             };
 
             const resp = await w.proyectosAPI.tareasDiarias.create(data);
@@ -2561,6 +2521,11 @@
             d.getElementById('tareas-fecha-fin').value = '';
             d.getElementById('tareas-titulo').value = '';
             d.getElementById('tareas-prioridad').value = 'NORMAL';
+            if (d.getElementById('pry-tareas-es-solicitud')) d.getElementById('pry-tareas-es-solicitud').checked = false;
+            if (d.getElementById('pry-tareas-detalle-solicitud')) {
+                d.getElementById('pry-tareas-detalle-solicitud').value = '';
+                d.getElementById('pry-tareas-detalle-solicitud').classList.add('d-none');
+            }
             await this.init(this._proyectoUuid, currentProyecto);
         },
 
@@ -3167,7 +3132,12 @@
             } else {
                 listoEl.classList.add('d-none');
                 bloqueadoEl.classList.remove('d-none');
-                listaEl.innerHTML = bloqueos.map((b) => `<li>${b}</li>`).join('');
+                listaEl.textContent = '';
+                bloqueos.forEach((b) => {
+                    const li = d.createElement('li');
+                    li.textContent = b;
+                    listaEl.appendChild(li);
+                });
             }
         },
 
