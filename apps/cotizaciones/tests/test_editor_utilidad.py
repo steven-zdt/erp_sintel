@@ -71,3 +71,25 @@ def test_el_servidor_conserva_la_utilidad_de_cada_item(api_admin, perfil):
     r = api_admin.patch(url, {"items": cambios}, format="json")
     assert r.status_code == 200, r.content
     assert utilidades() == esperadas
+
+
+@pytest.mark.django_db
+def test_un_item_sin_descripcion_se_rechaza(api_admin, perfil):
+    items = [
+        {
+            "tipo_item": "SERVICIO",
+            "descripcion": "   ",
+            "cantidad": "1",
+            "costo_unitario": "0",
+            "porcentaje_utilidad": "0.00",
+        }
+    ]
+    r = api_admin.post(COTIZACIONES, _cuerpo(perfil, items=items), format="json")
+    assert r.status_code == 400, r.content
+
+
+def test_el_editor_descarta_filas_vacias_y_se_cierra_al_guardar():
+    js = EDITOR_JS.read_text(encoding="utf-8")
+    guardar = _funcion(js, "save")
+    assert "filasValidas" in guardar
+    assert "handleOffcanvas('#offcanvas-container', 'hide')" in guardar

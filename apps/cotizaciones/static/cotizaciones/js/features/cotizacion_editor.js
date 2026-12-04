@@ -642,7 +642,27 @@
           return;
       }
 
-      d.querySelectorAll('.item-row').forEach(function (row, idx) {
+      // Filas sin descripcion: las totalmente vacias (sin costo) se descartan; si tienen costo, se pide la descripcion.
+      var filaSinDescripcion = null;
+      var filasValidas = Array.prototype.filter.call(d.querySelectorAll('.item-row'), function (row) {
+        if (row.querySelector('.item-descripcion').value.trim()) return true;
+        var costo = utils ? utils.parseFloatSafe(row.querySelector('.item-costo').value) : parseFloat(row.querySelector('.item-costo').value);
+        if (costo > 0 && !filaSinDescripcion) filaSinDescripcion = row;
+        return false;
+      });
+      if (filaSinDescripcion) {
+          if (w.UIManager) w.UIManager.notifyError('Escribe la descripción del ítem que tiene costo');
+          if (spinner) spinner.classList.add('d-none');
+          filaSinDescripcion.querySelector('.item-descripcion').focus();
+          return;
+      }
+      if (!filasValidas.length) {
+          if (w.UIManager) w.UIManager.notifyError('Agrega al menos un ítem con descripción');
+          if (spinner) spinner.classList.add('d-none');
+          return;
+      }
+
+      filasValidas.forEach(function (row, idx) {
         var itemData = {
           tipo_item: row.dataset.tipo,
           descripcion: row.querySelector('.item-descripcion').value,
@@ -683,6 +703,10 @@
         return r.json();
       })
       .then(function (data) {
+        // Las filas vacias descartadas salen de la pantalla; el resto se sincroniza 1:1 con la respuesta.
+        d.querySelectorAll('.item-row').forEach(function (row) {
+          if (!row.querySelector('.item-descripcion').value.trim()) row.remove();
+        });
         if (data.items) self.syncIds(data.items);
 
         var msg = 'Cotización guardada exitosamente';
@@ -701,9 +725,15 @@
              btnPdf.href = `/api/v1/cotizaciones/${data.uuid}/exportar-pdf/`;
              btnPdf.classList.remove('d-none');
            }
-           // Redirigir al workspace en lugar de exponer la URL del editor interno
+           var enOffcanvas = btnGuardar && btnGuardar.closest('#offcanvas-container, .offcanvas');
            setTimeout(function () {
-             window.location.href = '/workspace/#cotizaciones';
+             if (enOffcanvas && w.UIManager && typeof w.UIManager.handleOffcanvas === 'function') {
+               // Cierra el editor: asi "Nueva cotización" nunca reutiliza uno ya guardado.
+               w.UIManager.handleOffcanvas('#offcanvas-container', 'hide');
+             } else {
+               // Redirigir al workspace en lugar de exponer la URL del editor interno
+               window.location.href = '/workspace/#cotizaciones';
+             }
            }, 800);
         }
       })

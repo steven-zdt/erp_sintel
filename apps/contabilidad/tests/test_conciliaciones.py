@@ -104,6 +104,27 @@ def test_cuentas_por_pagar_que_cuadran_no_traen_detalle():
     assert partida["detalle"] == []
 
 
+def test_cuentas_por_pagar_se_comparan_netas_de_retenciones():
+    factura = _factura_compra("RC-1", date(2026, 2, 1))
+    _retencion(factura, 25)  # el libro causa 975 al proveedor y 25 a retenciones por pagar
+    CuentasPagar.objects.create(
+        proveedor=_tercero(Proveedor, "900700700", "Proveedor Retenido"),
+        numero_factura="RC-1",
+        factura_uuid=factura.uuid,
+        fecha_emision=date(2026, 2, 1),
+        fecha_vencimiento=date(2026, 3, 1),
+        valor_total=D("1000"),
+    )
+    _asiento(
+        date(2026, 2, 1),
+        [("519595", 1000, 0, ""), ("233595", 0, 975, "900700700"), ("236540", 0, 25, "")],
+    )
+
+    partida = _partida(CORTE, "cuentas_por_pagar")
+
+    assert (partida["libro"], partida["modulo"], partida["cuadra"]) == (975, 975, True)
+
+
 def test_bancos_solo_se_compara_al_fin_de_un_mes_con_extracto():
     _asiento(date(2026, 3, 1), [("111005", 500, 0, ""), ("310505", 0, 500, "")])
     sin_extracto = _partida(CORTE, "bancos")

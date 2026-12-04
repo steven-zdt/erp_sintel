@@ -209,21 +209,64 @@ def _cartera(corte: date) -> dict:
     )
 
 
-def _cuentas_por_pagar(corte: date) -> dict:
+def _modulo_por_pagar_neto(corte: date) -> dict:
+    """Saldo por proveedor en el modulo, en NETO de retenciones.
+
+    La CxP guarda el total de la factura y el pago se gira a esa misma proporcion (el extractor de pagos
+    escala por neto/total), mientras el libro causa la deuda neta de lo retenido (retefuente, reteICA y
+    reteIVA van a su cuenta de impuestos por pagar). Para compararlos se lleva el saldo del modulo a neto.
+    """
+    from apps.facturas.models import Factura
     from apps.proveedores.models import CuentasPagar, PagoProveedor
 
+    corte_saldos = fecha_corte_saldos_iniciales()
+    documento, razon = "proveedor__numero_documento", "proveedor__razon_social"
+    filas = saldos_al_corte(
+        CuentasPagar.objects.filter(anulada=False),
+        PagoProveedor.objects.all(),
+        "cuenta_pagar_id",
+        corte,
+        documento,
+        razon,
+        "factura_uuid",
+    )
+    facturas = {
+        f.uuid: f
+        for f in Factura.objects.filter(
+            uuid__in={f["factura_uuid"] for f in filas if f["factura_uuid"]}
+        )
+    }
+    saldos: dict = {}
+    for fila in filas:
+        saldo_corte = fila["saldo_corte"]
+        factura = facturas.get(fila["factura_uuid"])
+        # Lo anterior al corte de saldos esta en el libro por su valor completo (apertura): no se neta.
+        if (
+            factura is not None
+            and factura.total
+            and factura.fecha_emision
+            and fecha_local(factura.fecha_emision) > corte_saldos
+        ):
+            retenido = (
+                factura.total_retencion_fuente + factura.total_reteica + factura.total_reteiva
+            )
+            if retenido > 0:
+                saldo_corte = (saldo_corte * (factura.total - retenido) / factura.total).quantize(
+                    Decimal("0.01")
+                )
+        saldo = saldos.setdefault(nit_base(fila[documento]), [CERO, ""])
+        saldo[0] += saldo_corte
+        saldo[1] = saldo[1] or fila[razon] or ""
+    return saldos
+
+
+def _cuentas_por_pagar(corte: date) -> dict:
     return _por_tercero(
         "cuentas_por_pagar",
         "Cuentas por pagar",
         CUENTAS_POR_PAGAR,
         _mayor_por_tercero(CUENTAS_POR_PAGAR, corte, -1),
-        _modulo_por_tercero(
-            CuentasPagar.objects.filter(anulada=False),
-            PagoProveedor.objects.all(),
-            "cuenta_pagar_id",
-            "proveedor",
-            corte,
-        ),
+        _modulo_por_pagar_neto(corte),
         "pagos",
     )
 

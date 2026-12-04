@@ -76,6 +76,11 @@ class CotizacionItemNestedSerializer(RangosItemMixin, serializers.ModelSerialize
 
     id = serializers.IntegerField(required=False, allow_null=True)
 
+    def validate_descripcion(self, value):
+        if not (value or "").strip():
+            raise serializers.ValidationError("La descripcion del item es obligatoria.")
+        return value
+
     class Meta:
         model = CotizacionItem
         fields = [
