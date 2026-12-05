@@ -101,6 +101,8 @@ def crear_sede_db(data: dict) -> Sede:
         direccion=data.get("direccion", ""),
         telefono=data.get("telefono", ""),
         encargado_nombre=data.get("encargado_nombre", ""),
+        codigo_municipio=data.get("codigo_municipio", ""),
+        municipio=data.get("municipio", ""),
     )
     sede.full_clean()
     sede.save()
@@ -112,7 +114,14 @@ def actualizar_sede_db(sede: Sede, data: dict) -> Sede:
     nombre = data.get("nombre")
     if nombre and Sede.objects.filter(nombre=nombre).exclude(pk=sede.pk).exists():
         raise ValueError("Ya existe otra sede con este nombre.")
-    for campo in ("nombre", "direccion", "telefono", "encargado_nombre"):
+    for campo in (
+        "nombre",
+        "direccion",
+        "telefono",
+        "encargado_nombre",
+        "codigo_municipio",
+        "municipio",
+    ):
         if campo in data:
             setattr(sede, campo, data[campo])
     sede.full_clean()

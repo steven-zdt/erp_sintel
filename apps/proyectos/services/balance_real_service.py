@@ -233,6 +233,17 @@ class BalanceRealProyectoService:
             advertencias.append(
                 "Hay facturas de venta vinculadas sin registro de cartera: el recaudo no es verificable."
             )
+        sin_municipio = [
+            f["numero"]
+            for f in facturas_venta["facturas"]
+            if f.get("tipo") not in (None, "NC") and not f.get("municipio_prestacion")
+        ]
+        if sin_municipio:
+            advertencias.append(
+                "Facturas de venta sin municipio de prestacion (ICA del F-2593): "
+                + ", ".join(sin_municipio)
+                + ". Confirmelo desde la factura; el municipio sale de Empresa > Sedes."
+            )
         if compras["excluidas"]:
             advertencias.append(
                 f"{len(compras['excluidas'])} factura(s) de compra no se cuentan (estado no valido)."

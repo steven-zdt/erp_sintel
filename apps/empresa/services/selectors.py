@@ -61,6 +61,8 @@ SEDE_LIST_FIELDS = (
     "direccion",
     "telefono",
     "encargado_nombre",
+    "codigo_municipio",
+    "municipio",
     "created_at",
     "updated_at",
 )

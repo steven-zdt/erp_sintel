@@ -227,6 +227,8 @@ class SedeListSerializer(serializers.ModelSerializer):
             "direccion",
             "telefono",
             "encargado_nombre",
+            "codigo_municipio",
+            "municipio",
             "created_at",
             "updated_at",
         )
@@ -241,18 +243,48 @@ class SedeDetailSerializer(SedeListSerializer):
 class SedeUpsertSerializer(serializers.ModelSerializer):
     class Meta:
         model = Sede
-        fields = ("nombre", "direccion", "telefono", "encargado_nombre")
+        fields = (
+            "nombre",
+            "direccion",
+            "telefono",
+            "encargado_nombre",
+            "codigo_municipio",
+            "municipio",
+        )
         extra_kwargs = {
             "nombre": {"required": True, "validators": []},
             "direccion": {"required": False, "allow_blank": True},
             "telefono": {"required": False, "allow_blank": True},
             "encargado_nombre": {"required": False, "allow_blank": True},
+            "codigo_municipio": {"required": False, "allow_blank": True},
+            "municipio": {"required": False, "allow_blank": True},
         }
 
     def validate_nombre(self, value):
         if not value or not value.strip():
             raise serializers.ValidationError("El nombre de la sede es obligatorio.")
         return value.strip()
+
+    def validate_codigo_municipio(self, value):
+        value = (value or "").strip()
+        if value and not (len(value) == 5 and value.isdigit()):
+            raise serializers.ValidationError(
+                "Codigo DANE del municipio: 5 digitos (p. ej. 25175 Chia)."
+            )
+        return value
+
+    def validate(self, attrs):
+        # Un codigo sin nombre (o al reves) no es una fuente confiable: se piden los dos juntos.
+        if "codigo_municipio" in attrs or "municipio" in attrs:
+            codigo = attrs.get("codigo_municipio", getattr(self.instance, "codigo_municipio", ""))
+            nombre = (attrs.get("municipio", getattr(self.instance, "municipio", "")) or "").strip()
+            if bool(codigo) != bool(nombre):
+                raise serializers.ValidationError(
+                    {"municipio": "Registre el codigo DANE y el nombre del municipio juntos."}
+                )
+            if "municipio" in attrs:
+                attrs["municipio"] = nombre
+        return attrs
 
 
 class AreaListSerializer(serializers.ModelSerializer):

@@ -60,7 +60,9 @@
                 nombre: d.getElementById('sede-nombre')?.value?.trim(),
                 direccion: d.getElementById('sede-direccion')?.value?.trim() || null,
                 telefono: d.getElementById('sede-telefono')?.value?.trim() || null,
-                encargado_nombre: d.getElementById('sede-encargado_nombre')?.value?.trim() || null
+                encargado_nombre: d.getElementById('sede-encargado_nombre')?.value?.trim() || null,
+                codigo_municipio: d.getElementById('sede-codigo_municipio')?.value?.trim() || '',
+                municipio: d.getElementById('sede-municipio')?.value?.trim() || ''
             };
 
             try {

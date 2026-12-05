@@ -235,6 +235,7 @@ class ProyectoFacturaVentaService:
                 "count": 0,
                 "valor_vendido_subtotal": "0.00",
                 "valor_vendido_total_con_iva": "0.00",
+                "municipio_sugerido": ProyectoFacturaVentaService._municipio_sugerido(proyecto),
             }
 
         from apps.facturas.models import Factura
@@ -252,6 +253,7 @@ class ProyectoFacturaVentaService:
                 "total",
                 "receptor_razon_social",
                 "fecha_emision",
+                "municipio_prestacion",
             )
         }
 
@@ -273,6 +275,7 @@ class ProyectoFacturaVentaService:
                         "subtotal": "0.00",
                         "total": "0.00",
                         "fecha_emision": None,
+                        "municipio_prestacion": None,
                     }
                 )
                 continue
@@ -294,6 +297,7 @@ class ProyectoFacturaVentaService:
                     "fecha_emision": factura.fecha_emision.isoformat()
                     if factura.fecha_emision
                     else None,
+                    "municipio_prestacion": factura.municipio_prestacion or "",
                 }
             )
 
@@ -302,7 +306,16 @@ class ProyectoFacturaVentaService:
             "count": len(facturas_detalle),
             "valor_vendido_subtotal": str(_q(subtotal_neto)),
             "valor_vendido_total_con_iva": str(_q(total_neto)),
+            "municipio_sugerido": ProyectoFacturaVentaService._municipio_sugerido(proyecto),
         }
+
+    @staticmethod
+    def _municipio_sugerido(proyecto):
+        """Municipio de la sede del proyecto (fuente unica = Empresa > Sedes). Solo SUGIERE: el ERP no
+        lo escribe en la factura; lo confirma una persona (sin certeza del 100 % no se asume)."""
+        from apps.empresa.services.municipios import sugerir_municipio
+
+        return sugerir_municipio(proyecto.sede)
 
 
 def _validar_proveedor_dsv(proveedor_id, campo="proveedor_id"):

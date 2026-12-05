@@ -58,6 +58,7 @@
         { data: 'nombre', title: 'Sede', render: function (v) { return renderIconText('bi-geo-alt-fill', 'text-primary', v, '—'); } },
         { data: 'direccion', title: 'Dirección', render: function (v) { return renderIconText('bi-house', 'text-secondary', v, '—'); } },
         { data: 'telefono', title: 'Teléfono', render: function (v) { return renderIconText('bi-telephone', 'text-success', v, '—'); } },
+        { data: 'municipio', title: 'Municipio', render: function (v, t, row) { return v ? renderIconText('bi-pin-map', 'text-warning', `${v} (${row.codigo_municipio})`, '—') : renderIconText('bi-pin-map', 'text-muted', '', 'Sin municipio'); } },
         { data: 'encargado_nombre', title: 'Encargado', render: function (v) { return renderIconText('bi-person', 'text-info', v, 'Sin asignar'); } },
         { data: null, title: '', orderable: false, searchable: false, render: renderAcciones },
       ],

@@ -1526,13 +1526,15 @@ class FacturaBusinessService:
             # escritura aqui, ver auditoria de F8). Resuelve UUID o PK
             # (mismo patron que UUIDOrPKRelatedField).
             elif field == "municipio_prestacion":
-                val = str(val).strip() if val else ""
-                if val and not (len(val) == 5 and val.isdigit()):
-                    raise ValidationError(
-                        {
-                            "municipio_prestacion": "Codigo DANE del municipio: 5 digitos (p. ej. 25175 Chia)."
-                        }
-                    )
+                # Fuente de verdad unica de municipios = Empresa > Sedes (decision 2026-12-05).
+                from django.core.exceptions import ValidationError as DjangoValidationError
+
+                from apps.empresa.services.municipios import validar_municipio_de_sedes
+
+                try:
+                    val = validar_municipio_de_sedes(str(val) if val else "")
+                except DjangoValidationError as exc:
+                    raise ValidationError({"municipio_prestacion": exc.messages[0]}) from exc
 
             elif field == "sede":
                 if val:

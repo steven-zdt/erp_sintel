@@ -247,14 +247,23 @@ def test_clasificar_guarda_el_iva_del_xml_aun_confirmada_a_mano(empresa):
 
 @pytest.mark.django_db
 def test_municipio_prestacion_se_edita_por_api_con_codigo_dane(api_admin, empresa):
+    from apps.empresa.models import Sede
+
     f = _factura("1000000", "190000", numero="FMOD-MUN")
     url = f"{FACTURAS}{f.uuid}/"
+    # Fuente unica de municipios = Empresa > Sedes: sin una sede en Chia el codigo se rechaza.
+    r = api_admin.patch(url, {"municipio_prestacion": "25175"}, format="json")
+    assert r.status_code == 400 and "Sedes" in str(r.content), r.content
+    Sede.objects.create(nombre="Sede Chia", codigo_municipio="25175", municipio="Chia")
     r = api_admin.patch(url, {"municipio_prestacion": "25175"}, format="json")
     assert r.status_code == 200, r.content
     f.refresh_from_db()
     assert f.municipio_prestacion == "25175"
     r = api_admin.patch(url, {"municipio_prestacion": "Chia"}, format="json")
     assert 400 <= r.status_code < 500
+    # Vacio sigue siendo valido (el ERP no deduce el municipio).
+    r = api_admin.patch(url, {"municipio_prestacion": ""}, format="json")
+    assert r.status_code == 200, r.content
 
 
 @pytest.mark.django_db

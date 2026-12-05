@@ -38,6 +38,17 @@
             <input type="text" class="form-control" id="sede-encargado_nombre" name="encargado_nombre"
                    placeholder="Nombre de la persona a cargo">
           </div>
+          <div class="col-md-4">
+            <label for="sede-codigo_municipio" class="form-label">Código DANE del municipio</label>
+            <input type="text" class="form-control" id="sede-codigo_municipio" name="codigo_municipio"
+                   inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="11001">
+          </div>
+          <div class="col-md-8">
+            <label for="sede-municipio" class="form-label">Municipio</label>
+            <input type="text" class="form-control" id="sede-municipio" name="municipio"
+                   maxlength="100" placeholder="Bogotá D.C.">
+            <div class="form-text">Fuente única de municipios del sistema (facturas, ICA).</div>
+          </div>
         </div>
       </div>
 

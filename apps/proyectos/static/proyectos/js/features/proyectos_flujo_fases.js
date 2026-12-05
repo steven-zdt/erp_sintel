@@ -408,12 +408,12 @@
         const res = await http('GET', `${API}/${proyecto.uuid}/cierre/`);
         if (res.ok) {
             pintarCierre(res.data);
-            pintarFacturas(res.data.inicio.facturas_venta.facturas, !!res.data.cerrado_definitivamente);
+            pintarFacturas(res.data.inicio.facturas_venta.facturas, !!res.data.cerrado_definitivamente, res.data.inicio.facturas_venta.municipio_sugerido);
             await cargarFacturasDisponibles();
         }
     }
 
-    function pintarFacturas(facturas, cerrado) {
+    function pintarFacturas(facturas, cerrado, sugerido) {
         const ul = $('pry-fv-lista');
         if (!ul) return;
         ul.textContent = '';
@@ -427,8 +427,19 @@
             const li = d.createElement('li');
             li.className = 'list-group-item d-flex justify-content-between align-items-center';
             const t = d.createElement('span');
-            t.textContent = `${f.numero} · ${f.tipo || ''} · ${dinero(f.total)}`;
+            const muni = f.municipio_prestacion ? ` · municipio ${f.municipio_prestacion}` : ' · sin municipio';
+            t.textContent = `${f.numero} · ${f.tipo || ''} · ${dinero(f.total)}${muni}`;
             li.appendChild(t);
+            // Sugerencia (no escritura automatica): quien conoce donde se presto el servicio la confirma.
+            if (!cerrado && !f.municipio_prestacion && sugerido && f.tipo !== 'NC' && f.estado !== 'NO_ENCONTRADA') {
+                const m = d.createElement('button');
+                m.type = 'button';
+                m.className = 'btn btn-sm btn-outline-secondary pry-fv-municipio';
+                m.dataset.uuid = f.uuid;
+                m.dataset.codigo = sugerido.codigo;
+                m.textContent = `Confirmar municipio: ${sugerido.nombre} (${sugerido.codigo})`;
+                li.appendChild(m);
+            }
             if (!cerrado) {
                 const b = d.createElement('button');
                 b.type = 'button';
@@ -440,6 +451,19 @@
             ul.appendChild(li);
         });
         ['pry-fv-select', 'pry-fv-vincular'].forEach((id) => { if ($(id)) $(id).disabled = cerrado; });
+    }
+
+    /** El municipio se guarda en la Factura (Facturas valida contra Empresa > Sedes). */
+    async function confirmarMunicipio(btn) {
+        const res = await http('PATCH', `/api/v1/facturas/${btn.dataset.uuid}/`, {
+            municipio_prestacion: btn.dataset.codigo,
+        });
+        if (res.ok) {
+            mensaje('pry-fv-msg', 'Municipio confirmado en la factura.');
+            await refrescarCierre();
+        } else {
+            mensaje('pry-fv-msg', textoError(res), true);
+        }
     }
 
     async function cargarFacturasDisponibles() {
@@ -536,6 +560,7 @@
             else if (t.closest('#pry-btn-agregar-accion')) $('pry-acciones-mejora').appendChild(filaAccion(null));
             else if (t.closest('.pry-accion-quitar')) t.closest('.pry-accion-fila').remove();
             else if (t.closest('#pry-fv-vincular')) cambiarFactura('vincular', $('pry-fv-select').value);
+            else if (t.closest('.pry-fv-municipio')) confirmarMunicipio(t.closest('.pry-fv-municipio'));
             else if (t.closest('.pry-fv-quitar')) cambiarFactura('desvincular', t.closest('.pry-fv-quitar').dataset.uuid);
             else if (t.closest('#pry-btn-guardar-cierre')) guardarCierre();
             else if (t.closest('#pry-btn-cerrar-definitivo')) cerrarDefinitivo();

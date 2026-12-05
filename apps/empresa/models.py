@@ -218,6 +218,18 @@ class Sede(BaseModel):
     encargado_nombre = models.CharField(
         max_length=150, verbose_name=_("Nombre del Encargado"), blank=True, default=""
     )
+    # FUENTE DE VERDAD UNICA de municipios (decision del usuario 2026-12-05): todo municipio del sistema
+    # (p. ej. Factura.municipio_prestacion y el ICA del F-2593) se valida siempre contra los de las sedes.
+    codigo_municipio = models.CharField(
+        max_length=5,
+        blank=True,
+        default="",
+        verbose_name=_("Municipio (codigo DANE)"),
+        help_text=_("Codigo DANE/DIVIPOLA de 5 digitos, p. ej. 11001 Bogota, 25175 Chia."),
+    )
+    municipio = models.CharField(
+        max_length=100, blank=True, default="", verbose_name=_("Municipio")
+    )
 
     class Meta:
         verbose_name = _("Sede")

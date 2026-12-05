@@ -166,3 +166,32 @@ def test_venta_sin_cartera_no_asume_recaudo(api_admin, proyecto):
     b = _balance(api_admin, proyecto)
     assert [f["numero"] for f in b["cartera"]["sin_cartera"]] == ["FV-2"]
     assert any("recaudo no es verificable" in a for a in b["advertencias"])
+
+
+@pytest.mark.django_db
+def test_municipio_se_sugiere_desde_la_sede_y_no_se_escribe_solo(api_admin, proyecto):
+    sede = Sede.objects.create(nombre="Sede Chia Proy", codigo_municipio="25175", municipio="Chia")
+    Proyecto.objects.filter(pk=proyecto.pk).update(sede=sede)
+    venta = _factura("FV-3", "VENTA", subtotal="4000", total="4000")
+    ProyectoFacturaVenta.objects.create(
+        proyecto=proyecto, factura_uuid=venta.uuid, factura_numero="FV-3"
+    )
+    r = api_admin.get(f"{PRY}{proyecto.uuid}/cierre/")
+    fv = r.json()["inicio"]["facturas_venta"]
+    assert fv["municipio_sugerido"] == {
+        "codigo": "25175",
+        "nombre": "Chia",
+        "sede": "Sede Chia Proy",
+    }
+    assert fv["facturas"][0]["municipio_prestacion"] == ""
+    assert any("sin municipio" in a for a in r.json()["balance_real"]["advertencias"])
+    venta.refresh_from_db()
+    assert venta.municipio_prestacion == ""  # nunca se propaga solo
+
+    # Confirmado por una persona (PATCH validado contra Sedes) desaparece la advertencia.
+    r = api_admin.patch(
+        f"/api/v1/facturas/{venta.uuid}/", {"municipio_prestacion": "25175"}, format="json"
+    )
+    assert r.status_code == 200, r.content
+    r = api_admin.get(f"{PRY}{proyecto.uuid}/cierre/")
+    assert not any("sin municipio" in a for a in r.json()["balance_real"]["advertencias"])
