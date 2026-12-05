@@ -50,6 +50,7 @@ from ..services import (
     TareasDiariasBusinessService,
 )
 from ..services.business_service import cerrar_proyecto_definitivamente
+from ..services.estado_compras_service import EstadoComprasProyectoService
 from ..services.planeacion_service import AbastecimientoService, ChecklistPlaneacionService
 from .mixins import ProyectoServiceMixin
 from .serializers import (
@@ -701,6 +702,12 @@ class ProyectoViewSet(
         """GET /api/v1/proyectos/{uuid}/abastecimiento/ -- matriz de abastecimiento: valor
         vendido vs costo a la fecha por item, con semaforo de margen."""
         return Response(AbastecimientoService.matriz(self.get_object()))
+
+    @action(detail=True, methods=["get"], url_path="estado-compras")
+    def estado_compras(self, request, uuid=None):
+        """GET /api/v1/proyectos/{uuid}/estado-compras/ -- planeado vs ordenado vs recibido por
+        requisicion, con semaforo (sin solicitar -> facturado) y alerta de sobrecosto."""
+        return Response(EstadoComprasProyectoService.calcular(self.get_object()))
 
     @action(detail=True, methods=["post"], url_path="abastecimiento/actualizar-item")
     def abastecimiento_actualizar_item(self, request, uuid=None):

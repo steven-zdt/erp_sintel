@@ -161,6 +161,70 @@
         if (res.ok) pintarMatriz(res.data);
     }
 
+    const CLASE_ESTADO_COMPRA = {
+        SIN_SOLICITAR: 'bg-secondary',
+        REQUISICION_ENVIADA: 'bg-info text-dark',
+        ORDEN_EN_TRAMITE: 'bg-info text-dark',
+        ORDEN_APROBADA: 'bg-primary',
+        RECIBIDO_PARCIAL: 'bg-warning text-dark',
+        RECIBIDO: 'bg-success',
+        FACTURADO: 'bg-success',
+    };
+
+    function pintarEstadoCompras(datos) {
+        const tbody = $('pry-compras-tbody');
+        if (!tbody) return;
+        tbody.textContent = '';
+        const filas = datos.requisiciones || [];
+        filas.forEach((f) => {
+            const tr = d.createElement('tr');
+            const tdReq = d.createElement('td');
+            tdReq.textContent = f.requisicion_numero || '--';
+            const tdEst = d.createElement('td');
+            const b = d.createElement('span');
+            b.className = 'badge ' + (CLASE_ESTADO_COMPRA[f.estado] || 'bg-secondary');
+            b.textContent = f.estado_display;
+            tdEst.appendChild(b);
+            if (f.alerta_sobrecosto) {
+                const a = d.createElement('span');
+                a.className = 'badge bg-danger ms-1';
+                a.textContent = `Sobrecosto ${dinero(f.sobrecosto)}`;
+                tdEst.appendChild(a);
+            }
+            const tdPlan = d.createElement('td');
+            tdPlan.className = 'text-end';
+            tdPlan.textContent = dinero(f.valor_planeado);
+            const tdOrd = d.createElement('td');
+            tdOrd.className = 'text-end';
+            tdOrd.textContent = dinero(f.valor_ordenado);
+            const tdRec = d.createElement('td');
+            tdRec.className = 'text-end';
+            // Orden compartida con otra requisicion: no se reparte, se avisa.
+            tdRec.textContent = f.valor_recibido === null ? 'Orden compartida' : dinero(f.valor_recibido);
+            const tdOrdenes = d.createElement('td');
+            tdOrdenes.textContent = (f.ordenes || []).map((o) => o.numero).join(', ') || '--';
+            tr.append(tdReq, tdEst, tdPlan, tdOrd, tdRec, tdOrdenes);
+            tbody.appendChild(tr);
+        });
+        const t = datos.totales || {};
+        $('pry-compras-resumen').textContent = filas.length
+            ? `${filas.length} requisición(es) · ${t.items_sin_solicitar} ítem(s) sin solicitar de ${t.items_total}`
+            : 'Aún no hay compras solicitadas.';
+        const cont = $('pry-compras-alertas');
+        cont.textContent = '';
+        (datos.alertas || []).forEach((txt) => {
+            const div = d.createElement('div');
+            div.className = 'alert alert-danger py-1 small mb-2';
+            div.textContent = txt;
+            cont.appendChild(div);
+        });
+    }
+
+    async function refrescarEstadoCompras() {
+        const res = await http('GET', `${API}/${proyecto.uuid}/estado-compras/`);
+        if (res.ok) pintarEstadoCompras(res.data);
+    }
+
     async function guardarFilaAbastecimiento(tr) {
         const prov = tr.querySelector('.pry-abast-prov').value;
         const costo = tr.querySelector('.pry-abast-costo').value;
@@ -189,6 +253,7 @@
             pintarMatriz(res.data.abastecimiento);
             const nums = res.data.requisiciones.map((r) => r.numero_documento).join(', ');
             mensaje('pry-abast-msg', `Requisiciones creadas: ${nums}`);
+            refrescarEstadoCompras();
         } else {
             mensaje('pry-abast-msg', textoError(res), true);
         }
@@ -469,7 +534,7 @@
         engancharEventos();
         try {
             if ($('pry-abastecimiento')) {
-                await Promise.all([refrescarAbastecimiento(), refrescarChecklist()]);
+                await Promise.all([refrescarAbastecimiento(), refrescarChecklist(), refrescarEstadoCompras()]);
             }
             if (proyecto.fase_actual === 'CIERRE' && $('pry-cierre-definitivo')) {
                 await refrescarCierre();
