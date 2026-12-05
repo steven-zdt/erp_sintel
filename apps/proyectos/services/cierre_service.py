@@ -27,6 +27,49 @@ from .balance_real_service import BalanceRealProyectoService
 
 _TWO = Decimal("0.01")
 
+# Plan de sinergia, fase C.2: etiquetas de desviacion para las acciones de mejora del cierre. Son
+# historia estructurada para cotizar y escoger proveedores mejor; son opcionales (la persona decide).
+ETIQUETAS_DESVIACION = {
+    "SUBESTIMACION_MANO_OBRA": "Subestimación de mano de obra",
+    "VARIACION_PRECIO_MATERIAL": "Variación de precio de material",
+    "DEMORA_PROVEEDOR": "Demora de proveedor",
+    "ALCANCE_NO_COBRADO": "Alcance no cobrado",
+    "OTRA": "Otra",
+}
+TIPOS_ACCION_MEJORA = ("PREVENTIVA", "CORRECTIVA")
+
+
+def normalizar_acciones_mejora(acciones) -> list[dict]:
+    """Valida y limpia las acciones de mejora: [{accion, tipo, etiqueta?, responsable?}].
+    Sin texto de accion la fila se descarta; tipo y etiqueta fuera del catalogo se rechazan."""
+    if acciones in (None, ""):
+        return []
+    if not isinstance(acciones, list):
+        raise ValidationError({"acciones_mejora": "Debe ser una lista de acciones."})
+    limpias = []
+    for i, a in enumerate(acciones, start=1):
+        if not isinstance(a, dict):
+            raise ValidationError({"acciones_mejora": f"Accion {i}: formato invalido."})
+        texto = str(a.get("accion") or "").strip()
+        if not texto:
+            continue
+        tipo = str(a.get("tipo") or "PREVENTIVA").strip().upper()
+        if tipo not in TIPOS_ACCION_MEJORA:
+            raise ValidationError({"acciones_mejora": f"Accion {i}: tipo '{tipo}' no valido."})
+        etiqueta = str(a.get("etiqueta") or "").strip().upper()
+        if etiqueta and etiqueta not in ETIQUETAS_DESVIACION:
+            raise ValidationError(
+                {"acciones_mejora": f"Accion {i}: etiqueta '{etiqueta}' no esta en el catalogo."}
+            )
+        fila = {"accion": texto, "tipo": tipo}
+        if etiqueta:
+            fila["etiqueta"] = etiqueta
+        responsable = str(a.get("responsable") or "").strip()
+        if responsable:
+            fila["responsable"] = responsable
+        limpias.append(fila)
+    return limpias
+
 
 def _q(value) -> Decimal:
     return (value or Decimal("0.00")).quantize(_TWO)
@@ -265,6 +308,9 @@ class ProyectoCierreResumenService:
                 "resumen_administrativo": proyecto.resumen_administrativo,
                 "retroalimentacion": proyecto.retroalimentacion,
                 "acciones_mejora": proyecto.acciones_mejora or [],
+                "etiquetas_desviacion": [
+                    {"codigo": k, "nombre": v} for k, v in ETIQUETAS_DESVIACION.items()
+                ],
             },
             "bloqueos_cierre": bloqueos,
             "puede_cerrar": not bloqueos,

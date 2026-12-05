@@ -627,7 +627,12 @@ def cerrar_proyecto_definitivamente(proyecto, usuario=None):
     actual.cierre_definitivo_en = timezone.now()
     save_proyecto(
         actual,
-        update_fields=["fecha_cierre_real", "tiempo_real_dias", "cierre_definitivo_en", "updated_at"],
+        update_fields=[
+            "fecha_cierre_real",
+            "tiempo_real_dias",
+            "cierre_definitivo_en",
+            "updated_at",
+        ],
     )
     return actual
 

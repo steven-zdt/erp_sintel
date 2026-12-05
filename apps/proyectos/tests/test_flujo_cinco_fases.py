@@ -312,6 +312,58 @@ def test_fase3_solicitud_especial_y_categoria_otros(api_admin):
     assert r.json()["es_solicitud_especial"] is True
 
     item = ItemPresupuestoProyecto.objects.create(
-        proyecto=p, categoria="OTROS", descripcion="Viaticos", cantidad=1, valor_unitario=500, subtotal=500
+        proyecto=p,
+        categoria="OTROS",
+        descripcion="Viaticos",
+        cantidad=1,
+        valor_unitario=500,
+        subtotal=500,
     )
     assert item.get_categoria_display() == "Otros / Viaticos"
+
+
+def test_fase4_acciones_de_mejora_con_etiqueta_de_desviacion(api_admin):
+    p = Proyecto.objects.create(
+        nombre="Etiquetas",
+        fase_actual="CIERRE",
+        fecha_inicio=dt.date.today() - dt.timedelta(days=5),
+    )
+    url = f"{PRY}{p.uuid}/"
+    ok = api_admin.patch(
+        url,
+        {
+            "acciones_mejora": [
+                {
+                    "accion": "Cotizar mas horas de obra",
+                    "tipo": "preventiva",
+                    "etiqueta": "subestimacion_mano_obra",
+                },
+                {"accion": "  ", "tipo": "CORRECTIVA"},  # sin texto: se descarta
+                {"accion": "Sin causa dicha", "tipo": "CORRECTIVA"},  # etiqueta opcional
+            ]
+        },
+        format="json",
+    )
+    assert ok.status_code == 200, ok.content
+    p.refresh_from_db()
+    assert p.acciones_mejora == [
+        {
+            "accion": "Cotizar mas horas de obra",
+            "tipo": "PREVENTIVA",
+            "etiqueta": "SUBESTIMACION_MANO_OBRA",
+        },
+        {"accion": "Sin causa dicha", "tipo": "CORRECTIVA"},
+    ]
+    malo = api_admin.patch(
+        url, {"acciones_mejora": [{"accion": "x", "etiqueta": "INVENTADA"}]}, format="json"
+    )
+    assert malo.status_code == 400
+    assert (
+        api_admin.patch(
+            url, {"acciones_mejora": [{"accion": "x", "tipo": "OTRO"}]}, format="json"
+        ).status_code
+        == 400
+    )
+    cierre = api_admin.get(f"{PRY}{p.uuid}/cierre/").json()
+    codigos = [e["codigo"] for e in cierre["retroalimentacion"]["etiquetas_desviacion"]]
+    assert "DEMORA_PROVEEDOR" in codigos and "ALCANCE_NO_COBRADO" in codigos

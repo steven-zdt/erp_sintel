@@ -57,7 +57,10 @@ class Command(BaseCommand):
                 continue
             if factura.naturaleza != Factura.Naturaleza.VENTA:
                 omitidos.append(
-                    (proyecto.nombre, f"factura_costo no es de VENTA (naturaleza={factura.naturaleza})")
+                    (
+                        proyecto.nombre,
+                        f"factura_costo no es de VENTA (naturaleza={factura.naturaleza})",
+                    )
                 )
                 continue
             if factura.estado != Factura.Estado.ACEPTADA:
@@ -73,7 +76,9 @@ class Command(BaseCommand):
                 continue
 
             if dry_run:
-                self.stdout.write(f"  [DRY RUN] migraria: {proyecto.nombre} -> Factura {factura.numero}")
+                self.stdout.write(
+                    f"  [DRY RUN] migraria: {proyecto.nombre} -> Factura {factura.numero}"
+                )
                 migrados += 1
                 continue
 

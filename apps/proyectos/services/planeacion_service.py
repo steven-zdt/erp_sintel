@@ -81,7 +81,7 @@ class ChecklistPlaneacionService:
                     valor = int(valor)
                     if valor < 0:
                         raise ValueError
-                except (TypeError, ValueError):
+                except TypeError, ValueError:
                     errores[campo] = "Debe ser un entero mayor o igual a cero."
                     continue
             elif campo.startswith("requiere_") and not isinstance(valor, bool):
@@ -120,9 +120,10 @@ class ChecklistPlaneacionService:
 
         if not proyecto.responsable_operativo_id:
             razones.append("Falta definir el responsable operativo.")
-        tiene_personal = checklist.cantidad_personal > 0 or AsignacionPersonal.objects.filter(
-            proyecto=proyecto
-        ).exists()
+        tiene_personal = (
+            checklist.cantidad_personal > 0
+            or AsignacionPersonal.objects.filter(proyecto=proyecto).exists()
+        )
         if not tiene_personal:
             razones.append("Falta definir la cantidad de personal o asignar personal al proyecto.")
 
@@ -153,7 +154,9 @@ class ChecklistPlaneacionService:
                 "clave": clave,
                 "etiqueta": etiqueta,
                 "estado": getattr(checklist, clave),
-                "critico": any(c == clave for c, _ in ChecklistPlaneacionService.items_criticos(checklist)),
+                "critico": any(
+                    c == clave for c, _ in ChecklistPlaneacionService.items_criticos(checklist)
+                ),
             }
             for clave, etiqueta in type(checklist).ITEMS_VERIFICABLES
         ]
@@ -248,13 +251,9 @@ class AbastecimientoService:
                 try:
                     valor = Decimal(str(valor))
                 except Exception as exc:
-                    raise ValidationError(
-                        {"costo_planeado_fecha": "Debe ser un numero."}
-                    ) from exc
+                    raise ValidationError({"costo_planeado_fecha": "Debe ser un numero."}) from exc
                 if valor < 0:
-                    raise ValidationError(
-                        {"costo_planeado_fecha": "No puede ser negativo."}
-                    )
+                    raise ValidationError({"costo_planeado_fecha": "No puede ser negativo."})
                 item.costo_planeado_fecha = valor
         if "proveedor_id" in data:
             proveedor_id = data["proveedor_id"] or None
@@ -299,9 +298,7 @@ class AbastecimientoService:
         if not items_uuids:
             raise ValidationError({"detail": "Seleccione al menos un item del presupuesto."})
 
-        items = list(
-            proyecto.items_presupuesto.select_for_update().filter(uuid__in=items_uuids)
-        )
+        items = list(proyecto.items_presupuesto.select_for_update().filter(uuid__in=items_uuids))
         if len(items) != len(set(map(str, items_uuids))):
             raise ValidationError({"detail": "Algun item no pertenece a este proyecto."})
         ya = [i.descripcion or str(i.uuid) for i in items if i.requisicion_uuid]
@@ -310,7 +307,9 @@ class AbastecimientoService:
                 {"detail": f"Estos items ya tienen requisicion: {', '.join(ya)}."}
             )
 
-        cliente = Cliente.objects.filter(id=proyecto.cliente_id).first() if proyecto.cliente_id else None
+        cliente = (
+            Cliente.objects.filter(id=proyecto.cliente_id).first() if proyecto.cliente_id else None
+        )
         if cliente is None:
             raise ValidationError({"detail": "El proyecto no tiene un cliente valido."})
         plantilla = (

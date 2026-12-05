@@ -354,9 +354,7 @@ class Proyecto(BaseModel):
 
     # --- FASE 4: CIERRE, BALANCE Y MEJORA (plan de reestructuracion del flujo) ---
     observaciones_cierre = models.TextField(_("Observaciones de cierre"), blank=True, default="")
-    resumen_administrativo = models.TextField(
-        _("Resumen administrativo"), blank=True, default=""
-    )
+    resumen_administrativo = models.TextField(_("Resumen administrativo"), blank=True, default="")
     retroalimentacion = models.TextField(
         _("Retroalimentacion del proyecto"),
         blank=True,

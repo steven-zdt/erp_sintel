@@ -326,6 +326,8 @@
     }
 
     // ------------------------------------------------------------------ Fase 4: cierre
+    let etiquetasDesviacion = [];
+
     function filaAccion(a) {
         const fila = d.createElement('div');
         fila.className = 'input-group input-group-sm mb-1 pry-accion-fila';
@@ -343,6 +345,19 @@
             if (a && a.tipo === v) op.selected = true;
             tipo.appendChild(op);
         });
+        const etq = d.createElement('select');
+        etq.className = 'form-select pry-accion-etiqueta';
+        const sin = d.createElement('option');
+        sin.value = '';
+        sin.textContent = 'Causa (opcional)';
+        etq.appendChild(sin);
+        etiquetasDesviacion.forEach((e) => {
+            const op = d.createElement('option');
+            op.value = e.codigo;
+            op.textContent = e.nombre;
+            if (a && a.etiqueta === e.codigo) op.selected = true;
+            etq.appendChild(op);
+        });
         const quitar = d.createElement('button');
         quitar.type = 'button';
         quitar.className = 'btn btn-outline-danger pry-accion-quitar';
@@ -350,7 +365,7 @@
         const ico = d.createElement('i');
         ico.className = 'bi bi-x-lg';
         quitar.appendChild(ico);
-        fila.append(txt, tipo, quitar);
+        fila.append(txt, tipo, etq, quitar);
         return fila;
     }
 
@@ -387,6 +402,7 @@
         $('pry-retroalimentacion').value = rf.retroalimentacion || '';
         const cont = $('pry-acciones-mejora');
         cont.textContent = '';
+        etiquetasDesviacion = rf.etiquetas_desviacion || [];
         (rf.acciones_mejora || []).forEach((a) => cont.appendChild(filaAccion(a)));
 
         const b = r.balance || {};
@@ -501,6 +517,7 @@
             .map((f) => ({
                 accion: f.querySelector('.pry-accion-texto').value.trim(),
                 tipo: f.querySelector('.pry-accion-tipo').value,
+                etiqueta: f.querySelector('.pry-accion-etiqueta').value,
             }))
             .filter((a) => a.accion);
         return {

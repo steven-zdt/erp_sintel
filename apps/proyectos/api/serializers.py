@@ -28,6 +28,7 @@ from apps.proyectos.models import (
     TareaDiariaProyecto,
 )
 from apps.proyectos.services.business_service import TRANSICIONES_VALIDAS_FASE
+from apps.proyectos.services.cierre_service import normalizar_acciones_mejora
 from apps.proyectos.services.documentos_service import resolver_requisitos_transicion
 from apps.proyectos.services.tareas_service import TareasDiariasBusinessService
 
@@ -805,6 +806,9 @@ class ProyectoDetailSerializer(NormalizationMixin, serializers.ModelSerializer):
             raise serializers.ValidationError(
                 {"porcentaje_avance": "El porcentaje de avance debe estar entre 0 y 100."}
             )
+
+        if "acciones_mejora" in attrs:
+            attrs["acciones_mejora"] = normalizar_acciones_mejora(attrs["acciones_mejora"])
 
         # Get the project's current phase (from instance if updating, from attrs if creating)
         proyecto = self.instance if self.instance else None

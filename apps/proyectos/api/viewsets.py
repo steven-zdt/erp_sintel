@@ -692,7 +692,9 @@ class ProyectoViewSet(
         documental y de SST. PATCH = "Guardar borrador" (guardado parcial, sin avanzar de fase)."""
         proyecto = self.get_object()
         if request.method == "PATCH":
-            checklist = ChecklistPlaneacionService.actualizar(proyecto, (request.data if isinstance(request.data, dict) else request.data.dict()))
+            checklist = ChecklistPlaneacionService.actualizar(
+                proyecto, (request.data if isinstance(request.data, dict) else request.data.dict())
+            )
         else:
             checklist = ChecklistPlaneacionService.obtener_o_crear(proyecto)
         return Response(ChecklistPlaneacionService.a_dict(checklist))
@@ -716,7 +718,11 @@ class ProyectoViewSet(
         item_uuid = request.data.get("item_uuid")
         if not item_uuid:
             raise ValidationError({"item_uuid": "Es obligatorio."})
-        AbastecimientoService.actualizar_item(proyecto, item_uuid, (request.data if isinstance(request.data, dict) else request.data.dict()))
+        AbastecimientoService.actualizar_item(
+            proyecto,
+            item_uuid,
+            (request.data if isinstance(request.data, dict) else request.data.dict()),
+        )
         return Response(AbastecimientoService.matriz(proyecto))
 
     @action(detail=True, methods=["post"], url_path="generar-requisiciones")
