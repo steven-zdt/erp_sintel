@@ -266,3 +266,16 @@ def test_otros_impuestos_del_xml_no_cuentan_como_iva(sede):
     assert r["compras"]["iva_neto"] == Decimal("49668.00")
     assert r["compras"]["otros_impuestos"] == Decimal("785.00")
     assert any("otros impuestos del XML" in a for a in r["avisos"])
+
+
+def test_ventas_sin_municipio_de_prestacion_se_listan(sede):
+    # Auditoria SIMPLE 2026-12-04: la base ICA por municipio no es auditable sin el municipio de la prestacion.
+    sin = _factura(sede, 60, "VENTA", "1000000.00", "190000.00")
+    con = _factura(sede, 61, "VENTA", "2000000.00", "380000.00")
+    Factura.objects.filter(pk=con.pk).update(municipio_prestacion="25175")
+    nc = _factura(sede, 62, "VENTA", "100000.00", "19000.00", tipo="NC")
+
+    v = liquidacion_periodo(date(2026, 7, 1), date(2026, 8, 31))["ventas"]
+    assert sin.numero in v["sin_municipio_prestacion"]
+    assert con.numero not in v["sin_municipio_prestacion"]
+    assert nc.numero not in v["sin_municipio_prestacion"]  # las notas credito no cuentan

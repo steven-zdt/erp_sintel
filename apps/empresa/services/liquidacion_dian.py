@@ -167,6 +167,14 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
         "por_tarifa": por_tarifa,
         "aiu": aiu,
         "por_municipio": {k: _q(v) for k, v in sorted(por_municipio.items())},
+        # Auditoria SIMPLE 2026-12-04: la base ICA por municipio no es auditable si la factura no dice donde se presto.
+        "sin_municipio_prestacion": [
+            f["numero"]
+            for f in validas.exclude(tipo="NC")
+            .filter(Q(municipio_prestacion="") | Q(municipio_prestacion__isnull=True))
+            .order_by("fecha_emision", "numero")
+            .values("numero")
+        ],
         "modalidad_por_revisar": por_revisar,
         "diferencia_items": _q(iva_neto - iva_items),
         "no_cuadran": [

@@ -14,6 +14,7 @@ concepto (renta) y por retencion de IVA, con base y valor retenido, y se avisa.
 
 from __future__ import annotations
 
+import calendar
 import re
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -275,6 +276,13 @@ def vencimiento_f2593(anio: int, bimestre: int, nit: str) -> date | None:
     mes, dias = tabla[bimestre]
     dia = dias[(int(digitos[-1]) - 1) % 10]  # el 0 es el ultimo de la tupla
     return date(anio + 1 if bimestre == 6 else anio, mes, dia)
+
+
+def limite_un_mes_calendario(vence: date) -> date:
+    """Mismo dia del mes siguiente (o el ultimo del mes): pasado ese dia el retardo supera un mes calendario (art. 914)."""
+    mes = vence.month % 12 + 1
+    anio = vence.year + (1 if vence.month == 12 else 0)
+    return date(anio, mes, min(vence.day, calendar.monthrange(anio, mes)[1]))
 
 
 def _f2593_cargado(anio: int, bimestre: int):
@@ -1168,6 +1176,15 @@ def borrador_f2593(
             "Facturas de venta con la modalidad del IVA por confirmar (AIU o normal): "
             + ", ".join(liq["ventas"]["modalidad_por_revisar"])
         )
+    sin_muni = liq["ventas"].get("sin_municipio_prestacion") or []
+    if sin_muni:
+        avisos_municipio = (
+            f"{len(sin_muni)} facturas de venta sin municipio de prestacion ({', '.join(sin_muni[:8])}"
+            f"{'...' if len(sin_muni) > 8 else ''}): se asignan al municipio de la empresa sin evidencia; "
+            "la base ICA por municipio (casillas 84-94) debe sustentarse con contrato o acta."
+        )
+    else:
+        avisos_municipio = None
     for nombre_lado in ("ventas", "compras"):
         if liq[nombre_lado].get("sin_desglose"):
             bloqueos.append(
@@ -1248,18 +1265,32 @@ def borrador_f2593(
                     f"ERP recalcula {_pesos(erp)}; revise el bimestre anterior (posible correccion) antes de presentar"
                 )
     avisos = [f"BLOQUEO: {b}" for b in bloqueos] + avisos
+    if avisos_municipio:
+        avisos.append(avisos_municipio)
 
     # Vencimiento y mora (plan DIAN 2.4): la mora real corre con la fecha de hoy, no con la del ejercicio.
     cabecera = _cabecera()
     vence = vencimiento_f2593(anio, bimestre, cabecera["nit"])
     hoy = timezone.localdate()
     dias_mora = (hoy - vence).days if vence and hoy > vence and not ya_cargado else 0
+    limite_mes = limite_un_mes_calendario(vence) if vence else None
+    supera_un_mes = bool(dias_mora and limite_mes and hoy > limite_mes)
     if dias_mora:
+        if supera_un_mes:
+            riesgo = (
+                f"El retardo ya supera un mes calendario (limite {limite_mes.isoformat()}): es la causal de exclusion del "
+                "art. 914 E.T. Segun el Concepto DIAN 20261/2026 la exclusion no es automatica (exige acto administrativo "
+                "motivado y valorar la fuerza mayor probada); consulte al contador y presente y pague cuanto antes."
+            )
+        else:
+            riesgo = (
+                f"Aun puede sanearse: presente y pague el mismo dia antes del {limite_mes.isoformat()} "
+                "(un mes calendario, art. 914 E.T.)."
+            )
         avisos.insert(
             len(bloqueos),
             f"Vencido el {vence.isoformat()} ({dias_mora} dias de mora): MUISCA liquida los intereses al presentar "
-            "(casillas 54 y 72). Confirme con el contador la sancion por extemporaneidad y el riesgo de exclusion del "
-            "SIMPLE por mora; presentar y pagar cuanto antes reduce ambos.",
+            f"(casillas 54 y 72). {riesgo} Confirme con el contador la sancion por extemporaneidad.",
         )
     elif vence is None and not _profundidad:
         avisos.append(
@@ -1308,6 +1339,8 @@ def borrador_f2593(
         "vencimiento": {
             "fecha": vence.isoformat() if vence else None,
             "dias_mora": dias_mora,
+            "limite_un_mes": limite_mes.isoformat() if limite_mes else None,
+            "supera_un_mes": supera_un_mes,
             "presentado": bool(ya_cargado),
         },
         "secciones": secciones,

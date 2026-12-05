@@ -845,8 +845,38 @@ def test_borrador_avisa_vencimiento_y_dias_de_mora(empresa, monkeypatch):
     Empresa.objects.filter(pk=empresa.pk).update(nit="901123299")
     monkeypatch.setattr(borradores_dian.timezone, "localdate", lambda: date(2026, 11, 20))
     b = borrador_f2593(2026, 2, Decimal("1.6"))
-    assert b["vencimiento"] == {"fecha": "2026-06-23", "dias_mora": 150, "presentado": False}
-    assert any("150 dias de mora" in a for a in b["avisos"])
+    assert b["vencimiento"] == {
+        "fecha": "2026-06-23",
+        "dias_mora": 150,
+        "limite_un_mes": "2026-07-23",
+        "supera_un_mes": True,
+        "presentado": False,
+    }
+    assert any(
+        "150 dias de mora" in a and "art. 914" in a and "no es automatica" in a for a in b["avisos"]
+    )
     b5 = borrador_f2593(2026, 5, Decimal("1.6"))
     assert b5["vencimiento"]["dias_mora"] == 0  # vence el 24 de noviembre
     assert not any("dias de mora" in a for a in b5["avisos"])
+
+
+def test_limite_un_mes_calendario():
+    f = borradores_dian.limite_un_mes_calendario
+    assert f(date(2026, 11, 24)) == date(2026, 12, 24)
+    assert f(date(2026, 12, 15)) == date(2027, 1, 15)
+    assert f(date(2026, 1, 31)) == date(
+        2026, 2, 28
+    )  # el dia no existe: el ultimo del mes siguiente
+
+
+@pytest.mark.django_db
+def test_borrador_b5_dentro_del_mes_avisa_que_aun_se_sanea(empresa, monkeypatch):
+    from apps.empresa.models import Empresa
+
+    Empresa.objects.filter(pk=empresa.pk).update(nit="901123299")
+    monkeypatch.setattr(borradores_dian.timezone, "localdate", lambda: date(2026, 12, 4))
+    b = borrador_f2593(2026, 5, Decimal("1.6"))
+    assert b["vencimiento"]["dias_mora"] == 10
+    assert b["vencimiento"]["limite_un_mes"] == "2026-12-24"
+    assert b["vencimiento"]["supera_un_mes"] is False
+    assert any("antes del 2026-12-24" in a for a in b["avisos"])
