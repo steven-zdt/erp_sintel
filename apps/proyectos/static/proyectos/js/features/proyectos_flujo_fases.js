@@ -349,6 +349,31 @@
         return fila;
     }
 
+    /** Balance real (plan de sinergia, bloque 2): todo lo calcula el servidor, aqui solo se muestra. */
+    function pintarBalanceReal(br) {
+        if (!br || !$('pry-balr-vendido')) return;
+        const c = br.columnas;
+        const base = c.vendido.base_utilidad === 'FACTURADO' ? c.vendido.facturado : c.vendido.cotizado;
+        $('pry-balr-vendido').textContent = `${dinero(base)} (${c.vendido.base_utilidad === 'FACTURADO' ? 'facturado' : 'cotizado'})`;
+        $('pry-balr-planeado').textContent = dinero(c.planeado);
+        $('pry-balr-comprometido').textContent = dinero(c.comprometido.total);
+        $('pry-balr-ejecutado').textContent = dinero(c.ejecutado.total);
+        const u = br.utilidad;
+        $('pry-balr-utilidad').textContent = `${dinero(u.bruta_real)} (${u.bruta_real_pct ?? '--'}%)`;
+        $('pry-balr-impuestos').textContent =
+            `IVA de compras (aparte del costo): ${dinero(br.impuestos.iva_compras)} · retenciones practicadas: ${dinero(br.impuestos.retenciones_practicadas)}`;
+        const ca = br.cartera;
+        $('pry-balr-cartera').textContent =
+            `Cartera: facturado ${dinero(ca.facturado)} · recaudado ${dinero(ca.recaudado)} · saldo ${dinero(ca.saldo)} (vencido ${dinero(ca.vencido)})`;
+        const ul = $('pry-balr-advertencias');
+        ul.textContent = '';
+        (br.advertencias || []).forEach((t) => {
+            const li = d.createElement('li');
+            li.textContent = t;
+            ul.appendChild(li);
+        });
+    }
+
     function pintarCierre(r) {
         const cerrado = !!r.cerrado_definitivamente;
         const rf = r.retroalimentacion || {};
@@ -365,6 +390,7 @@
         $('pry-bal-utilidad').textContent = `${dinero(b.utilidad_real)} (${b.utilidad_real_pct ?? '--'}%)`;
         $('pry-bal-dias').textContent = `${b.dias_reales ?? '--'} / ${b.dias_planeados ?? '--'}`;
         pintarSemaforo('pry-balance-semaforo', b.semaforo);
+        pintarBalanceReal(r.balance_real);
 
         pintarLista('pry-cierre-bloqueos', 'pry-cierre-bloqueos-wrap', cerrado ? [] : r.bloqueos_cierre_definitivo);
         ['pry-observaciones-cierre', 'pry-resumen-admin', 'pry-retroalimentacion', 'pry-btn-agregar-accion',

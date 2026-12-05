@@ -23,6 +23,8 @@ from decimal import Decimal
 
 from rest_framework.exceptions import ValidationError
 
+from .balance_real_service import BalanceRealProyectoService
+
 _TWO = Decimal("0.01")
 
 
@@ -161,10 +163,16 @@ class ProyectoCierreResumenService:
 
         # --- Rentabilidad final (SSoT: valor vendido real de Fase 1, no el
         # valor_contrato_proyectado aspiracional -- Seccion 35/54 del plan) ---
-        costo_real_total = _q(
-            (proyecto.costo_mano_obra_real or 0)
-            + (proyecto.costo_materiales_real or 0)
-            + (proyecto.costo_gastos_real or 0)
+        # Plan de sinergia, bloque 2: el costo real incluye las facturas de compra del proyecto
+        # (contrato fiscal, subtotal antes de IVA), ademas de gastos, nomina y pedidos.
+        balance_real = BalanceRealProyectoService.calcular(proyecto)
+        columnas = balance_real["columnas"]
+        costo_real_total = Decimal(columnas["ejecutado"]["total"])
+        vendido_cols = columnas["vendido"]
+        valor_vendido = Decimal(
+            vendido_cols["facturado"]
+            if vendido_cols["base_utilidad"] == "FACTURADO"
+            else vendido_cols["cotizado"]
         )
         resultado_final = _q(valor_vendido - costo_real_total)
         margen_final = _margen_pct(valor_vendido, costo_real_total)
@@ -251,6 +259,7 @@ class ProyectoCierreResumenService:
                 "dias_planeados": dias_planeados,
                 "semaforo": semaforo,
             },
+            "balance_real": balance_real,
             "retroalimentacion": {
                 "observaciones_cierre": proyecto.observaciones_cierre,
                 "resumen_administrativo": proyecto.resumen_administrativo,
