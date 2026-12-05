@@ -26,7 +26,12 @@
 
     const $ = (id) => d.getElementById(id);
     const http = (metodo, url, datos) => w.Sintel.Core.Http.request(metodo, url, datos);
-    const dinero = (n) => `$ ${Number(n || 0).toLocaleString('es-CO')}`;
+    const dinero = (n) => {
+        const v = Number(n || 0);
+        // Pesos enteros sin decimales; con centavos siempre 2 ("$ 704.721,50").
+        const dec = Number.isInteger(v) ? 0 : 2;
+        return `$ ${v.toLocaleString('es-CO', { minimumFractionDigits: dec, maximumFractionDigits: dec })}`;
+    };
 
     function mensaje(id, texto, error = false) {
         const el = $(id);

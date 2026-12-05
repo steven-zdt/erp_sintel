@@ -154,7 +154,7 @@ def test_cartera_y_facturacion_pendiente(api_admin, proyecto):
     assert b["cartera"]["facturado"] == "4760.00" and b["cartera"]["recaudado"] == "1000.00"
     assert b["cartera"]["saldo"] == "3760.00" and b["cartera"]["vencido"] == "3760.00"
     texto = " ".join(b["advertencias"])
-    assert "Falta facturar 6000.00" in texto and "Saldo vencido" in texto
+    assert "Falta facturar $ 6.000,00" in texto and "Saldo vencido" in texto
 
 
 @pytest.mark.django_db

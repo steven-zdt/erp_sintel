@@ -32,6 +32,12 @@ def _q(valor) -> Decimal:
     return Decimal(valor or 0).quantize(_TWO)
 
 
+def _cop(valor) -> str:
+    """Monto en pesos para mensajes: '$ 704.721,50' (miles con punto, decimales con coma)."""
+    texto = f"{_q(valor):,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"$ {texto}"
+
+
 def _pct(parte: Decimal, base: Decimal):
     if not base:
         return None
@@ -223,12 +229,12 @@ class BalanceRealProyectoService:
         advertencias = []
         if cotizado and facturado < cotizado:
             advertencias.append(
-                f"Falta facturar {_q(cotizado - facturado)} de lo cotizado (facturado {facturado})."
+                f"Falta facturar {_cop(cotizado - facturado)} de lo cotizado (facturado {_cop(facturado)})."
             )
         if Decimal(cartera["saldo"]) > 0:
-            advertencias.append(f"Saldo por cobrar al cliente: {cartera['saldo']}.")
+            advertencias.append(f"Saldo por cobrar al cliente: {_cop(cartera['saldo'])}.")
         if Decimal(cartera["vencido"]) > 0:
-            advertencias.append(f"Saldo vencido: {cartera['vencido']}.")
+            advertencias.append(f"Saldo vencido: {_cop(cartera['vencido'])}.")
         if cartera["sin_cartera"]:
             advertencias.append(
                 "Hay facturas de venta vinculadas sin registro de cartera: el recaudo no es verificable."
