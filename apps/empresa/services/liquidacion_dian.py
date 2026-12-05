@@ -69,6 +69,22 @@ def municipio_empresa() -> str:
     return f"{depto}{mun}" if len(depto) == 2 and len(mun) == 3 else "11001"
 
 
+def _fuera_de_sedes(validas) -> list[dict[str, str]]:
+    """Facturas con municipio de prestacion que ninguna sede registra (solo aviso: no se modifica nada)."""
+    from apps.empresa.services.municipios import municipios_de_sedes
+
+    registrados = municipios_de_sedes()
+    return [
+        {"numero": f["numero"], "municipio": f["municipio_prestacion"]}
+        for f in validas.exclude(tipo="NC")
+        .exclude(municipio_prestacion="")
+        .exclude(municipio_prestacion__isnull=True)
+        .exclude(municipio_prestacion__in=list(registrados))
+        .order_by("fecha_emision", "numero")
+        .values("numero", "municipio_prestacion")
+    ]
+
+
 def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dict[str, Any]:
     base = Factura.objects.filter(naturaleza=naturaleza, fecha_emision__date__range=(inicio, fin))
     validas = base.filter(
@@ -175,6 +191,8 @@ def _lado(Factura, ItemFactura, naturaleza: str, inicio: date, fin: date) -> dic
             .order_by("fecha_emision", "numero")
             .values("numero")
         ],
+        # Decision 2026-12-05: Empresa > Sedes es la fuente unica de municipios; se avisa (sin corregir) lo que quede fuera.
+        "municipio_fuera_de_sedes": _fuera_de_sedes(validas),
         "modalidad_por_revisar": por_revisar,
         "diferencia_items": _q(iva_neto - iva_items),
         "no_cuadran": [
