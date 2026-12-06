@@ -193,23 +193,18 @@ def run(ctx):
     # ------------------------------------------------------------------ reverso desde Bancos
     ap = _m("bancos.MovimientoBancarioAplicacion").filter(transaccion=tx).first()
     r = api("DELETE", f"{BAN}aplicaciones/{ap.uuid}/", admin)
-    chk("quitar la aplicacion -> 204", r.status_code == 204, f"{r.status_code} {r.text[:150]}")
+    # Eliminacion en cascada (2026-11-30): el DELETE responde 200 con lo borrado, y el abono que dejo la
+    # aplicacion se BORRA (sin reversos: decision 2026-11-27), no queda un par original/reverso.
+    chk(
+        "quitar la aplicacion -> 200 con resumen de lo borrado",
+        r.status_code == 200 and (_json(r).get("total") or 0) >= 1,
+        f"{r.status_code} {r.text[:150]}",
+    )
     factura.refresh_from_db()
     chk("la factura vuelve a tener saldo", factura.saldo == VALOR)
-    original = (
-        _m("proveedores.PagoProveedor")
-        .filter(cuenta_pagar__numero_factura=factura.numero, monto__gt=0)
-        .first()
-    )
-    reverso = (
-        _m("proveedores.PagoProveedor")
-        .filter(cuenta_pagar__numero_factura=factura.numero, monto__lt=0)
-        .first()
-    )
     chk(
-        "reverso enlazado y original REVERSADO",
-        original is not None
-        and reverso is not None
-        and original.estado == "REVERSADO"
-        and reverso.reversa_de_id == original.pk,
+        "el abono de la aplicacion se borra (sin reverso)",
+        not _m("proveedores.PagoProveedor")
+        .filter(cuenta_pagar__numero_factura=factura.numero)
+        .exists(),
     )

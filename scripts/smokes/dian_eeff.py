@@ -138,7 +138,6 @@ def run(ctx):
     if uid:
         r = api("PATCH", f"{DATOS}{uid}/", ctx.admin, json={"tarifas_ica": {"25175": "Chia"}})
         chk("datos-f2593 tarifa invalida -> 4xx", 400 <= r.status_code < 500, str(r.status_code))
-        chk(
-            "datos-f2593 ADMIN borra -> 204",
-            api("DELETE", f"{DATOS}{uid}/", ctx.admin).status_code == 204,
-        )
+        # Eliminacion en cascada (2026-11-30): el DELETE responde 200 con el resumen de lo borrado.
+        borrado = api("DELETE", f"{DATOS}{uid}/", ctx.admin)
+        chk("datos-f2593 ADMIN borra -> 200", borrado.status_code == 200, str(borrado.status_code))

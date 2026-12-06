@@ -221,6 +221,12 @@ PAYLOADS: dict[str, dict] = {
         "descripcion": f"{TAG} gasto",
     },
     "/api/v1/proveedores/cuentas-pagar/": {"proveedor_uuid": _uuid("proveedores.Proveedor")},
+    # Fase 0 del flujo de 5 fases (2026-12-04): registrar exige cliente, fecha estimada de inicio y comercial
+    "/api/v1/proyectos/": {
+        "cliente_nombre": f"{TAG} cliente",
+        "fecha_inicio": HOY.isoformat(),
+        "responsable_comercial_nombre": f"{TAG} comercial",
+    },
     "/api/v1/proyectos/cotizaciones-costos/": {"proyecto_uuid": _uuid("proyectos.Proyecto")},
     "/api/v1/proyectos/inversiones-inicio/": {"proyecto_uuid": _uuid("proyectos.Proyecto")},
     "/api/v1/proyectos/items-presupuesto/": {"proyecto_uuid": _uuid("proyectos.Proyecto")},
