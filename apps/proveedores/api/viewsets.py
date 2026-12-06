@@ -1015,6 +1015,23 @@ class CuentasPagarViewSet(EliminacionEnCascadaMixin, CuentasPagarServiceMixin, B
         respuesta["Content-Disposition"] = f'inline; filename="estado-cuenta-{proveedor.uuid}.pdf"'
         return respuesta
 
+    @extend_schema(request=None, responses={200: dict})
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="sincronizar-facturas",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def sincronizar_facturas(self, request, *args, **kwargs):
+        """
+        POST .../cuentas-pagar/sincronizar-facturas/ -- boton «Sincronizar con Facturas»: vincula
+        a su proveedor las compras cargadas antes que el y crea la CxP de las que no la tienen.
+        Nunca crea un proveedor; lo que no se puede resolver vuelve con su motivo.
+        """
+        from apps.proveedores.services.sincronizacion_facturas import SincronizacionCxPConFacturas
+
+        return Response(SincronizacionCxPConFacturas.ejecutar())
+
     @extend_schema(request=CuentasPagarPagarLoteSerializer, responses={200: dict})
     @action(detail=False, methods=["post"], url_path="pagar-lote")
     def pagar_lote(self, request, *args, **kwargs):

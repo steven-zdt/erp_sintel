@@ -15,6 +15,11 @@
       <button type="button" class="btn btn-outline-primary btn-sm" id="cartera-btn-edades">
         <i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>Cartera por edades
       </button>
+      <button type="button" class="btn btn-outline-primary btn-sm solo-escritura" id="cartera-btn-sincronizar-facturas"
+              data-sincronizar-facturas="/api/v1/clientes/cartera/sincronizar-facturas/"
+              title="Vincula clientes, registra vencidas y salda pagadas según las facturas de venta">
+        <i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Sincronizar con Facturas
+      </button>
       <button class="btn btn-outline-secondary btn-sm" id="btn-refresh-cartera" title="Actualizar" aria-label="Actualizar">
         <i class="bi bi-arrow-clockwise"></i>
       </button>

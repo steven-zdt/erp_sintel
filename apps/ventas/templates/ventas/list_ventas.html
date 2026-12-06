@@ -41,6 +41,13 @@
       </p>
     </div>
     <div class="erp-page-header__actions" id="toolbar-ventas">
+      <button type="button" class="btn btn-outline-primary btn-sm solo-escritura"
+              id="btn-sincronizar-facturas-visible"
+              hx-get="/api/v1/ventas/render-offcanvas/sincronizar/"
+              hx-target="#offcanvas-container-ventas" hx-swap="innerHTML"
+              title="Crea o vincula la venta de cada factura de venta que aún no tiene una">
+        <i class="bi bi-arrow-repeat me-1"></i>Sincronizar con Facturas
+      </button>
       <button type="button" class="btn btn-outline-secondary btn-sm"
               id="btn-refresh-ventas" title="Actualizar" aria-label="Actualizar">
         <i class="bi bi-arrow-clockwise"></i>

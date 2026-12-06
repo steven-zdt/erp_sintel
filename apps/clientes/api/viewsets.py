@@ -923,6 +923,23 @@ class CarteraViewSet(EliminacionEnCascadaMixin, CarteraServiceMixin, BaseModelVi
         )
         return Response(PagoClienteSerializer(pagos, many=True).data)
 
+    @extend_schema(request=None, responses={200: dict})
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="sincronizar-facturas",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def sincronizar_facturas(self, request):
+        """
+        POST .../cartera/sincronizar-facturas/ -- boton «Sincronizar con Facturas»: vincula a su
+        cliente las facturas de venta cargadas antes que el, registra las vencidas y salda las
+        pagadas. Idempotente; devuelve lo que no pudo resolver con su motivo (sin asumir nada).
+        """
+        from apps.clientes.services.sincronizacion_facturas import SincronizacionCarteraConFacturas
+
+        return Response(SincronizacionCarteraConFacturas.ejecutar())
+
     # ── Comprobantes de pago hallados en el correo (solo ADMIN/OPERADOR) ──────────
     @extend_schema(responses={200: CandidatoSoporteSerializer(many=True)})
     @action(

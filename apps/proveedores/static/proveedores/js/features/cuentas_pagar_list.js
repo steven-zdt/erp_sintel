@@ -263,6 +263,11 @@
   function attachRefreshListener() {
     var btn = d.getElementById('btn-refresh-cuentas-pagar');
     if (btn) btn.addEventListener('click', function () { w.refreshCuentasPagarTable(); });
+    // Facturas guardo/importo/elimino o se pulso «Sincronizar con Facturas»: la lista se vuelve a pedir.
+    if (!attachRefreshListener.sync) {
+      attachRefreshListener.sync = true;
+      d.addEventListener('sintel:facturas-actualizadas', function () { w.refreshCuentasPagarTable(); });
+    }
   }
 
   // Funcion global de refresco: recarga la tabla y dispara el evento que

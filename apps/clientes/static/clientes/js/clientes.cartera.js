@@ -357,6 +357,11 @@
             if (state.table) state.table.replaceData();
             cargarCarteraKPIs();
         });
+        // Facturas guardo/importo/elimino o se pulso «Sincronizar con Facturas»: la lista se vuelve a pedir.
+        d.addEventListener('sintel:facturas-actualizadas', () => {
+            if (state.table) state.table.replaceData();
+            cargarCarteraKPIs();
+        });
     }
 
     function aplicarFiltro(filtro) {

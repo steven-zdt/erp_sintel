@@ -72,6 +72,11 @@
         </div>
         <div class="erp-page-header__actions">
           <span data-module="compras" data-loading-icon class="d-none"><i class="bi bi-hourglass-split text-primary"></i></span>
+          <button type="button" class="btn btn-outline-primary btn-sm solo-escritura" id="compras-btn-sincronizar-facturas"
+                  data-sincronizar-facturas="/api/v1/compras/sincronizar-facturas/"
+                  title="Crea la cuenta por pagar de las compras que no la tienen e informa las facturas sin orden">
+            <i class="bi bi-arrow-repeat me-1"></i>Sincronizar con Facturas
+          </button>
           <button class="btn btn-primary btn-sm solo-escritura"
                   hx-get="/api/v1/compras/render-offcanvas/crear/"
                   hx-target="#offcanvas-container-compras"
@@ -194,6 +199,11 @@
           </p>
         </div>
         <div class="erp-page-header__actions">
+          <button type="button" class="btn btn-outline-primary btn-sm solo-escritura" id="compras-fc-btn-sincronizar-facturas"
+                  data-sincronizar-facturas="/api/v1/compras/sincronizar-facturas/"
+                  title="Crea la cuenta por pagar de las compras que no la tienen e informa las facturas sin orden">
+            <i class="bi bi-arrow-repeat me-1"></i>Sincronizar con Facturas
+          </button>
           <a href="#facturas" class="btn btn-outline-secondary btn-sm" title="Sincronizar buzón, importar XML o Listado DIAN se gestiona desde el módulo Facturas (pestaña Compras)">
             <i class="bi bi-envelope-arrow-down me-1"></i>Importar en Facturas
           </a>

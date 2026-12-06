@@ -23,7 +23,11 @@ from apps.core.api.base import BaseModelViewSet
 from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
 from apps.core.api.pagination import StandardResultsSetPagination
-from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
+from apps.core.api.permissions import (
+    IsAdminOrReadOnly,
+    IsOperadorOrAdmin,
+    IsOperadorOrAdminOrReadOnly,
+)
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
@@ -246,6 +250,23 @@ class OrdenCompraViewSet(
             return Response(out_serializer.data, status=status.HTTP_200_OK)
         except Exception as e:
             return self.handle_service_error(e)
+
+    @extend_schema(request=None, responses={200: dict})
+    @action(
+        detail=False,
+        methods=["post"],
+        url_path="sincronizar-facturas",
+        permission_classes=[IsOperadorOrAdmin],
+    )
+    def sincronizar_facturas(self, request):
+        """
+        POST /api/v1/compras/sincronizar-facturas/ -- boton «Sincronizar con Facturas»: crea la CxP
+        de las compras que no la tienen (vinculando antes al proveedor registrado despues) e informa
+        cuantas facturas de compra siguen sin orden vinculada. No crea requisiciones ni ordenes.
+        """
+        from apps.compras.services.sincronizacion_facturas import SincronizacionComprasConFacturas
+
+        return Response(SincronizacionComprasConFacturas.ejecutar())
 
     @action(
         detail=True,
