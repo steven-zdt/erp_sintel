@@ -2825,6 +2825,19 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
                     k: (str(v) if isinstance(v, Decimal) else v)
                     for k, v in indemnizacion_info.items()
                 }
+            # Indemnizacion calculada con la plantilla (CST art. 64): se SUGIERE, nunca se suma sola.
+            sugerida = None
+            if tipo_liq == "LIQUIDACION_DEFINITIVA" and request.query_params.get(
+                "sugerir_indemnizacion"
+            ):
+                from django.utils.dateparse import parse_date
+
+                info = NominaCalculationService.calcular_indemnizacion_despido(
+                    contrato=contrato,
+                    fecha_retiro=parse_date(fecha_corte),
+                    motivo_retiro=request.query_params["sugerir_indemnizacion"],
+                )
+                sugerida = {k: (str(v) if isinstance(v, Decimal) else v) for k, v in info.items()}
 
             if tipo_liq == "PRIMA_SERVICIOS":
                 dias = resultados["dias_primas"]
@@ -2881,6 +2894,11 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
                 # Desglose formula por formula y regla normativa aplicada (para revisar antes de confirmar).
                 "pasos": (formal or {}).get("pasos", []),
                 "plantilla": plantilla_usada,
+                "indemnizacion_sugerida": sugerida,
+                "porcentajes": {
+                    "salud_empleado": (formal or {}).get("pct_salud"),
+                    "pension_empleado": (formal or {}).get("pct_pension"),
+                },
             }
             return Response(response_data, status=200)
         except Exception as e:

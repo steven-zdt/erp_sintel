@@ -208,6 +208,10 @@
             <input type="number" class="form-control" id="liquidacion-crear-indemnizacion" name="indemnizacion"
                    value="0" min="0" step="1">
             <div class="invalid-feedback"></div>
+            <div class="form-text d-none" id="liq-indem-sugerida">
+              <span id="liq-indem-texto"></span>
+              <button type="button" class="btn btn-link btn-sm p-0 ms-1" id="liq-indem-usar">Usar este valor</button>
+            </div>
           </div>
           <div class="col-md-4" data-liq-solo="LIQUIDACION_DEFINITIVA">
             <label for="liquidacion-crear-sanciones" class="form-label">Sanciones en días</label>
@@ -219,7 +223,7 @@
             <div class="form-check">
               <input class="form-check-input" type="checkbox" id="liquidacion-crear-ss" name="aplicar_deducciones_ss">
               <label class="form-check-label" for="liquidacion-crear-ss">
-                Descontar salud (4 %) y pensión (4 %) sobre el salario pendiente y las horas extras
+                Descontar salud y pensión del empleado (porcentajes de la plantilla) sobre el salario pendiente y las horas extras
               </label>
             </div>
           </div>
@@ -249,6 +253,7 @@
               El empleado tiene deudas con la empresa por <strong id="sim-val-deudas-alerta">$ 0</strong>; se descuentan de esta liquidación.
             </div>
 
+            <div class="small text-muted mb-2" id="sim-plantilla-usada"></div>
             <div class="row g-2 mb-3 text-center small">
               <div class="col-4"><span class="text-muted d-block">Tiempo laborado</span><strong id="sim-tiempo">0 días</strong></div>
               <div class="col-4"><span class="text-muted d-block">Total base de liquidación</span><strong id="sim-val-salario-base">$ 0</strong></div>
@@ -272,8 +277,8 @@
             <table class="table table-sm mb-2">
               <tbody class="small">
                 <tr><td>Total devengos</td><td class="text-end fw-semibold" id="sim-val-devengos">$ 0</td></tr>
-                <tr><td>Salud (4 %)</td><td class="text-end" id="sim-val-salud">$ 0</td></tr>
-                <tr><td>Pensión (4 %)</td><td class="text-end" id="sim-val-pension">$ 0</td></tr>
+                <tr><td>Salud (<span id="sim-pct-salud">4</span> %)</td><td class="text-end" id="sim-val-salud">$ 0</td></tr>
+                <tr><td>Pensión (<span id="sim-pct-pension">4</span> %)</td><td class="text-end" id="sim-val-pension">$ 0</td></tr>
                 <tr class="text-danger"><td>Préstamos y otras deducciones</td><td class="text-end" id="sim-val-prestamos-deducidos">$ 0</td></tr>
                 <tr><td>Total deducciones</td><td class="text-end fw-semibold" id="sim-val-deducciones">$ 0</td></tr>
                 <tr class="table-primary"><td class="fw-bold">VALOR LIQUIDACIÓN</td><td class="text-end fw-bold fs-5" id="sim-val-total-neto">$ 0</td></tr>

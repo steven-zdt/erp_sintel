@@ -204,6 +204,26 @@
         }, 500);
     }
 
+    // Indemnizacion sugerida por la plantilla: se muestra con su explicacion y un boton para usarla.
+    function _mostrarIndemnizacion(oc, info, actual) {
+        const caja = oc.querySelector('#liq-indem-sugerida');
+        if (!caja) return;
+        if (!info) { caja.classList.add('d-none'); return; }
+        const texto = oc.querySelector('#liq-indem-texto');
+        const boton = oc.querySelector('#liq-indem-usar');
+        const valor = parseFloat(info.valor) || 0;
+        caja.classList.remove('d-none');
+        texto.textContent = info.aplica
+            ? `Según la plantilla (CST art. 64): ${COP(valor)} (${info.dias} días).`
+            : `Sin indemnización calculada: ${info.explicacion || ''}`;
+        boton.classList.toggle('d-none', !info.aplica || Math.round(valor) === Math.round(actual));
+        boton.onclick = () => {
+            const campo = oc.querySelector('#liquidacion-crear-indemnizacion');
+            campo.value = Math.round(valor);
+            campo.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+    }
+
     // ── Simular liquidacion (hoja oficial) ────────────────────────────────────
     async function simularLiquidacion(offcanvasEl, { silencioso = false } = {}) {
         const inputContrato = offcanvasEl.querySelector(ID('contrato-id'));
@@ -231,7 +251,14 @@
         }
 
         try {
-            const res = await w.Sintel.Core.Http.request('GET', `${API_BASE}simular/?${_parametros(offcanvasEl)}`);
+            const parametros = _parametros(offcanvasEl);
+            // La indemnizacion del art. 64 CST se calcula con la plantilla solo si la causa elegida es
+            // «sin justa causa»; se SUGIERE, quien liquida decide si la usa.
+            const causa = (offcanvasEl.querySelector('#liquidacion-crear-causa')?.value || '').toLowerCase();
+            if (tipoSeleccionado(offcanvasEl) === 'LIQUIDACION_DEFINITIVA' && causa.includes('sin justa causa')) {
+                parametros.set('sugerir_indemnizacion', 'SIN_JUSTA_CAUSA');
+            }
+            const res = await w.Sintel.Core.Http.request('GET', `${API_BASE}simular/?${parametros}`);
             if (!res.ok) throw new Error(res.data?.error || res.data?.detail || 'Error al calcular la liquidación');
 
             const h = res.data.hoja;
@@ -257,9 +284,13 @@
             if (Array.isArray(pasos) && pasos.length) {
                 filas = pasos.filter((p) => parseFloat(p.valor) >= 0 && p.concepto !== 'Total a pagar').map((p) => [p.concepto, p.formula, p.valor]);
             }
-            if (n(h.salario_pendiente)) filas.push(['Salario pendiente', `${COP(h.sueldo_basico)} / 30 × ${h.dias_salario_pendientes}`, h.salario_pendiente]);
-            if (n(h.horas_extras_pendientes)) filas.push(['Horas extras pendientes', 'Según reporte', h.horas_extras_pendientes]);
-            if (n(h.indemnizacion)) filas.push(['Indemnización', 'Valor ingresado', h.indemnizacion]);
+            // Sin el paso a paso del servidor (no deberia pasar) se arman las filas minimas; con el, ya vienen
+            // todas (salario pendiente, horas extra, indemnizacion) y no se repiten.
+            if (!(Array.isArray(pasos) && pasos.length)) {
+                if (n(h.salario_pendiente)) filas.push(['Salario pendiente', `${COP(h.sueldo_basico)} / 30 × ${h.dias_salario_pendientes}`, h.salario_pendiente]);
+                if (n(h.horas_extras_pendientes)) filas.push(['Horas extras pendientes', 'Según reporte', h.horas_extras_pendientes]);
+                if (n(h.indemnizacion)) filas.push(['Indemnización', 'Valor ingresado', h.indemnizacion]);
+            }
 
             const tbody = offcanvasEl.querySelector('#detalle-liquidacion-items');
             tbody.textContent = '';
@@ -275,6 +306,11 @@
                 tbody.appendChild(tr);
             });
 
+            const pl = res.data.plantilla;
+            set('#sim-plantilla-usada', pl ? `Plantilla aplicada: ${pl.nombre}${pl.version ? ' v' + pl.version : ''}. Sus parámetros (porcentajes, días base, qué entra en cada base) definen este cálculo.` : '');
+            set('#sim-pct-salud', res.data.porcentajes?.salud_empleado ?? '4');
+            set('#sim-pct-pension', res.data.porcentajes?.pension_empleado ?? '4');
+            _mostrarIndemnizacion(offcanvasEl, res.data.indemnizacion_sugerida, n(h.indemnizacion));
             set('#sim-val-devengos', COP(h.total_devengos));
             set('#sim-val-salud', COP(h.deduccion_salud));
             set('#sim-val-pension', COP(h.deduccion_pension));
