@@ -16,7 +16,7 @@ from ..dtos import (
     TipoTransaccion,
     TransaccionEconomica,
 )
-from .base import AbstractExtractor, DocumentoEnriquecido, MovimientoResumen
+from .base import AbstractExtractor, DocumentoEnriquecido, MovimientoResumen, ParaRevision
 
 logger = logging.getLogger(__name__)
 
@@ -53,7 +53,9 @@ class ExtractorNomina(AbstractExtractor):
             .exclude(
                 id__in=nomina_contabilizada,
             )
+            .exclude(liquidaciones__indemnizacion__gt=0)
             .select_related("empleado")
+            .prefetch_related("liquidaciones")
             .only(
                 "id",
                 "fecha_pago",
@@ -76,10 +78,67 @@ class ExtractorNomina(AbstractExtractor):
 
         return [self._mapear_a_dto(r) for r in registros]
 
+    def revision_manual(self) -> list[ParaRevision]:
+        """Nominas con una liquidacion que trae indemnizacion: el PUC del ERP no tiene cuenta definida para
+        ella y no se inventa (decision del usuario). El contador define la regla y se contabiliza."""
+        con_indemnizacion = (
+            Devengo.objects.filter(
+                NOMINA_APROBADA, anulado=False, liquidaciones__indemnizacion__gt=0
+            )
+            .exclude(
+                id__in=AsientoContable.objects.filter(
+                    documento_origen_app="empleados",
+                    documento_origen_modelo="Devengo",
+                    documento_origen_reversado=False,
+                ).values("documento_origen_id")
+            )
+            .select_related("empleado")
+            .distinct()
+        )
+        return [
+            ParaRevision(
+                f"Nómina {d.periodo_mes}-{d.id} {d.empleado.nombre_completo}",
+                d.fecha_pago,
+                "incluye una liquidación con indemnización, que no tiene cuenta contable definida",
+            )
+            for d in con_indemnizacion
+        ]
+
+    @staticmethod
+    def _de_liquidaciones(nomina: Devengo) -> dict:
+        """Suma lo que traen las liquidaciones enlazadas, por concepto contable."""
+        suma = {
+            k: Decimal("0")
+            for k in (
+                "cesantias",
+                "intereses",
+                "vacaciones",
+                "salario",
+                "auxilio",
+                "extras",
+                "salud",
+                "pension",
+                "prestamos",
+            )
+        }
+        for liq in nomina.liquidaciones.all():
+            auxilio = Decimal(str((liq.desglose_conceptos or {}).get("auxilio_pendiente", "0")))
+            suma["cesantias"] += liq.valor_cesantias or 0
+            suma["intereses"] += liq.valor_intereses_cesantias or 0
+            suma["vacaciones"] += liq.valor_vacaciones or 0
+            suma["salario"] += (liq.salario_pendiente or 0) - auxilio
+            suma["auxilio"] += auxilio
+            suma["extras"] += liq.horas_extras_pendientes or 0
+            suma["salud"] += liq.deduccion_salud or 0
+            suma["pension"] += liq.deduccion_pension or 0
+            suma["prestamos"] += liq.otras_deducciones or 0
+        return suma
+
     def _mapear_a_dto(self, nomina: Devengo) -> TransaccionEconomica:
         """
         Mapea un registro de Devengo al DTO unificado.
         """
+        liq = self._de_liquidaciones(nomina)
         tercero = TerceroSnapshot(
             tipo=TipoTercero.EMPLEADO,
             id_origen=nomina.empleado_id,
@@ -90,27 +149,31 @@ class ExtractorNomina(AbstractExtractor):
         lineas = []
 
         # 1. Devengos (DEBE - Gasto)
-        if nomina.salario_base > 0:
-            lineas.append(
-                LineaTransaccion(concepto="NOMINA_SUELDOS", monto=nomina.salario_base, lado="DEBE")
-            )
+        sueldos = nomina.salario_base + liq["salario"]
+        if sueldos > 0:
+            lineas.append(LineaTransaccion(concepto="NOMINA_SUELDOS", monto=sueldos, lado="DEBE"))
 
-        if nomina.auxilio_transporte > 0:
+        auxilio = nomina.auxilio_transporte + liq["auxilio"]
+        if auxilio > 0:
             lineas.append(
-                LineaTransaccion(
-                    concepto="NOMINA_AUXILIO_TRANSPORTE",
-                    monto=nomina.auxilio_transporte,
-                    lado="DEBE",
-                )
+                LineaTransaccion(concepto="NOMINA_AUXILIO_TRANSPORTE", monto=auxilio, lado="DEBE")
             )
 
         # El neto a pagar incluye las horas extras y recargos: sin esta linea el asiento no cuadraba.
-        if nomina.valor_horas_extras > 0:
+        extras = nomina.valor_horas_extras + liq["extras"]
+        if extras > 0:
             lineas.append(
-                LineaTransaccion(
-                    concepto="NOMINA_HORAS_EXTRAS", monto=nomina.valor_horas_extras, lado="DEBE"
-                )
+                LineaTransaccion(concepto="NOMINA_HORAS_EXTRAS", monto=extras, lado="DEBE")
             )
+
+        # Cesantias, intereses y vacaciones de las liquidaciones que se pagan con la nomina.
+        for clave, concepto in (
+            ("cesantias", "NOMINA_CESANTIAS"),
+            ("intereses", "NOMINA_INTERESES_CESANTIAS"),
+            ("vacaciones", "NOMINA_VACACIONES"),
+        ):
+            if liq[clave] > 0:
+                lineas.append(LineaTransaccion(concepto=concepto, monto=liq[clave], lado="DEBE"))
 
         # Prima de servicios que se paga con la nomina (misma cuenta que «Prima liquidada»).
         if nomina.prima_servicios > 0:
@@ -128,24 +191,23 @@ class ExtractorNomina(AbstractExtractor):
             )
 
         # 2. Deducciones (HABER - Pasivo/Activo)
-        if nomina.salud_empleado > 0:
+        salud = nomina.salud_empleado + liq["salud"]
+        if salud > 0:
             lineas.append(
-                LineaTransaccion(
-                    concepto="NOMINA_APORTE_SALUD", monto=nomina.salud_empleado, lado="HABER"
-                )
+                LineaTransaccion(concepto="NOMINA_APORTE_SALUD", monto=salud, lado="HABER")
             )
 
-        if nomina.pension_empleado > 0:
+        pension = nomina.pension_empleado + liq["pension"]
+        if pension > 0:
             lineas.append(
-                LineaTransaccion(
-                    concepto="NOMINA_APORTE_PENSION", monto=nomina.pension_empleado, lado="HABER"
-                )
+                LineaTransaccion(concepto="NOMINA_APORTE_PENSION", monto=pension, lado="HABER")
             )
 
-        if nomina.prestamos > 0:
+        prestamos = nomina.prestamos + liq["prestamos"]
+        if prestamos > 0:
             # Los préstamos suelen ser una CXC (Activo) que disminuye
             lineas.append(
-                LineaTransaccion(concepto="NOMINA_PRESTAMOS", monto=nomina.prestamos, lado="HABER")
+                LineaTransaccion(concepto="NOMINA_PRESTAMOS", monto=prestamos, lado="HABER")
             )
 
         if nomina.descuentos_operativos > 0:

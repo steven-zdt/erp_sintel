@@ -123,7 +123,8 @@ class ExtractorLiquidaciones(AbstractExtractor):
     def _clasificar(self):
         """(liquidacion, lineas, motivo) de las pagadas sin asiento; con motivo no se contabiliza sola."""
         pendientes = (
-            LiquidacionPrestacion.objects.filter(estado="PAGADO")
+            # Las que van en una nomina se contabilizan con ella (un solo asiento).
+            LiquidacionPrestacion.objects.filter(estado="PAGADO", devengo__isnull=True)
             .exclude(id__in=_hechos("LiquidacionPrestacion"))
             .select_related("empleado")
             .order_by("fecha_corte", "id")

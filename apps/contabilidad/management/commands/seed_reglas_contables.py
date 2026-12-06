@@ -487,6 +487,24 @@ REGLAS_DEFECTO = [
     },
     {
         "tipo_transaccion": "NOMINA_PAGO",
+        "concepto": "NOMINA_CESANTIAS",
+        "cuenta_codigo": "510530",
+        "descripcion": "Cesantias liquidadas y pagadas con la nomina",
+    },
+    {
+        "tipo_transaccion": "NOMINA_PAGO",
+        "concepto": "NOMINA_INTERESES_CESANTIAS",
+        "cuenta_codigo": "510533",
+        "descripcion": "Intereses de cesantias liquidados y pagados con la nomina",
+    },
+    {
+        "tipo_transaccion": "NOMINA_PAGO",
+        "concepto": "NOMINA_VACACIONES",
+        "cuenta_codigo": "510539",
+        "descripcion": "Vacaciones liquidadas y pagadas con la nomina",
+    },
+    {
+        "tipo_transaccion": "NOMINA_PAGO",
         "concepto": "NOMINA_OTROS_DEVENGOS",
         "cuenta_codigo": "510595",
         "descripcion": "Otros devengos del empleado",
