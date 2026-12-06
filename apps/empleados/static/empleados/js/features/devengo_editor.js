@@ -237,6 +237,41 @@
         });
     }
 
+    // ── Liquidaciones del colaborador para asociarlas a la nomina ─────────────
+    async function cargarLiquidacionesDisponibles() {
+        const caja = d.getElementById('liq-en-nomina');
+        const lista = d.getElementById('liq-en-nomina-lista');
+        const contrato = d.getElementById('devengo-contrato-id')?.value;
+        if (!caja || !lista || !contrato) return;
+        const marcadas = new Set([...lista.querySelectorAll('input[type=checkbox]:checked')].map(c => c.value));
+        const qs = new URLSearchParams({ contrato_id: contrato });
+        if (caja.dataset.devengo) qs.set('devengo_uuid', caja.dataset.devengo);
+        const resp = await fetch(`${caja.dataset.url}?${qs}`, { headers: { Accept: 'application/json' } }).catch(() => null);
+        if (!resp || !resp.ok) { lista.textContent = 'No se pudieron cargar las liquidaciones.'; return; }
+        const filas = await resp.json();
+        lista.replaceChildren();
+        if (!filas.length) { lista.textContent = 'El colaborador no tiene liquidaciones pendientes de pago.'; return; }
+        filas.forEach(f => {
+            const fila = d.createElement('div');
+            fila.className = 'form-check mb-1';
+            const cb = d.createElement('input');
+            cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.name = 'liquidaciones_uuid'; cb.value = f.uuid;
+            cb.id = 'liq-' + f.uuid; cb.checked = f.enlazada || marcadas.has(f.uuid);
+            const lb = d.createElement('label');
+            lb.className = 'form-check-label'; lb.htmlFor = cb.id;
+            lb.textContent = `${f.tipo_display} · corte ${f.fecha_corte || ''} · $${Number(f.valor_total).toLocaleString('es-CO')}`;
+            fila.append(cb, lb);
+            f.advertencias.forEach(a => {
+                const w = d.createElement('div');
+                w.className = 'text-warning-emphasis ms-4 small'; w.textContent = a; fila.append(w);
+            });
+            lista.append(fila);
+        });
+    }
+    w.Sintel = w.Sintel || {};
+    w.Sintel.Empleados = w.Sintel.Empleados || {};
+    w.Sintel.Empleados.cargarLiquidacionesDisponibles = cargarLiquidacionesDisponibles;
+
     // ── Cargar info de empleado preseleccionado (FASE 2) ──────────────────────
 
     async function _cargarInfoEmpleadoPreseleccionado(empleadoUuid) {
@@ -309,6 +344,7 @@
                 setTimeout(triggerPreviewCalculo, 300);
             }
 
+            cargarLiquidacionesDisponibles();
             console.log(`${MOD} Empleado preseleccionado cargado: ${data.empleado.numero_documento}`);
         } catch (err) {
             console.error(`${MOD} Error cargando empleado preseleccionado:`, err);
@@ -732,6 +768,8 @@
             console.log(`${MOD} Activando offcanvas: ${offcanvasEl.id}`);
             _mostrarOffcanvasSeguro(offcanvasEl);
             setupFormUnificado();
+            cargarLiquidacionesDisponibles();
+            d.getElementById('devengo-contrato-id')?.addEventListener('change', cargarLiquidacionesDisponibles);
 
             // FASE 4: Limpieza al cerrar offcanvas
             offcanvasEl.addEventListener('hide.bs.offcanvas', () => {

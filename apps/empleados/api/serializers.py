@@ -487,6 +487,21 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
     pension_empleado = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     neto_pagar = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     prima_servicios = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    liquidaciones_neto = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    # Liquidaciones que van en esta nomina (prima, cesantias, vacaciones, definitiva): se leen aqui y se
+    # piden con `liquidaciones_uuid` (la lista completa que debe quedar enlazada).
+    liquidaciones = serializers.SerializerMethodField()
+    liquidaciones_uuid = serializers.ListField(
+        child=serializers.UUIDField(), write_only=True, required=False
+    )
+    # El formulario HTML no envia una lista vacia: con esta marca, «ninguna marcada» = quitar todas.
+    liquidaciones_gestionadas = serializers.BooleanField(write_only=True, required=False)
+
+    @extend_schema_field(serializers.ListField(child=serializers.DictField()))
+    def get_liquidaciones(self, obj):
+        from apps.empleados.services.prima_nomina_service import LiquidacionNominaService
+
+        return LiquidacionNominaService.detalle(obj)
 
     # Campos de presentación (read-only, cross-model via select_related)
     empleado_uuid = serializers.UUIDField(source="empleado.uuid", read_only=True)
@@ -621,6 +636,10 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
             "auxilio_transporte",
             "otros_devengos",
             "prima_servicios",
+            "liquidaciones_neto",
+            "liquidaciones",
+            "liquidaciones_uuid",
+            "liquidaciones_gestionadas",
             # Horas extras y recargos
             "horas_extras_diurnas",
             "horas_extras_nocturnas",
@@ -656,6 +675,7 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
             "pension_empleado",
             "neto_pagar",
             "prima_servicios",
+            "liquidaciones_neto",
             "valor_horas_extras",
             "anulado",
             "empleado_uuid",
@@ -691,6 +711,8 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
         WARNING: v2.60: Zero Trust - Normalizacion estricta antes de persistir.
         """
         attrs = self.normalize_data(attrs)
+        if attrs.pop("liquidaciones_gestionadas", False) and "liquidaciones_uuid" not in attrs:
+            attrs["liquidaciones_uuid"] = []
 
         # mision auditoria nomina "correccion arquitectonica" (2026-09-10):
         # liquidacion individual dentro de un periodo. El periodo es SOLO el
@@ -1116,9 +1138,9 @@ class LiquidacionPrestacionSerializer(BaseMixin, serializers.ModelSerializer):
     en_nomina = serializers.SerializerMethodField()
 
     def get_en_nomina(self, obj) -> str:
-        from apps.empleados.services.prima_nomina_service import PrimaNominaService
+        from apps.empleados.services.prima_nomina_service import LiquidacionNominaService
 
-        return PrimaNominaService.resumen(obj)
+        return LiquidacionNominaService.resumen(obj)
 
     class Meta:
         model = LiquidacionPrestacion

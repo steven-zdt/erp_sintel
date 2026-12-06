@@ -226,6 +226,16 @@
         </div>
       </div>
 
+      {# ── 4b. Liquidaciones del colaborador (prima, cesantias, vacaciones, definitiva) ── #}
+      <div class="mb-4" id="liq-en-nomina" data-url="/api/v1/empleados/liquidaciones-prestaciones/disponibles/"
+           data-devengo="{% if devengo %}{{ devengo.uuid }}{% endif %}">
+        <h6 class="text-primary border-bottom pb-2 mb-3">
+          <i class="bi bi-link-45deg me-2"></i>Liquidaciones a pagar con esta nómina
+        </h6>
+        <input type="hidden" name="liquidaciones_gestionadas" value="true">
+        <div id="liq-en-nomina-lista" class="small text-muted">Seleccione el empleado para ver sus liquidaciones pendientes.</div>
+      </div>
+
       {# ── 5. Observaciones ───────────────────────────────────────────────────── #}
       <div class="mb-4">
         <h6 class="text-primary border-bottom pb-2 mb-3">

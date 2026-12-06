@@ -47,6 +47,38 @@
 
     <div class="p-4">
 
+      {# ── Pago: va con la nomina del colaborador ───────────────── #}
+      <div class="alert {% if devengo %}alert-info{% elif liquidacion.estado == 'PAGADO' %}alert-success{% else %}alert-warning{% endif %} py-2 small" id="liq-pago-nomina"
+           data-liquidacion-uuid="{{ liquidacion.uuid }}">
+        {% if devengo %}
+          <div class="fw-semibold"><i class="bi bi-link-45deg me-1"></i>Se paga con la nómina {{ devengo.periodo_mes }}</div>
+          <div>Estado de esa nómina: <strong>{{ devengo.get_estado_pago_display }}</strong>.
+            {% if liquidacion.estado == 'PAGADO' %}Ya está pagada.{% else %}Se aprueba, se contabiliza y se paga junto con ella.{% endif %}</div>
+          {% if liquidacion.estado == 'PROYECTADO' and devengo.estado_pago == 'PENDIENTE' %}
+          <button type="button" class="solo-escritura btn btn-outline-secondary btn-sm mt-2" id="btn-quitar-de-nomina">
+            <i class="bi bi-x-circle me-1"></i>Quitar de la nómina
+          </button>
+          {% endif %}
+        {% elif liquidacion.estado == 'PAGADO' %}
+          <i class="bi bi-check2-all me-1"></i>Pagada por fuera de una nómina.
+        {% else %}
+          <div class="fw-semibold"><i class="bi bi-send me-1"></i>Remitir a pago</div>
+          {% if nominas %}
+          <div class="mb-2">Súmela a la nómina «por liquidar» del colaborador: su neto sube y se paga con ella.</div>
+          <div class="d-flex gap-2 flex-wrap solo-escritura">
+            <select class="form-select form-select-sm w-auto" id="sel-nomina-liquidacion">
+              {% for n in nominas %}<option value="{{ n.uuid }}">{% if n.periodo %}{{ n.periodo.nombre }}{% else %}{{ n.periodo_mes }}{% endif %} · pago {{ n.fecha_pago|date:"d/m/Y" }} · neto {{ n.neto_pagar|currency_cop }}</option>{% endfor %}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sumar-a-nomina">
+              <i class="bi bi-plus-circle me-1"></i>Sumar a la nómina
+            </button>
+          </div>
+          {% else %}
+          <div>El colaborador no tiene una nómina «por liquidar» (pendiente, de un periodo abierto): cree la nómina y asocie esta liquidación allí, o márquela como pagada si ya la pagó por otro medio.</div>
+          {% endif %}
+        {% endif %}
+      </div>
+
       {# ── Info Empleado + Contrato ─────────────────────────────── #}
       <div class="row g-2 mb-4">
         <div class="col-6">
@@ -265,7 +297,7 @@
            class="btn btn-danger btn-sm">
           <i class="bi bi-file-earmark-pdf me-1"></i>Generar PDF
         </a>
-        {% if liquidacion.estado == 'PROYECTADO' %}
+        {% if liquidacion.estado == 'PROYECTADO' and not devengo %}
         <button type="button" class="solo-escritura btn btn-success btn-sm"
                 id="btn-marcar-pagado-{{ liquidacion.uuid }}"
                 data-uuid="{{ liquidacion.uuid }}">
@@ -282,6 +314,28 @@
 
 <script>
 (function() {
+    // Remitir a pago: sumar la liquidacion a la nomina del colaborador (o sacarla de ella).
+    const caja = document.getElementById('liq-pago-nomina');
+    if (caja) {
+        const base = '/api/v1/empleados/liquidaciones-prestaciones/' + caja.dataset.liquidacionUuid + '/';
+        const accion = async (url, cuerpo) => {
+            const res = await window.Sintel.Core.Http.request('POST', base + url, cuerpo);
+            if (!res.ok) {
+                const d = res.data || {};
+                const msg = d.devengo || d.liquidacion || d.devengo_uuid || d.detail || 'No se pudo completar la acción.';
+                window.UIManager?.notifyError([].concat(msg).join(' '));
+                return;
+            }
+            window.UIManager?.notifySuccess(url.startsWith('agregar') ? 'Liquidación sumada a la nómina.' : 'Liquidación sacada de la nómina.');
+            window.Sintel?.Empleados?.LiquidacionList?.reload();
+            const uuid = caja.dataset.liquidacionUuid;
+            window.Sintel?.Empleados?.LiquidacionEditor?.openDetail(uuid);
+        };
+        document.getElementById('btn-sumar-a-nomina')?.addEventListener('click', () => {
+            accion('agregar-a-nomina/', { devengo_uuid: document.getElementById('sel-nomina-liquidacion').value });
+        });
+        document.getElementById('btn-quitar-de-nomina')?.addEventListener('click', () => accion('quitar-de-nomina/', {}));
+    }
     const btn = document.querySelector('[id^="btn-marcar-pagado-"]');
     if (!btn) return;
     btn.addEventListener('click', async function() {

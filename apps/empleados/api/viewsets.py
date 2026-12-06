@@ -74,7 +74,10 @@ from apps.empleados.services.business_service import (
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
 from apps.empleados.services.liquidacion_service import LiquidacionService
-from apps.empleados.services.prima_nomina_service import PrimaCalculoService, PrimaNominaService
+from apps.empleados.services.prima_nomina_service import (
+    LiquidacionNominaService,
+    PrimaCalculoService,
+)
 from apps.empleados.services.resolucion_alertas import alerta_resolucion_vigente
 from apps.empleados.services.selectors import (
     ContratoSelector,
@@ -2337,6 +2340,22 @@ _LIQUIDACION_LIST_TRAVERSALS = (
 )
 
 
+def _advertencias_liquidacion(liq) -> list[str]:
+    """Lo que conviene revisar antes de pagar una liquidacion dentro de una nomina."""
+    avisos = []
+    if liq.dias_salario_pendientes:
+        avisos.append(
+            f"Incluye {liq.dias_salario_pendientes} días de salario pendiente: verifique que esta nómina "
+            "no los pague también en sus días laborados."
+        )
+    if liq.indemnizacion:
+        avisos.append(
+            "Incluye indemnización, que no tiene cuenta contable definida: la nómina quedará en "
+            "revisión manual de Contabilidad hasta que se defina."
+        )
+    return avisos
+
+
 class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin, BaseModelViewSet):
     """
     ViewSet para registro de Liquidaciones de Prestaciones Sociales.
@@ -2540,7 +2559,9 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
     def _contrato_para_prima(self, datos):
         """Contrato ACTIVO del empleado (`empleado_uuid`) o el indicado (`contrato_uuid`)."""
         qs = Contrato.objects.select_related("empleado")
-        if datos.get("contrato_uuid"):
+        if str(datos.get("contrato_id") or "").isdigit():
+            contrato = qs.filter(pk=int(datos["contrato_id"])).first()
+        elif datos.get("contrato_uuid"):
             contrato = qs.filter(uuid=datos["contrato_uuid"]).first()
         elif datos.get("empleado_uuid"):
             contrato = (
@@ -2600,14 +2621,47 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
         ).get(pk=liquidacion.pk)
         return Response(self.get_serializer(liquidacion).data, status=status.HTTP_201_CREATED)
 
+    @action(detail=False, methods=["get"], url_path="disponibles")
+    def disponibles(self, request):
+        """GET .../disponibles/?contrato_uuid=... (o empleado_uuid) [&devengo_uuid=...]
+
+        Las liquidaciones del colaborador que pueden ir en una nomina: las libres (proyectadas y sin nomina)
+        y, con `devengo_uuid`, las que ya van en esa nomina (`enlazada=true`). Es lo que muestra el
+        formulario de crear/editar nomina para asociarlas y remitirlas a pago.
+        """
+        contrato = self._contrato_para_prima(request.query_params)
+        filas = list(LiquidacionNominaService.liquidaciones_disponibles(contrato))
+        devengo_uuid = request.query_params.get("devengo_uuid")
+        if devengo_uuid:
+            filas = [
+                *LiquidacionPrestacion.objects.filter(
+                    contrato=contrato, devengo__uuid=devengo_uuid
+                ).order_by("id"),
+                *filas,
+            ]
+        return Response(
+            [
+                {
+                    "uuid": str(liq.uuid),
+                    "tipo": liq.tipo_liquidacion,
+                    "tipo_display": liq.get_tipo_liquidacion_display(),
+                    "fecha_corte": liq.fecha_corte.isoformat() if liq.fecha_corte else None,
+                    "valor_total": str(liq.valor_total),
+                    "enlazada": bool(liq.devengo_id),
+                    "advertencias": _advertencias_liquidacion(liq),
+                }
+                for liq in filas
+            ]
+        )
+
     @action(detail=True, methods=["post"], url_path="agregar-a-nomina")
     def agregar_a_nomina(self, request, uuid=None):
-        """POST .../{uuid}/agregar-a-nomina/ {devengo_uuid}: suma la prima a esa nomina por liquidar."""
+        """POST .../{uuid}/agregar-a-nomina/ {devengo_uuid}: suma la liquidacion a esa nomina por liquidar."""
         liquidacion = self.get_object()
         devengo = Devengo.objects.filter(uuid=request.data.get("devengo_uuid")).first()
         if devengo is None:
             raise DRFValidationError({"devengo_uuid": "Escoja la nómina."})
-        PrimaNominaService.agregar(liquidacion, devengo)
+        LiquidacionNominaService.agregar(liquidacion, devengo)
         liquidacion = LiquidacionPrestacion.objects.select_related(
             "empleado", "contrato", "plantilla", "devengo"
         ).get(pk=liquidacion.pk)
@@ -2615,9 +2669,9 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
 
     @action(detail=True, methods=["post"], url_path="quitar-de-nomina")
     def quitar_de_nomina(self, request, uuid=None):
-        """POST .../{uuid}/quitar-de-nomina/: saca la prima de su nomina (mientras siga por liquidar)."""
+        """POST .../{uuid}/quitar-de-nomina/: saca la liquidacion de su nomina (mientras siga por liquidar)."""
         liquidacion = self.get_object()
-        PrimaNominaService.quitar(liquidacion)
+        LiquidacionNominaService.quitar(liquidacion)
         liquidacion = LiquidacionPrestacion.objects.select_related(
             "empleado", "contrato", "plantilla", "devengo"
         ).get(pk=liquidacion.pk)
@@ -2928,6 +2982,13 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
             "empleado": liquidacion.empleado,
             "contrato": liquidacion.contrato,
             "desglose": liquidacion.desglose_conceptos or {},
+            # Pago: la nomina donde va (si va en una) o las nominas «por liquidar» donde se puede sumar.
+            "devengo": liquidacion.devengo,
+            "nominas": (
+                LiquidacionNominaService.nominas_disponibles(liquidacion.contrato)
+                if liquidacion.estado == "PROYECTADO" and not liquidacion.devengo_id
+                else []
+            ),
         }
         return Response(context, template_name="empleados/offcanvas_detalle_liquidacion.html")
 
