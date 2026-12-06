@@ -36,10 +36,32 @@ def _editable(devengo: Devengo) -> str | None:
     return None
 
 
-class PrimaNominaService:
+def _partes(liquidacion: LiquidacionPrestacion) -> tuple[Decimal, Decimal]:
+    """(prima, resto) con que la liquidacion entra a la nomina. La prima va aparte (su propia linea en la
+    nomina y en la nomina electronica); el resto (cesantias, intereses, vacaciones, salario pendiente,
+    indemnizacion...) ya viene NETO de los descuentos de la liquidacion (prestamo, salud, pension)."""
+    total = liquidacion.valor_total
+    if liquidacion.tipo_liquidacion in ("PRIMA_SERVICIOS", "LIQUIDACION_DEFINITIVA"):
+        prima = liquidacion.valor_prima
+        if liquidacion.tipo_liquidacion == "PRIMA_SERVICIOS" and not prima:
+            prima = total
+    else:
+        prima = Decimal("0")
+    return prima, total - prima
+
+
+class LiquidacionNominaService:
+    """Sincronia entre el modulo Liquidaciones y el Pago de nomina por periodos.
+
+    Una liquidacion (prima, cesantias, vacaciones o definitiva) se SUMA a una nomina «por liquidar» del mismo
+    contrato: sube su neto a pagar y queda enlazada. Desde ahi se aprueba, se contabiliza y se paga CON la
+    nomina (un solo asiento, sin doble contabilizacion) y su estado la sigue: al pagarse la nomina, la
+    liquidacion pasa a PAGADO.
+    """
+
     @staticmethod
     def nominas_disponibles(contrato):
-        """Nominas del contrato donde todavia se puede sumar la prima (las «por liquidar»)."""
+        """Nominas del contrato donde todavia se pueden sumar liquidaciones (las «por liquidar»)."""
         return [
             d
             for d in Devengo.objects.filter(contrato=contrato, anulado=False)
@@ -49,31 +71,52 @@ class PrimaNominaService:
         ]
 
     @staticmethod
+    def liquidaciones_disponibles(contrato):
+        """Liquidaciones del contrato que todavia no van en ninguna nomina ni estan pagadas."""
+        return LiquidacionPrestacion.objects.filter(
+            contrato=contrato, estado="PROYECTADO", devengo__isnull=True
+        ).order_by("-fecha_corte", "-id")
+
+    @staticmethod
+    def _validar_para_enlazar(liquidacion: LiquidacionPrestacion, devengo: Devengo) -> None:
+        if liquidacion.estado != "PROYECTADO" or liquidacion.devengo_id:
+            raise ValidationError(
+                {"liquidacion": "Esta liquidación ya está pagada o ya va en una nómina."}
+            )
+        if liquidacion.contrato_id != devengo.contrato_id:
+            raise ValidationError({"devengo": "La nómina es de otro contrato del empleado."})
+        if motivo := _editable(devengo):
+            raise ValidationError({"devengo": motivo})
+        if liquidacion.tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
+            # La definitiva descuenta el prestamo del contrato: si cambio, se genera de nuevo.
+            prestamo = Contrato.objects.get(pk=liquidacion.contrato_id).prestamos_empresa
+            if prestamo != liquidacion.otras_deducciones:
+                raise ValidationError(
+                    {
+                        "liquidacion": f"El préstamo del contrato ({formatear_cop(prestamo, 0)}) no es "
+                        f"el que descuenta esta liquidación ({formatear_cop(liquidacion.otras_deducciones, 0)}). "
+                        "Elimínela y genérela de nuevo."
+                    }
+                )
+
+    @staticmethod
     @transaction.atomic
     def agregar(liquidacion: LiquidacionPrestacion, devengo: Devengo) -> Devengo:
-        """Suma la prima a la nomina: sube `prima_servicios` y el neto, y enlaza la liquidacion."""
+        """Suma la liquidacion a la nomina: sube prima/resto y el neto, y enlaza."""
         liquidacion = LiquidacionPrestacion.objects.select_for_update().get(pk=liquidacion.pk)
         devengo = (
             Devengo.objects.select_for_update(of=("self",))
             .select_related("periodo")
             .get(pk=devengo.pk)
         )
-        if liquidacion.tipo_liquidacion != "PRIMA_SERVICIOS":
-            raise ValidationError(
-                {"liquidacion": "Solo una prima de servicios se suma a la nómina."}
-            )
-        if liquidacion.estado != "PROYECTADO" or liquidacion.devengo_id:
-            raise ValidationError(
-                {"liquidacion": "Esta prima ya está pagada o ya va en una nómina."}
-            )
-        if liquidacion.contrato_id != devengo.contrato_id:
-            raise ValidationError({"devengo": "La nómina es de otro contrato del empleado."})
-        if motivo := _editable(devengo):
-            raise ValidationError({"devengo": motivo})
-        valor = liquidacion.valor_prima or liquidacion.valor_total
-        devengo.prima_servicios += valor
-        devengo.neto_pagar += valor
-        devengo.save(update_fields=["prima_servicios", "neto_pagar", "updated_at"])
+        LiquidacionNominaService._validar_para_enlazar(liquidacion, devengo)
+        prima, resto = _partes(liquidacion)
+        devengo.prima_servicios += prima
+        devengo.liquidaciones_neto += resto
+        devengo.neto_pagar += prima + resto
+        devengo.save(
+            update_fields=["prima_servicios", "liquidaciones_neto", "neto_pagar", "updated_at"]
+        )
         liquidacion.devengo = devengo
         liquidacion.save(update_fields=["devengo", "updated_at"])
         return devengo
@@ -81,10 +124,10 @@ class PrimaNominaService:
     @staticmethod
     @transaction.atomic
     def quitar(liquidacion: LiquidacionPrestacion, *, forzar: bool = False) -> None:
-        """Saca la prima de la nomina y la deja libre otra vez.
+        """Saca la liquidacion de la nomina y la deja libre otra vez.
 
-        `forzar` (al eliminar la liquidacion): tambien si la nomina ya esta aprobada o pagada; se avisa
-        al llamador con el valor devuelto por `Devengo` y su asiento se genera de nuevo.
+        `forzar` (al eliminar la liquidacion): tambien si la nomina ya esta aprobada o pagada; su asiento se
+        genera de nuevo con el neto que queda.
         """
         liquidacion = LiquidacionPrestacion.objects.select_for_update().get(pk=liquidacion.pk)
         if not liquidacion.devengo_id:
@@ -97,11 +140,14 @@ class PrimaNominaService:
         motivo = None if devengo.anulado else _editable(devengo)
         if motivo and not forzar:
             raise ValidationError({"devengo": motivo})
-        valor = liquidacion.valor_prima or liquidacion.valor_total
+        prima, resto = _partes(liquidacion)
         if not devengo.anulado:
-            devengo.prima_servicios = max(Decimal("0"), devengo.prima_servicios - valor)
-            devengo.neto_pagar -= valor
-            devengo.save(update_fields=["prima_servicios", "neto_pagar", "updated_at"])
+            devengo.prima_servicios = max(Decimal("0"), devengo.prima_servicios - prima)
+            devengo.liquidaciones_neto -= resto
+            devengo.neto_pagar -= prima + resto
+            devengo.save(
+                update_fields=["prima_servicios", "liquidaciones_neto", "neto_pagar", "updated_at"]
+            )
             if motivo:  # ya contabilizada: su asiento se rehace con el valor nuevo
                 from apps.empleados.services.business_service import DevengoBusinessService
 
@@ -110,12 +156,71 @@ class PrimaNominaService:
         liquidacion.save(update_fields=["devengo", "updated_at"])
 
     @staticmethod
+    @transaction.atomic
+    def sincronizar(devengo: Devengo, liquidaciones_uuid) -> None:
+        """Deja en la nomina EXACTAMENTE las liquidaciones pedidas (las demas se sacan, las nuevas se suman).
+
+        Es lo que usa el formulario de crear/editar nomina. Sin cambios no valida nada (una nomina ya
+        aprobada puede seguir su curso).
+        """
+        pedidas = {str(u) for u in (liquidaciones_uuid or [])}
+        actuales = {str(liq.uuid): liq for liq in devengo.liquidaciones.all()}
+        if pedidas == set(actuales):
+            return
+        nuevas = list(LiquidacionPrestacion.objects.filter(uuid__in=pedidas - set(actuales)))
+        if len(nuevas) != len(pedidas - set(actuales)):
+            raise ValidationError({"liquidaciones": "Alguna liquidación no existe."})
+        for uuid_, liq in actuales.items():
+            if uuid_ not in pedidas:
+                LiquidacionNominaService.quitar(liq)
+        for liq in nuevas:
+            LiquidacionNominaService.agregar(liq, devengo)
+        devengo.refresh_from_db()
+
+    @staticmethod
+    def pagar_enlazadas(devengos) -> None:
+        """La nomina se pago: sus liquidaciones enlazadas pasan a PAGADO (sin asiento propio)."""
+        from apps.empleados.services.liquidacion_service import LiquidacionService
+
+        for liq in LiquidacionPrestacion.objects.filter(
+            devengo__in=list(devengos), estado="PROYECTADO"
+        ):
+            LiquidacionService.marcar_pagado(liq, desde_nomina=True)
+
+    @staticmethod
+    def liberar(devengo: Devengo) -> None:
+        """La nomina se anula o se elimina: sus liquidaciones quedan libres y vuelven a PROYECTADO."""
+        devengo.liquidaciones.update(devengo=None, estado="PROYECTADO")
+
+    @staticmethod
+    def detalle(devengo: Devengo) -> list[dict]:
+        """Las liquidaciones que va en la nomina, para mostrarlas."""
+        return [
+            {
+                "uuid": str(liq.uuid),
+                "tipo": liq.tipo_liquidacion,
+                "tipo_display": liq.get_tipo_liquidacion_display(),
+                "fecha_corte": liq.fecha_corte.isoformat() if liq.fecha_corte else None,
+                "valor": str(liq.valor_total),
+                "estado": liq.estado,
+            }
+            for liq in devengo.liquidaciones.order_by("id")
+        ]
+
+    @staticmethod
     def resumen(liquidacion: LiquidacionPrestacion) -> str:
-        """Texto para el usuario: en que nomina va la prima."""
+        """Texto para el usuario: en que nomina va la liquidacion y como esta esa nomina."""
         d = liquidacion.devengo
         if d is None:
             return ""
-        return f"Va en la nómina {d.periodo_mes} ({d.get_estado_pago_display()}) por {formatear_cop(liquidacion.valor_prima, 0)}"
+        return (
+            f"Va en la nómina {d.periodo_mes} ({d.get_estado_pago_display()}) "
+            f"por {formatear_cop(liquidacion.valor_total, 0)}"
+        )
+
+
+# Nombre anterior (solo la prima): se conserva para no romper los llamadores.
+PrimaNominaService = LiquidacionNominaService
 
 
 # ---------------------------------------------------------------------------------------------
@@ -194,7 +299,7 @@ class PrimaCalculoService:
                     f"pago {d.fecha_pago:%d/%m/%Y} · neto {formatear_cop(d.neto_pagar, 0)}",
                     "neto_pagar": str(d.neto_pagar),
                 }
-                for d in PrimaNominaService.nominas_disponibles(contrato)
+                for d in LiquidacionNominaService.nominas_disponibles(contrato)
             ],
         }
 
@@ -248,6 +353,6 @@ class PrimaCalculoService:
                 raise ValidationError({"devengo_uuid": motivo})
         liquidacion = LiquidacionService.crear_desde_campos(contrato, campos)
         if devengo:
-            PrimaNominaService.agregar(liquidacion, devengo)
+            LiquidacionNominaService.agregar(liquidacion, devengo)
             liquidacion.refresh_from_db()
         return liquidacion

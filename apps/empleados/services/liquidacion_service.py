@@ -36,7 +36,9 @@ def _fecha(valor) -> date | None:
 class LiquidacionService:
     @staticmethod
     @transaction.atomic
-    def marcar_pagado(liquidacion: LiquidacionPrestacion) -> LiquidacionPrestacion:
+    def marcar_pagado(
+        liquidacion: LiquidacionPrestacion, *, desde_nomina: bool = False
+    ) -> LiquidacionPrestacion:
         """Registra el pago de una liquidacion. La definitiva salda el prestamo que descuenta.
 
         Solo se paga si el prestamo del contrato sigue siendo el que se desconto al calcularla (si cambio,
@@ -46,14 +48,17 @@ class LiquidacionService:
         liquidacion = LiquidacionPrestacion.objects.select_for_update().get(pk=liquidacion.pk)
         if liquidacion.estado != "PROYECTADO":
             raise ValidationError({"estado": "La liquidacion ya esta pagada."})
-        if liquidacion.devengo_id:
+        if liquidacion.devengo_id and not desde_nomina:
             raise ValidationError(
-                {"estado": "Esta prima va en una nómina: se paga con la nómina, no por separado."}
+                {
+                    "estado": "Esta liquidación va en una nómina: se paga con la nómina, no por separado."
+                }
             )
         if liquidacion.tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
             contrato = Contrato.objects.select_for_update().get(pk=liquidacion.contrato_id)
             saldo, descontado = contrato.prestamos_empresa, liquidacion.otras_deducciones
-            if saldo != descontado:
+            # Pagada con la nomina: el prestamo ya se valido al enlazarla (y la nomina no se detiene).
+            if saldo != descontado and not desde_nomina:
                 raise ValidationError(
                     {
                         "prestamos": f"El prestamo del contrato ({formatear_cop(saldo)}) no es el que "
@@ -137,6 +142,8 @@ class LiquidacionService:
         }
         if formal:
             desglose["pasos"] = formal.get("pasos", [])
+            # Parte del salario pendiente que es auxilio de transporte (la contabilidad la lleva a su cuenta).
+            desglose["auxilio_pendiente"] = str(formal["auxilio_pendiente"])
             if tipo_liquidacion == "PRIMA_SERVICIOS":
                 # Legal vs extralegal y los cambios manuales: quedan guardados con la liquidacion.
                 desglose["prima_detalle"] = {

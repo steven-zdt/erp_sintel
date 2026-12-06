@@ -349,6 +349,15 @@ class Devengo(BaseModel):
         editable=False,
         help_text="Prima de servicios incluida en esta nomina (viene de su liquidacion de prima)",
     )
+    # Lo demas que traen las liquidaciones enlazadas (cesantias, intereses, vacaciones, salario pendiente,
+    # indemnizacion... ya NETO de sus descuentos): tampoco se digita, sube y baja con el enlace.
+    liquidaciones_neto = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
+        help_text="Neto de las liquidaciones enlazadas distinto de la prima (cesantias, vacaciones...)",
+    )
 
     # Horas extras y recargos (Decreto 2663/1950 - normativa vigente Colombia)
     horas_extras_diurnas = models.DecimalField(
@@ -752,14 +761,15 @@ class LiquidacionPrestacion(BaseModel):
         related_name="liquidaciones",
     )
     plantilla_snapshot = models.JSONField(null=True, blank=True)
-    # Nomina que paga esta prima (solo PRIMA_SERVICIOS): su valor viaja en `Devengo.prima_servicios` y ese
-    # devengo es quien se contabiliza y se paga, asi que la liquidacion no genera un asiento propio.
+    # Nomina que paga esta liquidacion (cualquier tipo): su valor viaja en `Devengo.prima_servicios` (la prima)
+    # y `Devengo.liquidaciones_neto` (el resto) y ese devengo es quien se contabiliza y se paga, asi que la
+    # liquidacion enlazada no genera un asiento propio y su estado sigue al de la nomina.
     devengo = models.ForeignKey(
         Devengo,
         on_delete=models.SET_NULL,
         null=True,
         blank=True,
-        related_name="primas",
+        related_name="liquidaciones",
     )
 
     class Meta:

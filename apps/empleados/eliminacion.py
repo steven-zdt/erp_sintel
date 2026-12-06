@@ -54,12 +54,12 @@ def _nomina(devengo, eliminacion: Eliminacion) -> None:
 def _liquidacion(liquidacion, eliminacion: Eliminacion) -> None:
     """La definitiva pagada habia saldado el prestamo del contrato: se le devuelve lo descontado."""
     from apps.empleados.models import Contrato
-    from apps.empleados.services.prima_nomina_service import PrimaNominaService
+    from apps.empleados.services.prima_nomina_service import LiquidacionNominaService
 
     if liquidacion.devengo_id:
-        # La prima va en una nomina: se le resta su valor (y se rehace su asiento si ya estaba contabilizada).
-        PrimaNominaService.quitar(liquidacion, forzar=True)
-        eliminacion.aviso("La prima se saca de la nómina donde iba y su neto a pagar baja.")
+        # La liquidacion va en una nomina: se le resta su valor (y se rehace su asiento si ya estaba contabilizada).
+        LiquidacionNominaService.quitar(liquidacion, forzar=True)
+        eliminacion.aviso("La liquidación se saca de la nómina donde iba y su neto a pagar baja.")
     if liquidacion.estado != "PAGADO":
         return
     eliminacion.aviso("Hay liquidaciones pagadas: eliminarlas no devuelve el dinero.")

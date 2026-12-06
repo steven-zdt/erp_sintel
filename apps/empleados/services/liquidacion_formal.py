@@ -424,6 +424,7 @@ class LiquidacionFormalService:
             "dias_prima_no_remunerados": no_rem,
             "base_prima": _q(base_prima),
             "indemnizacion": _q(indemn),
+            "auxilio_pendiente": _q(auxilio_pendiente),
             "pct_salud": _num(pct_salud),
             "pct_pension": _num(pct_pension),
             "base_deducciones": _q(base_ded),

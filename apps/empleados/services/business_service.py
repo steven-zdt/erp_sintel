@@ -598,7 +598,10 @@ class DevengoBusinessService:
         - Prestamos: la cuota baja el saldo del contrato (se devuelve al eliminar o anular) y no
           puede superarlo
         - Persistencia
+        - Liquidaciones (prima, cesantias, vacaciones, definitiva) del colaborador que se pagan con esta
+          nomina: `data["liquidaciones_uuid"]` es la lista completa que debe quedar enlazada
         """
+        liquidaciones_uuid = data.pop("liquidaciones_uuid", None)
         # Validaciones
         if not empleado:
             raise ValidationError({"empleado": "Debe especificar un empleado valido."})
@@ -650,6 +653,7 @@ class DevengoBusinessService:
         otros_devengos = _valor("otros_devengos")
         # La prima la pone su liquidacion (boton «Calcular prima de servicios»), no se digita.
         prima_servicios = instance.prima_servicios if instance else Decimal("0")
+        liquidaciones_neto = instance.liquidaciones_neto if instance else Decimal("0")
         prestamos = _valor("prestamos")
         periodo_mes = data.get("periodo_mes")
         fecha_inicio = data.get("fecha_inicio", instance.fecha_inicio if instance else None)
@@ -679,6 +683,7 @@ class DevengoBusinessService:
             dias_laborados=dias_laborados,
             otros_devengos=otros_devengos,
             prima_servicios=prima_servicios,
+            liquidaciones_neto=liquidaciones_neto,
             prestamos=prestamos,
             descuentos_operativos=_valor("descuentos_operativos"),
             horas_extras_diurnas=_valor("horas_extras_diurnas", 0),
@@ -848,6 +853,12 @@ class DevengoBusinessService:
         # Una carga historica no: el saldo del contrato ya refleja lo que se descontó entonces.
         if instance is None and not historico:
             DevengoBusinessService._restar_cuota_prestamo(devengo)
+
+        if liquidaciones_uuid is not None:
+            from apps.empleados.services.prima_nomina_service import LiquidacionNominaService
+
+            LiquidacionNominaService.sincronizar(devengo, liquidaciones_uuid)
+            devengo.refresh_from_db()
 
         return devengo
 
@@ -1763,6 +1774,7 @@ class NominaCalculationService:
         recargo_festivo_horas=0,
         reglas: ParametrosNormativos | None = None,
         prima_servicios=0,
+        liquidaciones_neto=0,
     ) -> dict:
         """
         Calcula liquidacion de nomina segun normativa colombiana.
@@ -1921,7 +1933,11 @@ class NominaCalculationService:
         # 6. NETO A PAGAR
         # La prima de servicios no es salario: no entra al IBC ni a los aportes, solo al neto.
         prima = _to_decimal(prima_servicios)
-        devengos = salario_base + auxilio_transporte + valor_horas_extras + otros + prima
+        # Lo que traen las liquidaciones enlazadas (ya neto de sus descuentos) tampoco es base de aportes.
+        liquidadas = _to_decimal(liquidaciones_neto, allow_negative=True)
+        devengos = (
+            salario_base + auxilio_transporte + valor_horas_extras + otros + prima + liquidadas
+        )
         deducciones = salud_empleado + pension_empleado + p_prestamos + p_descuentos
         neto_pagar = devengos - deducciones
 
@@ -1957,6 +1973,7 @@ class NominaCalculationService:
             + extras_q
             + q(otros)
             + q(prima)
+            + q(liquidadas)
             - salud_q
             - pension_q
             - q(p_prestamos)

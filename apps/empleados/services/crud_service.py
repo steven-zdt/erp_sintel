@@ -169,8 +169,8 @@ class DevengoCRUDService:
             raise ValueError("El desprendible ya esta anulado.")
 
         DevengoCRUDService.ajustar_prestamo(devengo, Decimal("0"))
-        # Una nomina anulada ya no paga la prima: sus liquidaciones quedan libres para otra nomina.
-        devengo.primas.update(devengo=None)
+        # Una nomina anulada ya no paga sus liquidaciones: quedan libres (y proyectadas) para otra nomina.
+        devengo.liquidaciones.update(devengo=None, estado="PROYECTADO")
         devengo.anulado = True
         devengo.save(update_fields=["anulado"])
         logger.info(f"[DevengoCRUD] Anulado devengo ID={devengo.id}")
@@ -192,6 +192,10 @@ class DevengoCRUDService:
             setattr(devengo, campo, valor)
             update_fields.append(campo)
         devengo.save(update_fields=update_fields)
+        if estado_pago == "PAGADO":  # sus liquidaciones enlazadas se pagan con ella
+            from apps.empleados.services.prima_nomina_service import LiquidacionNominaService
+
+            LiquidacionNominaService.pagar_enlazadas([devengo])
         logger.info(f"[DevengoCRUD] Devengo ID={devengo.id} -> estado_pago={estado_pago}")
         return devengo
 
@@ -200,6 +204,7 @@ class DevengoCRUDService:
     def eliminar_devengo(devengo: Devengo) -> int:
         """Elimina un devengo y retorna su ID."""
         DevengoCRUDService.ajustar_prestamo(devengo, Decimal("0"))
+        devengo.liquidaciones.update(devengo=None, estado="PROYECTADO")
         devengo_id = devengo.id
         devengo.delete()
         logger.info(f"[DevengoCRUD] Eliminado devengo ID={devengo_id}")
@@ -264,5 +269,9 @@ class PeriodoNominaCRUDService:
             setattr(periodo, campo, valor)
             update_fields.append(campo)
         periodo.save(update_fields=update_fields)
+        if estado == "PAGADO":  # las liquidaciones que van en sus nominas se pagan con el periodo
+            from apps.empleados.services.prima_nomina_service import LiquidacionNominaService
+
+            LiquidacionNominaService.pagar_enlazadas(periodo.devengos.filter(anulado=False))
         logger.info(f"[PeriodoNominaCRUD] Periodo ID={periodo.id} -> estado={estado}")
         return periodo
