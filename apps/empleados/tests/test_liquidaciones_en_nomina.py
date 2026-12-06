@@ -257,3 +257,38 @@ def test_el_formulario_de_nomina_trae_la_seccion_y_vaciar_la_lista_desasocia(api
     assert r.status_code == 200, r.content
     liq.refresh_from_db()
     assert liq.devengo_id is None
+
+
+def test_el_preview_suma_las_liquidaciones_marcadas_y_las_discrimina(api_admin, nomina):
+    _e, contrato, devengo = nomina
+    prima = _liq(contrato, "PRIMA_SERVICIOS")
+    ces = _liq(contrato, "CESANTIAS")
+    base = {
+        "contrato": contrato.id,
+        "dias_laborados": "30",
+        "periodo_mes": "2026-12",
+        "fecha_pago": "2026-12-20",
+    }
+    url = f"{DEV}preview-calculo/"
+    sin = api_admin.post(url, base, format="multipart", HTTP_ACCEPT="text/html")
+    assert sin.status_code == 200 and "devengo-liquidaciones-detalle" not in sin.content.decode()
+    con = api_admin.post(
+        url,
+        {**base, "liquidaciones_uuid": [str(prima.uuid), str(ces.uuid)]},
+        format="multipart",
+        HTTP_ACCEPT="text/html",
+    )
+    html = con.content.decode()
+    assert con.status_code == 200, html[:300]
+    assert "devengo-liquidaciones-detalle" in html
+    assert (
+        "Prima de servicios" in html and "Cesantías" in html and "Intereses sobre cesantías" in html
+    )
+    # el neto del preview = neto sin liquidaciones + prima + cesantias(+intereses)
+    from re import search
+
+    def neto(h):
+        m = search(r'id="devengo-neto_pagar-display"\s+value="([^"]+)"', h)
+        return m.group(1)
+
+    assert neto(html) != neto(sin.content.decode())

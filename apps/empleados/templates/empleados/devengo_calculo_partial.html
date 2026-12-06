@@ -47,6 +47,23 @@
     </div>
   </div>
   
+  {% if liquidaciones and liquidaciones.lineas %}
+  <div class="col-12" id="devengo-liquidaciones-detalle">
+    <div class="border rounded-2 p-2 bg-warning-subtle">
+      <div class="small fw-semibold mb-1"><i class="bi bi-link-45deg me-1"></i>Liquidaciones que se pagan con esta nómina</div>
+      {% for l in liquidaciones.lineas %}
+      <div class="d-flex justify-content-between small">
+        <span>{{ l.etiqueta }}</span>
+        <span class="{% if l.descuento %}text-danger{% else %}fw-semibold{% endif %}">{% if l.descuento %}−{% else %}+{% endif %} $ {{ l.valor|floatformat:"2g" }}</span>
+      </div>
+      {% endfor %}
+      <div class="d-flex justify-content-between small border-top mt-1 pt-1 fw-bold">
+        <span>Subtotal liquidaciones</span><span>$ {{ liquidaciones.total|floatformat:"2g" }}</span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
   <div class="col-md-12">
     <label class="form-label fw-bold text-primary">Neto a Pagar</label>
     <div class="input-group input-group-lg">

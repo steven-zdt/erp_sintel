@@ -1677,8 +1677,27 @@ class DevengoViewSet(
                     template_name=ERROR_TEMPLATE,
                 )
 
+            # Liquidaciones marcadas en el formulario: se suman al neto, discriminadas por concepto.
+            uuids = (
+                request.data.getlist("liquidaciones_uuid")
+                if hasattr(request.data, "getlist")
+                else list(request.data.get("liquidaciones_uuid") or [])
+            )
+            liquidaciones = None
+            if uuids:
+                try:
+                    liquidaciones = LiquidacionNominaService.vista_previa(
+                        contrato, uuids, request.data.get("devengo_uuid") or None
+                    )
+                except DjangoValidationError, ValueError:
+                    liquidaciones = None
+            if liquidaciones and liquidaciones["lineas"]:
+                calculo = dict(calculo)
+                calculo["neto_sin_liquidaciones"] = calculo["neto_pagar"]
+                calculo["neto_pagar"] = str(Decimal(calculo["neto_pagar"]) + liquidaciones["total"])
+
             # Retornar partial HTML con los valores calculados
-            context = {"calculo": calculo, "contrato": contrato}
+            context = {"calculo": calculo, "contrato": contrato, "liquidaciones": liquidaciones}
 
             return Response(context, template_name="empleados/devengo_calculo_partial.html")
 

@@ -70,6 +70,58 @@ class LiquidacionNominaService:
             if _editable(d) is None
         ]
 
+    # Conceptos con que una liquidacion entra al neto (el signo - son sus descuentos).
+    _CONCEPTOS = (
+        ("valor_cesantias", "Cesantías", 1),
+        ("valor_intereses_cesantias", "Intereses sobre cesantías", 1),
+        ("valor_vacaciones", "Vacaciones", 1),
+        ("salario_pendiente", "Salario pendiente", 1),
+        ("horas_extras_pendientes", "Horas extras pendientes", 1),
+        ("indemnizacion", "Indemnización", 1),
+        ("deduccion_salud", "Salud (liquidación)", -1),
+        ("deduccion_pension", "Pensión (liquidación)", -1),
+        ("otras_deducciones", "Préstamo descontado (liquidación)", -1),
+    )
+
+    @staticmethod
+    def vista_previa(contrato, uuids, devengo_uuid=None) -> dict:
+        """Lo que suman al neto las liquidaciones marcadas en el formulario, discriminado por concepto.
+
+        Solo cuentan las del contrato que siguen por pagar y estan libres o ya van en la nomina que se
+        edita (`devengo_uuid`). Devuelve {"lineas": [{"etiqueta", "valor", "descuento"}], "total"}."""
+        filas = LiquidacionPrestacion.objects.filter(
+            contrato=contrato, uuid__in=[u for u in uuids if u], estado="PROYECTADO"
+        ).order_by("fecha_corte", "id")
+        lineas, total = [], Decimal("0")
+        # Cesantias/vacaciones se explican solas en su propio tipo de liquidacion.
+        campo_tipo = {"valor_cesantias": "CESANTIAS", "valor_vacaciones": "VACACIONES"}
+        for liq in filas:
+            if liq.devengo_id and (not devengo_uuid or str(liq.devengo.uuid) != str(devengo_uuid)):
+                continue
+            prima, _resto = _partes(liq)
+            nombre = liq.get_tipo_liquidacion_display()
+            if prima:
+                etiqueta = (
+                    "Prima de servicios"
+                    if liq.tipo_liquidacion == "PRIMA_SERVICIOS"
+                    else f"Prima de servicios · {nombre}"
+                )
+                lineas.append({"etiqueta": etiqueta, "valor": prima})
+            for campo, etiqueta, signo in LiquidacionNominaService._CONCEPTOS:
+                valor = getattr(liq, campo) or Decimal("0")
+                if valor:
+                    lineas.append(
+                        {
+                            "etiqueta": etiqueta
+                            if liq.tipo_liquidacion == campo_tipo.get(campo)
+                            else f"{etiqueta} · {nombre}",
+                            "valor": valor * signo,
+                            "descuento": signo < 0,
+                        }
+                    )
+            total += liq.valor_total
+        return {"lineas": lineas, "total": total}
+
     @staticmethod
     def liquidaciones_disponibles(contrato):
         """Liquidaciones del contrato que todavia no van en ninguna nomina ni estan pagadas."""

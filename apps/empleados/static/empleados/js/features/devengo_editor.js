@@ -233,6 +233,8 @@
                 otros_devengos:         _sanitizarMonto(d.getElementById('devengo-otros_devengos')?.value),
                 prestamos:              _sanitizarMonto(d.getElementById('devengo-prestamos')?.value),
                 descuentos_operativos:  _sanitizarMonto(d.getElementById('devengo-descuentos_operativos')?.value),
+                // Liquidaciones marcadas: el servidor las suma al neto, discriminadas por concepto.
+                liquidaciones_uuid:     [...d.querySelectorAll('#liq-en-nomina-lista input[type=checkbox]:checked')].map(c => c.value),
             }
         });
     }
@@ -257,6 +259,7 @@
             const cb = d.createElement('input');
             cb.type = 'checkbox'; cb.className = 'form-check-input'; cb.name = 'liquidaciones_uuid'; cb.value = f.uuid;
             cb.id = 'liq-' + f.uuid; cb.checked = f.enlazada || marcadas.has(f.uuid);
+            cb.addEventListener('change', () => triggerPreviewCalculo());
             const lb = d.createElement('label');
             lb.className = 'form-check-label'; lb.htmlFor = cb.id;
             lb.textContent = `${f.tipo_display} · corte ${f.fecha_corte || ''} · $${Number(f.valor_total).toLocaleString('es-CO')}`;
@@ -267,6 +270,7 @@
             });
             lista.append(fila);
         });
+        if (lista.querySelector('input:checked')) triggerPreviewCalculo();
     }
     w.Sintel = w.Sintel || {};
     w.Sintel.Empleados = w.Sintel.Empleados || {};
