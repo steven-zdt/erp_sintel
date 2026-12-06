@@ -38,6 +38,11 @@
   </div>
   <div class="offcanvas-footer border-top bg-light p-3">
     <div class="d-grid gap-2 d-md-flex justify-content-md-end">
+      {# Calcula la prima de servicios del empleado y la suma a su nomina por liquidar #}
+      <button type="button" class="btn btn-success me-md-auto" data-prima-servicios="{{ empleado.uuid }}"
+              title="Calcula la prima del semestre con la plantilla y la suma a la nómina por liquidar">
+        <i class="bi bi-gift me-1"></i>Calcular prima de servicios
+      </button>
       <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas">
         <i class="bi bi-x-lg me-1"></i>Cerrar
       </button>

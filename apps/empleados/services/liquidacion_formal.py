@@ -101,6 +101,8 @@ class LiquidacionFormalService:
         cortes_previos: dict | None = None,
         parametros: ParametrosNormativos | None = None,
         conceptos_causados: dict | None = None,
+        dias_no_remunerados=0,
+        ajustes_prima: dict | None = None,
     ) -> dict:
         """Calcula la hoja. Devuelve los valores con los nombres de los campos del modelo.
 
@@ -111,7 +113,13 @@ class LiquidacionFormalService:
 
         `parametros` son las reglas normativas (plantilla) con las que se calcula; sin ellas se
         usan las del sistema. `conceptos_causados` ({"prima": bool, ...}) deja fuera lo que el
-        contrato no causa. Devuelve ademas `pasos`: el desglose formula por formula."""
+        contrato no causa. Devuelve ademas `pasos`: el desglose formula por formula.
+
+        Prima de servicios (CST art. 306): `dias_no_remunerados` (licencia no remunerada, suspension)
+        se restan de los dias si la plantilla lo manda. `ajustes_prima` son cambios MANUALES sobre lo
+        que dice la plantilla, para una prima extralegal o un caso especial: `base`, `dias_anio`,
+        `dias`, `extralegal_dias`, `extralegal_pct`, `extralegal_valor` (lo que no venga queda como
+        en la plantilla)."""
         reglas = parametros or ParametrosNormativos()
         fin = _fecha(fecha_terminacion)
         if fin is None:
@@ -184,7 +192,16 @@ class LiquidacionFormalService:
         def entra_y_causa(concepto: str) -> bool:
             return entra(concepto) and causa.get(concepto, True)
 
-        dias_prima = dias_360(corte_prima, fin) if entra_y_causa("prima") else 0
+        ajustes = {k: v for k, v in (ajustes_prima or {}).items() if v not in (None, "")}
+        dias_prima_legal = dias_360(corte_prima, fin) if entra_y_causa("prima") else 0
+        no_rem = int(_dec(dias_no_remunerados)) if dias_prima_legal else 0
+        if reglas.flag("prima", "descontar_no_remunerados") and no_rem:
+            dias_prima = max(0, dias_prima_legal - no_rem)
+        else:
+            no_rem = 0
+            dias_prima = dias_prima_legal
+        if "dias" in ajustes and dias_prima_legal:
+            dias_prima = int(_dec(ajustes["dias"]))
         dias_ces = dias_360(corte_ces, fin) if entra_y_causa("cesantias") else 0
         dias_vac = dias_360(corte_vac, fin) if entra_y_causa("vacaciones") else 0
         if parcial and not (dias_prima or dias_ces or dias_vac):
@@ -204,13 +221,47 @@ class LiquidacionFormalService:
         # --- conceptos ---
         anio_ces = reglas.dec("cesantias", "dias_anio")
         tasa_int = reglas.dec("cesantias", "intereses_pct_anual")
-        anio_prima = reglas.dec("prima", "dias_anio")
+        anio_prima = (
+            _dec(ajustes["dias_anio"])
+            if "dias_anio" in ajustes
+            else reglas.dec("prima", "dias_anio")
+        )
+        if anio_prima <= 0:
+            raise ValueError("Los días del año de la prima deben ser mayores que cero.")
+        if "base" in ajustes:
+            base_prima = _dec(ajustes["base"])
         vac_habiles = reglas.dec("vacaciones", "dias_habiles_anio")
         anio_vac = reglas.dec("vacaciones", "dias_anio")
         dias_mes = reglas.dec("general", "dias_mes")
+        dias_mes_prima = dias_mes
         cesantias = base_ces / anio_ces * dias_ces
         intereses = cesantias * dias_ces * tasa_int / 100 / anio_ces
-        prima = base_prima / anio_prima * dias_prima
+        prima_legal = base_prima / anio_prima * dias_prima
+        # Prima extralegal (lo que la empresa da ademas de la ley): dias de salario, % de la legal y/o valor fijo.
+        ex_dias = (
+            _dec(ajustes["extralegal_dias"])
+            if "extralegal_dias" in ajustes
+            else reglas.dec("prima", "extralegal_dias")
+        )
+        ex_pct = (
+            _dec(ajustes["extralegal_pct"])
+            if "extralegal_pct" in ajustes
+            else reglas.dec("prima", "extralegal_pct")
+        )
+        ex_valor = (
+            _dec(ajustes["extralegal_valor"])
+            if "extralegal_valor" in ajustes
+            else reglas.dec("prima", "extralegal_valor")
+        )
+        if min(ex_dias, ex_pct, ex_valor) < 0:
+            raise ValueError("La prima extralegal no puede ser negativa.")
+        extralegal_dias_valor = (
+            (base_prima / dias_mes_prima * ex_dias) if dias_prima_legal else Decimal("0")
+        )
+        extralegal_pct_valor = prima_legal * ex_pct / 100
+        extralegal_fijo = ex_valor if dias_prima_legal else Decimal("0")
+        prima_extralegal = extralegal_dias_valor + extralegal_pct_valor + extralegal_fijo
+        prima = prima_legal + prima_extralegal
         vacaciones = base_vac * vac_habiles / (dias_mes * anio_vac) * pendientes_vac
         # Salario pendiente, extras e indemnizacion solo se pagan al terminar el contrato.
         dias_pend = _dec(dias_salario_pendientes) if not parcial else Decimal("0")
@@ -250,12 +301,31 @@ class LiquidacionFormalService:
                 f"Cesantías {_cop(cesantias)} × {dias_ces} días × {_num(tasa_int)} % ÷ {_num(anio_ces)}",
                 intereses,
             )
-        if dias_prima:
+        if dias_prima_legal:
+            descuento = (
+                f" ({dias_prima_legal} días del semestre − {no_rem} sin remunerar)"
+                if no_rem
+                else ""
+            )
             paso(
                 "Prima de servicios",
-                f"Base {_cop(base_prima)} ÷ {_num(anio_prima)} × {dias_prima} días",
-                prima,
+                f"Base {_cop(base_prima)} ÷ {_num(anio_prima)} × {dias_prima} días{descuento}",
+                prima_legal,
             )
+            if extralegal_dias_valor:
+                paso(
+                    "Prima extralegal (días de salario)",
+                    f"Base {_cop(base_prima)} ÷ {_num(dias_mes_prima)} × {_num(ex_dias)} días",
+                    extralegal_dias_valor,
+                )
+            if extralegal_pct_valor:
+                paso(
+                    "Prima extralegal (porcentaje)",
+                    f"Prima legal {_cop(prima_legal)} × {_num(ex_pct)} %",
+                    extralegal_pct_valor,
+                )
+            if extralegal_fijo:
+                paso("Prima extralegal (valor fijo)", "Valor acordado", extralegal_fijo)
         if dias_vac:
             paso(
                 "Vacaciones",
@@ -309,6 +379,10 @@ class LiquidacionFormalService:
             "valor_cesantias": _q(cesantias),
             "valor_intereses_cesantias": _q(intereses),
             "valor_prima": _q(prima),
+            "valor_prima_legal": _q(prima_legal),
+            "valor_prima_extralegal": _q(prima_extralegal),
+            "dias_prima_no_remunerados": no_rem,
+            "base_prima": _q(base_prima),
             "indemnizacion": _q(indemn),
             "base_deducciones": _q(base_ded),
             "deduccion_salud": _q(salud),
@@ -409,6 +483,22 @@ class LiquidacionFormalService:
         ):
             if (valor := numero(clave, *alias)) is not None:
                 opciones[clave] = valor
+        # Prima de servicios: dias sin remunerar y cambios manuales sobre la plantilla (prima extralegal).
+        if (valor := numero("dias_no_remunerados")) is not None:
+            opciones["dias_no_remunerados"] = valor
+        ajustes_prima = {}
+        for clave, origen in (
+            ("base", "prima_base"),
+            ("dias_anio", "prima_dias_anio"),
+            ("dias", "prima_dias"),
+            ("extralegal_dias", "prima_extralegal_dias"),
+            ("extralegal_pct", "prima_extralegal_pct"),
+            ("extralegal_valor", "prima_extralegal_valor"),
+        ):
+            if (valor := numero(origen)) is not None:
+                ajustes_prima[clave] = valor
+        if ajustes_prima:
+            opciones["ajustes_prima"] = ajustes_prima
         crudo = str(datos.get("aplicar_deducciones_ss", "")).lower()
         opciones["aplicar_deducciones_ss"] = crudo in ("1", "true", "on", "si")
         return opciones

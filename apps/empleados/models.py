@@ -340,6 +340,16 @@ class Devengo(BaseModel):
         help_text="Otros devengos adicionales del periodo en COP (valor fijo, no proporcional)",
     )
 
+    # Prima de servicios que se paga con esta nomina: la pone el boton «Calcular prima de servicios»
+    # (LiquidacionPrestacion.devengo); no se digita. No es salario: no suma al IBC ni a los aportes.
+    prima_servicios = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=0,
+        editable=False,
+        help_text="Prima de servicios incluida en esta nomina (viene de su liquidacion de prima)",
+    )
+
     # Horas extras y recargos (Decreto 2663/1950 - normativa vigente Colombia)
     horas_extras_diurnas = models.DecimalField(
         max_digits=6, decimal_places=2, default=0, help_text="H.E. diurnas Lun-Sab 6am-9pm (+25%)"
@@ -742,6 +752,15 @@ class LiquidacionPrestacion(BaseModel):
         related_name="liquidaciones",
     )
     plantilla_snapshot = models.JSONField(null=True, blank=True)
+    # Nomina que paga esta prima (solo PRIMA_SERVICIOS): su valor viaja en `Devengo.prima_servicios` y ese
+    # devengo es quien se contabiliza y se paga, asi que la liquidacion no genera un asiento propio.
+    devengo = models.ForeignKey(
+        Devengo,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="primas",
+    )
 
     class Meta:
         verbose_name = "Liquidacion de Prestacion"

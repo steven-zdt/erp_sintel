@@ -74,6 +74,7 @@ from apps.empleados.services.business_service import (
 from apps.empleados.services.liquidacion_formal import LiquidacionFormalService
 from apps.empleados.services.liquidacion_pdf import LiquidacionPDFService
 from apps.empleados.services.liquidacion_service import LiquidacionService
+from apps.empleados.services.prima_nomina_service import PrimaCalculoService, PrimaNominaService
 from apps.empleados.services.resolucion_alertas import alerta_resolucion_vigente
 from apps.empleados.services.selectors import (
     ContratoSelector,
@@ -2534,6 +2535,93 @@ class LiquidacionPrestacionViewSet(EliminacionEnCascadaMixin, ServiceErrorMixin,
         )
         resultado["total"] = str(resultado["total"])
         return Response(resultado, status=status.HTTP_201_CREATED if aplicar else 200)
+
+    # ------------------------------------------------------------------ prima de servicios
+    def _contrato_para_prima(self, datos):
+        """Contrato ACTIVO del empleado (`empleado_uuid`) o el indicado (`contrato_uuid`)."""
+        qs = Contrato.objects.select_related("empleado")
+        if datos.get("contrato_uuid"):
+            contrato = qs.filter(uuid=datos["contrato_uuid"]).first()
+        elif datos.get("empleado_uuid"):
+            contrato = (
+                qs.filter(empleado__uuid=datos["empleado_uuid"], estado="ACTIVO")
+                .order_by("-fecha_inicio")
+                .first()
+            )
+        else:
+            raise DRFValidationError({"empleado_uuid": "Indique el empleado."})
+        if contrato is None:
+            raise DRFValidationError({"empleado_uuid": "El empleado no tiene un contrato activo."})
+        return contrato
+
+    @action(detail=False, methods=["get"], url_path="prima-servicios/contexto")
+    def prima_contexto(self, request):
+        """GET .../prima-servicios/contexto/?empleado_uuid=... Reglas de la plantilla, semestres y nominas
+        por liquidar con las que abre la pantalla «Calcular prima de servicios»."""
+        contrato = self._contrato_para_prima(request.query_params)
+        return Response(
+            PrimaCalculoService.contexto(contrato, request.query_params.get("plantilla_uuid"))
+        )
+
+    @action(
+        detail=False,
+        methods=["get"],
+        renderer_classes=[SafeTemplateHTMLRenderer],
+        url_path="prima-servicios/render-offcanvas",
+    )
+    def prima_render_offcanvas(self, request):
+        """GET .../prima-servicios/render-offcanvas/?empleado_uuid=... HTML de la pantalla de la prima."""
+        contrato = self._contrato_para_prima(request.query_params)
+        return Response(
+            {"empleado": contrato.empleado, "ctx": PrimaCalculoService.contexto(contrato)},
+            template_name="empleados/offcanvas_prima_servicios.html",
+        )
+
+    @action(detail=False, methods=["post"], url_path="prima-servicios/calcular")
+    def prima_calcular(self, request):
+        """POST .../prima-servicios/calcular/ Calcula SIN guardar (valor, pasos y plantilla usada)."""
+        contrato = self._contrato_para_prima(request.data)
+        return Response(
+            PrimaCalculoService.calcular(contrato, request.data, request.data.get("plantilla_uuid"))
+        )
+
+    @action(detail=False, methods=["post"], url_path="prima-servicios/generar")
+    def prima_generar(self, request):
+        """POST .../prima-servicios/generar/ Guarda la prima y, con `devengo_uuid`, la suma a esa nomina."""
+        contrato = self._contrato_para_prima(request.data)
+        liquidacion = PrimaCalculoService.generar(
+            contrato,
+            request.data,
+            devengo_uuid=request.data.get("devengo_uuid") or None,
+            plantilla_uuid=request.data.get("plantilla_uuid") or None,
+        )
+        liquidacion = LiquidacionPrestacion.objects.select_related(
+            "empleado", "contrato", "plantilla", "devengo"
+        ).get(pk=liquidacion.pk)
+        return Response(self.get_serializer(liquidacion).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="agregar-a-nomina")
+    def agregar_a_nomina(self, request, uuid=None):
+        """POST .../{uuid}/agregar-a-nomina/ {devengo_uuid}: suma la prima a esa nomina por liquidar."""
+        liquidacion = self.get_object()
+        devengo = Devengo.objects.filter(uuid=request.data.get("devengo_uuid")).first()
+        if devengo is None:
+            raise DRFValidationError({"devengo_uuid": "Escoja la nómina."})
+        PrimaNominaService.agregar(liquidacion, devengo)
+        liquidacion = LiquidacionPrestacion.objects.select_related(
+            "empleado", "contrato", "plantilla", "devengo"
+        ).get(pk=liquidacion.pk)
+        return Response(self.get_serializer(liquidacion).data)
+
+    @action(detail=True, methods=["post"], url_path="quitar-de-nomina")
+    def quitar_de_nomina(self, request, uuid=None):
+        """POST .../{uuid}/quitar-de-nomina/: saca la prima de su nomina (mientras siga por liquidar)."""
+        liquidacion = self.get_object()
+        PrimaNominaService.quitar(liquidacion)
+        liquidacion = LiquidacionPrestacion.objects.select_related(
+            "empleado", "contrato", "plantilla", "devengo"
+        ).get(pk=liquidacion.pk)
+        return Response(self.get_serializer(liquidacion).data)
 
     @action(
         detail=False,

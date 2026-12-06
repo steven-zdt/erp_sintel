@@ -1231,6 +1231,57 @@ def run(ctx):
         chk("liquidacion DELETE 200", r.status_code == 200, r.status_code)
         chk("liquidacion borrada: GET 404", api("get", url_liq, ctx.admin).status_code == 404)
 
+    # ---- Prima de servicios desde la nomina del empleado (boton «Calcular prima de servicios») ----
+    prima = LIQ + "prima-servicios/"
+    cuerpo_prima = {"empleado_uuid": e1["uuid"], "fecha_corte": f"{ANIO}-06-30"}
+    r = api("get", f"{prima}contexto/?empleado_uuid={e1['uuid']}", ctx.visor)
+    chk("prima contexto VISOR 403", r.status_code == 403, r.status_code)
+    r = api("get", f"{prima}contexto/?empleado_uuid={e1['uuid']}", ctx.admin)
+    chk(
+        "prima contexto 200 (plantilla, semestres)",
+        r.status_code == 200 and _json(r).get("parametros", {}).get("dias_anio") == 360,
+        r.text[:200],
+    )
+    r = api("get", f"{prima}render-offcanvas/?empleado_uuid={e1['uuid']}", ctx.admin)
+    chk(
+        "prima pantalla (offcanvas) 200",
+        r.status_code == 200 and "offcanvas-prima-servicios" in r.text,
+        r.status_code,
+    )
+    r = api("post", prima + "calcular/", ctx.admin, json=cuerpo_prima)
+    chk(
+        "prima calcular 200 con pasos",
+        r.status_code == 200 and _json(r).get("pasos") and _dec(_json(r)["valor_prima"]) > 0,
+        r.text[:200],
+    )
+    r2 = api(
+        "post",
+        prima + "calcular/",
+        ctx.admin,
+        json={**cuerpo_prima, "prima_extralegal_pct": "10"},
+    )
+    chk(
+        "prima extralegal manual suma sobre la legal",
+        r2.status_code == 200 and _dec(_json(r2)["valor_prima"]) > _dec(_json(r)["valor_prima"]),
+        r2.text[:200],
+    )
+    r = api("post", prima + "calcular/", ctx.admin, json={**cuerpo_prima, "prima_base": "abc"})
+    chk("prima con base no numerica 4xx", 400 <= r.status_code < 500, r.status_code)
+    r = api("post", prima + "generar/", ctx.visor, json=cuerpo_prima)
+    chk("prima generar VISOR 403", r.status_code == 403, r.status_code)
+    chk(
+        "calcular no persiste",
+        _m("empleados.LiquidacionPrestacion").filter(empleado__uuid=e1["uuid"]).count() == 0,
+    )
+    r = api("post", prima + "generar/", ctx.admin, json=cuerpo_prima)
+    if chk("prima generar 201 (sin nomina)", r.status_code == 201, r.text[:300]):
+        uuid_prima = _json(r)["uuid"]
+        chk("prima sin nomina: no va en ninguna", _json(r).get("devengo_uuid") is None)
+        r = api("post", f"{LIQ}{uuid_prima}/agregar-a-nomina/", ctx.admin, json={})
+        chk("agregar a nomina sin escoger nomina 4xx", 400 <= r.status_code < 500, r.status_code)
+        r = api("delete", f"{LIQ}{uuid_prima}/", ctx.admin)
+        chk("prima DELETE 200", r.status_code == 200, r.status_code)
+
     # =====================================================================
     # 8. Eliminacion de empleados y recursos (orden inverso)
     # =====================================================================

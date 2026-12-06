@@ -481,6 +481,12 @@ REGLAS_DEFECTO = [
     },
     {
         "tipo_transaccion": "NOMINA_PAGO",
+        "concepto": "NOMINA_PRIMA_SERVICIOS",
+        "cuenta_codigo": "510536",
+        "descripcion": "Prima de servicios pagada con la nomina",
+    },
+    {
+        "tipo_transaccion": "NOMINA_PAGO",
         "concepto": "NOMINA_OTROS_DEVENGOS",
         "cuenta_codigo": "510595",
         "descripcion": "Otros devengos del empleado",

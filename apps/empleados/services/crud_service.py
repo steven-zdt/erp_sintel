@@ -169,6 +169,8 @@ class DevengoCRUDService:
             raise ValueError("El desprendible ya esta anulado.")
 
         DevengoCRUDService.ajustar_prestamo(devengo, Decimal("0"))
+        # Una nomina anulada ya no paga la prima: sus liquidaciones quedan libres para otra nomina.
+        devengo.primas.update(devengo=None)
         devengo.anulado = True
         devengo.save(update_fields=["anulado"])
         logger.info(f"[DevengoCRUD] Anulado devengo ID={devengo.id}")

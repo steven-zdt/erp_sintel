@@ -61,6 +61,7 @@ class ExtractorNomina(AbstractExtractor):
                 "salario_base",
                 "auxilio_transporte",
                 "valor_horas_extras",
+                "prima_servicios",
                 "otros_devengos",
                 "salud_empleado",
                 "pension_empleado",
@@ -108,6 +109,14 @@ class ExtractorNomina(AbstractExtractor):
             lineas.append(
                 LineaTransaccion(
                     concepto="NOMINA_HORAS_EXTRAS", monto=nomina.valor_horas_extras, lado="DEBE"
+                )
+            )
+
+        # Prima de servicios que se paga con la nomina (misma cuenta que «Prima liquidada»).
+        if nomina.prima_servicios > 0:
+            lineas.append(
+                LineaTransaccion(
+                    concepto="NOMINA_PRIMA_SERVICIOS", monto=nomina.prima_servicios, lado="DEBE"
                 )
             )
 
@@ -184,6 +193,7 @@ class ExtractorNomina(AbstractExtractor):
                 "salario_base",
                 "auxilio_transporte",
                 "valor_horas_extras",
+                "prima_servicios",
                 "otros_devengos",
                 "salud_empleado",
                 "pension_empleado",

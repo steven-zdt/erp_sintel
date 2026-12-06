@@ -245,6 +245,10 @@ class NominaXMLBuilderService:
                 he, "cbc", "Pago", _fmt2(devengados.get("horas_extras", "0")), {"currencyID": "COP"}
             )
 
+        if Decimal(str(devengados.get("prima", "0"))) > 0:
+            primas = _sub(el, "sts", "Primas")
+            _sub(primas, "cbc", "Pago", _fmt2(devengados.get("prima", "0")), {"currencyID": "COP"})
+
         if Decimal(str(devengados.get("otros", "0"))) > 0:
             otros = _sub(el, "sts", "OtrosConceptos")
             _sub(otros, "cbc", "Pago", _fmt2(devengados.get("otros", "0")), {"currencyID": "COP"})

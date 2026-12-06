@@ -1,0 +1,160 @@
+{# offcanvas_prima_servicios.html - Calcular la prima de servicios de un empleado y sumarla a su nomina #}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-prima-servicios"
+     aria-labelledby="offcanvas-prima-servicios-label" style="width: 96%; max-width: 860px;"
+     data-empleado-uuid="{{ empleado.uuid }}" data-contrato-uuid="{{ ctx.contrato.uuid }}">
+  <div class="offcanvas-header border-bottom py-3 px-4">
+    <h5 class="offcanvas-title" id="offcanvas-prima-servicios-label">
+      <i class="bi bi-gift me-2"></i>Prima de servicios
+      <small class="text-muted d-block mt-1">{{ ctx.empleado }} · {{ ctx.contrato.cargo }} ({{ ctx.contrato.tipo }})</small>
+    </h5>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
+  </div>
+
+  <div class="offcanvas-body px-4">
+    <div id="prima-feedback" class="alert d-none" role="alert"></div>
+
+    {% if not ctx.causa_prima %}
+      <div class="alert alert-warning">
+        El contrato de este empleado no causa prima de servicios según su plantilla
+        (por ejemplo, un contrato de prestación de servicios). No hay nada que calcular.
+      </div>
+    {% else %}
+    <form id="prima-form" onsubmit="return false;" autocomplete="off">
+
+      {# 1. Que prima #}
+      <h6 class="text-primary border-bottom pb-2 mb-3"><i class="bi bi-calendar2-check me-2"></i>1. ¿Qué prima vas a calcular?</h6>
+      <div class="row g-3 mb-2">
+        <div class="col-md-7">
+          <label class="form-label" for="prima-semestre">Semestre</label>
+          <select class="form-select" id="prima-semestre">
+            {% for s in ctx.semestres %}
+              <option value="{{ s.fecha_corte }}" data-limite="{{ s.fecha_limite_pago }}" data-liquidado="{{ s.ya_liquidado|yesno:'1,0' }}">
+                {{ s.nombre }}{% if s.ya_liquidado %} — ya liquidada{% endif %}
+              </option>
+            {% endfor %}
+            <option value="">Otra fecha de corte…</option>
+          </select>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label" for="prima-fecha-corte">Fecha de corte</label>
+          <input type="date" class="form-control" id="prima-fecha-corte" name="fecha_corte"
+                 value="{{ ctx.semestres.0.fecha_corte }}" required>
+        </div>
+      </div>
+      <div class="form-text mb-4" id="prima-ayuda-fecha">
+        La ley manda pagarla a más tardar el 30 de junio y el 20 de diciembre (CST art. 306).
+        {% if ctx.ultima_prima_liquidada_hasta %}Ya se le liquidó prima hasta el {{ ctx.ultima_prima_liquidada_hasta }}: el cálculo empieza al día siguiente.{% endif %}
+      </div>
+
+      {# 2. Reglas de la plantilla #}
+      <h6 class="text-primary border-bottom pb-2 mb-3"><i class="bi bi-sliders me-2"></i>2. Reglas que se aplican</h6>
+      <div class="alert alert-light border small mb-3" id="prima-reglas">
+        <div class="fw-semibold mb-1">Plantilla: {{ ctx.plantilla.nombre }}{% if ctx.plantilla.version %} (v{{ ctx.plantilla.version }}){% endif %}</div>
+        <ul class="mb-1 ps-3">
+          <li>Prima legal = base ÷ {{ ctx.parametros.dias_anio }} × días del semestre trabajados (equivale a 15 días de salario por semestre).</li>
+          <li>El auxilio de transporte {% if ctx.parametros.incluir_auxilio %}<b>sí</b>{% else %}<b>no</b>{% endif %} entra en la base; el promedio de salario variable {% if ctx.parametros.incluir_variable %}<b>sí</b>{% else %}<b>no</b>{% endif %}.</li>
+          <li>Los días de licencia no remunerada {% if ctx.parametros.descontar_no_remunerados %}<b>se descuentan</b>{% else %}<b>no se descuentan</b>{% endif %}.</li>
+          {% if ctx.parametros.extralegal_dias or ctx.parametros.extralegal_pct or ctx.parametros.extralegal_valor %}
+            <li>Prima extralegal de la plantilla:
+              {% if ctx.parametros.extralegal_dias %}{{ ctx.parametros.extralegal_dias }} días de salario{% endif %}
+              {% if ctx.parametros.extralegal_pct %} · {{ ctx.parametros.extralegal_pct }} % sobre la legal{% endif %}
+              {% if ctx.parametros.extralegal_valor %} · valor fijo {{ ctx.parametros.extralegal_valor }}{% endif %}.</li>
+          {% endif %}
+        </ul>
+        <div class="text-muted">Para cambiar estas reglas para todos, edite la plantilla en Empleados → Plantillas de liquidación.</div>
+      </div>
+
+      {# 3. Ajustes manuales #}
+      <div class="mb-4">
+        <a class="btn btn-sm btn-outline-secondary" data-bs-toggle="collapse" href="#prima-manual" role="button" aria-expanded="false" aria-controls="prima-manual">
+          <i class="bi bi-pencil-square me-1"></i>Ajustar manualmente (prima extralegal o un caso especial)
+        </a>
+        <div class="collapse mt-3" id="prima-manual">
+          <div class="card card-body bg-light">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label" for="prima-dias-no-remunerados">Días sin remunerar</label>
+                <input type="number" min="0" step="1" class="form-control" id="prima-dias-no-remunerados" name="dias_no_remunerados" placeholder="0">
+                <div class="form-text">Licencias no remuneradas o suspensiones: no cuentan para la prima.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="prima-promedio-variable">Promedio de salario variable</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="prima-promedio-variable" name="promedio_salario_variable" placeholder="0">
+                <div class="form-text">Comisiones, horas extras u otros pagos variables del semestre (promedio mensual).</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="prima-base">Base salarial (si quiere cambiarla)</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="prima-base" name="prima_base" placeholder="Automática">
+                <div class="form-text">Vacío = sueldo + auxilio de transporte del contrato.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="prima-dias">Días a pagar (si quiere cambiarlos)</label>
+                <input type="number" min="0" step="1" class="form-control" id="prima-dias" name="prima_dias" placeholder="Automático">
+                <div class="form-text">Vacío = los días del semestre trabajados.</div>
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="prima-dias-anio">Días del año de la fórmula</label>
+                <input type="number" min="1" step="1" class="form-control" id="prima-dias-anio" name="prima_dias_anio" placeholder="{{ ctx.parametros.dias_anio }}">
+                <div class="form-text">Vacío = {{ ctx.parametros.dias_anio }} (norma).</div>
+              </div>
+            </div>
+            <hr>
+            <div class="fw-semibold mb-2">Prima extralegal (lo que la empresa da además de la ley)</div>
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label" for="prima-ex-dias">Días de salario adicionales</label>
+                <input type="number" min="0" step="0.5" class="form-control" id="prima-ex-dias" name="prima_extralegal_dias" placeholder="{{ ctx.parametros.extralegal_dias }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="prima-ex-pct">% adicional sobre la prima legal</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="prima-ex-pct" name="prima_extralegal_pct" placeholder="{{ ctx.parametros.extralegal_pct }}">
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="prima-ex-valor">Valor fijo adicional</label>
+                <input type="number" min="0" step="0.01" class="form-control" id="prima-ex-valor" name="prima_extralegal_valor" placeholder="{{ ctx.parametros.extralegal_valor }}">
+              </div>
+            </div>
+            <div class="form-text mt-2">Lo que deje vacío usa lo que dice la plantilla. Escriba 0 para anularlo en este cálculo.</div>
+            <div class="mt-3">
+              <label class="form-label" for="prima-observaciones">Observaciones</label>
+              <input type="text" class="form-control" id="prima-observaciones" name="observaciones" maxlength="300" placeholder="Ej. Prima extralegal aprobada por gerencia">
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {# 4. Resultado #}
+      <h6 class="text-primary border-bottom pb-2 mb-3"><i class="bi bi-calculator me-2"></i>3. Resultado</h6>
+      <div id="prima-resultado" class="mb-4" aria-live="polite">
+        <div class="text-muted small">Calculando…</div>
+      </div>
+
+      {# 5. Nomina #}
+      <h6 class="text-primary border-bottom pb-2 mb-3"><i class="bi bi-cash-stack me-2"></i>4. ¿En qué nómina se suma?</h6>
+      {% if ctx.nominas %}
+        <select class="form-select mb-1" id="prima-nomina">
+          {% for n in ctx.nominas %}<option value="{{ n.uuid }}">{{ n.nombre }}</option>{% endfor %}
+          <option value="">No sumarla todavía (solo guardar el cálculo)</option>
+        </select>
+        <div class="form-text mb-3">La prima se suma al sueldo de esa nómina y queda «por liquidar»: se aprueba, se contabiliza y se paga junto con ella.</div>
+      {% else %}
+        <div class="alert alert-info small mb-3">
+          Este empleado no tiene una nómina por liquidar donde sumarla. Puede guardar el cálculo y sumarla después
+          desde Liquidaciones, o crear primero la nómina del periodo.
+        </div>
+        <input type="hidden" id="prima-nomina" value="">
+      {% endif %}
+    </form>
+    {% endif %}
+  </div>
+
+  {% if ctx.causa_prima %}
+  <div class="offcanvas-footer border-top bg-light p-3">
+    <div class="d-flex gap-2 justify-content-end flex-wrap">
+      <button type="button" class="btn btn-secondary" data-bs-dismiss="offcanvas"><i class="bi bi-x-lg me-1"></i>Cancelar</button>
+      <button type="button" class="btn btn-outline-primary" id="prima-btn-calcular"><i class="bi bi-arrow-repeat me-1"></i>Recalcular</button>
+      <button type="button" class="btn btn-primary" id="prima-btn-guardar"><i class="bi bi-check2-circle me-1"></i>Guardar prima</button>
+    </div>
+  </div>
+  {% endif %}
+</div>

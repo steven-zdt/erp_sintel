@@ -486,6 +486,7 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
     salud_empleado = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     pension_empleado = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
     neto_pagar = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    prima_servicios = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
 
     # Campos de presentación (read-only, cross-model via select_related)
     empleado_uuid = serializers.UUIDField(source="empleado.uuid", read_only=True)
@@ -619,6 +620,7 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
             "salario_base",
             "auxilio_transporte",
             "otros_devengos",
+            "prima_servicios",
             # Horas extras y recargos
             "horas_extras_diurnas",
             "horas_extras_nocturnas",
@@ -653,6 +655,7 @@ class DevengoSerializer(NormalizationMixin, serializers.ModelSerializer):
             "salud_empleado",
             "pension_empleado",
             "neto_pagar",
+            "prima_servicios",
             "valor_horas_extras",
             "anulado",
             "empleado_uuid",
@@ -1108,6 +1111,14 @@ class LiquidacionPrestacionSerializer(BaseMixin, serializers.ModelSerializer):
     empleado_nombre = serializers.CharField(source="empleado.nombre_completo", read_only=True)
     contrato_cargo = serializers.CharField(source="contrato.cargo", read_only=True)
     plantilla_uuid = serializers.UUIDField(source="plantilla.uuid", read_only=True, allow_null=True)
+    # Nomina que paga esta prima (solo PRIMA_SERVICIOS): se paga con ella, no por separado.
+    devengo_uuid = serializers.UUIDField(source="devengo.uuid", read_only=True, allow_null=True)
+    en_nomina = serializers.SerializerMethodField()
+
+    def get_en_nomina(self, obj) -> str:
+        from apps.empleados.services.prima_nomina_service import PrimaNominaService
+
+        return PrimaNominaService.resumen(obj)
 
     class Meta:
         model = LiquidacionPrestacion
@@ -1133,6 +1144,8 @@ class LiquidacionPrestacionSerializer(BaseMixin, serializers.ModelSerializer):
             # Regla normativa con la que se calculo (copia inmutable) y la plantilla de origen
             "plantilla_uuid",
             "plantilla_snapshot",
+            "devengo_uuid",
+            "en_nomina",
             # Hoja oficial de liquidacion (la calcula el servicio al crear)
             "causa_liquidacion",
             "cargo",

@@ -648,6 +648,8 @@ class DevengoBusinessService:
             return getattr(instance, campo) if instance else defecto
 
         otros_devengos = _valor("otros_devengos")
+        # La prima la pone su liquidacion (boton «Calcular prima de servicios»), no se digita.
+        prima_servicios = instance.prima_servicios if instance else Decimal("0")
         prestamos = _valor("prestamos")
         periodo_mes = data.get("periodo_mes")
         fecha_inicio = data.get("fecha_inicio", instance.fecha_inicio if instance else None)
@@ -676,6 +678,7 @@ class DevengoBusinessService:
             contrato=contrato,
             dias_laborados=dias_laborados,
             otros_devengos=otros_devengos,
+            prima_servicios=prima_servicios,
             prestamos=prestamos,
             descuentos_operativos=_valor("descuentos_operativos"),
             horas_extras_diurnas=_valor("horas_extras_diurnas", 0),
@@ -916,6 +919,7 @@ class DevengoBusinessService:
             + devengo.auxilio_transporte
             + devengo.valor_horas_extras
             + devengo.otros_devengos
+            + devengo.prima_servicios
         )
         total_deducciones = (
             devengo.salud_empleado
@@ -965,6 +969,7 @@ class DevengoBusinessService:
                 "auxilio_transporte": devengo.auxilio_transporte,
                 "horas_extras": devengo.valor_horas_extras,
                 "otros": devengo.otros_devengos,
+                "prima": devengo.prima_servicios,
                 "total": total_devengado,
             },
             "deducciones": {
@@ -1757,6 +1762,7 @@ class NominaCalculationService:
         recargo_nocturno_horas=0,
         recargo_festivo_horas=0,
         reglas: ParametrosNormativos | None = None,
+        prima_servicios=0,
     ) -> dict:
         """
         Calcula liquidacion de nomina segun normativa colombiana.
@@ -1913,7 +1919,9 @@ class NominaCalculationService:
             valor_horas_extras = Decimal("0")
 
         # 6. NETO A PAGAR
-        devengos = salario_base + auxilio_transporte + valor_horas_extras + otros
+        # La prima de servicios no es salario: no entra al IBC ni a los aportes, solo al neto.
+        prima = _to_decimal(prima_servicios)
+        devengos = salario_base + auxilio_transporte + valor_horas_extras + otros + prima
         deducciones = salud_empleado + pension_empleado + p_prestamos + p_descuentos
         neto_pagar = devengos - deducciones
 
@@ -1948,6 +1956,7 @@ class NominaCalculationService:
             + auxilio_q
             + extras_q
             + q(otros)
+            + q(prima)
             - salud_q
             - pension_q
             - q(p_prestamos)

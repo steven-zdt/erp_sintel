@@ -46,6 +46,10 @@ class LiquidacionService:
         liquidacion = LiquidacionPrestacion.objects.select_for_update().get(pk=liquidacion.pk)
         if liquidacion.estado != "PROYECTADO":
             raise ValidationError({"estado": "La liquidacion ya esta pagada."})
+        if liquidacion.devengo_id:
+            raise ValidationError(
+                {"estado": "Esta prima va en una nómina: se paga con la nómina, no por separado."}
+            )
         if liquidacion.tipo_liquidacion == "LIQUIDACION_DEFINITIVA":
             contrato = Contrato.objects.select_for_update().get(pk=liquidacion.contrato_id)
             saldo, descontado = contrato.prestamos_empresa, liquidacion.otras_deducciones
@@ -133,6 +137,22 @@ class LiquidacionService:
         }
         if formal:
             desglose["pasos"] = formal.get("pasos", [])
+            if tipo_liquidacion == "PRIMA_SERVICIOS":
+                # Legal vs extralegal y los cambios manuales: quedan guardados con la liquidacion.
+                desglose["prima_detalle"] = {
+                    "base": formal["base_prima"],
+                    "prima_legal": formal["valor_prima_legal"],
+                    "prima_extralegal": formal["valor_prima_extralegal"],
+                    "dias_no_remunerados": formal["dias_prima_no_remunerados"],
+                    "ajustes_manuales": (opciones.get("ajustes_prima") or {}),
+                }
+                desglose["prima_detalle"] = {
+                    k: (str(v) if isinstance(v, Decimal) else v)
+                    for k, v in desglose["prima_detalle"].items()
+                }
+                desglose["prima_detalle"]["ajustes_manuales"] = {
+                    k: str(v) for k, v in desglose["prima_detalle"]["ajustes_manuales"].items()
+                }
             campos.update(
                 LiquidacionFormalService.campos_modelo(
                     formal,
@@ -146,6 +166,12 @@ class LiquidacionService:
     @classmethod
     def crear(cls, contrato: Contrato, tipo_liquidacion: str, fecha_corte, **kwargs):
         campos = cls.preparar(contrato, tipo_liquidacion, fecha_corte, **kwargs)
+        return cls.crear_desde_campos(contrato, campos)
+
+    @staticmethod
+    def crear_desde_campos(contrato: Contrato, campos: dict):
+        """Guarda los campos que devolvio `preparar` (asi lo mostrado en pantalla es lo que se guarda)."""
+        campos = dict(campos)
         plantilla_uuid = campos.pop("plantilla_uuid", None)
         plantilla = (
             PlantillaLiquidacion.objects.filter(uuid=plantilla_uuid).first()
