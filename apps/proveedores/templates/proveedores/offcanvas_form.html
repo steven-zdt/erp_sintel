@@ -314,6 +314,23 @@
                 {% endfor %}
               </select>
             </div>
+            <div class="col-12" id="proveedor-tipos-suministro" role="group" aria-labelledby="proveedor-tipos-suministro-etiqueta">
+              <label class="form-label d-block" id="proveedor-tipos-suministro-etiqueta">
+                ¿Qué le compramos? <span class="text-danger">*</span>
+              </label>
+              {% for codigo, etiqueta in tipos_suministro_choices %}
+                <div class="form-check form-check-inline">
+                  <input class="form-check-input" type="checkbox" id="proveedor-tipo-suministro-{{ codigo }}"
+                         data-tipo-suministro="{{ codigo }}"
+                         {% if proveedor and codigo in proveedor.tipos_suministro %}checked{% endif %}>
+                  <label class="form-check-label" for="proveedor-tipo-suministro-{{ codigo }}">{{ etiqueta }}</label>
+                </div>
+              {% endfor %}
+              <div class="form-text">
+                Lo que suministra a SINTEL; alinea al proveedor con las cotizaciones y las requisiciones.
+                Puede marcar varios.
+              </div>
+            </div>
             <div class="col-3">
               <label for="proveedor-actividad_economica_ciiu" class="form-label">CIIU principal</label>
               <input type="text" class="form-control" id="proveedor-actividad_economica_ciiu"

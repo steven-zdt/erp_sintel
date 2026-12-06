@@ -36,6 +36,7 @@ LIST_FIELDS = (
     "direccion",
     "ciudad",
     "departamento",
+    "tipos_suministro",
     "activo",
     "created_at",
 )
@@ -104,6 +105,7 @@ DETAIL_FIELDS = (
     "tipo_cuenta",
     "numero_cuenta",
     "cuenta_gasto_predeterminada",
+    "tipos_suministro",
     "activo",
     "observaciones",
     "plantilla_snapshot",
@@ -178,13 +180,15 @@ class ProveedorSelector:
         )
 
     @staticmethod
-    def get_list(search: str = None, filtro: str = None):
+    def get_list(search: str = None, filtro: str = None, suministra: str = None):
         """
         Retorna listado optimizado con representante principal precargado.
 
         `filtro` (RELEASE-CLOSE/PROVEEDORES-02, Fase 7/18 -- coherencia visual
         con clientes/tables.py::ClienteTable): "" (todos), JURIDICA, NATURAL,
-        RETENEDOR, ACTIVO, INACTIVO.
+        RETENEDOR, ACTIVO, INACTIVO, SIN_CLASIFICAR (sin tipo de suministro).
+        `suministra`: codigo de `apps.core.tipos_suministro` (MATERIALES, EQUIPOS, MANO_OBRA, OTROS); deja
+        solo los proveedores que declaran ese tipo.
         """
         # Prefetch solo el representante principal (es_principal=True)
         representante_principal = Prefetch(
@@ -217,6 +221,11 @@ class ProveedorSelector:
             qs = qs.filter(activo=True)
         elif filtro == "INACTIVO":
             qs = qs.filter(activo=False)
+        elif filtro == "SIN_CLASIFICAR":
+            qs = qs.filter(tipos_suministro=[])
+
+        if suministra:
+            qs = qs.filter(tipos_suministro__contains=[str(suministra).upper()])
 
         return qs
 

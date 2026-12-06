@@ -278,6 +278,11 @@
       payload[key] = value;
     });
 
+    // Tipos de suministro: casillas sin `name` (cada una seria un booleano); se envian como lista de codigos.
+    payload.tipos_suministro = Array.from(
+      form.querySelectorAll('[data-tipo-suministro]:checked')
+    ).map((c) => c.getAttribute('data-tipo-suministro'));
+
     delete payload.id;
     return payload;
   }
@@ -371,7 +376,7 @@
             nombre_comercial: 'nombre comercial', email_contacto: 'correo', telefono_contacto: 'teléfono',
             direccion: 'dirección', ciudad: 'ciudad', departamento: 'departamento',
             actividad_economica_ciiu: 'actividad CIIU', cuenta_bancaria: 'cuenta bancaria',
-            representante: 'representante legal',
+            tipos_suministro: 'tipo de suministro', representante: 'representante legal',
           };
           const avisos = [];
           const exige = Object.keys(ETIQ).filter((k) => p.requisitos[k]).map((k) => ETIQ[k]);

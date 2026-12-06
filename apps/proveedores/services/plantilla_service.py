@@ -82,6 +82,7 @@ _ETIQUETAS_REQUISITO = {
     "ciudad": "ciudad",
     "departamento": "departamento",
     "actividad_economica_ciiu": "actividad económica (CIIU)",
+    "tipos_suministro": "tipo de suministro (materiales, equipos, mano de obra u otros)",
 }
 _REGIMEN_CLAVE = {"SIMPLE": "simple", "ORDINARIO": "ordinario", "NO_RESP": "no_resp"}
 _TIPO_PERSONA = {"NATURAL": "persona natural", "JURIDICA": "persona jurídica"}
@@ -128,6 +129,10 @@ class GobernanzaProveedor:
         persona = _TIPO_PERSONA.get(datos.get("tipo_persona"), "proveedor")
         errores = {}
         for clave, etiqueta in _ETIQUETAS_REQUISITO.items():
+            # El tipo de suministro se exige al CREAR o cuando se envia: los proveedores historicos sin
+            # clasificar siguen editandose (telefono, banco...) sin chocar con una regla que nunca cumplieron.
+            if clave == "tipos_suministro" and not aplica(clave):
+                continue
             if reglas.flag("requisitos", clave) and _vacio(datos.get(clave)):
                 errores[clave] = f"Un {persona} exige: {etiqueta}."
         if reglas.flag("requisitos", "cuenta_bancaria") and (

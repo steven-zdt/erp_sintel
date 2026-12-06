@@ -104,6 +104,14 @@
             <button type="button" id="proveedores-filtro-quitar" title="Quitar filtro" aria-label="Quitar filtro"><i class="bi bi-x-lg"></i></button>
           </span>
         </div>
+        <div class="d-flex align-items-center gap-2">
+          <label for="proveedores-filtro-suministro" class="small text-muted mb-0">Suministra</label>
+          <select id="proveedores-filtro-suministro" class="form-select form-select-sm" style="width:auto;">
+            <option value="">Todos</option>
+            {% for codigo, etiqueta in tipos_suministro_choices %}<option value="{{ codigo }}">{{ etiqueta }}</option>{% endfor %}
+            <option value="SIN_CLASIFICAR">Sin clasificar</option>
+          </select>
+        </div>
         <div class="btn-group btn-group-sm" role="group" aria-label="Tipo de persona">
           <button type="button" class="btn btn-outline-secondary active" data-tipo-prov="">Todos</button>
           <button type="button" class="btn btn-outline-secondary" data-tipo-prov="JURIDICA"><i class="bi bi-building me-1"></i>Empresas</button>

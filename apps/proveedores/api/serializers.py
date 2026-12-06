@@ -235,6 +235,15 @@ class ProveedorDetailSerializer(
 
         return attrs
 
+    def validate_tipos_suministro(self, value):
+        """Lista de codigos del catalogo unico (`apps.core.tipos_suministro`), sin repetidos."""
+        from apps.core.tipos_suministro import normalizar_tipos_suministro
+
+        try:
+            return normalizar_tipos_suministro(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+
     def validate_cuenta_gasto_predeterminada(self, value):
         """Delega en la regla del Service Layer (existe, activa y auxiliar), para no duplicarla aqui."""
         from ..services.business_service import validar_cuenta_gasto_predeterminada

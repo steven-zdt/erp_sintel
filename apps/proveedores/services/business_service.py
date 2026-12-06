@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 # Campos del proveedor que el usuario puede corregir al crear/actualizar desde el RUT (revision en el formulario).
 AJUSTES_DESDE_RUT = (
     "tipo_persona",
+    "tipos_suministro",
     "razon_social",
     "nombre_comercial",
     "regimen_tributario",

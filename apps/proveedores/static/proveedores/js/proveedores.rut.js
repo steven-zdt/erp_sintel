@@ -24,7 +24,7 @@
   const BOOLEANOS = ['responsable_iva', 'gran_contribuyente', 'autoretenedor', 'es_retenedor'];
   // Campos del proveedor que viajan como "ajustes" al guardar (NIT y DV salen del RUT, no del formulario).
   const AJUSTES = [
-    'tipo_persona', 'razon_social', 'nombre_comercial', 'regimen_tributario', 'actividad_economica_ciiu',
+    'tipo_persona', 'tipos_suministro', 'razon_social', 'nombre_comercial', 'regimen_tributario', 'actividad_economica_ciiu',
     'responsable_iva', 'gran_contribuyente', 'autoretenedor', 'es_retenedor', 'aplica_retefuente',
     'retefuente_porcentaje', 'aplica_reteica', 'reteica_porcentaje', 'aplica_reteiva', 'reteiva_porcentaje',
     'ciiu_secundario', 'otras_actividades_ciiu', 'email_contacto', 'telefono_contacto', 'telefono_alterno', 'direccion',

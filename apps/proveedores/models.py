@@ -190,6 +190,15 @@ class Proveedor(BaseModel):
     codigo_postal = models.CharField(max_length=10, blank=True)
     telefono_alterno = models.CharField(max_length=50, blank=True, help_text="Segundo telefono")
 
+    # --- Que le compramos (alinea al proveedor con cotizaciones, planeacion y requisiciones) ---
+    # Lista de codigos de `apps.core.tipos_suministro` (MATERIALES, EQUIPOS, MANO_OBRA, OTROS). Vacia =
+    # sin clasificar: nunca se infiere (regla «sin certeza no se asume»).
+    tipos_suministro = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Tipos de suministro del proveedor (materiales, equipos, mano de obra, otros).",
+    )
+
     # --- Informacion Comercial ---
     plazo_pago_dias = models.PositiveIntegerField(
         default=30,

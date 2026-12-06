@@ -21,7 +21,10 @@ def erp(request):
       (`{% if "clientes" in modulos %}`).
     - empresa_actual: Empresa singleton (o None) para el header.
     """
-    contexto = {"modulos": _modulos_instalados()}
+    from apps.core.tipos_suministro import TIPOS_SUMINISTRO
+
+    # Catalogo unico de tipos de suministro (filtros y formularios de Proveedores, Compras y Proyectos).
+    contexto = {"modulos": _modulos_instalados(), "tipos_suministro_choices": TIPOS_SUMINISTRO}
     user = getattr(request, "user", None)
     if user is not None and user.is_authenticated:
         from apps.core import ejercicios

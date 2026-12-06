@@ -51,6 +51,8 @@
     return AVATAR_COLORES[h % AVATAR_COLORES.length];
   }
 
+  var ETIQUETA_SUMINISTRO = { MATERIALES: 'Materiales', EQUIPOS: 'Equipos', MANO_OBRA: 'Mano de obra', OTROS: 'Otros / viáticos' };
+
   function renderProveedorNombre(value, type, row) {
     var nombre = value || '—';
     // El documento va bajo el nombre (la columna "Documento" queda oculta para dar aire a la tabla).
@@ -58,9 +60,14 @@
     var comercial = (row && row.nombre_comercial && row.nombre_comercial !== value
       ? '<div class="erp-party__meta text-truncate">' + escapeHtmlProv(row.nombre_comercial) + '</div>' : '') +
       (doc ? '<div class="erp-party__meta erp-num">' + escapeHtmlProv(row.tipo_documento_display || 'Doc.') + ' ' + escapeHtmlProv(doc) + '</div>' : '');
+    // Que le compramos: etiquetas del catalogo unico; sin dato = «Sin clasificar» (no se infiere).
+    var tipos = row && Array.isArray(row.tipos_suministro) ? row.tipos_suministro : [];
+    var chips = '<div class="erp-party__meta">' + (tipos.length
+      ? tipos.map(function (t) { return '<span class="badge text-bg-light border me-1">' + escapeHtmlProv(ETIQUETA_SUMINISTRO[t] || t) + '</span>'; }).join('')
+      : '<span class="badge text-bg-warning-subtle border border-warning-subtle">Sin clasificar</span>') + '</div>';
     return '<div class="erp-party">' +
       '<span class="erp-avatar" style="--avatar-bg:' + colorAvatarProv(nombre) + '" aria-hidden="true">' + escapeHtmlProv(inicialesProv(nombre)) + '</span>' +
-      '<div class="min-w-0"><div class="erp-party__name text-truncate">' + escapeHtmlProv(nombre) + '</div>' + comercial + '</div></div>';
+      '<div class="min-w-0"><div class="erp-party__name text-truncate">' + escapeHtmlProv(nombre) + '</div>' + comercial + chips + '</div></div>';
   }
 
   function renderProveedorTipo(value) {
@@ -183,6 +190,11 @@
     w.Sintel.Core.DataTablesFactory.create(TABLA_PROV_SELECTOR, TABLA_PROV_URL, PROVEEDORES_COLUMNS, {
       pageLength: 20,
       order: [[0, 'asc']],
+      // Filtro por lo que suministra (select del directorio); el servidor lo aplica en dt().
+      extraParams: function () {
+        var sel = d.getElementById('proveedores-filtro-suministro');
+        return sel && sel.value ? { suministra: sel.value } : {};
+      },
       // data-uuid en <tr> replica el rowClick de Tabulator (ver delegacion
       // de "click en fila" mas abajo).
       createdRow: function (tr, rowData) {
@@ -196,6 +208,11 @@
         'Prueba otra búsqueda o quita el filtro activo.</div>',
     });
     bindFiltrosTipoProveedor();
+    var selSuministro = d.getElementById('proveedores-filtro-suministro');
+    if (selSuministro && !selSuministro.dataset.bound) {
+      selSuministro.dataset.bound = 'true';
+      selSuministro.addEventListener('change', function () { w.refreshProveedoresTable(); });
+    }
     _proveedoresTablaInicializada = true;
   }
 

@@ -106,7 +106,12 @@
         type: 'POST',
         contentType: 'application/json',
         headers: { 'X-CSRFToken': csrfToken() },
-        data: function (d) { estado.solicitada = true; return JSON.stringify(d); },
+        data: function (d) {
+          estado.solicitada = true;
+          // Parametros propios del modulo (p. ej. un filtro externo a las columnas).
+          if (typeof options.extraParams === 'function') Object.assign(d, options.extraParams() || {});
+          return JSON.stringify(d);
+        },
         dataSrc: 'data',
         error: function (xhr) {
           console.error('[DataTablesFactory] Error cargando ' + apiUrl, xhr && xhr.status);

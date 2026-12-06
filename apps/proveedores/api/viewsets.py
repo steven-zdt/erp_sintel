@@ -23,6 +23,7 @@ from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer,
 # debe tener referencias contables. Contabilidad es la unica propietaria.
 from apps.core.ejercicios import pagos_no_gestionados_activo
 from apps.core.rut_archivos import vincular as vincular_rut
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 from apps.perfil.services.crud_service import PerfilCRUDService
 from apps.proveedores.api.import_mixin import ProveedorImportMixin
 from apps.proveedores.api.serializers import (
@@ -95,7 +96,11 @@ class ProveedorViewSet(
         """Endpoint para Tabulator (Selector Modular + CuentasPagar inline)."""
         search = request.query_params.get("search", "").strip()
 
-        queryset = self.proveedor_selector.get_list(search if search else None)
+        filtro = request.query_params.get("filtro", "").strip().upper() or None
+        suministra = request.query_params.get("suministra", "").strip().upper() or None
+        queryset = self.proveedor_selector.get_list(
+            search if search else None, filtro, suministra
+        )
 
         page = self.paginate_queryset(queryset)
         rows = page if page is not None else list(queryset)
@@ -124,7 +129,12 @@ class ProveedorViewSet(
         cuentas_pagar_resumen se recalcula por pagina via serializer_context
         (misma estrategia sin N+1 que ya usa list()).
         """
-        base_qs = self.proveedor_selector.get_list(None, None)
+        suministra = str(request.data.get("suministra") or "").strip().upper()
+        base_qs = self.proveedor_selector.get_list(
+            None,
+            "SIN_CLASIFICAR" if suministra == "SIN_CLASIFICAR" else None,
+            None if suministra in ("", "SIN_CLASIFICAR") else suministra,
+        )
 
         def _context(req, qs_paginated):
             uuids = [p.uuid for p in qs_paginated if p.uuid]
@@ -406,6 +416,7 @@ class ProveedorViewSet(
             "tipo_persona_choices": Proveedor.TIPO_PERSONA,
             "tipo_documento_choices": Proveedor.TIPO_DOCUMENTO,
             "regimen_choices": Proveedor.REGIMEN,
+            "tipos_suministro_choices": TIPOS_SUMINISTRO,
             "tipo_cuenta_choices": [("AHORROS", "Ahorros"), ("CORRIENTE", "Corriente")],
             "modo_detalle": template_suffix == "detalle",
         }
