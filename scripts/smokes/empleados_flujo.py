@@ -669,6 +669,58 @@ def run(ctx):
         f"{r.status_code} {r.text[:150]}",
     )
 
+    # ---- Liquidacion (prima) asociada a la nomina: neto, pago y estado sincronizados ----
+    PRIMA_URL = LIQ + "prima-servicios/"
+    r = api(
+        "post",
+        PRIMA_URL + "generar/",
+        ctx.admin,
+        json={"empleado_uuid": e1["uuid"], "fecha_corte": f"{ANIO}-06-30"},
+    )
+    prima_ok = chk("prima generada para asociar a la nomina", r.status_code == 201, r.text[:200])
+    if prima_ok:
+        prima = r.json()
+        r = api(
+            "get",
+            f"{LIQ}disponibles/?contrato_id={d1['contrato']}&devengo_uuid={d1['uuid']}",
+            ctx.admin,
+        )
+        chk(
+            "disponibles ofrece la prima libre",
+            r.status_code == 200 and [f["uuid"] for f in r.json()] == [prima["uuid"]],
+            r.text[:200],
+        )
+        r = api("patch", url_d1, ctx.visor, json={"liquidaciones_uuid": [prima["uuid"]]})
+        chk("VISOR no asocia liquidaciones 403", r.status_code == 403, r.status_code)
+        neto_antes = _dec(_json(api("get", url_d1, ctx.admin)).get("neto_pagar", 0))
+        r = api("patch", url_d1, ctx.admin, json={"liquidaciones_uuid": [prima["uuid"]]})
+        chk("nomina PATCH asocia la prima 200", r.status_code == 200, r.text[:300])
+        d1p = _json(api("get", url_d1, ctx.admin))
+        chk(
+            "el neto de la nomina suma la prima",
+            _dec(d1p.get("neto_pagar", 0))
+            >= neto_antes + _dec(prima["valor_total"]) - Decimal("100"),
+            f"{neto_antes} -> {d1p.get('neto_pagar')}",
+        )
+        chk(
+            "la nomina lista la liquidacion y prima_servicios",
+            [x["uuid"] for x in d1p.get("liquidaciones", [])] == [prima["uuid"]]
+            and _dec(d1p.get("prima_servicios", 0)) == _dec(prima["valor_total"]),
+            d1p.get("liquidaciones"),
+        )
+        r = api("post", f"{LIQ}{prima['uuid']}/marcar-pagado/", ctx.admin)
+        chk(
+            "la prima enlazada no se paga por separado",
+            r.status_code in (400, 422),
+            f"{r.status_code} {r.text[:150]}",
+        )
+        r = api("get", f"{LIQ}{prima['uuid']}/render-offcanvas/detalle/", ctx.admin)
+        chk(
+            "detalle de la liquidacion muestra la nomina",
+            r.status_code == 200 and "Se paga con la nómina" in r.text,
+            r.status_code,
+        )
+
     # ---- Aprobacion y pago individual (solo via Centro de Aprobaciones) ----
     r = api("post", url_d1 + "aprobar/", ctx.admin)
     chk("nomina aprobar directo 403", r.status_code == 403, r.status_code)
@@ -710,6 +762,20 @@ def run(ctx):
             d1d.get("estado_pago"),
         )
         r = api("post", url_d1 + "marcar-pagado/", ctx.admin, json={})
+        if prima_ok:
+            lp = _json(api("get", f"{LIQ}{prima['uuid']}/", ctx.admin))
+            chk(
+                "pagar la nomina paga su prima",
+                lp.get("estado") == "PAGADO",
+                lp.get("estado"),
+            )
+            # Se borra para que los pasos siguientes liquiden el mismo semestre desde cero.
+            r_del = api("delete", f"{LIQ}{prima['uuid']}/", ctx.admin)
+            chk(
+                "borrar la prima pagada con la nomina 200/204",
+                r_del.status_code in (200, 204),
+                r_del.text[:200],
+            )
         chk(
             "pagar dos veces rechazado",
             r.status_code in (400, 422),
