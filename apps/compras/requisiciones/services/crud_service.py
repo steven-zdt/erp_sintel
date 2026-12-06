@@ -133,6 +133,7 @@ class RequisicionCompraCRUDService:
                 descripcion=item_data.get("descripcion"),
                 item_inventario_uuid=item_data.get("item_inventario_uuid"),
                 tipo_item=item_data.get("tipo_item"),
+                categoria_recurso=item_data.get("categoria_recurso") or "",
                 cantidad_solicitada=calc["cantidad"],
                 unidad_medida=item_data.get("unidad_medida", "UND"),
                 valor_unitario_estimado=calc["valor_unitario"],
@@ -211,6 +212,7 @@ class RequisicionCompraCRUDService:
                     existente.descripcion = item_data.get("descripcion")
                     existente.item_inventario_uuid = item_data.get("item_inventario_uuid")
                     existente.tipo_item = item_data.get("tipo_item")
+                    existente.categoria_recurso = item_data.get("categoria_recurso") or ""
                     existente.cantidad_solicitada = calc["cantidad"]
                     existente.unidad_medida = item_data.get("unidad_medida", "UND")
                     existente.valor_unitario_estimado = calc["valor_unitario"]
@@ -227,6 +229,7 @@ class RequisicionCompraCRUDService:
                         descripcion=item_data.get("descripcion"),
                         item_inventario_uuid=item_data.get("item_inventario_uuid"),
                         tipo_item=item_data.get("tipo_item"),
+                        categoria_recurso=item_data.get("categoria_recurso") or "",
                         cantidad_solicitada=calc["cantidad"],
                         unidad_medida=item_data.get("unidad_medida", "UND"),
                         valor_unitario_estimado=calc["valor_unitario"],
@@ -251,6 +254,7 @@ class RequisicionCompraCRUDService:
                         "descripcion",
                         "item_inventario_uuid",
                         "tipo_item",
+                        "categoria_recurso",
                         "cantidad_solicitada",
                         "unidad_medida",
                         "valor_unitario_estimado",

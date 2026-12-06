@@ -77,7 +77,11 @@
         const res = await http('GET', '/api/v1/proveedores/?page_size=200');
         if (res.ok) {
             const lista = Array.isArray(res.data) ? res.data : (res.data.results || []);
-            proveedores = lista.map((p) => ({ id: p.id, nombre: p.razon_social || p.nombre || String(p.id) }));
+            proveedores = lista.map((p) => ({
+                id: p.id,
+                nombre: p.razon_social || p.nombre || String(p.id),
+                tipos: Array.isArray(p.tipos_suministro) ? p.tipos_suministro : [],
+            }));
         }
         return proveedores;
     }
@@ -113,14 +117,34 @@
         op0.value = '';
         op0.textContent = '-- Sin proveedor --';
         sel.appendChild(op0);
-        (proveedores || []).forEach((p) => {
-            const op = d.createElement('option');
-            op.value = String(p.id);
-            op.textContent = p.nombre;
-            if (String(p.id) === String(it.proveedor_id)) op.selected = true;
-            sel.appendChild(op);
+        // Primero quienes declaran suministrar este tipo; luego los sin clasificar y los que declaran otro tipo.
+        // Es un AVISO: nunca se oculta a nadie (decision del usuario 2026-12-06).
+        const grupos = [
+            ['Suministran ' + String(it.categoria_display || '').toLowerCase(), (p) => p.tipos.includes(it.categoria)],
+            ['Sin clasificar', (p) => p.tipos.length === 0],
+            ['Declaran otro tipo', (p) => p.tipos.length > 0 && !p.tipos.includes(it.categoria)],
+        ];
+        grupos.forEach(([titulo, aplica]) => {
+            const delGrupo = (proveedores || []).filter(aplica);
+            if (!delGrupo.length) return;
+            const og = d.createElement('optgroup');
+            og.label = titulo;
+            delGrupo.forEach((p) => {
+                const op = d.createElement('option');
+                op.value = String(p.id);
+                op.textContent = p.nombre;
+                if (String(p.id) === String(it.proveedor_id)) op.selected = true;
+                og.appendChild(op);
+            });
+            sel.appendChild(og);
         });
         tdProv.appendChild(sel);
+        if (it.proveedor_suministro_aviso) {
+            const aviso = d.createElement('small');
+            aviso.className = 'text-warning-emphasis d-block';
+            aviso.textContent = '⚠ ' + it.proveedor_suministro_aviso;
+            tdProv.appendChild(aviso);
+        }
 
         const tdCosto = d.createElement('td');
         const costo = d.createElement('input');

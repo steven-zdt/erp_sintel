@@ -169,10 +169,20 @@ class AbastecimientoService:
     def matriz(proyecto) -> dict:
         """Items del presupuesto con proveedor sugerido, valor vendido vs costo a la fecha y la
         desviacion (semaforo por item). Solo lectura: el calculo vive aqui, no en JavaScript."""
+        from apps.core.tipos_suministro import ETIQUETA_SUMINISTRO, evaluar_suministro
+        from apps.proveedores.models import Proveedor
+
+        lista = list(proyecto.items_presupuesto.all().order_by("categoria", "id"))
+        # Una sola consulta: tipos de suministro de los proveedores sugeridos (aviso, nunca bloqueo).
+        tipos_por_proveedor = dict(
+            Proveedor.objects.filter(
+                id__in={i.proveedor_asignado_id for i in lista if i.proveedor_asignado_id}
+            ).values_list("id", "tipos_suministro")
+        )
         items = []
         vendido_total = Decimal("0.00")
         estimado_total = Decimal("0.00")
-        for it in proyecto.items_presupuesto.all().order_by("categoria", "id"):
+        for it in lista:
             vendido = _q(it.subtotal)
             if it.costo_planeado_fecha is not None:
                 estimado = _q(it.costo_planeado_fecha * it.cantidad)
@@ -187,6 +197,11 @@ class AbastecimientoService:
                 alerta = "VERDE"
             vendido_total += vendido
             estimado_total += estimado
+            suministro = (
+                evaluar_suministro(it.categoria, tipos_por_proveedor.get(it.proveedor_asignado_id))
+                if it.proveedor_asignado_id in tipos_por_proveedor
+                else None
+            )
             items.append(
                 {
                     "uuid": str(it.uuid),
@@ -205,6 +220,8 @@ class AbastecimientoService:
                     "alerta": alerta,
                     "proveedor_id": it.proveedor_asignado_id,
                     "proveedor_nombre": it.proveedor_asignado_nombre,
+                    "proveedor_suministro": suministro,
+                    "proveedor_suministro_aviso": ETIQUETA_SUMINISTRO.get(suministro, ""),
                     "requisicion_uuid": str(it.requisicion_uuid) if it.requisicion_uuid else None,
                 }
             )
@@ -348,6 +365,7 @@ class AbastecimientoService:
                     {
                         "descripcion": (it.descripcion or it.get_categoria_display())[:255],
                         "tipo_item": "SERVICIO" if it.categoria == "MANO_OBRA" else "BIEN",
+                        "categoria_recurso": it.categoria,
                         "cantidad_solicitada": it.cantidad,
                         "unidad_medida": "UND",
                         "valor_unitario_estimado": unitario,

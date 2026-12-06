@@ -645,7 +645,14 @@
             resultsSelector: '#proveedor-resultados',
             fetchFn: (q) => w.Sintel.Compras.Utils.fetchProveedores(q),
             getValue: (p) => p.uuid || p.id,
-            getLabel: (p) => `${p.razon_social || p.nombre || ''} (${p.numero_documento || p.nit || ''})`,
+            // Junto al proveedor se muestra lo que suministra (o «sin clasificar»): ayuda a elegir segun
+            // los items de la orden sin ocultar a nadie.
+            getLabel: (p) => {
+                const ETQ = { MATERIALES: 'Materiales', EQUIPOS: 'Equipos', MANO_OBRA: 'Mano de obra', OTROS: 'Otros' };
+                const tipos = Array.isArray(p.tipos_suministro) ? p.tipos_suministro : [];
+                const que = tipos.length ? tipos.map((t) => ETQ[t] || t).join(', ') : 'sin clasificar';
+                return `${p.razon_social || p.nombre || ''} (${p.numero_documento || p.nit || ''}) · ${que}`;
+            },
         });
         w.Sintel.Compras.Utils.initBuscadorAsync(form, {
             inputSelector: '#proyecto-buscar',

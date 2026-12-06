@@ -29,6 +29,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel, SedeAwareModel
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 
 # Storage privado para archivos adjuntos de Requisicion (cotizaciones/facturas
 # externas aun no reconciliadas, soportes, etc.) -- mismo patron que
@@ -320,6 +321,15 @@ class RequisicionCompraItem(BaseModel):
 
     tipo_item = models.CharField(
         max_length=20, choices=TipoItem.choices, verbose_name=_("Tipo de Item")
+    )
+    # Que tipo de recurso es (materiales, equipos, mano de obra, otros): el mismo catalogo que usa el
+    # proveedor en `tipos_suministro`, asi se ofrece a quien suministra ese tipo. Vacio = sin clasificar.
+    categoria_recurso = models.CharField(
+        max_length=20,
+        choices=TIPOS_SUMINISTRO,
+        blank=True,
+        default="",
+        verbose_name=_("Categoria del recurso"),
     )
 
     cantidad_solicitada = models.DecimalField(

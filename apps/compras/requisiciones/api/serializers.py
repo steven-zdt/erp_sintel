@@ -32,6 +32,7 @@ class RequisicionCompraItemSerializer(serializers.ModelSerializer):
             "descripcion",
             "item_inventario_uuid",
             "tipo_item",
+            "categoria_recurso",
             "cantidad_solicitada",
             "unidad_medida",
             "valor_unitario_estimado",
