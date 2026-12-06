@@ -56,10 +56,18 @@ def _q(valor: Decimal) -> Decimal:
     return valor.quantize(_Q, rounding=ROUND_HALF_UP)
 
 
-def dias_360(inicio: date, fin: date) -> int:
+def _dia_comercial(f: date, febrero_30: bool) -> int:
+    """Dia del mes en base comercial: el 31 cuenta 30 y, si la plantilla lo manda, el ultimo dia
+    de febrero tambien (el mes comercial tiene 30 dias)."""
+    if febrero_30 and f.month == 2 and (f + timedelta(days=1)).month == 3:
+        return 30
+    return min(f.day, 30)
+
+
+def dias_360(inicio: date, fin: date, febrero_30: bool = False) -> int:
     """Dias entre dos fechas en base 30/360, contando ambos extremos."""
-    d1 = min(inicio.day, 30)
-    d2 = min(fin.day, 30)
+    d1 = _dia_comercial(inicio, febrero_30)
+    d2 = _dia_comercial(fin, febrero_30)
     dias = (fin.year - inicio.year) * 360 + (fin.month - inicio.month) * 30 + (d2 - d1) + 1
     return max(0, dias)
 
@@ -188,12 +196,13 @@ class LiquidacionFormalService:
 
         # Lo que el contrato no causa segun su plantilla (naturaleza) no entra a la liquidacion.
         causa = conceptos_causados or {}
+        f30 = reglas.flag("general", "febrero_30")
 
         def entra_y_causa(concepto: str) -> bool:
             return entra(concepto) and causa.get(concepto, True)
 
         ajustes = {k: v for k, v in (ajustes_prima or {}).items() if v not in (None, "")}
-        dias_prima_legal = dias_360(corte_prima, fin) if entra_y_causa("prima") else 0
+        dias_prima_legal = dias_360(corte_prima, fin, f30) if entra_y_causa("prima") else 0
         no_rem = int(_dec(dias_no_remunerados)) if dias_prima_legal else 0
         if reglas.flag("prima", "descontar_no_remunerados") and no_rem:
             dias_prima = max(0, dias_prima_legal - no_rem)
@@ -202,8 +211,8 @@ class LiquidacionFormalService:
             dias_prima = dias_prima_legal
         if "dias" in ajustes and dias_prima_legal:
             dias_prima = int(_dec(ajustes["dias"]))
-        dias_ces = dias_360(corte_ces, fin) if entra_y_causa("cesantias") else 0
-        dias_vac = dias_360(corte_vac, fin) if entra_y_causa("vacaciones") else 0
+        dias_ces = dias_360(corte_ces, fin, f30) if entra_y_causa("cesantias") else 0
+        dias_vac = dias_360(corte_vac, fin, f30) if entra_y_causa("vacaciones") else 0
         if parcial and not (dias_prima or dias_ces or dias_vac):
             ya = {
                 "prima": previos.get("prima"),
@@ -216,7 +225,19 @@ class LiquidacionFormalService:
                 + (f": ya se liquidó hasta el {ultimo:%d-%m-%Y}." if ultimo else ".")
             )
         tomados = _dec(dias_vacaciones_tomadas)
-        pendientes_vac = max(Decimal("0"), Decimal(dias_vac) - tomados)
+        # Los dias de vacaciones se toman en dias HABILES (15 por ano): se llevan a los dias de la
+        # formula (360 / 15 = 24 dias de trabajo por cada dia habil disfrutado).
+        if reglas.flag("vacaciones", "tomados_en_habiles") and reglas.dec(
+            "vacaciones", "dias_habiles_anio"
+        ):
+            equivalentes = (
+                tomados
+                * reglas.dec("vacaciones", "dias_anio")
+                / reglas.dec("vacaciones", "dias_habiles_anio")
+            )
+        else:
+            equivalentes = tomados
+        pendientes_vac = max(Decimal("0"), Decimal(dias_vac) - equivalentes)
 
         # --- conceptos ---
         anio_ces = reglas.dec("cesantias", "dias_anio")
@@ -265,7 +286,14 @@ class LiquidacionFormalService:
         vacaciones = base_vac * vac_habiles / (dias_mes * anio_vac) * pendientes_vac
         # Salario pendiente, extras e indemnizacion solo se pagan al terminar el contrato.
         dias_pend = _dec(dias_salario_pendientes) if not parcial else Decimal("0")
-        salario_pendiente = sueldo / dias_mes * dias_pend
+        auxilio_pendiente = (
+            auxilio / dias_mes * dias_pend
+            if reglas.flag("general", "auxilio_dias_pendientes")
+            and reglas.flag("naturaleza", "auxilio_transporte")
+            else Decimal("0")
+        )
+        salario_pend_basico = sueldo / dias_mes * dias_pend
+        salario_pendiente = salario_pend_basico + auxilio_pendiente
         extras = _dec(horas_extras) if not parcial else Decimal("0")
         indemn = _dec(indemnizacion) if not parcial else Decimal("0")
 
@@ -274,7 +302,8 @@ class LiquidacionFormalService:
         )
 
         # Salud y pension solo recaen sobre lo que es salario (pendiente y extras), no sobre prestaciones.
-        base_ded = (salario_pendiente + extras) if aplicar_deducciones_ss else Decimal("0")
+        # (el auxilio de transporte no es base de aportes)
+        base_ded = (salario_pend_basico + extras) if aplicar_deducciones_ss else Decimal("0")
         pct_salud = reglas.dec("pila", "salud_empleado_pct")
         pct_pension = reglas.dec("pila", "pension_empleado_pct")
         salud = base_ded * pct_salud / 100
@@ -330,13 +359,24 @@ class LiquidacionFormalService:
             paso(
                 "Vacaciones",
                 f"Base {_cop(base_vac)} ÷ {_num(dias_mes)} × {_num(vac_habiles)} días por año "
-                f"÷ {_num(anio_vac)} × {_num(pendientes_vac)} días pendientes",
+                f"÷ {_num(anio_vac)} × {_num(pendientes_vac)} días pendientes"
+                + (
+                    f" ({dias_vac} trabajados − {_num(equivalentes)} por {_num(tomados)} días "
+                    "hábiles tomados)"
+                    if tomados
+                    else ""
+                ),
                 vacaciones,
             )
         if dias_pend:
             paso(
                 "Salario pendiente",
-                f"Sueldo {_cop(sueldo)} ÷ {_num(dias_mes)} × {_num(dias_pend)} días",
+                f"Sueldo {_cop(sueldo)} ÷ {_num(dias_mes)} × {_num(dias_pend)} días"
+                + (
+                    f" + auxilio de transporte {_cop(auxilio)} ÷ {_num(dias_mes)} × {_num(dias_pend)} días"
+                    if auxilio_pendiente
+                    else ""
+                ),
                 salario_pendiente,
             )
         if extras:
@@ -362,7 +402,7 @@ class LiquidacionFormalService:
             "promedio_salario_variable": _q(variable),
             "total_base_liquidacion": _q(total_base),
             "sanciones_dias": _q(_dec(sanciones_dias)),
-            "tiempo_laborado_dias": dias_360(fecha_inicio, fin),
+            "tiempo_laborado_dias": dias_360(fecha_inicio, fin, f30),
             "horas_extras_pendientes": _q(extras),
             "dias_salario_pendientes": int(dias_pend),
             "salario_pendiente": _q(salario_pendiente),
@@ -384,6 +424,8 @@ class LiquidacionFormalService:
             "dias_prima_no_remunerados": no_rem,
             "base_prima": _q(base_prima),
             "indemnizacion": _q(indemn),
+            "pct_salud": _num(pct_salud),
+            "pct_pension": _num(pct_pension),
             "base_deducciones": _q(base_ded),
             "deduccion_salud": _q(salud),
             "deduccion_pension": _q(pension),

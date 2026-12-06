@@ -42,6 +42,18 @@ ESQUEMA = [
                 "ayuda": "Convierte el salario mensual a diario (base 30).",
             },
             {
+                "clave": "febrero_30",
+                "etiqueta": "Contar febrero como mes de 30 días",
+                "tipo": "bool",
+                "ayuda": "Práctica del Ministerio del Trabajo: si el contrato empieza o termina el último día de febrero, ese día cuenta como 30.",
+            },
+            {
+                "clave": "auxilio_dias_pendientes",
+                "etiqueta": "Pagar auxilio de transporte en los días de salario pendientes",
+                "tipo": "bool",
+                "ayuda": "El auxilio se debe por los días trabajados (Ley 15 de 1959). Solo aplica si el contrato lo tiene.",
+            },
+            {
                 "clave": "horas_mes",
                 "etiqueta": "Horas de la jornada mensual",
                 "tipo": "dias",
@@ -237,6 +249,12 @@ ESQUEMA = [
                 "etiqueta": "¿Incluir el promedio de salario variable?",
                 "tipo": "bool",
             },
+            {
+                "clave": "tomados_en_habiles",
+                "etiqueta": "Los días tomados se registran como días hábiles de vacaciones",
+                "tipo": "bool",
+                "ayuda": "Sí (CST art. 186): 15 días hábiles tomados equivalen a un año de trabajo. No: se restan tal cual de los días trabajados.",
+            },
         ],
     },
     {
@@ -354,6 +372,8 @@ def parametros_defecto() -> dict:
         "general": {
             "smlmv": float(Decimal(str(settings.SMLMV_VIGENTE))),
             "dias_mes": 30,
+            "febrero_30": True,
+            "auxilio_dias_pendientes": True,
             "horas_mes": 200,
         },
         "naturaleza": dict(NATURALEZA_LABORAL),
@@ -397,6 +417,7 @@ def parametros_defecto() -> dict:
             "dias_anio": 360,
             "incluir_auxilio": False,
             "incluir_variable": False,
+            "tomados_en_habiles": True,
         },
         "indemnizacion": {
             "umbral_smlmv": 10,

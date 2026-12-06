@@ -38,14 +38,16 @@ def test_hoja_de_referencia_da_los_mismos_valores():
 def test_vacaciones_tomadas_se_descuentan_y_ss_solo_sobre_salario():
     f = LiquidacionFormalService.calcular(
         **REFERENCIA,
-        dias_vacaciones_tomadas=100,
+        dias_vacaciones_tomadas=5,
         dias_salario_pendientes=10,
         horas_extras=50000,
         aplicar_deducciones_ss=True,
     )
 
-    assert f["dias_vacaciones_pendientes"] == Decimal("307.00")
-    base = f["salario_pendiente"] + Decimal("50000")  # 10 dias de 1.750.905/30 + extras
+    # 5 dias HABILES tomados = 120 dias de la formula (360 / 15 = 24 por dia): 407 - 120
+    assert f["dias_vacaciones_pendientes"] == Decimal("287.00")
+    # El auxilio de los 10 dias se paga pero NO es base de salud ni pension.
+    base = Decimal(1750905) / 30 * 10 + Decimal("50000")
     assert f["base_deducciones"] == base
     assert f["deduccion_salud"] == (base * 4 / 100).quantize(Decimal("0.01"))
     assert f["valor_liquidacion"] == f["total_devengos"] - f["total_deducciones"]

@@ -2023,6 +2023,14 @@ class NominaCalculationService:
 
         opciones = dict(opciones or {})
         plantilla, reglas = resolver(opciones.pop("plantilla_uuid", None), contrato.tipo, contrato)
+        if plantilla is None:
+            raise ValidationError(
+                {
+                    "plantilla": "No hay una plantilla de liquidación activa para este tipo de "
+                    f"contrato ({contrato.get_tipo_display()}). Active una en Empleados → "
+                    "Plantillas de liquidación: sus parámetros definen el cálculo."
+                }
+            )
         # Que prestaciones causa este contrato lo dice su plantilla (naturaleza del contrato).
         causa = {c: reglas.flag("naturaleza", c) for c in ("prima", "cesantias", "vacaciones")}
 
