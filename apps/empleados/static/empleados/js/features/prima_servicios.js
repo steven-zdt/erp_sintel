@@ -70,11 +70,13 @@
             + ' · prima legal ' + COP(legal) + (parseFloat(extra) > 0 ? ' · prima extralegal ' + COP(extra) : '');
         caja.appendChild(resumen);
 
-        if (r.pasos && r.pasos.length) {
+        // «Total a pagar» repite el recuadro de arriba: solo se listan los pasos de la prima.
+        const pasos = (r.pasos || []).filter((p) => !/^total/i.test(p.concepto));
+        if (pasos.length) {
             const tabla = d.createElement('table');
             tabla.className = 'table table-sm table-borderless small mb-0';
             const tb = d.createElement('tbody');
-            r.pasos.forEach((p) => {
+            pasos.forEach((p) => {
                 const tr = d.createElement('tr');
                 const a = d.createElement('td'); a.textContent = p.concepto;
                 const b = d.createElement('td'); b.className = 'text-muted'; b.textContent = p.formula;

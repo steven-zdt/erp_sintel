@@ -137,6 +137,19 @@
                 }
             },
             {
+                title: 'Prima',
+                field: 'prima_servicios',
+                width: 135,
+                hozAlign: 'right',
+                headerHozAlign: 'right',
+                formatter: (cell) => {
+                    const v = parseFloat(cell.getValue()) || 0;
+                    return v > 0
+                        ? `<span class="text-success fw-semibold">${COP(v)}</span>`
+                        : '<span class="text-muted">—</span>';
+                }
+            },
+            {
                 title: 'Neto a Pagar',
                 field: 'neto_pagar',
                 width: 140,
@@ -210,6 +223,10 @@
 
     // Inicializar listeners
     setupOffcanvasLoadListener();
+    // Una prima sumada (o quitada) cambia el neto de la nomina: la tabla se vuelve a pedir.
+    w.addEventListener('nomina-actualizada', () => {
+        w.Sintel.Empleados.NominaHistorial._table?.replaceData();
+    });
 
     // Exportar
     window.Sintel = window.Sintel || {};

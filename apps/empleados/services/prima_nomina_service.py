@@ -115,7 +115,7 @@ class PrimaNominaService:
         d = liquidacion.devengo
         if d is None:
             return ""
-        return f"Va en la nómina {d.periodo_mes} ({d.get_estado_pago_display()}) por {formatear_cop(liquidacion.valor_prima)}"
+        return f"Va en la nómina {d.periodo_mes} ({d.get_estado_pago_display()}) por {formatear_cop(liquidacion.valor_prima, 0)}"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -191,7 +191,7 @@ class PrimaCalculoService:
                 {
                     "uuid": str(d.uuid),
                     "nombre": f"{d.periodo.nombre if d.periodo_id else d.periodo_mes} · "
-                    f"pago {d.fecha_pago:%d/%m/%Y} · neto {formatear_cop(d.neto_pagar)}",
+                    f"pago {d.fecha_pago:%d/%m/%Y} · neto {formatear_cop(d.neto_pagar, 0)}",
                     "neto_pagar": str(d.neto_pagar),
                 }
                 for d in PrimaNominaService.nominas_disponibles(contrato)
