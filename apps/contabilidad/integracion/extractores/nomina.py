@@ -60,6 +60,7 @@ class ExtractorNomina(AbstractExtractor):
                 "periodo_mes",
                 "salario_base",
                 "auxilio_transporte",
+                "valor_horas_extras",
                 "otros_devengos",
                 "salud_empleado",
                 "pension_empleado",
@@ -99,6 +100,14 @@ class ExtractorNomina(AbstractExtractor):
                     concepto="NOMINA_AUXILIO_TRANSPORTE",
                     monto=nomina.auxilio_transporte,
                     lado="DEBE",
+                )
+            )
+
+        # El neto a pagar incluye las horas extras y recargos: sin esta linea el asiento no cuadraba.
+        if nomina.valor_horas_extras > 0:
+            lineas.append(
+                LineaTransaccion(
+                    concepto="NOMINA_HORAS_EXTRAS", monto=nomina.valor_horas_extras, lado="DEBE"
                 )
             )
 
@@ -174,6 +183,7 @@ class ExtractorNomina(AbstractExtractor):
                 "periodo_mes",
                 "salario_base",
                 "auxilio_transporte",
+                "valor_horas_extras",
                 "otros_devengos",
                 "salud_empleado",
                 "pension_empleado",

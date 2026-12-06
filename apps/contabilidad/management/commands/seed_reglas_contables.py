@@ -475,6 +475,12 @@ REGLAS_DEFECTO = [
     },
     {
         "tipo_transaccion": "NOMINA_PAGO",
+        "concepto": "NOMINA_HORAS_EXTRAS",
+        "cuenta_codigo": "510515",
+        "descripcion": "Horas extras y recargos",
+    },
+    {
+        "tipo_transaccion": "NOMINA_PAGO",
         "concepto": "NOMINA_OTROS_DEVENGOS",
         "cuenta_codigo": "510595",
         "descripcion": "Otros devengos del empleado",

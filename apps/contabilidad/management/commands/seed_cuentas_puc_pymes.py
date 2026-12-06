@@ -372,6 +372,7 @@ CUENTAS_GASTO = [
     {"codigo": "5105", "nombre": "Sueldos y salarios", "nivel": 4},
     {"codigo": "510505", "nombre": "Jornales", "nivel": 6},
     {"codigo": "510506", "nombre": "Sueldos", "nivel": 6},
+    {"codigo": "510515", "nombre": "Horas Extras y Recargos", "nivel": 6},
     {"codigo": "510527", "nombre": "Auxilio de Transporte", "nivel": 6},
     {"codigo": "510530", "nombre": "Cesantias", "nivel": 6},
     {"codigo": "510533", "nombre": "Intereses sobre Cesantias", "nivel": 6},
