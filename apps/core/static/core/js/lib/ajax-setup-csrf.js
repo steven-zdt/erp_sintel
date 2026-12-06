@@ -14,45 +14,47 @@
 (function (w) {
   'use strict';
 
-  // Verificar que jQuery esté disponible
-  if (!w.jQuery || typeof w.jQuery.ajaxSetup !== 'function') {
+  // jQuery es opcional: sin el, solo se omite su parte. El CSRF de HTMX (mas abajo) no depende de jQuery;
+  // antes se salia aqui y todo guardado hx-post/patch/delete fallaba con "CSRF token missing".
+  const hayJQuery = !!(w.jQuery && typeof w.jQuery.ajaxSetup === 'function');
+  if (!hayJQuery) {
     const DEBUG = (w.__DEBUG__ === true) || (w.API_HELPERS?.DEBUG === true);
     if (DEBUG) {
-      console.warn('[ajax-setup-csrf] jQuery no disponible, omitiendo setup');
+      console.warn('[ajax-setup-csrf] jQuery no disponible, omitiendo setup de jQuery');
     }
-    return;
   }
-
-  const $ = w.jQuery;
+  const $ = hayJQuery ? w.jQuery : null;
 
   /**
    * Setup global de jQuery para inyectar CSRF en mutaciones
    * Patrón común recomendado por la comunidad jQuery para CSRF por defecto
    */
-  $.ajaxSetup({
-    beforeSend: function (xhr, settings) {
-      // Solo mutaciones necesitan CSRF; GET raramente lo requiere
-      const method = (settings.type || 'GET').toUpperCase();
+  if (hayJQuery) {
+    $.ajaxSetup({
+      beforeSend: function (xhr, settings) {
+        // Solo mutaciones necesitan CSRF; GET raramente lo requiere
+        const method = (settings.type || 'GET').toUpperCase();
       
-      if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-        // Obtener token fresco en cada request
-        const token = (w.API_HELPERS && typeof w.API_HELPERS.getCSRF === 'function')
-          ? w.API_HELPERS.getCSRF()
-          : null;
+        if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
+          // Obtener token fresco en cada request
+          const token = (w.API_HELPERS && typeof w.API_HELPERS.getCSRF === 'function')
+            ? w.API_HELPERS.getCSRF()
+            : null;
         
-        if (token) {
-          // Intentar ambos nombres de header (algunos backends usan uno u otro)
-          xhr.setRequestHeader('X-CSRFToken', token);
-          xhr.setRequestHeader('X-CSRF-TOKEN', token);
-        } else {
-          const DEBUG = (w.__DEBUG__ === true) || (w.API_HELPERS?.DEBUG === true);
-          if (DEBUG) {
-            console.warn('[ajax-setup-csrf] CSRF token no encontrado para método', method);
+          if (token) {
+            // Intentar ambos nombres de header (algunos backends usan uno u otro)
+            xhr.setRequestHeader('X-CSRFToken', token);
+            xhr.setRequestHeader('X-CSRF-TOKEN', token);
+          } else {
+            const DEBUG = (w.__DEBUG__ === true) || (w.API_HELPERS?.DEBUG === true);
+            if (DEBUG) {
+              console.warn('[ajax-setup-csrf] CSRF token no encontrado para método', method);
+            }
           }
         }
       }
-    }
-  });
+    });
+  }
 
   // ⚠️ HTMX: Setup global de CSRF para HTMX (usa XMLHttpRequest internamente)
   if (typeof document !== 'undefined') {
