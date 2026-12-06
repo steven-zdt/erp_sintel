@@ -457,7 +457,7 @@ CELERY_BEAT_SCHEDULE: dict = {
 # Negocio (valores consumidos por el codigo migrado desde crm_sintel)
 # ============================================================================
 # Nomina: actualizar cada enero (umbral 10 SMLMV de indemnizacion, CST art. 64).
-SMLMV_VIGENTE = os.getenv("SMLMV_VIGENTE", "1750000")
+SMLMV_VIGENTE = os.getenv("SMLMV_VIGENTE", "1750905")
 # SMLMV_VIGENTE (hallazgo Etapa 7, CHECKLIST_PRUEBAS_INTEGRALES_v2.95.md / memoria.md
 # 2026-11-06): un unico valor "vigente", sin tabla versionada por año y sin alerta si
 # queda desactualizado -- mitigado para plantillas YA creadas (leen su

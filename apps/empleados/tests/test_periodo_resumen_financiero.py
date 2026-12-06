@@ -99,16 +99,16 @@ class TestPeriodoResumenFinanciero(APITestCase):
 
         aportes = data["aportes_patronales"]
         self.assertEqual(
-            Decimal(aportes["eps_patronal"]), Decimal("148750.00")
-        )  # 8.5% de 1.750.000
-        self.assertEqual(Decimal(aportes["pension_patronal"]), Decimal("210000.00"))  # 12%
-        self.assertEqual(Decimal(aportes["arl_patronal"]), Decimal("9135.00"))  # 0.522% (clase I)
-        self.assertEqual(Decimal(aportes["caja_compensacion"]), Decimal("70000.00"))  # 4%
-        self.assertEqual(Decimal(aportes["icbf"]), Decimal("52500.00"))  # 3%
-        self.assertEqual(Decimal(aportes["sena"]), Decimal("35000.00"))  # 2%
+            Decimal(aportes["eps_patronal"]), Decimal("148826.93")
+        )  # 8.5% de 1.750.905 (SMMLV 2026)
+        self.assertEqual(Decimal(aportes["pension_patronal"]), Decimal("210108.60"))  # 12%
+        self.assertEqual(Decimal(aportes["arl_patronal"]), Decimal("9139.72"))  # 0.522% (clase I)
+        self.assertEqual(Decimal(aportes["caja_compensacion"]), Decimal("70036.20"))  # 4%
+        self.assertEqual(Decimal(aportes["icbf"]), Decimal("52527.15"))  # 3%
+        self.assertEqual(Decimal(aportes["sena"]), Decimal("35018.10"))  # 2%
 
-        self.assertEqual(Decimal(data["total_aportes_patronales"]), Decimal("525385.00"))
-        self.assertEqual(Decimal(data["costo_total_empresa"]), Decimal("2525385.00"))
+        self.assertEqual(Decimal(data["total_aportes_patronales"]), Decimal("525656.70"))
+        self.assertEqual(Decimal(data["costo_total_empresa"]), Decimal("2525656.70"))
 
     def test_resumen_sin_devengos_reporta_ceros(self):
         res = self.tget(f"{self.URL_PERIODOS}{self.periodo_uuid}/resumen/")
@@ -139,8 +139,8 @@ class TestPeriodoResumenFinanciero(APITestCase):
         res = self.tget(f"{self.URL_PERIODOS}{self.periodo_uuid}/resumen/")
         self.assertJSONResponse(res, status.HTTP_200_OK)
         self.assertEqual(
-            Decimal(res.data["aportes_patronales"]["arl_patronal"]), Decimal("121800.00")
-        )  # 1.750.000 (salario minimo) x 6.96%
+            Decimal(res.data["aportes_patronales"]["arl_patronal"]), Decimal("121862.99")
+        )  # 1.750.905 (SMMLV 2026) x 6.96%
 
     def test_contrato_prestacion_no_genera_aportes_patronales(self):
         empleado = Empleado.objects.create(

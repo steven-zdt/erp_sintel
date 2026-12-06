@@ -72,10 +72,12 @@ def test_historico_calcula_igual_y_no_toca_la_resolucion(empleado_y_contrato):
     devengo = DevengoBusinessService.procesar_devengo(
         empleado, contrato, _datos(contrato), historico=True
     )
-    # 875.000 de salario + 175.000 de rodamiento - 35.000 salud - 35.000 pension - 200.000 prestamo - 12.000 celular
+    # 875.000 de salario + 175.000 de rodamiento - salud y pension - 200.000 prestamo - 12.000 celular.
+    # El salario pactado (1.750.000) queda bajo el SMMLV 2026 (1.750.905): el IBC es el minimo,
+    # 875.452,50 por 15 dias, y el 4 % de cada aporte da 35.018,10.
     assert devengo.salario_base == Decimal("875000.00")
-    assert devengo.salud_empleado == Decimal("35000.00") == devengo.pension_empleado
-    assert devengo.neto_pagar == Decimal("768000.00")
+    assert devengo.salud_empleado == Decimal("35018.10") == devengo.pension_empleado
+    assert devengo.neto_pagar == Decimal("767963.80")
     assert not TransmisionNominaDIAN.objects.filter(devengo=devengo).exists()
     resolucion.refresh_from_db()
     assert resolucion.consecutivo == consecutivo
