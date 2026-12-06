@@ -148,6 +148,7 @@ PAYLOADS: dict[str, dict] = {
         "tipo_persona": "NATURAL",
         "tipo_documento": "CC",
         "regimen_tributario": "NO_RESP",
+        "tipos_suministro": ["MATERIALES"],
         "representante": {"tipo_documento": "CC", "numero_documento": "10203040"},
     },
     "/api/v1/proveedores/representantes/": {"proveedor_uuid": _uuid("proveedores.Proveedor")},

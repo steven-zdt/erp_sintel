@@ -22,7 +22,9 @@ def rut():
 
 
 def _post(api, rut, **extra):
-    return api.post(URL, {"datos": rut, **extra}, format="json")
+    # Lo que se le compra al proveedor es obligatorio al darlo de alta (no sale del RUT).
+    ajustes = {"tipos_suministro": ["MATERIALES"], **(extra.pop("ajustes", None) or {})}
+    return api.post(URL, {"datos": rut, "ajustes": ajustes, **extra}, format="json")
 
 
 @pytest.mark.django_db

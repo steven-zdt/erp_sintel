@@ -98,7 +98,11 @@ def test_el_alta_de_proveedor_vincula_el_pdf(api_admin, rut):
     archivo = api_admin.post(DIGEST + "?modo=sync", _pdf(), format="multipart").json()
     r = api_admin.post(
         "/api/v1/proveedores/desde-rut/",
-        {"datos": rut, "archivo_rut_uuid": archivo["archivo_rut_uuid"]},
+        {
+            "datos": rut,
+            "archivo_rut_uuid": archivo["archivo_rut_uuid"],
+            "ajustes": {"tipos_suministro": ["MATERIALES"]},
+        },
         format="json",
     )
     assert r.status_code == 201, r.content
@@ -165,7 +169,16 @@ def con_rut(api_admin, rut):
         archivo = api_admin.post(DIGEST + "?modo=sync", _pdf(), format="multipart").json()
         r = api_admin.post(
             f"/api/v1/{modulo}/desde-rut/",
-            {"datos": rut, "archivo_rut_uuid": archivo["archivo_rut_uuid"]},
+            {
+                "datos": rut,
+                "archivo_rut_uuid": archivo["archivo_rut_uuid"],
+                # Solo el proveedor declara que suministra (el cliente no tiene ese campo).
+                **(
+                    {"ajustes": {"tipos_suministro": ["MATERIALES"]}}
+                    if modulo == "proveedores"
+                    else {}
+                ),
+            },
             format="json",
         )
         assert r.status_code == 201, r.content

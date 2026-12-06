@@ -108,6 +108,7 @@ def run(ctx):
         "numero_documento": "963000001",
         "razon_social": f"{TAG} Juridica SAS",
         "regimen_tributario": "ORDINARIO",
+        "tipos_suministro": ["EQUIPOS", "MATERIALES"],
         "email_contacto": "juridica@prvsmk.test",
         "plazo_pago_dias": 45,
         "representante": rep,
@@ -192,6 +193,22 @@ def run(ctx):
     )
     r = api("POST", PRV, admin, json=jur)
     chk("documento duplicado -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    # Tipo de suministro: obligatorio al crear, catalogo cerrado y filtro del directorio.
+    sin_tipo = {k: v for k, v in jur.items() if k != "tipos_suministro"}
+    r = api("POST", PRV, admin, json={**sin_tipo, "numero_documento": "963000099"})
+    chk("proveedor sin tipo de suministro -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api(
+        "POST", PRV, admin,
+        json={**jur, "numero_documento": "963000098", "tipos_suministro": ["HERRAMIENTAS"]},
+    )
+    chk("tipo de suministro fuera del catalogo -> 4xx", c4(r), f"{r.status_code} {r.text[:150]}")
+    r = api("GET", PRV + "?suministra=EQUIPOS", admin)
+    nombres = [f.get("razon_social", "") for f in (_json(r).get("results") or _json(r) or [])]
+    chk(
+        "filtro suministra=EQUIPOS trae al proveedor y no al de mano de obra",
+        r.status_code == 200 and f"{TAG} Juridica SAS" in nombres and f"{TAG} Natural" not in nombres,
+        str(nombres)[:200],
+    )
     r = api("POST", PRV, admin, json={**jur, "numero_documento": "963.000.001"})
     chk("documento con puntos = mismo documento -> 4xx", c4(r), f"{r.status_code}")
     nat = {
@@ -200,6 +217,7 @@ def run(ctx):
         "numero_documento": "963000002",
         "razon_social": f"{TAG} Natural",
         "regimen_tributario": "NO_RESP",
+        "tipos_suministro": ["MANO_OBRA"],
         "representante": {"numero_documento": "963000002"},
         "es_retenedor": True,
         "aplica_retefuente": True,
@@ -898,6 +916,7 @@ def run(ctx):
         "numero_documento": "963000009",
         "razon_social": f"{TAG} Natural Plt",
         "regimen_tributario": "NO_RESP",
+        "tipos_suministro": ["MANO_OBRA"],
         "plazo_pago_dias": 60,
         "plantilla_uuid": plt,
     }

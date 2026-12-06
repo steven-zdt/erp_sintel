@@ -64,7 +64,14 @@ def test_la_sugerencia_trae_los_valores_del_pdf(rut):
 def test_proveedor_desde_rut_guarda_los_campos_nuevos_y_el_formulario_los_corrige(api_admin, rut):
     r = api_admin.post(
         "/api/v1/proveedores/desde-rut/",
-        {"datos": rut, "ajustes": {"telefono_alterno": "6015550101", "ciiu_secundario": "4321"}},
+        {
+            "datos": rut,
+            "ajustes": {
+                "telefono_alterno": "6015550101",
+                "ciiu_secundario": "4321",
+                "tipos_suministro": ["MATERIALES"],
+            },
+        },
         format="json",
     )
     assert r.status_code == 201, r.content
@@ -130,6 +137,7 @@ def test_proveedor_separa_el_dv_del_nit_y_lo_valida(api_admin):
         "tipo_documento": "NIT",
         "razon_social": "PRV DV",
         "regimen_tributario": "ORDINARIO",
+        "tipos_suministro": ["MATERIALES"],
     }
     r = api_admin.post(
         "/api/v1/proveedores/", {**base, "numero_documento": "900.123.456-8"}, format="json"

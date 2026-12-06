@@ -246,6 +246,7 @@ class TestProveedorHaciaGastos:
                 "numero_documento": "900500001",
                 "razon_social": "Proveedor Retenido",
                 "regimen_tributario": "ORDINARIO",
+                "tipos_suministro": ["MATERIALES"],
                 "activo": True,
                 "representante": {
                     "numero_documento": "10203040",

@@ -34,6 +34,7 @@ def _payload(documento, persona="NATURAL", **extra):
         "numero_documento": documento,
         "razon_social": "Proveedor Gobernanza",
         "regimen_tributario": "ORDINARIO",
+        "tipos_suministro": ["MATERIALES"],
         "activo": True,
     }
     if persona == "JURIDICA":
@@ -67,7 +68,8 @@ def test_siembra_una_plantilla_vigente_por_tipo_de_persona():
 
 def test_defecto_es_el_comportamiento_previo():
     natural = parametros_defecto("NATURAL")
-    assert not any(natural["requisitos"].values())
+    # Unico requisito activo por defecto: que suministra el proveedor (decision del usuario 2026-12-06).
+    assert [k for k, v in natural["requisitos"].items() if v] == ["tipos_suministro"]
     assert all(natural["documento"].values()) and all(natural["tributario"].values())
     assert natural["comercial"]["plazo_pago_max_dias"] == 0
     assert parametros_defecto("JURIDICA")["requisitos"]["representante"] is True

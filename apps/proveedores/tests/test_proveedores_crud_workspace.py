@@ -38,6 +38,7 @@ class ProveedoresCrudWorkspaceTests(SintelTestCase):
             "razon_social": "PROVEEDOR TEST S.A.S.",
             "nombre_comercial": "PROVEEDOR TEST",
             "regimen_tributario": "ORDINARIO",
+            "tipos_suministro": ["MATERIALES"],
             "responsable_iva": True,
             "email_contacto": "compras@proveedortest.com",
             "telefono_contacto": "3001234567",

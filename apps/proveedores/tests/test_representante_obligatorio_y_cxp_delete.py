@@ -70,6 +70,7 @@ class ProveedorRepresentanteObligatorioTests(SintelTestCase):
                 "tipo_documento": "NIT",
                 "numero_documento": "800900903",
                 "razon_social": "Proveedor SAS 3",
+                "tipos_suministro": ["MATERIALES"],
             },
             representante_data={
                 "tipo_documento": "CC",
@@ -92,6 +93,7 @@ class ProveedorRepresentanteObligatorioTests(SintelTestCase):
                 "tipo_documento": "CC",
                 "numero_documento": "900900904",
                 "razon_social": "Persona Natural Uno",
+                "tipos_suministro": ["MATERIALES"],
             },
             usuario=self.perfil,
         )
@@ -107,6 +109,7 @@ class ProveedorRepresentanteObligatorioTests(SintelTestCase):
                 "tipo_documento": "CC",
                 "numero_documento": "900900905",
                 "razon_social": "Persona Natural Dos",
+                "tipos_suministro": ["MATERIALES"],
             },
             representante_data={"tipo_documento": "CC", "numero_documento": "3030303030"},
             usuario=self.perfil,
