@@ -175,6 +175,19 @@ class ApprovalTraceService:
                     }
                 )
 
+        from apps.compras.services.control_costos_service import ControlCostosService
+
+        control = ControlCostosService.evaluar(orden)
+        for centro in control["controles"]:
+            if centro["exceso"] > 0:
+                alerts.append(
+                    {"nivel": "ROJO", "mensaje": ControlCostosService.describir(centro)}
+                )
+        if orden.nota_sobrecosto:
+            alerts.append(
+                {"nivel": "ROJO", "mensaje": f"Motivo del sobrecosto: {orden.nota_sobrecosto}"}
+            )
+
         # Timeline: unica fuente real para Orden de Compra (no tiene su
         # propio historial append-only como Requisicion).
         dto["timeline"] = sorted(

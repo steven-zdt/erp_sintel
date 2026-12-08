@@ -16,6 +16,7 @@ from apps.compras.models import (
     PlantillaOrdenCompra,
     RecepcionCompra,
 )
+from apps.compras.services.control_costos_service import ControlCostosService
 from apps.compras.services.crud_service import (
     OrdenCompraCRUDService,
     RecepcionCompraCRUDService,
@@ -481,6 +482,10 @@ class OrdenCompraBusinessService:
             # Cantidad ordenada de cada linea y estado (parcialmente atendida / atendida).
             RequisicionConsumoService.reconciliar(requisiciones, "Orden de compra generada.")
 
+            # Supera su centro de costos sin explicacion: se deshace todo (ver crear_orden_compra).
+            if error := ControlCostosService.falta_nota(orden):
+                return False, error, 422
+
             return True, orden, 201
 
         except ValidationError as e:
@@ -629,6 +634,9 @@ class OrdenCompraBusinessService:
                     data["area"] = None
 
             orden = OrdenCompraCRUDService.actualizar_orden(orden, data, items_data)
+            if error := ControlCostosService.falta_nota(orden):
+                transaction.set_rollback(True)
+                return False, error, 422
             if items_data is not None:
                 from apps.compras.services.requisicion_consumo_service import (
                     RequisicionConsumoService,
@@ -713,6 +721,9 @@ class OrdenCompraBusinessService:
                     },
                     400,
                 )
+
+            if nuevo_estado == "PENDIENTE" and (error := ControlCostosService.falta_nota(orden)):
+                return False, error, 422
 
             estado_anterior = orden.estado
             orden = OrdenCompraCRUDService.cambiar_estado(orden, nuevo_estado)

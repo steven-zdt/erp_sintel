@@ -599,6 +599,14 @@ class RequisicionCompraViewSet(
         )
         self.check_object_permissions(request, instance)
         return Response(
-            {"instance": instance, "offcanvas_id": "offcanvas-requisicion-detalle"},
+            {
+                "instance": instance,
+                "offcanvas_id": "offcanvas-requisicion-detalle",
+                "indicadores": self.business_service_class.indicadores_aprobacion(
+                    instance, getattr(request.user, "rol", None)
+                )
+                if instance.estado == "BORRADOR"
+                else None,
+            },
             template_name="compras/requisiciones/offcanvas_detalle_requisicion.html",
         )

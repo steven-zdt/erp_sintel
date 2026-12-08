@@ -10,6 +10,7 @@ from apps.compras.models import (
     RecepcionCompraItem,
 )
 from apps.compras.requisiciones.models import RequisicionCompra
+from apps.compras.services.control_costos_service import ControlCostosService
 from apps.compras.services.plantilla_parametros import ReglasCompra, validar_parametros
 from apps.cotizaciones.models import Cotizacion
 from apps.empresa.models import Area
@@ -242,6 +243,18 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
     tiene_cotizacion_proveedor = serializers.SerializerMethodField()
     diferencia_costo_proveedor = serializers.SerializerMethodField()
 
+    control_costos = serializers.SerializerMethodField()
+
+    def get_control_costos(self, obj) -> dict:
+        resultado = ControlCostosService.evaluar(obj)
+        return {
+            **resultado,
+            "controles": [
+                {k: (v if isinstance(v, str) else str(v)) for k, v in c.items()}
+                for c in resultado["controles"]
+            ],
+        }
+
     def get_tiene_cotizacion_proveedor(self, obj) -> bool:
         return bool(obj.cotizacion_proveedor_pdf)
 
@@ -301,6 +314,8 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
             "costo_real_proveedor",
             "observacion_costo_proveedor",
             "diferencia_costo_proveedor",
+            "nota_sobrecosto",
+            "control_costos",
             "items",
             "created_at",
             "updated_at",
@@ -364,6 +379,7 @@ class OrdenCompraCreateUpdateSerializer(serializers.ModelSerializer):
     class Meta:
         model = OrdenCompra
         fields = (
+            "nota_sobrecosto",
             "cotizacion",
             "factura_venta",
             "plantilla",

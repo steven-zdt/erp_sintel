@@ -168,6 +168,23 @@
             </div>
         </div>
 
+        {% if control.controles or control.sin_valor %}
+        <div class="section-divider" id="cmp-oc-control-costos">
+            <p class="section-title">Control de costos</p>
+            {% for c in control.controles %}
+            <div class="alert py-2 small mb-2 {% if c.exceso > 0 %}alert-danger{% else %}alert-success{% endif %}">
+                <strong>{{ c.tipo }} {{ c.referencia }}</strong>: valor {{ c.limite|currency_cop }} ·
+                otras órdenes {{ c.otras|currency_cop }} · esta orden {{ c.esta_orden|currency_cop }}
+                {% if c.exceso > 0 %} · <strong>supera en {{ c.exceso|currency_cop }}</strong>{% endif %}
+            </div>
+            {% endfor %}
+            {% for ref in control.sin_valor %}
+            <div class="alert alert-warning py-2 small mb-2">{{ ref }} no tiene valor: no se puede controlar el costo.</div>
+            {% endfor %}
+            {% if instance.nota_sobrecosto %}<div class="small">Motivo del sobrecosto: {{ instance.nota_sobrecosto }}</div>{% endif %}
+        </div>
+        {% endif %}
+
         <div class="section-divider">
             <p class="section-title">Cotización del proveedor y costo real</p>
             <p class="text-muted small">Solo para comparar: no cambia el total de la orden ni lo que queda por pagar.</p>

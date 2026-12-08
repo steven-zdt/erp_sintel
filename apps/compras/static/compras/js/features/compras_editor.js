@@ -494,8 +494,32 @@
 
         try {
             let result;
+            // Si supera el centro de costos, se pide el motivo y se envia de nuevo con la nota.
+            const guardar = async (enviar) => {
+                try {
+                    return await enviar(payload);
+                } catch (err) {
+                    if (err.data?.error !== 'costo_excede_centro' || !w.Swal) throw err;
+                    const { value: nota } = await w.Swal.fire({
+                        title: 'La orden supera su centro de costos',
+                        text: err.data.message,
+                        input: 'textarea',
+                        inputLabel: '¿Por qué debe aprobarse esta orden?',
+                        showCancelButton: true,
+                        confirmButtonText: 'Enviar con la nota',
+                        cancelButtonText: 'Volver a la orden',
+                        inputValidator: (v) => (v.trim() ? undefined : 'Escribe el motivo.'),
+                        // El panel de la orden retiene el foco: el aviso va dentro de el.
+                        target: form.closest('.offcanvas') || d.body,
+                    });
+                    if (!nota) return null;
+                    payload.nota_sobrecosto = nota.trim();
+                    return enviar(payload);
+                }
+            };
             if (mode === 'create') {
-                result = await w.Sintel.Compras.API.compras.create(payload);
+                result = await guardar((p) => w.Sintel.Compras.API.compras.create(p));
+                if (!result) { if (btnSave) btnSave.disabled = false; return; }
                 w.UIManager?.notifySuccess("Orden de compra creada correctamente");
 
                 // PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS Fase 28: si el usuario
@@ -515,7 +539,8 @@
                     }
                 }
             } else {
-                result = await w.Sintel.Compras.API.compras.update(uuid, payload);
+                result = await guardar((p) => w.Sintel.Compras.API.compras.update(uuid, p));
+                if (!result) { if (btnSave) btnSave.disabled = false; return; }
                 w.UIManager?.notifySuccess("Orden de compra actualizada correctamente");
             }
 

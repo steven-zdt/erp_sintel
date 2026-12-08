@@ -293,6 +293,11 @@ class OrdenCompra(SedeAwareModel):
         blank=True, default="", verbose_name=_("Observacion del costo del proveedor")
     )
 
+    # Obligatoria cuando la orden supera su centro de costos (ControlCostosService).
+    nota_sobrecosto = models.TextField(
+        blank=True, default="", verbose_name=_("Nota del sobrecosto")
+    )
+
     fecha = models.DateField(verbose_name=_("Fecha de Emision"))
 
     fecha_entrega = models.DateField(

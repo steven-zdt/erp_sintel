@@ -19,6 +19,7 @@ from apps.compras.services import (
     RecepcionCompraBusinessService,
     RecepcionCompraServiceMixin,
 )
+from apps.compras.services.control_costos_service import ControlCostosService
 from apps.compras.services.plantilla_parametros import ESQUEMA, ReglasCompra, parametros_defecto
 from apps.compras.services.soporte_proveedor_service import SoporteProveedorService
 from apps.core.api.base import BaseModelViewSet
@@ -463,7 +464,11 @@ class OrdenCompraViewSet(
         instance = get_object_or_404(OrdenCompra, uuid=uuid_val)
         self.check_object_permissions(request, instance)
         return Response(
-            {"instance": instance, "offcanvas_id": "offcanvas-compra-detalle"},
+            {
+                "instance": instance,
+                "offcanvas_id": "offcanvas-compra-detalle",
+                "control": ControlCostosService.evaluar(instance),
+            },
             template_name="compras/offcanvas_detalle_compras.html",
         )
 

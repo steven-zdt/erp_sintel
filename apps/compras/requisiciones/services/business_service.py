@@ -539,16 +539,45 @@ class RequisicionCompraBusinessService:
         return ok, resultado, codigo
 
     @staticmethod
+    def _tope(requisicion) -> tuple[Decimal, bool]:
+        """(tope de la plantilla, si la requisicion cabe en el con todas sus lineas valoradas)."""
+        tope = reglas_del_documento(requisicion).dec("reglas", "tope_aprobacion_automatica")
+        dentro = bool(
+            tope > 0
+            and 0 < requisicion.total_estimado <= tope
+            and not requisicion.items.filter(total_estimado__lte=0).exists()
+        )
+        return tope, dentro
+
+    @staticmethod
+    def indicadores_aprobacion(requisicion, rol: str | None) -> dict:
+        """Lo que se muestra antes de «Enviar a aprobacion»: mismas reglas que aplica el envio."""
+        tope, dentro = RequisicionCompraBusinessService._tope(requisicion)
+        tiene = requisicion.cotizaciones_vinculadas.exists()
+        exige = reglas_del_documento(requisicion).flag("reglas", "cotizacion_obligatoria")
+        bloqueada = exige and not tiene and rol != "ADMIN"
+        if rol == "OPERADOR" and dentro and not bloqueada:
+            boton = "Aprobar y habilitar para compra"
+        elif rol == "OPERADOR" and tope > 0:
+            boton = "Enviar a aprobación de gerencia"
+        else:
+            boton = "Enviar a Aprobación"
+        return {
+            "tiene_cotizacion": tiene,
+            "exige_cotizacion": exige,
+            "bloqueada": bloqueada,
+            "tope": tope,
+            "dentro_del_tope": dentro,
+            "boton": boton,
+        }
+
+    @staticmethod
     def _aprobar_por_tope(requisicion, usuario) -> tuple[bool, Any, int]:
         """Decision del usuario 2026-12-08: con tope en su plantilla (copia del documento), la requisicion
         de un OPERADOR que no lo supera se aprueba sola; sin tope, o con alguna linea sin valor (el total
         no es confiable), la aprueba un ADMIN."""
-        tope = reglas_del_documento(requisicion).dec("reglas", "tope_aprobacion_automatica")
-        if (
-            tope <= 0
-            or not 0 < requisicion.total_estimado <= tope
-            or requisicion.items.filter(total_estimado__lte=0).exists()
-        ):
+        tope, dentro = RequisicionCompraBusinessService._tope(requisicion)
+        if not dentro:
             return True, requisicion, 200
         return RequisicionCompraBusinessService.aprobar_requisicion(
             str(requisicion.uuid),

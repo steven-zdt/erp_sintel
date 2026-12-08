@@ -341,12 +341,27 @@
     </div>
   </div>
 
+  {% if indicadores %}
+  <div class="border-top px-3 py-2 small" id="cmp-req-indicadores">
+    <div class="{% if indicadores.tiene_cotizacion %}text-success{% elif indicadores.exige_cotizacion %}text-danger{% else %}text-muted{% endif %}">
+      {% if indicadores.tiene_cotizacion %}<i class="bi bi-check-circle me-1"></i>Cotización vinculada
+      {% elif indicadores.bloqueada %}<i class="bi bi-exclamation-circle me-1"></i>Falta vincular una cotización: la plantilla la exige para enviar
+      {% else %}<i class="bi bi-dash-circle me-1"></i>Sin cotización vinculada{% endif %}
+    </div>
+    <div class="{% if indicadores.dentro_del_tope %}text-success{% elif indicadores.tope > 0 %}text-warning-emphasis{% else %}text-muted{% endif %}">
+      {% if indicadores.dentro_del_tope %}<i class="bi bi-check-circle me-1"></i>Dentro del tope de la plantilla ({{ indicadores.tope|currency_cop }})
+      {% elif indicadores.tope > 0 %}<i class="bi bi-exclamation-triangle me-1"></i>Fuera del tope de la plantilla ({{ indicadores.tope|currency_cop }}) o con líneas sin valor
+      {% else %}<i class="bi bi-dash-circle me-1"></i>La plantilla no tiene tope de aprobación automática{% endif %}
+    </div>
+  </div>
+  {% endif %}
+
   <div class="offcanvas-footer">
     <div class="d-flex justify-content-between w-100">
       <div class="d-flex flex-wrap gap-2">
         {% if instance.estado == 'BORRADOR' %}
           <button type="button" class="btn btn-primary btn-sm btn-req-enviar-aprobacion" data-uuid="{{ instance.uuid }}">
-            <i class="bi bi-send me-1"></i>Enviar a Aprobación
+            <i class="bi bi-send me-1"></i>{{ indicadores.boton|default:"Enviar a Aprobación" }}
           </button>
           <button type="button" class="btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-slash-circle me-1"></i>Cancelar requisición
