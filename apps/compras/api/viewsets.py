@@ -1,5 +1,6 @@
 import logging
 
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -19,6 +20,7 @@ from apps.compras.services import (
     RecepcionCompraServiceMixin,
 )
 from apps.compras.services.plantilla_parametros import ESQUEMA, ReglasCompra, parametros_defecto
+from apps.compras.services.soporte_proveedor_service import SoporteProveedorService
 from apps.core.api.base import BaseModelViewSet
 from apps.core.api.eliminacion import EliminacionEnCascadaMixin
 from apps.core.api.mixins import FechaEnEjercicioMixin, ServiceErrorMixin
@@ -32,6 +34,7 @@ from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
 from .serializers import (
+    CotizacionProveedorSerializer,
     OrdenCompraCreateUpdateSerializer,
     OrdenCompraDetailSerializer,
     OrdenCompraListSerializer,
@@ -316,6 +319,36 @@ class OrdenCompraViewSet(
             if not success:
                 return Response(result, status=status_code)
             return Response(OrdenCompraDetailSerializer(result).data, status=status.HTTP_200_OK)
+        except Exception as e:
+            return self.handle_service_error(e)
+
+    @extend_schema(
+        methods=["post"],
+        request={"multipart/form-data": CotizacionProveedorSerializer},
+        responses=OrdenCompraDetailSerializer,
+    )
+    @extend_schema(methods=["get"], responses={(200, "application/pdf"): bytes})
+    @action(detail=True, methods=["get", "post"], url_path="cotizacion-proveedor")
+    def cotizacion_proveedor(self, request, uuid=None):
+        """GET descarga el PDF de la cotizacion del proveedor; POST lo guarda junto con el costo real."""
+        try:
+            orden = self.get_object()
+            if request.method == "GET":
+                if not orden.cotizacion_proveedor_pdf:
+                    return Response({"error": "sin_archivo"}, status=status.HTTP_404_NOT_FOUND)
+                return FileResponse(
+                    orden.cotizacion_proveedor_pdf.open("rb"),
+                    content_type="application/pdf",
+                    filename=f"cotizacion-proveedor-{orden.numero_documento}.pdf",
+                )
+            entrada = CotizacionProveedorSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            ok, resultado, codigo = SoporteProveedorService.registrar(
+                orden, **entrada.validated_data
+            )
+            if not ok:
+                return Response(resultado, status=codigo)
+            return Response(OrdenCompraDetailSerializer(resultado).data, status=codigo)
         except Exception as e:
             return self.handle_service_error(e)
 

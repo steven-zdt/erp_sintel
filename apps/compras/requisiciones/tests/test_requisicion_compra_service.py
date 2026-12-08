@@ -389,7 +389,8 @@ class RequisicionCompraServiceTests(SintelTestCase):
     # ── crear_orden_desde_requisicion ────────────────────────────────────
 
     def _requisicion_aprobada(self, cantidad="3"):
-        req = self._crear_requisicion(**{})
+        # La orden hereda de aqui su origen obligatorio.
+        req = self._crear_requisicion(cotizaciones=[self.cotizacion])
         RequisicionCompraBusinessService.enviar_a_aprobacion(str(req.uuid))
         ok, req, code = RequisicionCompraBusinessService.aprobar_requisicion(str(req.uuid))
         self.assertTrue(ok, req)

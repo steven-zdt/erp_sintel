@@ -63,6 +63,11 @@ def _apoyo():
             tipo_documento="NIT",
             numero_documento=f"88{num}",
         ),
+        "cotizacion": _modelo("cotizaciones.Cotizacion").create(
+            numero_cotizacion=f"{TAG}-{num}",
+            codigo_unico=f"{TAG}-{num}",
+            fecha_vencimiento=dt.date.today(),
+        ),
         "producto": _modelo("inventario.Producto").create(
             codigo=f"{TAG}-{num}",
             nombre=f"{TAG} producto",
@@ -242,6 +247,20 @@ def run(ctx):
     }
     r = ctx.api("post", url_req + "crear-orden/", ctx.admin, json=cuerpo_oc)
     ctx.check("crear-orden con exceso rechazado (422)", r.status_code == 422, r.text[:300])
+    # Origen obligatorio (2026-12-08): sin proyecto, cotizacion ni factura de venta no hay orden.
+    una_unidad = {**cuerpo_oc, "items": [{**cuerpo_oc["items"][0], "cantidad": "1"}]}
+    r = ctx.api("post", url_req + "crear-orden/", ctx.admin, json=una_unidad)
+    ctx.check(
+        "crear-orden sin origen rechazado (422)",
+        r.status_code == 422 and "origen_requerido" in r.text,
+        r.text[:300],
+    )
+    _modelo("compras_requisiciones.RequisicionCotizacion").create(
+        requisicion=_modelo("compras_requisiciones.RequisicionCompra").get(
+            uuid=uuids["requisicion"]
+        ),
+        cotizacion=datos["cotizacion"],
+    )
     sin_fecha = {
         **cuerpo_oc,
         "orden": {k: v for k, v in cuerpo_oc["orden"].items() if k != "fecha"},

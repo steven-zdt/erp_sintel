@@ -155,6 +155,59 @@
             </div>
         </div>
 
+        {# ── Origen de la compra y cotización del proveedor ─────── #}
+        <div class="section-divider">
+            <p class="section-title">¿Para qué es esta compra?</p>
+            <div class="small">
+                {% if instance.proyecto %}<div>Proyecto: <strong>{{ instance.proyecto.nombre }}</strong></div>{% endif %}
+                {% if instance.cotizacion %}<div>Cotización: <strong>{{ instance.cotizacion.numero_cotizacion }}</strong></div>{% endif %}
+                {% if instance.factura_venta %}<div>Factura de venta: <strong>{{ instance.factura_venta.numero }}</strong></div>{% endif %}
+                {% if not instance.proyecto and not instance.cotizacion and not instance.factura_venta %}
+                <div class="text-muted">La orden no tiene origen propio; revisa sus requisiciones.</div>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="section-divider">
+            <p class="section-title">Cotización del proveedor y costo real</p>
+            <p class="text-muted small">Solo para comparar: no cambia el total de la orden ni lo que queda por pagar.</p>
+            {% if instance.costo_real_proveedor is not None %}
+            <div class="alert py-2 small {% if instance.costo_real_proveedor > instance.total %}alert-warning{% else %}alert-success{% endif %}">
+                Costo real <strong>{{ instance.costo_real_proveedor|currency_cop }}</strong> frente a la orden
+                <strong>{{ instance.total|currency_cop }}</strong>:
+                {% if instance.costo_real_proveedor > instance.total %}cuesta más que lo ordenado.{% else %}no supera lo ordenado.{% endif %}
+            </div>
+            {% endif %}
+            {% if instance.cotizacion_proveedor_pdf %}
+            <a class="btn btn-outline-secondary btn-sm mb-2" target="_blank" rel="noopener"
+               href="/api/v1/compras/{{ instance.uuid }}/cotizacion-proveedor/">
+                <i class="bi bi-file-earmark-pdf me-1"></i>Ver PDF de la cotización
+            </a>
+            {% endif %}
+            {% if instance.estado != 'ANULADA' %}
+            <form class="row g-2 solo-escritura" id="cmp-oc-soporte-form" data-uuid="{{ instance.uuid }}" novalidate>
+                <div class="col-md-6">
+                    <label class="form-label small mb-1" for="cmp-oc-soporte-archivo">PDF del proveedor</label>
+                    <input type="file" class="form-control form-control-sm" id="cmp-oc-soporte-archivo" name="archivo" accept="application/pdf,.pdf">
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small mb-1" for="cmp-oc-soporte-costo">Costo real del proveedor</label>
+                    <input type="number" step="0.01" min="0" class="form-control form-control-sm" id="cmp-oc-soporte-costo" name="costo_real"
+                           value="{{ instance.costo_real_proveedor|default_if_none:''|stringformat:'s' }}">
+                </div>
+                <div class="col-12">
+                    <label class="form-label small mb-1" for="cmp-oc-soporte-obs">Observación</label>
+                    <input type="text" class="form-control form-control-sm" id="cmp-oc-soporte-obs" name="observacion" maxlength="2000"
+                           value="{{ instance.observacion_costo_proveedor }}">
+                </div>
+                <div class="col-12 d-flex align-items-center gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm">Guardar cotización y costo</button>
+                    <span class="small text-danger" id="cmp-oc-soporte-error" role="alert"></span>
+                </div>
+            </form>
+            {% endif %}
+        </div>
+
         {# ── Sección: Documento Soporte ─────────────────────────── #}
         {% if instance.documento_soporte %}
         <div class="section-divider">

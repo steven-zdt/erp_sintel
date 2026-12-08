@@ -15,6 +15,7 @@ from apps.compras.requisiciones.models import (
 )
 from apps.compras.requisiciones.services.crud_service import RequisicionCompraCRUDService
 from apps.compras.services.business_service import OrdenCompraBusinessService
+from apps.compras.services.gobernanza_service import reglas_del_documento
 
 logger = logging.getLogger(__name__)
 
@@ -513,10 +514,46 @@ class RequisicionCompraBusinessService:
                 422,
             )
 
-        return RequisicionCompraBusinessService._transicionar(
+        # Decision del usuario 2026-12-08: opcion de cada plantilla; no aplica al ADMIN.
+        if (
+            getattr(getattr(usuario, "user", None), "rol", None) != "ADMIN"
+            and reglas_del_documento(requisicion).flag("reglas", "cotizacion_obligatoria")
+            and not requisicion.cotizaciones_vinculadas.exists()
+        ):
+            return (
+                False,
+                {
+                    "error": "cotizacion_requerida",
+                    "message": "La plantilla exige asociar una cotización antes de enviar a aprobación.",
+                },
+                422,
+            )
+
+        ok, resultado, codigo = RequisicionCompraBusinessService._transicionar(
             requisicion_uuid,
             RequisicionCompra.Estado.PENDIENTE_APROBACION,
             usuario=usuario,
+        )
+        if ok and getattr(getattr(usuario, "user", None), "rol", None) == "OPERADOR":
+            return RequisicionCompraBusinessService._aprobar_por_tope(resultado, usuario)
+        return ok, resultado, codigo
+
+    @staticmethod
+    def _aprobar_por_tope(requisicion, usuario) -> tuple[bool, Any, int]:
+        """Decision del usuario 2026-12-08: con tope en su plantilla (copia del documento), la requisicion
+        de un OPERADOR que no lo supera se aprueba sola; sin tope, o con alguna linea sin valor (el total
+        no es confiable), la aprueba un ADMIN."""
+        tope = reglas_del_documento(requisicion).dec("reglas", "tope_aprobacion_automatica")
+        if (
+            tope <= 0
+            or not 0 < requisicion.total_estimado <= tope
+            or requisicion.items.filter(total_estimado__lte=0).exists()
+        ):
+            return True, requisicion, 200
+        return RequisicionCompraBusinessService.aprobar_requisicion(
+            str(requisicion.uuid),
+            usuario,
+            f"Aprobada automáticamente: no supera el tope de la plantilla (${tope:,.0f}).",
         )
 
     @staticmethod

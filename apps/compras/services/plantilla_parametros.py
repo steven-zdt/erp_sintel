@@ -81,7 +81,19 @@ ESQUEMA = [
                 "tipo": "pesos",
                 "ayuda": "Un documento por encima se rechaza. 0 = sin tope.",
             },
+            {
+                "clave": "tope_aprobacion_automatica",
+                "etiqueta": "Aprobación automática hasta (requisiciones)",
+                "tipo": "pesos",
+                "ayuda": "La requisición de un operador hasta este total se aprueba sola. 0 = sin tope.",
+            },
             {"clave": "proyecto_obligatorio", "etiqueta": "Exige proyecto", "tipo": "bool"},
+            {
+                "clave": "cotizacion_obligatoria",
+                "etiqueta": "Exige cotización para aprobar (requisiciones)",
+                "tipo": "bool",
+                "ayuda": "No aplica a lo que crea un administrador.",
+            },
             {
                 "clave": "justificacion_obligatoria",
                 "etiqueta": "Exige justificación (requisiciones)",
@@ -112,7 +124,9 @@ def parametros_defecto() -> dict:
         },
         "reglas": {
             "monto_maximo": 0,
+            "tope_aprobacion_automatica": 0,
             "proyecto_obligatorio": False,
+            "cotizacion_obligatoria": False,
             "justificacion_obligatoria": False,
         },
     }

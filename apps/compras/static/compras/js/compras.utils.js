@@ -283,7 +283,9 @@
     if (r.reteiva_pct > 0) ret.push('ReteIVA ' + r.reteiva_pct + ' % del IVA');
     if (ret.length) partes.push('retiene ' + ret.join(', '));
     if (g.monto_maximo > 0) partes.push('total máx. $' + Number(g.monto_maximo).toLocaleString('es-CO'));
+    if (g.tope_aprobacion_automatica > 0) partes.push('requisiciones se aprueban solas hasta $' + Number(g.tope_aprobacion_automatica).toLocaleString('es-CO'));
     if (g.proyecto_obligatorio) partes.push('exige proyecto');
+    if (g.cotizacion_obligatoria) partes.push('exige cotización para aprobar requisiciones');
     if (g.justificacion_obligatoria) partes.push('exige justificación');
     return partes.length ? 'Reglas de la plantilla: ' + partes.join('; ') + '.' : '';
   }

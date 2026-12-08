@@ -56,7 +56,7 @@
                     {# Fase 11: buscador Proveedor/Proyecto compartido con    #}
                     {# offcanvas_crear_compras.html, precargado con la        #}
                     {# seleccion actual.                                     #}
-                    {% include "compras/partials/buscador_proveedor_proyecto.html" with proveedor=instance.proveedor proyecto=instance.proyecto %}
+                    {% include "compras/partials/buscador_proveedor_proyecto.html" with proveedor=instance.proveedor proyecto=instance.proyecto cotizacion=instance.cotizacion factura_venta=instance.factura_venta %}
                 </div>
             </div>
 
@@ -82,10 +82,10 @@
                                     <input type="hidden" class="item-inventario-uuid" value="{{ item.item_inventario_uuid|default:'' }}">
                                 </td>
                                 <td>
-                                    <input type="number" class="form-control form-control-sm text-end item-cantidad" value="{{ item.cantidad }}" step="any" min="0.01" required>
+                                    <input type="number" class="form-control form-control-sm text-end item-cantidad" value="{{ item.cantidad|stringformat:'s' }}" step="any" min="0.01" required>
                                 </td>
                                 <td>
-                                    <input type="number" class="form-control form-control-sm text-end item-valor-unitario" value="{{ item.valor_unitario }}" step="any" min="0.00" required>
+                                    <input type="number" class="form-control form-control-sm text-end item-valor-unitario" value="{{ item.valor_unitario|stringformat:'s' }}" step="any" min="0.00" required>
                                 </td>
                                 <td>
                                     <select class="form-select form-select-sm text-end item-iva">

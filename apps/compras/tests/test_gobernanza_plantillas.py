@@ -305,6 +305,35 @@ class DocumentosGobernadosTests(SintelTestCase):
         self.assertFalse(ok)
         self.assertEqual(RequisicionCompra.objects.count(), 0)
 
+    # --- aprobacion automatica por tope (el total de la requisicion de prueba es 10.000) ------
+
+    def _estado_al_enviar(self, rol, tope, nombre):
+        from django.contrib.auth import get_user_model
+
+        usuario = get_user_model().objects.create_user(
+            email=f"{nombre}@sintel.co", password="x-Clave-123", rol=rol
+        )
+        perfil, _ = Perfil.objects.get_or_create(user=usuario)
+        p = _plantilla(
+            "REQUISICION",
+            f"Req {nombre}",
+            prefijo=nombre.upper(),
+            parametros={"reglas": {"tope_aprobacion_automatica": tope}},
+        )
+        ok, req, _ = self._requisicion(plantilla=p)
+        self.assertTrue(ok, req)
+        return RequisicionCompraBusinessService.aplicar_politica_de_aprobacion(req, perfil).estado
+
+    def test_operador_dentro_del_tope_se_aprueba_sola(self):
+        self.assertEqual(self._estado_al_enviar("OPERADOR", 10000, "tp1"), "APROBADA")
+
+    def test_operador_sobre_el_tope_o_sin_tope_espera_al_admin(self):
+        self.assertEqual(self._estado_al_enviar("OPERADOR", 9999, "tp2"), "PENDIENTE_APROBACION")
+        self.assertEqual(self._estado_al_enviar("OPERADOR", 0, "tp3"), "PENDIENTE_APROBACION")
+
+    def test_admin_se_aprueba_aunque_supere_el_tope(self):
+        self.assertEqual(self._estado_al_enviar("ADMIN", 1, "tp4"), "APROBADA")
+
     # --- copia historica y edicion ---------------------------------------------------------
 
     def test_editar_la_plantilla_no_cambia_ordenes_ya_creadas(self):

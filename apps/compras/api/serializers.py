@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.compras.models import (
@@ -9,7 +11,9 @@ from apps.compras.models import (
 )
 from apps.compras.requisiciones.models import RequisicionCompra
 from apps.compras.services.plantilla_parametros import ReglasCompra, validar_parametros
+from apps.cotizaciones.models import Cotizacion
 from apps.empresa.models import Area
+from apps.facturas.models import Factura
 from apps.gastos.models import DocumentoSoporte
 from apps.proveedores.models import Proveedor
 from apps.proyectos.models import Proyecto
@@ -227,6 +231,26 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
     # N:N (2026-09-26) -- ver nota en OrdenCompraCreateUpdateSerializer.
     requisiciones_vinculadas = OrdenCompraRequisicionSerializer(many=True, read_only=True)
 
+    cotizacion = serializers.UUIDField(source="cotizacion.uuid", read_only=True, default=None)
+    cotizacion_numero = serializers.CharField(
+        source="cotizacion.numero_cotizacion", read_only=True, default=""
+    )
+    factura_venta = serializers.UUIDField(source="factura_venta.uuid", read_only=True, default=None)
+    factura_venta_numero = serializers.CharField(
+        source="factura_venta.numero", read_only=True, default=""
+    )
+    tiene_cotizacion_proveedor = serializers.SerializerMethodField()
+    diferencia_costo_proveedor = serializers.SerializerMethodField()
+
+    def get_tiene_cotizacion_proveedor(self, obj) -> bool:
+        return bool(obj.cotizacion_proveedor_pdf)
+
+    def get_diferencia_costo_proveedor(self, obj) -> str | None:
+        """Costo real menos total de la orden: positivo = cuesta mas de lo ordenado."""
+        if obj.costo_real_proveedor is None:
+            return None
+        return str(obj.costo_real_proveedor - obj.total)
+
     def get_documento_soporte_numero(self, obj) -> str:
         if obj.documento_soporte:
             return obj.documento_soporte.numero_documento_proveedor or ""
@@ -269,11 +293,29 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
             "factura_valor_pagado",
             "factura_saldo",
             "requisiciones_vinculadas",
+            "cotizacion",
+            "cotizacion_numero",
+            "factura_venta",
+            "factura_venta_numero",
+            "tiene_cotizacion_proveedor",
+            "costo_real_proveedor",
+            "observacion_costo_proveedor",
+            "diferencia_costo_proveedor",
             "items",
             "created_at",
             "updated_at",
         )
         read_only_fields = fields
+
+
+class CotizacionProveedorSerializer(serializers.Serializer):
+    """Cotizacion del proveedor (PDF) y costo real: datos de comparacion de una orden."""
+
+    archivo = serializers.FileField(required=False)
+    costo_real = serializers.DecimalField(
+        max_digits=15, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
+    )
+    observacion = serializers.CharField(required=False, allow_blank=True, max_length=2000)
 
 
 class OrdenCompraCreateUpdateSerializer(serializers.ModelSerializer):
@@ -310,10 +352,20 @@ class OrdenCompraCreateUpdateSerializer(serializers.ModelSerializer):
     # la API pese a que el modelo/service la soportan.
     area = UUIDOrPKRelatedField(queryset=Area.objects.all(), required=False, allow_null=True)
     items = ItemOrdenCompraSerializer(many=True, required=True)
+    cotizacion = UUIDOrPKRelatedField(
+        queryset=Cotizacion.objects.all(), required=False, allow_null=True
+    )
+    factura_venta = UUIDOrPKRelatedField(
+        queryset=Factura.objects.filter(naturaleza=Factura.Naturaleza.VENTA),
+        required=False,
+        allow_null=True,
+    )
 
     class Meta:
         model = OrdenCompra
         fields = (
+            "cotizacion",
+            "factura_venta",
             "plantilla",
             "proveedor",
             "proyecto",

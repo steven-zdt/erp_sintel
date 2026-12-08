@@ -427,6 +427,22 @@ class OrdenCompraBusinessService:
 
             RequisicionConsumoService.validar_cantidades(requisiciones, items_data)
 
+            # Origen obligatorio (2026-12-08): de la orden o heredado de sus requisiciones.
+            if not (
+                data.get("proyecto")
+                or data.get("cotizacion")
+                or data.get("factura_venta")
+                or any(r.proyecto_id or r.cotizaciones_vinculadas.exists() for r in requisiciones)
+            ):
+                return (
+                    False,
+                    {
+                        "error": "origen_requerido",
+                        "message": "Indique para qué es la compra: un proyecto, una cotización o una factura de venta.",
+                    },
+                    422,
+                )
+
             # 6. Crear la orden (sin persistir aun las requisiciones vinculadas
             # -- el total de la orden solo se conoce despues de que CRUD
             # calcula subtotal/impuestos/total a partir de items_data).

@@ -56,6 +56,11 @@ def _orden(orden, eliminacion: Eliminacion) -> None:
                 "Se borran obligaciones con pagos registrados: eliminarlas no devuelve el dinero."
             )
         eliminacion.eliminar(cuenta)
+    if orden.cotizacion_proveedor_pdf:
+        archivo = orden.cotizacion_proveedor_pdf
+        almacen, nombre = archivo.storage, archivo.name
+        eliminacion.al_terminar(("pdf", orden.pk), lambda: almacen.delete(nombre))
+        eliminacion.aviso("Se borra el PDF de la cotización del proveedor.")
     if orden.factura_asociada_id:
         eliminacion.aviso("La factura de compra vinculada se conserva, sin la orden.")
 

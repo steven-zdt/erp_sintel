@@ -142,6 +142,15 @@
         // crea un segundo endpoint de busqueda) -- filtra por naturaleza=COMPRA,
         // excluye las que ya estan vinculadas a otra Orden de Compra, y busca
         // solo por numero o proveedor (nombre/NIT) -- nunca por CUFE.
+        // Origen de la compra: facturas de venta ya cargadas (solo lectura).
+        buscarFacturasVenta: function(q) {
+            const url = new URL('/api/v1/facturas/buscar-para-movimiento/', window.location.origin);
+            url.searchParams.set('q', q);
+            url.searchParams.set('naturaleza', 'VENTA');
+            url.searchParams.set('sin_cufe', '1');
+            return _fetch('GET', url.toString());
+        },
+
         buscarFacturasCompra: function(q) {
             const url = new URL('/api/v1/facturas/buscar-para-movimiento/', window.location.origin);
             url.searchParams.set('q', q);

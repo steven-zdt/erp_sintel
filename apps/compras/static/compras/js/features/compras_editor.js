@@ -403,6 +403,8 @@
             fecha_entrega: fechaEntregaVal || null,
             proveedor: proveedorVal,
             proyecto: proyectoVal || null,
+            cotizacion: form.querySelector('#cmp-oc-cotizacion')?.value || null,
+            factura_venta: form.querySelector('#cmp-oc-factura-venta')?.value || null,
             observaciones: observacionesVal,
             items: items
         };
@@ -663,6 +665,26 @@
             fetchFn: (q) => w.Sintel.Compras.Utils.fetchProyectos(q),
             getValue: (p) => p.uuid || p.id,
             getLabel: (p) => p.nombre || p.codigo || '',
+        });
+        w.Sintel.Compras.Utils.initBuscadorAsync(form, {
+            inputSelector: '#cmp-oc-cotizacion-buscar',
+            hiddenSelector: '#cmp-oc-cotizacion',
+            resultsSelector: '#cmp-oc-cotizacion-resultados',
+            clearSelector: '#cmp-oc-cotizacion-limpiar',
+            minChars: 2,
+            fetchFn: (q) => w.Sintel.Compras.Utils.fetchCotizaciones(q),
+            getValue: (c) => c.uuid,
+            getLabel: (c) => [c.numero_cotizacion || c.codigo_unico, c.cliente_nombre].filter(Boolean).join(' · '),
+        });
+        w.Sintel.Compras.Utils.initBuscadorAsync(form, {
+            inputSelector: '#cmp-oc-factura-venta-buscar',
+            hiddenSelector: '#cmp-oc-factura-venta',
+            resultsSelector: '#cmp-oc-factura-venta-resultados',
+            clearSelector: '#cmp-oc-factura-venta-limpiar',
+            minChars: 2,
+            fetchFn: (q) => w.Sintel.Compras.API.buscarFacturasVenta(q),
+            getValue: (f) => f.uuid,
+            getLabel: (f) => [f.numero, f.tercero].filter(Boolean).join(' · '),
         });
         // Requisiciones: widget "Vincular requisición" (buscar + agregar),
         // carga sus propios datos on-demand al abrir el buscador -- ver

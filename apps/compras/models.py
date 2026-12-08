@@ -1,11 +1,21 @@
 import uuid as uuid_module
 from decimal import Decimal
 
+from django.conf import settings
+from django.core.files.storage import FileSystemStorage
 from django.core.validators import MinValueValidator
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel, SedeAwareModel
+
+# Nunca bajo /media/ (nginx lo sirve sin autenticacion).
+soportes_oc_storage = FileSystemStorage(location=str(settings.PRIVATE_MEDIA_ROOT))
+
+
+def _soportes_oc_storage() -> FileSystemStorage:
+    """Callable para el FileField (la migracion no guarda la ruta absoluta)."""
+    return soportes_oc_storage
 
 
 class PlantillaOrdenCompra(BaseModel):
@@ -244,6 +254,44 @@ class OrdenCompra(SedeAwareModel):
     # un FK unico" y "La excepcion es_excepcional no debe seguir funcionando
     # para nuevas OC". 0 filas reales usaban este FK al momento del cambio
     # (verificado, tenant `admin`) -- sin backfill, sin datos ficticios.
+
+    # Origen de la compra (decision del usuario 2026-12-08): toda orden NUEVA exige proyecto,
+    # cotizacion o factura de venta, propio o de sus requisiciones.
+    cotizacion = models.ForeignKey(
+        "cotizaciones.Cotizacion",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ordenes_compra",
+        verbose_name=_("Cotizacion de origen"),
+    )
+    factura_venta = models.ForeignKey(
+        "facturas.Factura",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ordenes_compra_respaldo",
+        verbose_name=_("Factura de venta de origen"),
+    )
+
+    # Cotizacion del proveedor y su costo real: SOLO para comparar (no cambian totales ni CxP).
+    cotizacion_proveedor_pdf = models.FileField(
+        upload_to="compras/cotizaciones_proveedor/%Y/",
+        storage=_soportes_oc_storage,
+        blank=True,
+        verbose_name=_("Cotizacion del proveedor (PDF)"),
+    )
+    costo_real_proveedor = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name=_("Costo real del proveedor"),
+    )
+    observacion_costo_proveedor = models.TextField(
+        blank=True, default="", verbose_name=_("Observacion del costo del proveedor")
+    )
 
     fecha = models.DateField(verbose_name=_("Fecha de Emision"))
 
