@@ -153,7 +153,7 @@
             <tr data-item-uuid="{{ item.uuid }}" data-item-pendiente="{{ item.cantidad_pendiente }}"
                 data-item-descripcion="{{ item.descripcion }}" data-item-valor="{{ item.valor_unitario_estimado }}"
                 data-item-iva="{{ item.porcentaje_iva }}">
-              <td class="text-wrap">{{ item.descripcion }}</td>
+              <td class="text-wrap">{{ item.descripcion }}{% if item.categoria_recurso %}<div class="text-muted small">{{ item.get_categoria_recurso_display }}</div>{% endif %}</td>
               <td class="text-end">{{ item.cantidad_solicitada }}</td>
               <td class="text-end">{{ item.cantidad_aprobada }}</td>
               <td class="text-end">{{ item.cantidad_ordenada }}</td>

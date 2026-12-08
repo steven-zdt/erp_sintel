@@ -5,6 +5,7 @@ from django.db.models import Max, Prefetch, Q
 from apps.compras.requisiciones.models import RequisicionCompra, RequisicionCotizacion
 from apps.core.ejercicios import aplicar_ejercicio
 from apps.core.services.organizational_filters import filter_by_scope
+from apps.core.tipos_suministro import EQUIPOS, MANO_OBRA, MATERIALES
 
 # Cotizacion de origen (OBLIGATORIA desde 2026-09-26) para el listado --
 # Prefetch filtrado en vez de acceder a `.cotizaciones_vinculadas.all()` sin
@@ -75,11 +76,11 @@ ESTADOS_DISPONIBLES_PARA_COMPRA = (
 
 
 # Grupos de una cotizacion tal como se muestran al armar la requisicion: (tipo, titulo, tipo en la
-# requisicion). La mano de obra se cotiza como servicio.
+# requisicion, categoria del recurso). La mano de obra se cotiza como servicio.
 GRUPOS_COTIZACION = (
-    ("PRODUCTO", "Equipos", "BIEN"),
-    ("MATERIAL", "Materiales", "BIEN"),
-    ("SERVICIO", "Mano de obra y servicios", "SERVICIO"),
+    ("PRODUCTO", "Equipos", "BIEN", EQUIPOS),
+    ("MATERIAL", "Materiales", "BIEN", MATERIALES),
+    ("SERVICIO", "Mano de obra y servicios", "SERVICIO", MANO_OBRA),
 )
 
 
@@ -87,7 +88,7 @@ def valores_cotizacion(cotizacion) -> dict:
     """Items de la cotizacion por grupo, con su costo (lo que se compra) y su valor cotizado."""
     items = list(cotizacion.items.all().order_by("orden", "id"))
     grupos = []
-    for tipo, titulo, tipo_requisicion in GRUPOS_COTIZACION:
+    for tipo, titulo, tipo_requisicion, categoria in GRUPOS_COTIZACION:
         filas = [
             {
                 "item": i,
@@ -101,6 +102,7 @@ def valores_cotizacion(cotizacion) -> dict:
                 {
                     "titulo": titulo,
                     "tipo_requisicion": tipo_requisicion,
+                    "categoria": categoria,
                     "filas": filas,
                     "costo": sum(f["costo_total"] for f in filas),
                     "cotizado": sum((f["item"].subtotal_linea or 0) for f in filas),

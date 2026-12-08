@@ -36,6 +36,7 @@
                         <td class="text-end">
                             <button type="button" class="btn btn-outline-primary btn-sm py-0" data-req-agregar="{{ f.item.uuid }}"
                                     data-tipo="{{ g.tipo_requisicion }}"
+                                    data-categoria="{{ g.categoria }}"
                                     data-descripcion="{{ f.item.descripcion|default:f.item.referencia|default:g.titulo }}"
                                     data-cantidad="{{ f.item.cantidad|stringformat:'s' }}"
                                     data-valor="{{ f.item.costo_unitario|stringformat:'s' }}"

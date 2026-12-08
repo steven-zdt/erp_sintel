@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from apps.compras.models import PlantillaOrdenCompra
 from apps.compras.requisiciones.models import RequisicionCompra
 from apps.compras.tests.factories import datos_numeracion_requisicion
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 from apps.cotizaciones.models import Cotizacion
 from apps.empresa.models import Sede
 from tests.base import SintelTestCase
@@ -58,12 +59,17 @@ class RequisicionManualTests(SintelTestCase):
             re.findall(r'data-valor="([^"]+)"', texto), ["150000.00", "1200.50", "300000.00"]
         )
         self.assertEqual(re.findall(r'data-tipo="([^"]+)"', texto), ["BIEN", "BIEN", "SERVICIO"])
+        self.assertEqual(
+            re.findall(r'data-categoria="([^"]+)"', texto), ["EQUIPOS", "MATERIALES", "MANO_OBRA"]
+        )
         self.assertIn("Costo $1.020.050", texto)
 
         r = self.api_client.get(f"{API}render-offcanvas/crear/?cotizacion={self.cotizacion.uuid}")
         formulario = r.content.decode()
         self.assertIn('id="req-valores-cotizacion"', formulario)
         self.assertNotIn("sincronizar-cotizacion", formulario)
+        for codigo, _ in TIPOS_SUMINISTRO:
+            self.assertIn(f'<option value="{codigo}">', formulario)
         self.assertEqual(
             self.api_client.get(f"{API}render-valores-cotizacion/?uuid=x").status_code, 400
         )
@@ -144,3 +150,37 @@ class RequisicionManualTests(SintelTestCase):
         formulario = r.content.decode()
         self.assertIn(f'data-cotizaciones="{self.cotizacion.uuid} "', formulario)
         self.assertIn('id="req-valores-cotizacion"', formulario)
+
+    def test_editar_sin_enviar_la_categoria_no_la_borra_y_enviarla_vacia_si(self):
+        item = {
+            "tipo_item": "BIEN",
+            "descripcion": "Cable UTP",
+            "cantidad_solicitada": "1",
+            "valor_unitario_estimado": "1200",
+        }
+        r = self.api_client.post(
+            API,
+            {
+                **datos_numeracion_requisicion(as_uuid=True),
+                "fecha_solicitud": date.today().isoformat(),
+                "fecha_necesidad": date.today().isoformat(),
+                "tipo": "BIEN",
+                "justificacion": "Categoria",
+                "items": [{**item, "categoria_recurso": "MATERIALES"}],
+            },
+            format="json",
+        )
+        self.assertEqual(r.status_code, 201, r.content)
+        RequisicionCompra.objects.update(estado="BORRADOR")
+        requisicion = RequisicionCompra.objects.get()
+        url = f"{API}{requisicion.uuid}/"
+        item["uuid"] = str(requisicion.items.get().uuid)
+
+        for enviado, esperado in (
+            ({}, "MATERIALES"),
+            ({"categoria_recurso": "EQUIPOS"}, "EQUIPOS"),
+            ({"categoria_recurso": ""}, ""),
+        ):
+            r = self.api_client.patch(url, {"items": [{**item, **enviado}]}, format="json")
+            self.assertEqual(r.status_code, 200, r.content)
+            self.assertEqual(requisicion.items.get().categoria_recurso, esperado, enviado)

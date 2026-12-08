@@ -22,6 +22,7 @@ from apps.core.api.pagination import StandardResultsSetPagination
 from apps.core.api.permissions import IsAdminOrReadOnly, IsOperadorOrAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 
 from .serializers import (
     RequisicionCompraCreateUpdateSerializer,
@@ -483,6 +484,7 @@ class RequisicionCompraViewSet(
             "fecha_default": fecha_default,
             "plantillas": plantillas,
             "clientes": clientes,
+            "categorias_recurso": TIPOS_SUMINISTRO,
         }
         # «Generar requisicion» desde una cotizacion aprobada: el formulario abre con ella puesta.
         cotizacion_uuid = request.query_params.get("cotizacion")
@@ -565,6 +567,7 @@ class RequisicionCompraViewSet(
             "offcanvas_id": "offcanvas-requisicion-crear",
             "mode": "edit",
             "clientes": clientes,
+            "categorias_recurso": TIPOS_SUMINISTRO,
         }
         return Response(
             context, template_name="compras/requisiciones/offcanvas_crear_requisicion.html"

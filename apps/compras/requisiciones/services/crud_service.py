@@ -212,7 +212,9 @@ class RequisicionCompraCRUDService:
                     existente.descripcion = item_data.get("descripcion")
                     existente.item_inventario_uuid = item_data.get("item_inventario_uuid")
                     existente.tipo_item = item_data.get("tipo_item")
-                    existente.categoria_recurso = item_data.get("categoria_recurso") or ""
+                    # Quien no envia la clave no la borra; enviarla vacia si la quita.
+                    if "categoria_recurso" in item_data:
+                        existente.categoria_recurso = item_data["categoria_recurso"] or ""
                     existente.cantidad_solicitada = calc["cantidad"]
                     existente.unidad_medida = item_data.get("unidad_medida", "UND")
                     existente.valor_unitario_estimado = calc["valor_unitario"]

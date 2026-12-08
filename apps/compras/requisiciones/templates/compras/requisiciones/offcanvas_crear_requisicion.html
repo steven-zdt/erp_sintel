@@ -225,16 +225,20 @@
         {# Referencia: los valores de cada cotizacion vinculada. Los items se arman a mano. #}
         <div id="req-valores-cotizacion" class="mb-3"></div>
 
+        <template id="req-categoria-opciones">
+          {% for codigo, nombre in categorias_recurso %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+        </template>
         <div class="table-responsive">
           <table class="table table-bordered table-sm align-middle table-items" id="tabla-items-req">
             <thead>
               <tr>
-                <th style="width: 12%;">Tipo *</th>
-                <th style="width: 24%;">Descripción *</th>
+                <th style="width: 11%;">Tipo *</th>
+                <th style="width: 13%;" title="Sirve para avisar si el proveedor no suministra ese tipo">Categoría</th>
+                <th style="width: 22%;">Descripción *</th>
                 <th style="width: 10%;" class="text-end">Cantidad *</th>
-                <th style="width: 16%;" class="text-end">Val. Unit. Est. *</th>
+                <th style="width: 13%;" class="text-end">Val. Unit. Est. *</th>
                 <th style="width: 8%;" class="text-end">IVA %</th>
-                <th style="width: 15%;">Origen</th>
+                <th style="width: 10%;">Origen</th>
                 <th style="width: 50px;" class="text-center"></th>
               </tr>
             </thead>

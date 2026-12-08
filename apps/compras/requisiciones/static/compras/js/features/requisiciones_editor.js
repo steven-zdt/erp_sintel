@@ -23,6 +23,17 @@
         return div.innerHTML;
     }
 
+    // Las opciones las pone el servidor (catalogo unico de tipos de suministro).
+    function opcionesCategoria(tbody, actual) {
+        var fuente = tbody.closest('form')?.querySelector('#req-categoria-opciones');
+        var html = '<option value="">Sin clasificar</option>';
+        Array.prototype.forEach.call(fuente ? fuente.content.querySelectorAll('option') : [], function(opcion) {
+            html += '<option value="' + escapeHtml(opcion.value) + '"' + (opcion.value === actual ? ' selected' : '') + '>' +
+                escapeHtml(opcion.textContent) + '</option>';
+        });
+        return html;
+    }
+
     function crearFilaItem(tbody, item) {
         item = item || {};
         var tr = d.createElement('tr');
@@ -37,6 +48,9 @@
                 '<option value="SERVICIO"' + (item.tipo_item === 'SERVICIO' ? ' selected' : '') + '>Servicio</option>' +
               '</select>' +
             '</td>' +
+            '<td><select class="form-select form-select-sm req-item-categoria" aria-label="Categoría del recurso">' +
+              opcionesCategoria(tbody, item.categoria_recurso || '') +
+            '</select></td>' +
             '<td><input type="text" class="form-control form-control-sm req-item-desc" value="' + escapeHtml(item.descripcion || '') + '" placeholder="Descripcion" required></td>' +
             '<td><input type="number" step="0.01" min="0.01" class="form-control form-control-sm text-end req-item-cantidad" value="' + (item.cantidad_solicitada || 1) + '" required></td>' +
             '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-end req-item-valor" value="' + (item.valor_unitario_estimado || 0) + '" required></td>' +
@@ -75,6 +89,7 @@
         }
         crearFilaItem(tbody, {
             tipo_item: boton.dataset.tipo,
+            categoria_recurso: boton.dataset.categoria,
             descripcion: boton.dataset.descripcion,
             cantidad_solicitada: boton.dataset.cantidad,
             valor_unitario_estimado: boton.dataset.valor,
@@ -143,6 +158,7 @@
             if (!desc) return;
             var item = {
                 tipo_item: tr.querySelector('.req-item-tipo')?.value || 'BIEN',
+                categoria_recurso: tr.querySelector('.req-item-categoria')?.value || '',
                 descripcion: desc,
                 cantidad_solicitada: parseFloat(tr.querySelector('.req-item-cantidad')?.value) || 0,
                 valor_unitario_estimado: parseFloat(tr.querySelector('.req-item-valor')?.value) || 0,
