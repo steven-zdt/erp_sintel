@@ -14,6 +14,7 @@ import io
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 from apps.proveedores.models import Proveedor
 
 _HEADERS = (
@@ -32,6 +33,7 @@ _HEADERS = (
     "Banco",
     "Tipo Cuenta",
     "Numero Cuenta",
+    "Tipos Suministro",
 )
 
 _EJEMPLO = (
@@ -50,6 +52,7 @@ _EJEMPLO = (
     "",
     "",
     "",
+    "Materiales | Equipos",
 )
 
 
@@ -85,6 +88,10 @@ class ProveedorImportTemplateService:
         hoja_codigos.append([])
         hoja_codigos.append(["Tipo Cuenta (columna 'Tipo Cuenta', opcional)"])
         for codigo, nombre in Proveedor.TIPO_CUENTA_BANCARIA:
+            hoja_codigos.append([codigo, nombre])
+        hoja_codigos.append([])
+        hoja_codigos.append(["Tipos Suministro (opcional; varios separados por «|»)"])
+        for codigo, nombre in TIPOS_SUMINISTRO:
             hoja_codigos.append([codigo, nombre])
         hoja_codigos.column_dimensions["A"].width = 45
         hoja_codigos.column_dimensions["B"].width = 35

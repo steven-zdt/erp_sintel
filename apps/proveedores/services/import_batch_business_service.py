@@ -25,6 +25,7 @@ from django.core.validators import validate_email
 from django.db import transaction
 from django.utils import timezone
 
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO, leer_tipos_suministro
 from apps.proveedores.models import Proveedor, ProveedorImportBatch, ProveedorImportRow
 from apps.proveedores.services.business_service import ProveedorBusinessService
 from apps.proveedores.services.import_batch_crud_service import ProveedorImportCRUDService
@@ -148,6 +149,17 @@ def _validar_fila(raw: dict[str, Any]) -> dict[str, Any]:
                 "normalized_data": {},
             }
 
+    # Vacio = el proveedor queda «sin clasificar»; un valor desconocido no se adivina.
+    try:
+        tipos_suministro = leer_tipos_suministro(raw.get("tipos_suministro"))
+    except ValueError as exc:
+        return {
+            "status": ProveedorImportRow.Status.INVALID,
+            "error_code": "tipos_suministro_invalido",
+            "error_message": f"{exc} Valores aceptados: {_opciones_legibles(TIPOS_SUMINISTRO)}.",
+            "normalized_data": {},
+        }
+
     # Duplicado -- pre-validado explicitamente para que el preview muestre
     # DUPLICATE_ROW antes de intentar crear (ProveedorBusinessService.
     # crear_proveedor() tambien lo valida internamente, pero se re-valida
@@ -176,6 +188,7 @@ def _validar_fila(raw: dict[str, Any]) -> dict[str, Any]:
         "banco": (raw.get("banco") or "").strip(),
         "tipo_cuenta": tipo_cuenta,
         "numero_cuenta": (raw.get("numero_cuenta") or "").strip(),
+        "tipos_suministro": tipos_suministro,
         "activo": True,
     }
     return {

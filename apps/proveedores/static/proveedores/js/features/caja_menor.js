@@ -395,7 +395,8 @@
 
   d.addEventListener('submit', (e) => {
     const form = e.target;
-    if (!form.id || !form.id.startsWith('cmj-form-')) return;
+    // getAttribute: en un formulario con un campo llamado "id", form.id es ese campo y no el texto.
+    if (!(form.getAttribute('id') || '').startsWith('cmj-form-')) return;
     e.preventDefault();
     if (!form.reportValidity()) return;
     if (form.id === 'cmj-form-abrir') {

@@ -126,7 +126,8 @@ class GobernanzaProveedor:
         def aplica(*claves) -> bool:
             return enviados is None or any(c in enviados for c in claves)
 
-        persona = _TIPO_PERSONA.get(datos.get("tipo_persona"), "proveedor")
+        persona = _TIPO_PERSONA.get(datos.get("tipo_persona"))
+        sujeto = f"Una {persona}" if persona else "Un proveedor"
         errores = {}
         for clave, etiqueta in _ETIQUETAS_REQUISITO.items():
             # El tipo de suministro se exige al CREAR o cuando se envia: los proveedores historicos sin
@@ -134,11 +135,11 @@ class GobernanzaProveedor:
             if clave == "tipos_suministro" and not aplica(clave):
                 continue
             if reglas.flag("requisitos", clave) and _vacio(datos.get(clave)):
-                errores[clave] = f"Un {persona} exige: {etiqueta}."
+                errores[clave] = f"{sujeto} exige: {etiqueta}."
         if reglas.flag("requisitos", "cuenta_bancaria") and (
             _vacio(datos.get("banco")) or _vacio(datos.get("numero_cuenta"))
         ):
-            errores["numero_cuenta"] = f"Un {persona} exige: banco y número de cuenta."
+            errores["numero_cuenta"] = f"{sujeto} exige: banco y número de cuenta."
 
         tipo_doc = datos.get("tipo_documento")
         if (
@@ -146,14 +147,14 @@ class GobernanzaProveedor:
             and aplica("tipo_documento")
             and not reglas.datos["documento"].get(str(tipo_doc).lower(), True)
         ):
-            errores["tipo_documento"] = f"Un {persona} no admite el documento {tipo_doc}."
+            errores["tipo_documento"] = f"{sujeto} no admite el documento {tipo_doc}."
         regimen = _REGIMEN_CLAVE.get(datos.get("regimen_tributario"))
         if regimen and aplica("regimen_tributario") and not reglas.flag("tributario", regimen):
-            errores["regimen_tributario"] = f"Un {persona} no admite el régimen {regimen}."
+            errores["regimen_tributario"] = f"{sujeto} no admite el régimen {regimen}."
 
         if datos.get("es_retenedor") and aplica("es_retenedor"):
             if not reglas.flag("retenciones", "retenedor_permitido"):
-                errores["es_retenedor"] = f"Un {persona} no puede ser agente retenedor."
+                errores["es_retenedor"] = f"{sujeto} no puede ser agente retenedor."
         for tipo in ("retefuente", "reteica", "reteiva"):
             if not aplica(f"aplica_{tipo}", f"{tipo}_porcentaje"):
                 continue
@@ -162,14 +163,14 @@ class GobernanzaProveedor:
                 tarifa = datos.get(f"{tipo}_porcentaje") or 0
                 if tarifa > tope:
                     errores[f"{tipo}_porcentaje"] = (
-                        f"La tarifa supera el máximo de un {persona} ({tope:g} %)."
+                        f"La tarifa supera el máximo de {sujeto.lower()} ({tope:g} %)."
                     )
 
         tope_plazo = reglas.dec("comercial", "plazo_pago_max_dias")
         plazo = datos.get("plazo_pago_dias") or 0
         if tope_plazo > 0 and aplica("plazo_pago_dias") and plazo > tope_plazo:
             errores["plazo_pago_dias"] = (
-                f"El plazo de pago supera el máximo de un {persona} ({tope_plazo:g} días)."
+                f"El plazo de pago supera el máximo de {sujeto.lower()} ({tope_plazo:g} días)."
             )
         if errores:
             raise ValidationError(errores)

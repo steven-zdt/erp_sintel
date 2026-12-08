@@ -121,12 +121,13 @@ class GobernanzaCliente:
         def aplica(*claves) -> bool:
             return enviados is None or any(c in enviados for c in claves)
 
-        persona = _TIPO_PERSONA.get(datos.get("tipo_persona"), "cliente")
+        persona = _TIPO_PERSONA.get(datos.get("tipo_persona"))
+        sujeto = f"Una {persona}" if persona else "Un cliente"
         errores = {}
         for clave in reglas.datos["requisitos"]:
             if clave in _ETIQUETAS_REQUISITO and reglas.flag("requisitos", clave):
                 if _vacio(datos.get(clave)):
-                    errores[clave] = f"Un {persona} exige: {_ETIQUETAS_REQUISITO[clave]}."
+                    errores[clave] = f"{sujeto} exige: {_ETIQUETAS_REQUISITO[clave]}."
 
         tipo_doc = datos.get("tipo_documento")
         if (
@@ -134,14 +135,14 @@ class GobernanzaCliente:
             and aplica("tipo_documento")
             and not reglas.datos["documento"].get(str(tipo_doc).lower(), True)
         ):
-            errores["tipo_documento"] = f"Un {persona} no admite el documento {tipo_doc}."
+            errores["tipo_documento"] = f"{sujeto} no admite el documento {tipo_doc}."
         regimen = _REGIMEN_CLAVE.get(datos.get("regimen_tributario"))
         if regimen and aplica("regimen_tributario") and not reglas.flag("tributario", regimen):
-            errores["regimen_tributario"] = f"Un {persona} no admite el régimen {regimen}."
+            errores["regimen_tributario"] = f"{sujeto} no admite el régimen {regimen}."
 
         if datos.get("es_retenedor") and aplica("es_retenedor"):
             if not reglas.flag("retenciones", "retenedor_permitido"):
-                errores["es_retenedor"] = f"Un {persona} no puede ser agente retenedor."
+                errores["es_retenedor"] = f"{sujeto} no puede ser agente retenedor."
         for tipo in ("retefuente", "reteica", "reteiva"):
             if not aplica(f"aplica_{tipo}", f"{tipo}_porcentaje"):
                 continue
@@ -150,7 +151,7 @@ class GobernanzaCliente:
                 tarifa = datos.get(f"{tipo}_porcentaje") or 0
                 if tarifa > tope:
                     errores[f"{tipo}_porcentaje"] = (
-                        f"La tarifa supera el máximo de un {persona} ({tope:g} %)."
+                        f"La tarifa supera el máximo de {sujeto.lower()} ({tope:g} %)."
                     )
         if errores:
             raise ValidationError(errores)
@@ -165,7 +166,8 @@ class GobernanzaCliente:
     ) -> None:
         """Reglas que dependen de los contactos y cuentas ya guardados (se llama dentro de la
         misma transaccion, tras sincronizarlos)."""
-        persona = _TIPO_PERSONA.get(cliente.tipo_persona, "cliente")
+        persona = _TIPO_PERSONA.get(cliente.tipo_persona)
+        sujeto = f"Una {persona}" if persona else "Un cliente"
         errores = {}
         if contactos:
             activos = ContactoCliente.objects.filter(cliente_id=cliente.id, activo=True)
@@ -174,21 +176,21 @@ class GobernanzaCliente:
                 and not activos.filter(es_representante_legal=True).exists()
             ):
                 errores["representante_legal"] = (
-                    f"Un {persona} debe tener al menos un contacto marcado como Representante Legal."
+                    f"{sujeto} debe tener al menos un contacto marcado como Representante Legal."
                 )
             if (
                 reglas.flag("requisitos", "contacto_comercial")
                 and not activos.filter(es_contacto_comercial=True).exists()
             ):
                 errores["contacto_comercial"] = (
-                    f"Un {persona} debe tener un contacto marcado como Contacto comercial."
+                    f"{sujeto} debe tener un contacto marcado como Contacto comercial."
                 )
         if (
             cuentas
             and reglas.flag("requisitos", "cuenta_bancaria")
             and not cliente.cuentas_bancarias.filter(activo=True).exists()
         ):
-            errores["cuenta_bancaria"] = f"Un {persona} debe tener al menos una cuenta bancaria."
+            errores["cuenta_bancaria"] = f"{sujeto} debe tener al menos una cuenta bancaria."
         if errores:
             raise ValidationError(errores)
 

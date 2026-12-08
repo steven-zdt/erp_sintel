@@ -64,7 +64,7 @@
     var tipos = row && Array.isArray(row.tipos_suministro) ? row.tipos_suministro : [];
     var chips = '<div class="erp-party__meta">' + (tipos.length
       ? tipos.map(function (t) { return '<span class="badge text-bg-light border me-1">' + escapeHtmlProv(ETIQUETA_SUMINISTRO[t] || t) + '</span>'; }).join('')
-      : '<span class="badge text-bg-warning-subtle border border-warning-subtle">Sin clasificar</span>') + '</div>';
+      : '<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Sin clasificar</span>') + '</div>';
     return '<div class="erp-party">' +
       '<span class="erp-avatar" style="--avatar-bg:' + colorAvatarProv(nombre) + '" aria-hidden="true">' + escapeHtmlProv(inicialesProv(nombre)) + '</span>' +
       '<div class="min-w-0"><div class="erp-party__name text-truncate">' + escapeHtmlProv(nombre) + '</div>' + comercial + chips + '</div></div>';

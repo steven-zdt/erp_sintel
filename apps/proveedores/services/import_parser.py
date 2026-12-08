@@ -35,6 +35,7 @@ COLUMNS = (
     "banco",
     "tipo_cuenta",
     "numero_cuenta",
+    "tipos_suministro",
 )
 
 # Mismo criterio que empleados: limite duro sin Celery, sin evidencia de

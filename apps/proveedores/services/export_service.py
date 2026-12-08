@@ -11,6 +11,7 @@ from __future__ import annotations
 import csv
 import io
 
+from apps.core.tipos_suministro import nombres_suministro
 from apps.proveedores.models import Proveedor
 
 _HEADERS = (
@@ -30,6 +31,7 @@ _HEADERS = (
     "Tipo Cuenta",
     "Numero Cuenta",
     "Activo",
+    "Tipos Suministro",
 )
 
 
@@ -53,6 +55,7 @@ class ProveedorExportService:
             "tipo_cuenta",
             "numero_cuenta",
             "activo",
+            "tipos_suministro",
         )
 
         buffer = io.StringIO()
@@ -77,6 +80,7 @@ class ProveedorExportService:
                     p.tipo_cuenta,
                     p.numero_cuenta,
                     p.activo,
+                    nombres_suministro(p.tipos_suministro),
                 ]
             )
         return buffer.getvalue()

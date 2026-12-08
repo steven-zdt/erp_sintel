@@ -7,6 +7,8 @@ item de cotizacion, de planeacion o de requisicion se compara con el proveedor s
 no se separen. Vive en `core` para que Proveedores, Compras y Proyectos lo usen sin depender entre si.
 """
 
+import re
+
 MATERIALES = "MATERIALES"
 EQUIPOS = "EQUIPOS"
 MANO_OBRA = "MANO_OBRA"
@@ -34,6 +36,18 @@ def normalizar_tipos_suministro(valor) -> list[str]:
     if desconocidos:
         raise ValueError(f"Tipo de suministro desconocido: {', '.join(desconocidos)}.")
     return [c for c in CODIGOS_SUMINISTRO if c in pedidos]
+
+
+def leer_tipos_suministro(texto) -> list[str]:
+    """Celda de un archivo: codigos o nombres separados por coma, punto y coma o «|». ValueError si no existe."""
+    por_nombre = {nombre.upper(): codigo for codigo, nombre in TIPOS_SUMINISTRO}
+    partes = [p.strip().upper() for p in re.split(r"[,;|]", str(texto or "")) if p.strip()]
+    return normalizar_tipos_suministro([por_nombre.get(p, p) for p in partes])
+
+
+def nombres_suministro(codigos) -> str:
+    nombres = dict(TIPOS_SUMINISTRO)
+    return " | ".join(nombres.get(c, c) for c in (codigos or []))
 
 
 COINCIDE = "COINCIDE"

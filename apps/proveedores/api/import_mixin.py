@@ -13,7 +13,9 @@ import re
 
 from django.conf import settings
 from django.http import HttpResponse
-from rest_framework import status
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.request import Request
@@ -25,6 +27,7 @@ from apps.proveedores.api.serializers import (
     ProveedorImportBatchSerializer,
     ProveedorImportRowSerializer,
 )
+from apps.proveedores.services import clasificacion_suministro_service as clasificacion
 from apps.proveedores.services.export_service import ProveedorExportService
 from apps.proveedores.services.import_batch_business_service import (
     ProveedorImportBusinessService,
@@ -43,6 +46,11 @@ def _sanitize_filename(name: str) -> str:
     name = (name or "proveedores").replace("\\", "/").rsplit("/", 1)[-1]
     name = re.sub(r"[^A-Za-z0-9._ -]", "_", name)
     return name[:255] or "proveedores"
+
+
+class ClasificacionSuministroSerializer(serializers.Serializer):
+    file = serializers.FileField(help_text="CSV descargado de este mismo recurso, con las marcas.")
+    aplicar = serializers.BooleanField(default=False, help_text="Sin esto solo es vista previa.")
 
 
 class ProveedorImportMixin:
@@ -236,3 +244,31 @@ class ProveedorImportMixin:
         response = HttpResponse(contenido, content_type="text/csv; charset=utf-8")
         response["Content-Disposition"] = 'attachment; filename="proveedores.csv"'
         return response
+
+    @extend_schema(methods=["GET"], responses={(200, "text/csv"): OpenApiTypes.STR})
+    @extend_schema(
+        methods=["POST"],
+        request={"multipart/form-data": ClasificacionSuministroSerializer},
+        responses={200: OpenApiTypes.OBJECT},
+    )
+    @action(
+        detail=False,
+        methods=["get", "post"],
+        url_path="clasificacion-suministro",
+        parser_classes=[MultiPartParser, FormParser],
+    )
+    def clasificacion_suministro(self, request: Request) -> Response:
+        """GET: CSV para marcar que suministra cada proveedor. POST: vista previa o aplicacion."""
+        if request.method == "GET":
+            response = HttpResponse(
+                clasificacion.generar_csv(), content_type="text/csv; charset=utf-8"
+            )
+            response["Content-Disposition"] = 'attachment; filename="clasificacion_proveedores.csv"'
+            return response
+        entrada = ClasificacionSuministroSerializer(data=request.data)
+        entrada.is_valid(raise_exception=True)
+        archivo = entrada.validated_data["file"]
+        max_size_mb = getattr(settings, "PROVEEDOR_IMPORT_MAX_SIZE_MB", 10)
+        if not archivo.name.lower().endswith(".csv") or archivo.size > max_size_mb * 1024 * 1024:
+            raise serializers.ValidationError({"file": f"Suba un CSV de máximo {max_size_mb} MB."})
+        return Response(clasificacion.procesar(archivo.read(), entrada.validated_data["aplicar"]))

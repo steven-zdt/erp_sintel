@@ -76,6 +76,20 @@
                   <small class="d-block text-muted ms-4">Descarga la lista en un archivo</small>
                 </a>
               </li>
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <a class="dropdown-item" href="/api/v1/proveedores/clasificacion-suministro/">
+                  <i class="bi bi-tags me-2"></i>Descargar para clasificar
+                  <small class="d-block text-muted ms-4">Marque con X lo que suministra cada uno</small>
+                </a>
+              </li>
+              <li class="solo-admin">
+                <button type="button" class="dropdown-item" data-prov-clasificar>
+                  <i class="bi bi-check2-square me-2"></i>Cargar clasificación
+                  <small class="d-block text-muted ms-4">Muestra los cambios antes de aplicarlos</small>
+                </button>
+                <input type="file" id="prov-clasificacion-file" class="d-none" accept=".csv">
+              </li>
             </ul>
           </div>
           <button class="btn btn-primary btn-sm solo-admin"

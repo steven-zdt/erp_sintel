@@ -71,6 +71,9 @@
     }
 
     // ------------------------------------------------------------------ Fase 2: abastecimiento
+    // Tras crear o clasificar proveedores la lista se vuelve a pedir (sin recargar la pagina).
+    d.addEventListener('proveedor-updated', () => { proveedores = null; }, true);
+
     async function cargarProveedores() {
         if (proveedores) return proveedores;
         proveedores = [];
