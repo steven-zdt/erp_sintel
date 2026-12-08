@@ -236,7 +236,7 @@
     // La sede va bajo el numero de orden (la columna "Sede" queda oculta para dar aire a la tabla).
     function renderConsecutivo(value, type, row) {
         var sede = row && row.sede_nombre ? '<div class="erp-party__meta">' + escapeHtmlOrden(row.sede_nombre) + '</div>' : '';
-        return '<div class="erp-date"><div class="fw-semibold erp-num">' + escapeHtmlOrden(value || '—') + '</div>' + sede + '</div>';
+        return '<div class="erp-date"><div class="fw-semibold erp-num">' + escapeHtmlOrden((row && row.numero_documento) || value || '—') + '</div>' + sede + '</div>';
     }
 
     function renderFecha(value) {

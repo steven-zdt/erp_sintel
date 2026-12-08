@@ -99,6 +99,23 @@ class ReglasAprobacionRequisicionTests(base.OrigenYSoporteProveedorTests):
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(orden.requisiciones_vinculadas.count(), 2)
 
+    def test_orden_desde_requisicion_sigue_la_politica_de_aprobacion(self):
+        self.user.rol = "ADMIN"
+        self.user.save()
+        req = self._aprobada()
+        self._vincular(req, "5000")
+        cuerpo = {
+            "orden": {
+                "plantilla": str(self.plantilla.uuid),
+                "proveedor": str(self.proveedor.uuid),
+                "fecha": req.fecha_necesidad.isoformat(),
+            },
+            "items": [{"requisicion_item_uuid": str(req.items.get().uuid), "cantidad": "2"}],
+        }
+        url = f"/api/v1/compras/requisiciones/{req.uuid}/crear-orden/"
+        r = self.api_client.post(url, cuerpo, format="json")
+        self.assertEqual((r.status_code, r.data["estado"]), (201, "APROBADA"), r.content)
+
     def test_categoria_desconocida_se_rechaza(self):
         with self.assertRaises(ValidationError):
             validar_parametros({"reglas": {"categorias_permitidas": ["MIXTO"]}})

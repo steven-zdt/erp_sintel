@@ -52,8 +52,8 @@
         RECHAZADA: { clase: 'erp-badge--danger', icono: 'bi-x-circle-fill', label: 'Rechazada', ayuda: 'No fue aprobada' },
         CANCELADA: { clase: 'erp-badge--danger', icono: 'bi-slash-circle', label: 'Cancelada', ayuda: 'Se cancelo' },
         EN_PROCESO_COMPRA: { clase: 'erp-badge--info', icono: 'bi-truck', label: 'En compra', ayuda: 'Ya tiene una orden de compra en curso' },
-        PARCIALMENTE_ATENDIDA: { clase: 'erp-badge--info', icono: 'bi-box-arrow-in-down', label: 'Atendida parcial', ayuda: 'Llego una parte de lo pedido' },
-        ATENDIDA: { clase: 'erp-badge--ok', icono: 'bi-check-circle-fill', label: 'Atendida', ayuda: 'Todo lo pedido ya llego' },
+        PARCIALMENTE_ATENDIDA: { clase: 'erp-badge--info', icono: 'bi-box-arrow-in-down', label: 'Atendida parcial', ayuda: 'Se ordeno una parte de lo pedido' },
+        ATENDIDA: { clase: 'erp-badge--ok', icono: 'bi-check-circle-fill', label: 'Atendida', ayuda: 'Todo lo pedido ya tiene orden de compra' },
     };
     var ESTADOS_ABIERTOS = ['BORRADOR', 'PENDIENTE_APROBACION', 'APROBADA', 'EN_PROCESO_COMPRA', 'PARCIALMENTE_ATENDIDA'];
     var PRIORIDAD_REQ = {
@@ -408,17 +408,26 @@
         var btn = offcanvasEl.querySelector('#btn-confirmar-generar-orden');
         if (btn) { btn.disabled = true; btn.textContent = 'Generando...'; }
 
+        var orden = { plantilla: plantilla, proveedor: proveedor, fecha: hoy };
         try {
-            await w.Sintel.Compras.API.requisiciones.crearOrden(uuid, {
-                plantilla: plantilla, proveedor: proveedor, fecha: hoy,
-            }, items);
+            try {
+                await w.Sintel.Compras.API.requisiciones.crearOrden(uuid, orden, items);
+            } catch (err) {
+                if (err.data?.error !== 'costo_excede_centro' || !w.Swal) throw err;
+                var nota = await w.Sintel.Compras.Utils.pedirNotaSobrecosto(err.data.message, offcanvasEl);
+                if (!nota) return;
+                orden.nota_sobrecosto = nota;
+                await w.Sintel.Compras.API.requisiciones.crearOrden(uuid, orden, items);
+            }
             w.UIManager?.notifySuccess?.('Orden de compra generada correctamente.');
             var bsInstance = w.bootstrap?.Offcanvas?.getInstance(offcanvasEl);
             if (bsInstance) bsInstance.hide();
             RequisicionesList.refresh();
             d.body.dispatchEvent(new CustomEvent('compra-updated'));
         } catch (err) {
-            showError(mensajeErrorOrden(err.data));
+            var ayuda = err.data?.error === 'origen_requerido'
+                ? ' Vincule una cotización a esta requisición, o créela desde «Nueva orden» en Órdenes de Compra.' : '';
+            showError(mensajeErrorOrden(err.data) + ayuda);
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = 'Generar Orden de Compra'; }
         }

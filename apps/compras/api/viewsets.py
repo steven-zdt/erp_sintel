@@ -81,7 +81,7 @@ class OrdenCompraViewSet(
 
     filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = ["estado", "proveedor__numero_documento"]
-    search_fields = ["consecutivo", "proveedor__razon_social", "observaciones"]
+    search_fields = ["consecutivo", "numero_documento", "proveedor__razon_social", "observaciones"]
     ordering_fields = ["fecha", "total", "created_at"]
     ordering = ["-fecha", "-consecutivo"]
 
@@ -118,7 +118,12 @@ class OrdenCompraViewSet(
                 6: "total",
                 7: "estado",
             },
-            search_fields=["consecutivo", "proveedor__razon_social", "observaciones"],
+            search_fields=[
+                "consecutivo",
+                "numero_documento",
+                "proveedor__razon_social",
+                "observaciones",
+            ],
             base_qs=base_qs,
             serializer=OrdenCompraListSerializer,
             column_filters={

@@ -511,20 +511,9 @@
                     return await enviar(payload);
                 } catch (err) {
                     if (err.data?.error !== 'costo_excede_centro' || !w.Swal) throw err;
-                    const { value: nota } = await w.Swal.fire({
-                        title: 'La orden supera su centro de costos',
-                        text: err.data.message,
-                        input: 'textarea',
-                        inputLabel: '¿Por qué debe aprobarse esta orden?',
-                        showCancelButton: true,
-                        confirmButtonText: 'Enviar con la nota',
-                        cancelButtonText: 'Volver a la orden',
-                        inputValidator: (v) => (v.trim() ? undefined : 'Escribe el motivo.'),
-                        // El panel de la orden retiene el foco: el aviso va dentro de el.
-                        target: form.closest('.offcanvas') || d.body,
-                    });
+                    const nota = await w.Sintel.Compras.Utils.pedirNotaSobrecosto(err.data.message, form.closest('.offcanvas'));
                     if (!nota) return null;
-                    payload.nota_sobrecosto = nota.trim();
+                    payload.nota_sobrecosto = nota;
                     return enviar(payload);
                 }
             };

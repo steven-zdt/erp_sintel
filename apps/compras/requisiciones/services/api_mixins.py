@@ -3,6 +3,7 @@ from apps.compras.requisiciones.services.business_service import (
 )
 from apps.compras.requisiciones.services.crud_service import RequisicionCompraCRUDService
 from apps.compras.requisiciones.services.selectors import RequisicionCompraSelector
+from apps.compras.services.business_service import OrdenCompraBusinessService
 from apps.core.api.mixins import BaseServiceMixin
 
 
@@ -81,12 +82,17 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
         self, requisicion_uuid: str, oc_data: dict, items_ordenados: list
     ):
         sede = self._get_sede()
-        return self.business_service_class.crear_orden_desde_requisicion(
+        ok, resultado, codigo = self.business_service_class.crear_orden_desde_requisicion(
             requisicion_uuid,
             oc_data,
             items_ordenados,
             sede,
         )
+        if ok:  # Misma politica que «Nueva orden»: ADMIN aprobada, OPERADOR a aprobacion.
+            resultado = OrdenCompraBusinessService.aplicar_politica_de_aprobacion(
+                resultado, self._perfil_actual()
+            )
+        return ok, resultado, codigo
 
     def service_adjuntar_documento(self, requisicion_uuid: str, data: dict):
         return self.business_service_class.adjuntar_documento(requisicion_uuid, data)

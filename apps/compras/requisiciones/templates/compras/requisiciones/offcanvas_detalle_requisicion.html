@@ -62,8 +62,8 @@
         {% elif instance.estado == 'PENDIENTE_APROBACION' %}espera que el responsable la apruebe o la rechace.
         {% elif instance.estado == 'APROBADA' %}ya puedes generar su orden de compra para un proveedor.
         {% elif instance.estado == 'EN_PROCESO_COMPRA' %}hay una orden de compra en curso; falta recibir la mercancía.
-        {% elif instance.estado == 'PARCIALMENTE_ATENDIDA' %}llegó una parte de lo pedido; falta el resto.
-        {% else %}ninguno: todo lo pedido ya llegó.{% endif %}
+        {% elif instance.estado == 'PARCIALMENTE_ATENDIDA' %}se ordenó una parte de lo pedido; falta ordenar el resto.
+        {% else %}ninguno: todo lo pedido ya tiene orden de compra.{% endif %}
       </p>
     {% endif %}
     <div class="erp-stat-row mb-4">
@@ -178,12 +178,12 @@
         <p class="section-title mb-0">Trazabilidad (Cotización / Factura del Proyecto)</p>
         <div class="d-flex gap-2">
           {% if instance.proyecto %}
-          <button type="button" class="btn btn-outline-secondary btn-sm btn-req-sincronizar-trazabilidad" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="solo-escritura btn btn-outline-secondary btn-sm btn-req-sincronizar-trazabilidad" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-arrow-repeat me-1"></i>Sincronizar desde Proyecto
           </button>
           {% endif %}
           {% if instance.estado != 'RECHAZADA' and instance.estado != 'CANCELADA' %}
-          <button type="button" class="btn btn-outline-primary btn-sm btn-req-mostrar-vincular-cotizacion">
+          <button type="button" class="solo-escritura btn btn-outline-primary btn-sm btn-req-mostrar-vincular-cotizacion">
             <i class="bi bi-link-45deg me-1"></i>Vincular Cotización
           </button>
           {% endif %}
@@ -363,24 +363,24 @@
     <div class="d-flex justify-content-between w-100">
       <div class="d-flex flex-wrap gap-2">
         {% if instance.estado == 'BORRADOR' %}
-          <button type="button" class="btn btn-primary btn-sm btn-req-enviar-aprobacion" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="solo-escritura btn btn-primary btn-sm btn-req-enviar-aprobacion" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-send me-1"></i>{{ indicadores.boton|default:"Enviar a Aprobación" }}
           </button>
-          <button type="button" class="btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="solo-escritura btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-slash-circle me-1"></i>Cancelar requisición
           </button>
         {% elif instance.estado == 'PENDIENTE_APROBACION' %}
-          <button type="button" class="btn btn-success btn-sm btn-req-aprobar" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="solo-admin btn btn-success btn-sm btn-req-aprobar" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-check-circle me-1"></i>Aprobar
           </button>
-          <button type="button" class="btn btn-danger btn-sm btn-req-mostrar-rechazar">
+          <button type="button" class="solo-admin btn btn-danger btn-sm btn-req-mostrar-rechazar">
             <i class="bi bi-x-circle me-1"></i>Rechazar
           </button>
         {% elif instance.estado == 'APROBADA' or instance.estado == 'EN_PROCESO_COMPRA' or instance.estado == 'PARCIALMENTE_ATENDIDA' %}
-          <button type="button" class="btn btn-primary btn-sm btn-req-mostrar-generar-orden" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="solo-escritura btn btn-primary btn-sm btn-req-mostrar-generar-orden" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-truck me-1"></i>Generar Orden de Compra
           </button>
-          <button type="button" class="btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
+          <button type="button" class="solo-escritura btn btn-outline-danger btn-sm btn-req-cancelar" data-uuid="{{ instance.uuid }}">
             <i class="bi bi-slash-circle me-1"></i>Cancelar requisición
           </button>
         {% endif %}

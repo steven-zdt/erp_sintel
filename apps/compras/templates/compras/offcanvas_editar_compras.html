@@ -7,7 +7,7 @@
     <div class="offcanvas-header border-bottom py-3 px-4">
         <div>
             <h5 class="offcanvas-title fw-semibold" id="offcanvas-compra-editar-label">
-                <i class="bi bi-pencil-square text-primary me-2"></i>Editar orden {{ instance.consecutivo }}
+                <i class="bi bi-pencil-square text-primary me-2"></i>Editar orden {{ instance.numero_documento|default:instance.consecutivo }}
             </h5>
             <p class="small text-muted mb-0 mt-1">{{ instance.proveedor.razon_social }}</p>
         </div>
@@ -28,8 +28,8 @@
                 </p>
                 <div class="row g-3">
                     <div class="col-md-4">
-                        <label for="consecutivo" class="form-label">Consecutivo</label>
-                        <input type="text" class="form-control bg-light" id="consecutivo" value="{{ instance.consecutivo }}" readonly disabled>
+                        <label for="consecutivo" class="form-label">Número</label>
+                        <input type="text" class="form-control bg-light" id="consecutivo" value="{{ instance.numero_documento|default:instance.consecutivo }}" readonly disabled>
                     </div>
                     <div class="col-md-4">
                         <label for="fecha" class="form-label">Fecha Emisión *</label>

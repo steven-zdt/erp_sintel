@@ -50,7 +50,7 @@
     <div class="offcanvas-header border-bottom py-3 px-4">
         <div class="d-flex align-items-center">
             <h5 class="offcanvas-title fw-semibold me-3" id="offcanvas-compra-detalle-label">
-                <i class="bi bi-file-earmark-text text-primary me-2"></i>Orden de compra {{ instance.consecutivo }}
+                <i class="bi bi-file-earmark-text text-primary me-2"></i>Orden de compra {{ instance.numero_documento|default:instance.consecutivo }}
             </h5>
             {# Badge de Estado (mismo lenguaje que la lista) #}
             {% if instance.estado == 'BORRADOR' %}
@@ -99,7 +99,7 @@
             <div class="row g-3">
                 <div class="col-md-4">
                     <div class="info-label">Consecutivo</div>
-                    <div class="info-value fw-bold text-primary">{{ instance.consecutivo }}</div>
+                    <div class="info-value fw-bold text-primary">{{ instance.numero_documento|default:instance.consecutivo }}</div>
                 </div>
                 <div class="col-md-4">
                     <div class="info-label">Fecha Emisión</div>

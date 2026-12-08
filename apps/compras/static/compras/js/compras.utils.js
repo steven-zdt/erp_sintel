@@ -316,7 +316,27 @@
     }
   }
 
+  /**
+   * La orden supera su centro de costos: pide el motivo. Devuelve el texto o null si el usuario vuelve.
+   * `target`: el panel abierto (retiene el foco, el aviso debe ir dentro de el).
+   */
+  async function pedirNotaSobrecosto(mensaje, target) {
+    var res = await w.Swal.fire({
+      title: 'La orden supera su centro de costos',
+      text: mensaje,
+      input: 'textarea',
+      inputLabel: '¿Por qué debe aprobarse esta orden?',
+      showCancelButton: true,
+      confirmButtonText: 'Enviar con la nota',
+      cancelButtonText: 'Volver a la orden',
+      inputValidator: function (v) { return v.trim() ? undefined : 'Escribe el motivo.'; },
+      target: target || d.body,
+    });
+    return res.value ? res.value.trim() : null;
+  }
+
   w.Sintel.Compras.Utils = {
+    pedirNotaSobrecosto: pedirNotaSobrecosto,
     resumenReglas: resumenReglas,
     reglasDeOpcion: reglasDeOpcion,
     preseleccionarPorDefecto: preseleccionarPorDefecto,

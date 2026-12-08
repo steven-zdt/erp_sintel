@@ -151,6 +151,9 @@ class ApprovalTraceService:
         # OrdenCompraBusinessService.aplicar_aprobacion_desde_centro()); se
         # alerta aqui ANTES de que el administrador intente aprobar.
         alerts = []
+        from apps.compras.requisiciones.services.selectors import ESTADOS_DISPONIBLES_PARA_COMPRA
+
+        estados_aprobados = {*ESTADOS_DISPONIBLES_PARA_COMPRA, "ATENDIDA"}
         for vinculo in orden.requisiciones_vinculadas.select_related("requisicion").all():
             requisicion = vinculo.requisicion
             nodo_requisicion = {
@@ -167,7 +170,9 @@ class ApprovalTraceService:
             dto["relations"].append(
                 {"from": nodo_requisicion["uuid"], "to": nodo_oc["uuid"], "tipo": "GENERA"}
             )
-            if requisicion.estado != "APROBADA":
+            # Mismos estados que acepta cambiar_estado_orden_compra al aprobar: generar la orden
+            # ya saca la requisicion de APROBADA.
+            if requisicion.estado not in estados_aprobados:
                 alerts.append(
                     {
                         "nivel": "ROJO",
@@ -180,9 +185,7 @@ class ApprovalTraceService:
         control = ControlCostosService.evaluar(orden)
         for centro in control["controles"]:
             if centro["exceso"] > 0:
-                alerts.append(
-                    {"nivel": "ROJO", "mensaje": ControlCostosService.describir(centro)}
-                )
+                alerts.append({"nivel": "ROJO", "mensaje": ControlCostosService.describir(centro)})
         if orden.nota_sobrecosto:
             alerts.append(
                 {"nivel": "ROJO", "mensaje": f"Motivo del sobrecosto: {orden.nota_sobrecosto}"}

@@ -1,8 +1,8 @@
 """
 Flujo de Compras por la API, de punta a punta (lo que crud_api.py omite por ser flujo):
 
-    requisicion (POST, como OPERADOR: nace PENDIENTE_APROBACION) -> aprobar (ADMIN) -> crear-orden (OC en BORRADOR)
-    -> OC cambiar-estado PENDIENTE (crea la SolicitudAprobacion) -> Centro de Aprobaciones
+    requisicion (POST, como OPERADOR: nace PENDIENTE_APROBACION) -> aprobar (ADMIN) -> crear-orden (OPERADOR:
+    la OC queda PENDIENTE con su SolicitudAprobacion, politica de aprobacion) -> Centro de Aprobaciones
     (dashboard/aprobaciones/<uuid>/aprobar/) -> OC APROBADA -> recepcion parcial y total
     (POST + confirmar) -> OC RECIBIDA, stock del producto, requisicion ATENDIDA.
 
@@ -275,13 +275,15 @@ def run(ctx):
     cuerpo_oc["items"][0]["cantidad"] = "10"
     r = ctx.api("post", url_req + "crear-orden/", ctx.visor, json=cuerpo_oc)
     ctx.check("crear-orden VISOR 403", r.status_code == 403, r.status_code)
-    r = ctx.api("post", url_req + "crear-orden/", ctx.admin, json=cuerpo_oc)
+    r = ctx.api("post", url_req + "crear-orden/", ctx.operador, json=cuerpo_oc)
     if not ctx.check("crear-orden 201", r.status_code == 201, r.text[:300]):
         return
     orden = r.json()
     uuids["orden"] = orden["uuid"]
     url_oc = f"{OC}{orden['uuid']}/"
-    ctx.check("OC en BORRADOR", orden.get("estado") == "BORRADOR", orden.get("estado"))
+    ctx.check(
+        "OC de OPERADOR nace PENDIENTE", orden.get("estado") == "PENDIENTE", orden.get("estado")
+    )
     req = ctx.api("get", url_req, ctx.admin).json()
     ctx.check("requisicion ATENDIDA", req.get("estado") == "ATENDIDA", req.get("estado"))
 
@@ -294,8 +296,6 @@ def run(ctx):
     ctx.check("OC APROBADA directa 403", r.status_code == 403, r.text[:200])
     r = ctx.api("post", url_oc + "cambiar-estado/", ctx.visor, json={"estado": "PENDIENTE"})
     ctx.check("OC cambiar-estado VISOR 403", r.status_code == 403, r.status_code)
-    r = ctx.api("post", url_oc + "cambiar-estado/", ctx.admin, json={"estado": "PENDIENTE"})
-    ctx.check("OC a PENDIENTE 200", r.status_code == 200, r.text[:300])
 
     solicitud = (
         _modelo("approvals.SolicitudAprobacion")

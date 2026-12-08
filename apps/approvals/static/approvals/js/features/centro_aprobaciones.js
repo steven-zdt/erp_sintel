@@ -243,7 +243,7 @@
         var link = tab ? '<a href="/workspace/#' + tab + '" class="small ms-2">Ver</a>' : '';
         return '<div class="ca-ruta-nodo">' +
             '<div>' +
-            '<strong>' + escapeHtml(node.tipo) + ' ' + escapeHtml(node.numero || '') + '</strong>' + link +
+            '<strong>' + escapeHtml(TIPO_DOCUMENTO_LABEL[node.tipo] || node.tipo) + ' ' + escapeHtml(node.numero || '') + '</strong>' + link +
             '<div class="small text-muted">' + escapeHtml(node.estado || '') + (node.valor ? ' · ' + fmtMoney(node.valor) : '') + '</div>' +
             '</div></div>';
     }
