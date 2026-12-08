@@ -210,19 +210,23 @@ class RequisicionCompraCRUDService:
                 if existente:
                     uuids_entrantes.add(str(item_uuid))
                     existente.descripcion = item_data.get("descripcion")
-                    existente.item_inventario_uuid = item_data.get("item_inventario_uuid")
                     existente.tipo_item = item_data.get("tipo_item")
-                    # Quien no envia la clave no la borra; enviarla vacia si la quita.
+                    # Lo que el formulario no edita: quien no envia la clave no lo borra; enviarla vacia
+                    # si lo quita.
+                    if "item_inventario_uuid" in item_data:
+                        existente.item_inventario_uuid = item_data["item_inventario_uuid"]
                     if "categoria_recurso" in item_data:
                         existente.categoria_recurso = item_data["categoria_recurso"] or ""
+                    if "unidad_medida" in item_data:
+                        existente.unidad_medida = item_data["unidad_medida"] or "UND"
+                    if "observaciones" in item_data:
+                        existente.observaciones = item_data["observaciones"] or ""
                     existente.cantidad_solicitada = calc["cantidad"]
-                    existente.unidad_medida = item_data.get("unidad_medida", "UND")
                     existente.valor_unitario_estimado = calc["valor_unitario"]
                     existente.porcentaje_iva = calc["porcentaje_iva"]
                     existente.valor_iva_estimado = calc["iva"]
                     existente.subtotal_estimado = calc["subtotal"]
                     existente.total_estimado = calc["total"]
-                    existente.observaciones = item_data.get("observaciones", "")
                     existente.full_clean()
                     items_a_actualizar.append(existente)
                 else:

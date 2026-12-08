@@ -151,12 +151,18 @@ class RequisicionManualTests(SintelTestCase):
         self.assertIn(f'data-cotizaciones="{self.cotizacion.uuid} "', formulario)
         self.assertIn('id="req-valores-cotizacion"', formulario)
 
-    def test_editar_sin_enviar_la_categoria_no_la_borra_y_enviarla_vacia_si(self):
+    def test_editar_sin_enviar_un_dato_del_item_no_lo_borra_y_enviarlo_vacio_si(self):
         item = {
             "tipo_item": "BIEN",
             "descripcion": "Cable UTP",
             "cantidad_solicitada": "1",
             "valor_unitario_estimado": "1200",
+        }
+        guardado = {
+            "categoria_recurso": "MATERIALES",
+            "unidad_medida": "ROLLO",
+            "observaciones": "Cat 6",
+            "item_inventario_uuid": "3f1c2a9e-8b7d-4c1a-9e55-0a1b2c3d4e5f",
         }
         r = self.api_client.post(
             API,
@@ -166,7 +172,7 @@ class RequisicionManualTests(SintelTestCase):
                 "fecha_necesidad": date.today().isoformat(),
                 "tipo": "BIEN",
                 "justificacion": "Categoria",
-                "items": [{**item, "categoria_recurso": "MATERIALES"}],
+                "items": [{**item, **guardado}],
             },
             format="json",
         )
@@ -176,11 +182,23 @@ class RequisicionManualTests(SintelTestCase):
         url = f"{API}{requisicion.uuid}/"
         item["uuid"] = str(requisicion.items.get().uuid)
 
-        for enviado, esperado in (
-            ({}, "MATERIALES"),
-            ({"categoria_recurso": "EQUIPOS"}, "EQUIPOS"),
-            ({"categoria_recurso": ""}, ""),
-        ):
+        cambiado = {
+            "categoria_recurso": "EQUIPOS",
+            "unidad_medida": "MT",
+            "observaciones": "Cat 6A",
+            "item_inventario_uuid": "9a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d",
+        }
+        vaciado = {
+            "categoria_recurso": "",
+            "unidad_medida": "UND",
+            "observaciones": "",
+            "item_inventario_uuid": None,
+        }
+        for enviado, esperado in (({}, guardado), (cambiado, cambiado), (vaciado, vaciado)):
             r = self.api_client.patch(url, {"items": [{**item, **enviado}]}, format="json")
             self.assertEqual(r.status_code, 200, r.content)
-            self.assertEqual(requisicion.items.get().categoria_recurso, esperado, enviado)
+            fila = requisicion.items.get()
+            actual = {campo: getattr(fila, campo) for campo in esperado}
+            if actual["item_inventario_uuid"]:
+                actual["item_inventario_uuid"] = str(actual["item_inventario_uuid"])
+            self.assertEqual(actual, esperado, enviado)

@@ -163,7 +163,6 @@
                 cantidad_solicitada: parseFloat(tr.querySelector('.req-item-cantidad')?.value) || 0,
                 valor_unitario_estimado: parseFloat(tr.querySelector('.req-item-valor')?.value) || 0,
                 porcentaje_iva: parseFloat(tr.querySelector('.req-item-iva')?.value) || 0,
-                unidad_medida: 'UND',
             };
             // Fase 6 (PLAN_OPTIMIZACION_COMPRAS...): reenvia el uuid de las
             // filas ya persistidas (ver crearFilaItem) para sincronizacion
