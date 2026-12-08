@@ -111,7 +111,10 @@ class OrigenYSoporteProveedorTests(SintelTestCase):
         self.assertEqual(b"".join(self.api_client.get(url).streaming_content), b"%PDF-1.4 prueba")
 
         orden.refresh_from_db()
-        almacen, nombre = orden.cotizacion_proveedor_pdf.storage, orden.cotizacion_proveedor_pdf.name
+        almacen, nombre = (
+            orden.cotizacion_proveedor_pdf.storage,
+            orden.cotizacion_proveedor_pdf.name,
+        )
         with self.captureOnCommitCallbacks(execute=True):
             eliminar_en_cascada(orden)
         self.assertFalse(almacen.exists(nombre))
@@ -133,3 +136,24 @@ class OrigenYSoporteProveedorTests(SintelTestCase):
         self.user.save()
         req = RequisicionCompraBusinessService.aplicar_politica_de_aprobacion(req, self.perfil)
         self.assertEqual(req.estado, "APROBADA")
+
+    def test_costo_real_por_linea(self):
+        ok, orden, _ = self._orden(self._aprobada(), cotizacion=self.cotizacion)
+        self.assertTrue(ok, orden)
+        linea = orden.items.get()
+        url = f"{ORDENES}{orden.uuid}/cotizacion-proveedor/"
+        datos = {"costos[0]item_uuid": str(linea.uuid), "costos[0]costo_unitario": "1200"}
+        r = self.api_client.post(url, datos, format="multipart")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(r.data["items"][0]["costo_real_unitario"], "1200.00")
+        orden.refresh_from_db()
+        self.assertEqual(orden.total, Decimal("2000.00"))
+        r = self.client.get(f"{ORDENES}render-offcanvas/detalle/?uuid={orden.uuid}")
+        self.assertContains(r, "1 de 1 líneas con costo")
+
+        ajena = {**datos, "costos[0]item_uuid": "00000000-0000-0000-0000-000000000000"}
+        r = self.api_client.post(url, ajena, format="multipart")
+        self.assertEqual(r.status_code, 422, r.content)
+        datos["costos[0]costo_unitario"] = ""
+        r = self.api_client.post(url, datos, format="multipart")
+        self.assertIsNone(r.data["items"][0]["costo_real_unitario"], r.content)

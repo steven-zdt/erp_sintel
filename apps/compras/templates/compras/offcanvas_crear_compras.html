@@ -10,7 +10,7 @@
             <h5 class="offcanvas-title fw-semibold" id="offcanvas-compra-crear-label">
                 <i class="bi bi-plus-circle text-primary me-2"></i>Nueva orden de compra
             </h5>
-            <p class="small text-muted mb-0 mt-1">Elige qué numeración usar, a quién le compras y qué pides. El total se calcula solo.</p>
+            <p class="small text-muted mb-0 mt-1">Di para qué es, elige las solicitudes y a quién le compras. El total se calcula solo.</p>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
     </div>
@@ -57,28 +57,32 @@
                 </div>
             </div>
 
-            {# ── Sección: Relaciones ────────────────────────────────── #}
-            <div class="section-divider">
-                <p class="section-title">
-                    <i class="bi bi-person-badge me-1"></i>¿A quién le compras y por qué?
-                </p>
+            {# ── Paso 1: para qué es la compra (desbloquea el paso 2) ──── #}
+            <div class="section-divider" id="cmp-oc-paso1">
+                <p class="section-title"><i class="bi bi-bullseye me-1"></i>¿Para qué es esta compra?</p>
                 <div class="row g-3">
-                    {# Fase 11: buscador Proveedor/Proyecto compartido con    #}
-                    {# offcanvas_editar_compras.html -- aqui sin `proveedor`/ #}
-                    {# `proyecto` (nada preseleccionado al crear).            #}
-                    {% include "compras/partials/buscador_proveedor_proyecto.html" %}
+                    {% include "compras/partials/buscador_origen.html" %}
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" id="cmp-oc-origen-heredado">
+                            <label class="form-check-label small" for="cmp-oc-origen-heredado">
+                                No elijo aquí: la solicitud de compra ya lo indica
+                            </label>
+                        </div>
+                    </div>
                 </div>
-                {# ── Requisiciones de origen -- SIEMPRE al menos una,        #}
-                {# obligatorias, sin excepcion posible (PLAN_CENTRO_          #}
-                {# APROBACIONES_DASHBOARD_COMPRAS.md #3). Buscar + vincular   #}
-                {# (una o varias) -- mismo widget/JS que se usa para agregar  #}
-                {# requisiciones a una Orden YA EXISTENTE (compras_list.js),  #}
-                {# aqui en modo "pendiente": la Orden aun no existe, se       #}
-                {# difiere hasta handleFormSubmit() (compras_editor.js), sin  #}
-                {# reutilizar una requisicion ya agregada ni duplicarla.      #}
+            </div>
+
+            {# ── Paso 2: requisiciones aprobadas e ítems ──────────────── #}
+            <div class="alert alert-info py-2 small" id="cmp-oc-paso2-aviso" role="status">
+                Selecciona primero un proyecto, una factura de venta o una cotización para incluir solicitudes.
+            </div>
+            <fieldset id="cmp-oc-paso2">
+            <div class="section-divider">
+                <p class="section-title"><i class="bi bi-clipboard-check me-1"></i>Solicitudes aprobadas a comprar</p>
                 <div class="row g-3 mt-1">
                     <div class="col-md-12">
-                        <label class="form-label">Requisiciones de Origen *</label>
+                        <label class="form-label">Seleccionar solicitudes aprobadas a incluir *</label>
                         <div id="compra-requisicion-widget" data-compra-uuid="">
                             <div id="compra-requisicion-lista">
                                 <div class="text-muted small mb-2">Sin requisiciones agregadas.</div>
@@ -100,32 +104,6 @@
                             </div>
                         </div>
                     </div>
-                </div>
-            </div>
-
-            {# ── Sección: Factura de compra (opcional, PLAN_VINCULAR_FACTURA_ #}
-            {# COMPRA_COMPRAS Fase 28) -- mismo widget/JS que                  #}
-            {# offcanvas_detalle_compras.html (bindeado via delegacion sobre   #}
-            {# #offcanvas-container-compras en compras_list.js). La Orden aun #}
-            {# no existe: la vinculacion real se DIFIERE hasta que            #}
-            {# handleFormSubmit() la cree (compras_editor.js) -- nunca se     #}
-            {# llama vincular-factura con un uuid inexistente.                #}
-            <div class="section-divider" id="compra-factura-widget" data-compra-uuid="">
-                <p class="section-title"><i class="bi bi-receipt me-1"></i>Factura de compra <span class="badge text-bg-light fw-normal ms-1">Opcional</span></p>
-
-                <div id="compra-factura-asociada" class="d-none"></div>
-
-                <div id="compra-factura-buscador">
-                    <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-factura-action="mostrar-buscador">
-                        <i class="bi bi-search me-1"></i>Buscar / Vincular Factura
-                    </button>
-                    <div id="compra-factura-buscador-panel" class="d-none border rounded p-2 bg-light">
-                        <input type="text" class="form-control form-control-sm mb-2"
-                               id="compra-factura-buscar-input"
-                               placeholder="Buscar por numero de factura o proveedor...">
-                        <div id="compra-factura-buscar-resultados" class="small"></div>
-                    </div>
-                    <div class="form-text text-muted">Opcional. Si seleccionas una factura, se vinculará al crear esta orden.</div>
                 </div>
             </div>
 
@@ -172,10 +150,56 @@
                 </div>
             </div>
 
+            </fieldset>
+
+            {# ── Paso 3: proveedor, su cotizacion y el costo real ─────── #}
+            <div class="section-divider" id="cmp-oc-paso3">
+                <p class="section-title"><i class="bi bi-person-badge me-1"></i>Proveedor, cotización y costo real</p>
+                <div class="row g-3">
+                    {% include "compras/partials/buscador_proveedor.html" %}
+                    <div class="col-md-6">
+                        <label class="form-label" for="cmp-oc-nuevo-pdf">Cotización del proveedor (PDF)</label>
+                        <input type="file" class="form-control" id="cmp-oc-nuevo-pdf" accept="application/pdf,.pdf">
+                        <div class="form-text">Opcional. Puedes arrastrar el archivo sobre este campo.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="cmp-oc-nuevo-costo">Total real cotizado por el proveedor</label>
+                        <input type="number" class="form-control" id="cmp-oc-nuevo-costo" min="0" step="0.01">
+                        <div class="form-text" id="cmp-oc-nuevo-dif" aria-live="polite">Opcional. Solo compara, no cambia la orden.</div>
+                    </div>
+                </div>
+            </div>
+
+            {# ── Sección: Factura de compra (opcional, PLAN_VINCULAR_FACTURA_ #}
+            {# COMPRA_COMPRAS Fase 28) -- mismo widget/JS que                  #}
+            {# offcanvas_detalle_compras.html (bindeado via delegacion sobre   #}
+            {# #offcanvas-container-compras en compras_list.js). La Orden aun #}
+            {# no existe: la vinculacion real se DIFIERE hasta que            #}
+            {# handleFormSubmit() la cree (compras_editor.js) -- nunca se     #}
+            {# llama vincular-factura con un uuid inexistente.                #}
+            <div class="section-divider" id="compra-factura-widget" data-compra-uuid="">
+                <p class="section-title"><i class="bi bi-receipt me-1"></i>Factura de compra <span class="badge text-bg-light fw-normal ms-1">Opcional</span></p>
+
+                <div id="compra-factura-asociada" class="d-none"></div>
+
+                <div id="compra-factura-buscador">
+                    <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-factura-action="mostrar-buscador">
+                        <i class="bi bi-search me-1"></i>Buscar / Vincular Factura
+                    </button>
+                    <div id="compra-factura-buscador-panel" class="d-none border rounded p-2 bg-light">
+                        <input type="text" class="form-control form-control-sm mb-2"
+                               id="compra-factura-buscar-input"
+                               placeholder="Buscar por numero de factura o proveedor...">
+                        <div id="compra-factura-buscar-resultados" class="small"></div>
+                    </div>
+                    <div class="form-text text-muted">Opcional. Si seleccionas una factura, se vinculará al crear esta orden.</div>
+                </div>
+            </div>
+
             {# ── Sección: Totales y Observaciones ───────────────────── #}
             {% include "compras/partials/totales_observaciones.html" %}
         </form>
     </div>
 
-    {% include "compras/partials/acciones_footer.html" with form_id="compra-crear-form" boton_texto="Crear orden" %}
+    {% include "compras/partials/acciones_footer.html" with form_id="compra-crear-form" boton_texto="Guardar orden de compra" %}
 </div>

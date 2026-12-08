@@ -126,6 +126,11 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
             orden_uuid, requisicion_uuid
         )
 
+    def service_vincular_requisiciones(self, orden_uuid: str, requisiciones: list):
+        return self.business_service_class.vincular_requisiciones_existentes(
+            orden_uuid, requisiciones
+        )
+
     def service_desvincular_requisicion(self, orden_uuid: str, requisicion_uuid: str):
         """Elimina el vinculo con una Requisicion (nunca la Requisicion en
         si)."""

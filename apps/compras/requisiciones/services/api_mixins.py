@@ -69,6 +69,9 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
             requisicion_uuid, cotizacion_uuid, **kwargs
         )
 
+    def service_vincular_cotizaciones(self, requisicion_uuid: str, cotizaciones: list):
+        return self.business_service_class.vincular_cotizaciones(requisicion_uuid, cotizaciones)
+
     def service_vincular_factura(self, requisicion_uuid: str, factura_uuid: str, **kwargs):
         return self.business_service_class.vincular_factura(
             requisicion_uuid, factura_uuid, **kwargs

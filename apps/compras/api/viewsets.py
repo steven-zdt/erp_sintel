@@ -35,6 +35,7 @@ from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
 from .serializers import (
+    AsociarRequisicionesSerializer,
     CotizacionProveedorSerializer,
     OrdenCompraCreateUpdateSerializer,
     OrdenCompraDetailSerializer,
@@ -368,6 +369,24 @@ class OrdenCompraViewSet(
         except Exception as e:
             return self.handle_service_error(e)
 
+    @extend_schema(
+        request=AsociarRequisicionesSerializer, responses={201: OrdenCompraDetailSerializer}
+    )
+    @action(detail=True, methods=["post"], url_path="asociar-requisiciones")
+    def asociar_requisiciones(self, request, uuid=None):
+        """Vincula una o varias requisiciones a la orden; si una falla no queda ninguna."""
+        try:
+            entrada = AsociarRequisicionesSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            ok, result, status_code = self.service_vincular_requisiciones(
+                uuid, entrada.validated_data["requisiciones"]
+            )
+            if not ok:
+                return Response(result, status=status_code)
+            return Response(OrdenCompraDetailSerializer(result).data, status=status_code)
+        except Exception as e:
+            return self.handle_service_error(e)
+
     @action(detail=True, methods=["post"], url_path="desvincular-requisicion")
     def desvincular_requisicion(self, request, uuid=None):
         """Elimina el vinculo con una Requisicion (nunca la Requisicion en
@@ -468,6 +487,7 @@ class OrdenCompraViewSet(
                 "instance": instance,
                 "offcanvas_id": "offcanvas-compra-detalle",
                 "control": ControlCostosService.evaluar(instance),
+                "comparativo": SoporteProveedorService.comparativo(instance),
             },
             template_name="compras/offcanvas_detalle_compras.html",
         )

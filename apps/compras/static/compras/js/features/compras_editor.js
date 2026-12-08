@@ -92,6 +92,7 @@
         // El pie del formulario repite el total para que siempre este a la vista.
         const totalPie = d.getElementById('compra-footer-total');
         if (totalPie) totalPie.textContent = formatCurrency(totalAcumulado);
+        form.dataset.total = totalAcumulado.toFixed(2);
         // Los montos que consume cada requisicion salen de estas lineas: avisar al widget.
         form.dispatchEvent(new CustomEvent('compras:totales', { bubbles: true }));
     }
@@ -155,6 +156,9 @@
             </td>
             <td>
                 <input type="number" class="form-control form-control-sm text-end item-valor-unitario" value="0.00" step="any" min="0.00" required>
+            </td>
+            <td>
+                <input type="number" class="form-control form-control-sm text-end item-costo-real" step="any" min="0" aria-label="Costo real unitario">
             </td>
             <td>
                 <select class="form-select form-select-sm text-end item-iva">
@@ -391,6 +395,8 @@
                     porcentaje_iva: pctIva
                 };
                 if (itemUuid) item.uuid = itemUuid;
+                const costoReal = row.querySelector('.item-costo-real');
+                if (costoReal) item.costo_real_unitario = costoReal.value === '' ? null : costoReal.value;
                 // Fila traida de una requisicion: el backend descuenta su cantidad de esa
                 // requisicion y le asigna el monto de esta linea.
                 if (row.dataset.requisicionItemUuid) item.requisicion_item_uuid = row.dataset.requisicionItemUuid;
@@ -476,6 +482,11 @@
             );
         }
 
+        const pdfNuevo = form.querySelector('#cmp-oc-nuevo-pdf')?.files?.[0];
+        if (pdfNuevo && (!/\.pdf$/i.test(pdfNuevo.name) || pdfNuevo.size > 10 * 1024 * 1024)) {
+            marcar(form.querySelector('#cmp-oc-nuevo-pdf'), 'La cotización debe ser un PDF de máximo 10 MB.');
+        }
+
         if (payload.items.length === 0) {
             marcar(form.querySelector('.table-responsive'), 'Agrega al menos un ítem con descripción.');
         }
@@ -521,6 +532,8 @@
                 result = await guardar((p) => w.Sintel.Compras.API.compras.create(p));
                 if (!result) { if (btnSave) btnSave.disabled = false; return; }
                 w.UIManager?.notifySuccess("Orden de compra creada correctamente");
+
+                await guardarSoporteNuevo(form, result.uuid);
 
                 // PLAN_VINCULAR_FACTURA_COMPRA_COMPRAS Fase 28: si el usuario
                 // selecciono una Factura existente en el widget ANTES de que
@@ -580,6 +593,57 @@
             w.UIManager?.handleError(error);
             if (btnSave) btnSave.disabled = false;
         }
+    }
+
+    // ─── Pasos de la orden nueva ──────────────────────────────────────────────
+
+    // Paso 3: PDF y total real. Best effort: la orden ya existe, un fallo se avisa y se corrige en su detalle.
+    async function guardarSoporteNuevo(form, uuid) {
+        const archivo = form.querySelector('#cmp-oc-nuevo-pdf')?.files?.[0];
+        const costo = form.querySelector('#cmp-oc-nuevo-costo')?.value || '';
+        if (!uuid || (!archivo && costo === '')) return;
+        const datos = new FormData();
+        if (archivo) datos.append('archivo', archivo);
+        if (costo !== '') datos.append('costo_real', costo);
+        const res = await w.Sintel.Core.Http.upload('POST', '/api/v1/compras/' + uuid + '/cotizacion-proveedor/', datos);
+        if (!res.ok) {
+            const info = res.data || {};
+            w.UIManager?.notifyError('Orden creada, pero no se guardó la cotización del proveedor: '
+                + (info.message || info.detail || 'HTTP ' + res.status) + ' Adjúntela desde el detalle.');
+        }
+    }
+
+    // El paso 2 se habilita al decir para qué es la compra (o que la solicitud ya lo indica).
+    function iniciarPasos(form) {
+        const paso2 = form.querySelector('#cmp-oc-paso2');
+        if (!paso2) return;
+        const aviso = form.querySelector('#cmp-oc-paso2-aviso');
+        const heredado = form.querySelector('#cmp-oc-origen-heredado');
+        const actualizar = () => {
+            const listo = heredado.checked || ['#proyecto', '#cmp-oc-cotizacion', '#cmp-oc-factura-venta']
+                .some((sel) => form.querySelector(sel)?.value);
+            paso2.disabled = !listo;
+            paso2.classList.toggle('opacity-50', !listo);
+            aviso.classList.toggle('d-none', listo);
+        };
+        form.addEventListener('change', actualizar);
+        actualizar();
+
+        const costo = form.querySelector('#cmp-oc-nuevo-costo');
+        const diferencia = form.querySelector('#cmp-oc-nuevo-dif');
+        const comparar = () => {
+            diferencia.className = 'form-text';
+            if (costo.value === '') {
+                diferencia.textContent = 'Opcional. Solo compara, no cambia la orden.';
+                return;
+            }
+            const dif = Number(costo.value) - Number(form.dataset.total || 0);
+            diferencia.classList.add(dif > 0 ? 'text-warning-emphasis' : 'text-success');
+            diferencia.textContent = dif > 0 ? 'Cuesta ' + formatCurrency(dif) + ' más que la orden.'
+                : dif < 0 ? 'Ahorra ' + formatCurrency(-dif) + ' frente a la orden.' : 'Igual al total de la orden.';
+        };
+        costo.addEventListener('input', comparar);
+        form.addEventListener('compras:totales', comparar);
     }
 
     // ─── Información de Plantilla de Numeración ──────────────────────────────
@@ -800,6 +864,8 @@
                     .finally(() => { btnSync.disabled = false; });
             });
         }
+
+        iniciarPasos(form);
 
         // Submit del formulario
         form.addEventListener('submit', (e) => handleFormSubmit(e, form));

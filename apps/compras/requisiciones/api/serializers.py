@@ -244,6 +244,12 @@ class RequisicionCompraDetailSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AsociarCotizacionesSerializer(serializers.Serializer):
+    cotizaciones = serializers.ListField(
+        child=serializers.UUIDField(), allow_empty=False, max_length=50
+    )
+
+
 class RequisicionCompraCreateUpdateSerializer(serializers.ModelSerializer):
     proyecto = UUIDOrPKRelatedField(
         queryset=Proyecto.objects.all(), required=False, allow_null=True

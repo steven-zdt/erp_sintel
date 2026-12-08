@@ -17,6 +17,11 @@
         if (archivo) datos.append('archivo', archivo);
         datos.append('costo_real', form.querySelector('#cmp-oc-soporte-costo').value);
         datos.append('observacion', form.querySelector('#cmp-oc-soporte-obs').value);
+        form.closest('.offcanvas-body').querySelectorAll('[data-cmp-oc-costo-item]').forEach((inp, i) => {
+            // Formato de lista anidada en multipart; vacio = quitar el costo de la linea.
+            datos.append('costos[' + i + ']item_uuid', inp.dataset.cmpOcCostoItem);
+            datos.append('costos[' + i + ']costo_unitario', inp.value);
+        });
 
         error.textContent = '';
         boton.disabled = true;

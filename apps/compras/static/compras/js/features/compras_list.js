@@ -859,7 +859,8 @@
         resultados.innerHTML = items.map((r) => `
             <div class="d-flex align-items-center justify-content-between border-bottom py-2 px-1">
               <div>
-                <div class="fw-semibold">${r.numero_documento}</div>
+                <div class="fw-semibold">${r.numero_documento}
+                  ${(r.categorias || []).map((c) => `<span class="badge text-bg-light border fw-normal">${c}</span>`).join(' ')}</div>
                 <div class="text-muted" style="font-size:0.78rem;">Saldo disponible: ${_fmtMoneyCompra(r.saldo)}</div>
               </div>
               <button type="button" class="btn btn-sm btn-primary flex-shrink-0"
@@ -1178,7 +1179,20 @@
                     const valor = (valoresIniciales[sec.seccion] || {})[campo.clave];
                     const id = 'plt-p-' + sec.seccion + '-' + campo.clave;
                     const col = crear('div', 'col-sm-6');
-                    if (campo.tipo === 'bool') {
+                    if (campo.tipo === 'lista') {
+                        col.appendChild(crear('div', 'form-label small mb-1', campo.etiqueta));
+                        campo.opciones.forEach((op) => {
+                            const chk = crear('div', 'form-check form-check-inline');
+                            const inp = crear('input', 'form-check-input');
+                            inp.type = 'checkbox'; inp.id = id + '-' + op.valor; inp.value = op.valor;
+                            inp.checked = (valor || []).includes(op.valor);
+                            inp.dataset.seccion = sec.seccion; inp.dataset.clave = campo.clave; inp.dataset.tipo = 'lista';
+                            const lab = crear('label', 'form-check-label small', op.etiqueta);
+                            lab.htmlFor = inp.id;
+                            chk.append(inp, lab);
+                            col.appendChild(chk);
+                        });
+                    } else if (campo.tipo === 'bool') {
                         const sw = crear('div', 'form-check form-switch pt-3');
                         const inp = crear('input', 'form-check-input');
                         inp.type = 'checkbox'; inp.id = id; inp.checked = !!valor;
@@ -1212,7 +1226,11 @@
             offcanvasEl.querySelectorAll('#plt-gobernanza [data-seccion]').forEach((inp) => {
                 const sec = inp.dataset.seccion;
                 out[sec] = out[sec] || {};
-                if (inp.dataset.tipo === 'bool') out[sec][inp.dataset.clave] = inp.checked;
+                if (inp.dataset.tipo === 'lista') {
+                    out[sec][inp.dataset.clave] = out[sec][inp.dataset.clave] || [];
+                    if (inp.checked) out[sec][inp.dataset.clave].push(inp.value);
+                }
+                else if (inp.dataset.tipo === 'bool') out[sec][inp.dataset.clave] = inp.checked;
                 else if (inp.value !== '') out[sec][inp.dataset.clave] = Number(inp.value);
             });
             return out;

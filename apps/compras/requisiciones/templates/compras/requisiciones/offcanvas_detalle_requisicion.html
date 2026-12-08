@@ -353,6 +353,9 @@
       {% elif indicadores.tope > 0 %}<i class="bi bi-exclamation-triangle me-1"></i>Fuera del tope de la plantilla ({{ indicadores.tope|currency_cop }}) o con líneas sin valor
       {% else %}<i class="bi bi-dash-circle me-1"></i>La plantilla no tiene tope de aprobación automática{% endif %}
     </div>
+    {% for motivo in indicadores.incumplimientos %}
+    <div class="text-warning-emphasis"><i class="bi bi-exclamation-triangle me-1"></i>{{ motivo }}</div>
+    {% endfor %}
   </div>
   {% endif %}
 

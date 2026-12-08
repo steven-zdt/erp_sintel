@@ -181,10 +181,14 @@
       resultados.innerHTML = '';
     }
 
+    // El input oculto no emite eventos solo: se avisa para quien dependa de la seleccion.
+    function avisar() { inputHidden.dispatchEvent(new Event('change', { bubbles: true })); }
+
     function seleccionar(item) {
       inputHidden.value = cfg.getValue(item);
       inputBuscar.value = cfg.getLabel(item);
       ocultarResultados();
+      avisar();
     }
 
     function renderResultados(lista) {
@@ -214,6 +218,7 @@
       // resultado nuevo -- evita enviar un uuid que ya no corresponde al
       // texto visible en pantalla.
       inputHidden.value = '';
+      avisar();
       if (timer) clearTimeout(timer);
       if (q.length < minChars) { ocultarResultados(); return; }
       timer = setTimeout(function() {
@@ -236,6 +241,7 @@
         inputHidden.value = '';
         inputBuscar.value = '';
         ocultarResultados();
+        avisar();
       });
     }
   }
@@ -284,6 +290,11 @@
     if (ret.length) partes.push('retiene ' + ret.join(', '));
     if (g.monto_maximo > 0) partes.push('total máx. $' + Number(g.monto_maximo).toLocaleString('es-CO'));
     if (g.tope_aprobacion_automatica > 0) partes.push('requisiciones se aprueban solas hasta $' + Number(g.tope_aprobacion_automatica).toLocaleString('es-CO'));
+    if ((g.categorias_permitidas || []).length) {
+      var nombres = { MATERIALES: 'materiales', EQUIPOS: 'equipos', MANO_OBRA: 'mano de obra', OTROS: 'otros' };
+      partes.push('solo se aprueban solas: ' + g.categorias_permitidas.map(function (c) { return nombres[c] || c; }).join(', '));
+    }
+    if (g.controlar_valor_cotizacion) partes.push('compara con la cotización (tolera ' + (g.tolerancia_sobrecosto_pct || 0) + ' %)');
     if (g.proyecto_obligatorio) partes.push('exige proyecto');
     if (g.cotizacion_obligatoria) partes.push('exige cotización para aprobar requisiciones');
     if (g.justificacion_obligatoria) partes.push('exige justificación');

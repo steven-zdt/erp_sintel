@@ -16,6 +16,8 @@ from apps.compras.requisiciones.models import (
 from apps.compras.requisiciones.services.crud_service import RequisicionCompraCRUDService
 from apps.compras.services.business_service import OrdenCompraBusinessService
 from apps.compras.services.gobernanza_service import reglas_del_documento
+from apps.core.formatting import formatear_cop
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 
 logger = logging.getLogger(__name__)
 
@@ -550,13 +552,48 @@ class RequisicionCompraBusinessService:
         return tope, dentro
 
     @staticmethod
+    def _incumplimientos(requisicion) -> list[str]:
+        """Lo que impide la aprobacion automatica ademas del tope (categorias y valor cotizado). No bloquea:
+        la requisicion queda pendiente y la aprueba un ADMIN."""
+        reglas = reglas_del_documento(requisicion)
+        motivos = []
+        permitidas = reglas.lista("reglas", "categorias_permitidas")
+        if permitidas:
+            fuera = {i.categoria_recurso for i in requisicion.items.all()} - set(permitidas)
+            if fuera:
+                nombres = dict(TIPOS_SUMINISTRO)
+                texto = ", ".join(sorted(nombres.get(c, "sin categoría") for c in fuera))
+                motivos.append(
+                    f"Hay líneas de categorías que la plantilla no aprueba sola: {texto}."
+                )
+        if reglas.flag("reglas", "controlar_valor_cotizacion"):
+            cotizado = sum(
+                (
+                    v.cotizacion.total_con_impuestos or Decimal("0")
+                    for v in requisicion.cotizaciones_vinculadas.select_related("cotizacion")
+                ),
+                Decimal("0"),
+            )
+            tolerancia = reglas.dec("reglas", "tolerancia_sobrecosto_pct")
+            maximo = cotizado * (1 + tolerancia / 100)
+            if cotizado <= 0:
+                motivos.append("No hay una cotización con valor contra la cual comparar.")
+            elif requisicion.total_estimado > maximo:
+                motivos.append(
+                    f"El total ({formatear_cop(requisicion.total_estimado)}) supera lo cotizado "
+                    f"({formatear_cop(cotizado)}) más la tolerancia de {tolerancia.normalize():f} %."
+                )
+        return motivos
+
+    @staticmethod
     def indicadores_aprobacion(requisicion, rol: str | None) -> dict:
         """Lo que se muestra antes de «Enviar a aprobacion»: mismas reglas que aplica el envio."""
         tope, dentro = RequisicionCompraBusinessService._tope(requisicion)
         tiene = requisicion.cotizaciones_vinculadas.exists()
         exige = reglas_del_documento(requisicion).flag("reglas", "cotizacion_obligatoria")
         bloqueada = exige and not tiene and rol != "ADMIN"
-        if rol == "OPERADOR" and dentro and not bloqueada:
+        motivos = RequisicionCompraBusinessService._incumplimientos(requisicion)
+        if rol == "OPERADOR" and dentro and not bloqueada and not motivos:
             boton = "Aprobar y habilitar para compra"
         elif rol == "OPERADOR" and tope > 0:
             boton = "Enviar a aprobación de gerencia"
@@ -568,6 +605,7 @@ class RequisicionCompraBusinessService:
             "bloqueada": bloqueada,
             "tope": tope,
             "dentro_del_tope": dentro,
+            "incumplimientos": motivos,
             "boton": boton,
         }
 
@@ -577,7 +615,7 @@ class RequisicionCompraBusinessService:
         de un OPERADOR que no lo supera se aprueba sola; sin tope, o con alguna linea sin valor (el total
         no es confiable), la aprueba un ADMIN."""
         tope, dentro = RequisicionCompraBusinessService._tope(requisicion)
-        if not dentro:
+        if not dentro or RequisicionCompraBusinessService._incumplimientos(requisicion):
             return True, requisicion, 200
         return RequisicionCompraBusinessService.aprobar_requisicion(
             str(requisicion.uuid),
@@ -806,6 +844,21 @@ class RequisicionCompraBusinessService:
             },
         )
         return True, vinculo, 201
+
+    @staticmethod
+    @transaction.atomic
+    def vincular_cotizaciones(requisicion_uuid: str, cotizaciones: list) -> tuple[bool, Any, int]:
+        """Varias de una vez: si una falla no queda vinculada ninguna. No copia items (decision 2026-11-30)."""
+        vinculadas = 0
+        for cotizacion_uuid in cotizaciones:
+            ok, resultado, codigo = RequisicionCompraBusinessService.vincular_cotizacion(
+                requisicion_uuid, str(cotizacion_uuid)
+            )
+            if not ok:
+                transaction.set_rollback(True)
+                return ok, resultado, codigo
+            vinculadas += codigo == 201
+        return True, {"vinculadas": vinculadas, "total": len(cotizaciones)}, 201
 
     @staticmethod
     def vincular_factura(

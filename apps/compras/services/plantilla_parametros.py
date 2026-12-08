@@ -13,7 +13,9 @@ from decimal import Decimal
 
 from rest_framework.exceptions import ValidationError
 
-# tipo: "pct" (porcentaje, 0-100), "pesos", "bool".
+from apps.core.tipos_suministro import TIPOS_SUMINISTRO
+
+# tipo: "pct" (porcentaje, 0-100), "pesos", "bool", "lista" (varias de `opciones`).
 ESQUEMA = [
     {
         "seccion": "calculo",
@@ -87,6 +89,25 @@ ESQUEMA = [
                 "tipo": "pesos",
                 "ayuda": "La requisición de un operador hasta este total se aprueba sola. 0 = sin tope.",
             },
+            {
+                "clave": "categorias_permitidas",
+                "etiqueta": "Categorías que se aprueban solas (requisiciones)",
+                "tipo": "lista",
+                "opciones": [{"valor": v, "etiqueta": e} for v, e in TIPOS_SUMINISTRO],
+                "ayuda": "Con líneas de otra categoría la aprueba un administrador. Ninguna = todas.",
+            },
+            {
+                "clave": "controlar_valor_cotizacion",
+                "etiqueta": "Comparar con la cotización (requisiciones)",
+                "tipo": "bool",
+                "ayuda": "Si supera la cotización vinculada, o no hay con qué comparar, la aprueba un administrador.",
+            },
+            {
+                "clave": "tolerancia_sobrecosto_pct",
+                "etiqueta": "Sobrecosto tolerado sobre la cotización",
+                "tipo": "pct",
+                "ayuda": "Solo se usa si se compara con la cotización. 0 = no puede superarla.",
+            },
             {"clave": "proyecto_obligatorio", "etiqueta": "Exige proyecto", "tipo": "bool"},
             {
                 "clave": "cotizacion_obligatoria",
@@ -125,6 +146,9 @@ def parametros_defecto() -> dict:
         "reglas": {
             "monto_maximo": 0,
             "tope_aprobacion_automatica": 0,
+            "categorias_permitidas": [],
+            "controlar_valor_cotizacion": False,
+            "tolerancia_sobrecosto_pct": 0,
             "proyecto_obligatorio": False,
             "cotizacion_obligatoria": False,
             "justificacion_obligatoria": False,
@@ -163,6 +187,12 @@ def validar_parametros(parametros) -> dict:
                     resultado[seccion][clave] = valor
                 else:
                     errores[ruta] = "Debe ser verdadero o falso."
+            elif campo["tipo"] == "lista":
+                permitidos = [o["valor"] for o in campo["opciones"]]
+                if isinstance(valor, list) and all(v in permitidos for v in valor):
+                    resultado[seccion][clave] = [v for v in permitidos if v in valor]
+                else:
+                    errores[ruta] = f"Debe ser una lista con valores de: {', '.join(permitidos)}."
             else:
                 if isinstance(valor, bool) or not isinstance(valor, (int, float, str)):
                     errores[ruta] = "Debe ser un número."
@@ -193,3 +223,6 @@ class ReglasCompra:
 
     def flag(self, seccion: str, clave: str) -> bool:
         return bool(self.datos[seccion][clave])
+
+    def lista(self, seccion: str, clave: str) -> list:
+        return list(self.datos[seccion][clave])

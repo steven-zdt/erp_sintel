@@ -1,0 +1,11 @@
+{# Buscador de proveedor (crear y editar). #}
+<div class="col-md-6">
+    <label for="proveedor-buscar" class="form-label">Proveedor *</label>
+    <div class="position-relative">
+        <input type="text" class="form-control" id="proveedor-buscar"
+               {% if proveedor %}value="{{ proveedor.razon_social }} ({{ proveedor.numero_documento }})"{% endif %}
+               placeholder="Buscar por razón social o NIT..." autocomplete="off">
+        <input type="hidden" id="proveedor" name="proveedor" value="{% if proveedor %}{{ proveedor.uuid }}{% endif %}">
+        <div id="proveedor-resultados" class="list-group position-absolute w-100 shadow-sm d-none" style="z-index:1055; max-height:220px; overflow-y:auto;"></div>
+    </div>
+</div>

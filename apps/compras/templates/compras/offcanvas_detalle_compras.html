@@ -388,30 +388,53 @@
                 <table class="table table-bordered table-sm align-middle table-items">
                     <thead>
                         <tr>
-                            <th style="width: 45%;">Descripción</th>
-                            <th style="width: 15%;" class="text-end">Cantidad</th>
-                            <th style="width: 20%;" class="text-end">Val. Unitario</th>
-                            <th style="width: 10%;" class="text-end">IVA %</th>
-                            <th style="width: 15%;" class="text-end">Total</th>
+                            <th style="width: 30%;">Descripción</th>
+                            <th class="text-end">Cantidad</th>
+                            <th class="text-end">Estimado en la solicitud</th>
+                            <th class="text-end">Val. Unitario</th>
+                            <th class="text-end">Costo real unitario</th>
+                            <th class="text-end">IVA %</th>
+                            <th class="text-end">Total</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for item in instance.items.all %}
+                        {% for linea in comparativo.lineas %}{% with item=linea.item %}
                         <tr>
                             <td class="text-wrap">{{ item.descripcion }}</td>
                             <td class="text-end">{{ item.cantidad }}</td>
+                            <td class="text-end text-muted">{% if linea.estimado is None %}—{% else %}{{ linea.estimado|currency_cop }}{% endif %}</td>
                             <td class="text-end">{{  item.valor_unitario|currency_cop }}</td>
+                            <td class="text-end">
+                                {% if instance.estado != 'ANULADA' %}
+                                <input type="number" step="0.01" min="0" class="form-control form-control-sm text-end solo-escritura"
+                                       aria-label="Costo real unitario de {{ item.descripcion }}" data-cmp-oc-costo-item="{{ item.uuid }}"
+                                       value="{{ item.costo_real_unitario|default_if_none:''|stringformat:'s' }}">
+                                {% endif %}
+                                {% if linea.diferencia is not None %}
+                                <div class="small {% if linea.diferencia > 0 %}text-warning-emphasis{% else %}text-success{% endif %}">
+                                    {{ item.costo_real_unitario|currency_cop }} ·
+                                    {% if linea.diferencia > 0 %}+{{ linea.diferencia|currency_cop }}{% elif linea.diferencia < 0 %}ahorra{% else %}igual{% endif %}
+                                </div>
+                                {% endif %}
+                            </td>
                             <td class="text-end">{{ item.porcentaje_iva }}%</td>
                             <td class="text-end fw-semibold">{{  item.total|currency_cop }}</td>
                         </tr>
-                        {% empty %}
+                        {% endwith %}{% empty %}
                         <tr>
-                            <td colspan="5" class="text-center text-muted py-3">No hay items registrados.</td>
+                            <td colspan="7" class="text-center text-muted py-3">No hay items registrados.</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
+            {% if comparativo.con_costo %}
+            <div class="small">Costo real de las líneas (sin IVA): <strong>{{ comparativo.suma_real|currency_cop }}</strong>
+                ({{ comparativo.con_costo }} de {{ comparativo.total_lineas }} líneas con costo).</div>
+            {% endif %}
+            {% if instance.estado != 'ANULADA' %}
+            <div class="small text-muted solo-escritura">El costo real de cada línea se guarda con «Guardar cotización y costo».</div>
+            {% endif %}
         </div>
 
         {# ── Sección: Totales y Observaciones ───────────────────── #}

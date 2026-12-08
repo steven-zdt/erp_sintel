@@ -1487,6 +1487,21 @@ class OrdenCompraBusinessService:
 
     @staticmethod
     @transaction.atomic
+    def vincular_requisiciones_existentes(
+        orden_uuid: str, requisiciones: list
+    ) -> tuple[bool, Any, int]:
+        """Varias de una vez: si una falla no queda vinculada ninguna."""
+        for requisicion_uuid in requisiciones:
+            ok, resultado, codigo = OrdenCompraBusinessService.vincular_requisicion_existente(
+                orden_uuid, str(requisicion_uuid)
+            )
+            if not ok:
+                transaction.set_rollback(True)
+                return ok, resultado, codigo
+        return True, resultado, 201
+
+    @staticmethod
+    @transaction.atomic
     def vincular_requisicion_existente(
         orden_uuid: str, requisicion_uuid: str
     ) -> tuple[bool, Any, int]:

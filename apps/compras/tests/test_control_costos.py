@@ -14,6 +14,7 @@ class ControlCostosTests(base.OrigenYSoporteProveedorTests):
     # No repetir las pruebas heredadas.
     test_sin_origen_no_se_crea_y_con_cotizacion_si = None
     test_pdf_y_costo_real_no_cambian_el_total = None
+    test_costo_real_por_linea = None
     test_la_plantilla_puede_exigir_cotizacion_salvo_al_admin = None
 
     def test_sobrecosto_exige_nota_y_queda_registrado(self):

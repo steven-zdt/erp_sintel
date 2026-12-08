@@ -3,6 +3,7 @@ import uuid as uuid_lib
 
 from django.shortcuts import get_object_or_404
 from django_filters.rest_framework import DjangoFilterBackend
+from drf_spectacular.utils import extend_schema
 from rest_framework import filters, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -25,6 +26,7 @@ from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer,
 from apps.core.tipos_suministro import TIPOS_SUMINISTRO
 
 from .serializers import (
+    AsociarCotizacionesSerializer,
     RequisicionCompraCreateUpdateSerializer,
     RequisicionCompraDetailSerializer,
     RequisicionCompraListSerializer,
@@ -217,6 +219,20 @@ class RequisicionCompraViewSet(
         except Exception as e:
             return self.handle_service_error(e)
 
+    @extend_schema(request=AsociarCotizacionesSerializer, responses={201: dict})
+    @action(detail=True, methods=["post"], url_path="asociar-cotizaciones")
+    def asociar_cotizaciones(self, request, uuid=None):
+        """Vincula una o varias cotizaciones; si una falla no queda ninguna."""
+        try:
+            entrada = AsociarCotizacionesSerializer(data=request.data)
+            entrada.is_valid(raise_exception=True)
+            _ok, result, status_code = self.service_vincular_cotizaciones(
+                uuid, entrada.validated_data["cotizaciones"]
+            )
+            return Response(result, status=status_code)
+        except Exception as e:
+            return self.handle_service_error(e)
+
     @action(detail=True, methods=["post"], url_path="vincular-factura")
     def vincular_factura(self, request, uuid=None):
         try:
@@ -331,8 +347,9 @@ class RequisicionCompraViewSet(
             )
 
             qs = self.service_get_disponibles_para_orden().prefetch_related(
-                _COTIZACION_ORIGEN_PREFETCH
+                _COTIZACION_ORIGEN_PREFETCH, "items"
             )
+            nombres = dict(TIPOS_SUMINISTRO)
             data = []
             for req in qs:
                 origen_list = getattr(req, "_cotizacion_origen_list", [])
@@ -361,6 +378,9 @@ class RequisicionCompraViewSet(
                         "valor_comprometido": str(req.total_estimado - saldo),
                         "saldo": str(saldo),
                         "estado": req.estado,
+                        "categorias": sorted(
+                            {nombres[i.categoria_recurso] for i in req.items.all() if i.categoria_recurso}
+                        ),
                     }
                 )
             return Response(data, status=status.HTTP_200_OK)
@@ -605,7 +625,7 @@ class RequisicionCompraViewSet(
                 "indicadores": self.business_service_class.indicadores_aprobacion(
                     instance, getattr(request.user, "rol", None)
                 )
-                if instance.estado == "BORRADOR"
+                if instance.estado in ("BORRADOR", "PENDIENTE_APROBACION")
                 else None,
             },
             template_name="compras/requisiciones/offcanvas_detalle_requisicion.html",

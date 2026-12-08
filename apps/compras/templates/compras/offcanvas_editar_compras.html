@@ -88,6 +88,10 @@
                                     <input type="number" class="form-control form-control-sm text-end item-valor-unitario" value="{{ item.valor_unitario|stringformat:'s' }}" step="any" min="0.00" required>
                                 </td>
                                 <td>
+                                    <input type="number" class="form-control form-control-sm text-end item-costo-real" aria-label="Costo real unitario"
+                                           value="{{ item.costo_real_unitario|default_if_none:''|stringformat:'s' }}" step="any" min="0">
+                                </td>
+                                <td>
                                     <select class="form-select form-select-sm text-end item-iva">
                                         <option value="0" {% if item.porcentaje_iva == 0 %}selected{% endif %}>0%</option>
                                         <option value="5" {% if item.porcentaje_iva == 5 %}selected{% endif %}>5%</option>

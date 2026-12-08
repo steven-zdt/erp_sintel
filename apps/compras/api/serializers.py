@@ -109,6 +109,7 @@ class ItemOrdenCompraSerializer(serializers.ModelSerializer):
             "requisicion_item_uuid",
             "cantidad",
             "valor_unitario",
+            "costo_real_unitario",
             "porcentaje_iva",
             "valor_iva",
             "subtotal",
@@ -323,6 +324,19 @@ class OrdenCompraDetailSerializer(serializers.ModelSerializer):
         read_only_fields = fields
 
 
+class AsociarRequisicionesSerializer(serializers.Serializer):
+    requisiciones = serializers.ListField(
+        child=serializers.UUIDField(), allow_empty=False, max_length=50
+    )
+
+
+class CostoLineaSerializer(serializers.Serializer):
+    item_uuid = serializers.UUIDField()
+    costo_unitario = serializers.DecimalField(
+        max_digits=15, decimal_places=2, min_value=Decimal("0"), allow_null=True
+    )
+
+
 class CotizacionProveedorSerializer(serializers.Serializer):
     """Cotizacion del proveedor (PDF) y costo real: datos de comparacion de una orden."""
 
@@ -331,6 +345,7 @@ class CotizacionProveedorSerializer(serializers.Serializer):
         max_digits=15, decimal_places=2, min_value=Decimal("0"), required=False, allow_null=True
     )
     observacion = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    costos = CostoLineaSerializer(many=True, required=False)
 
 
 class OrdenCompraCreateUpdateSerializer(serializers.ModelSerializer):

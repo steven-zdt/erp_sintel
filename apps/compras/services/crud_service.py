@@ -131,6 +131,7 @@ class PlantillaOrdenCompraCRUDService:
         ).exclude(pk=plantilla.pk).update(por_defecto=False)
         plantilla.por_defecto = True
 
+
 class OrdenCompraCRUDService:
     """
     Operaciones CRUD puras y persistencia transaccional para OrdenCompra.
@@ -198,6 +199,7 @@ class OrdenCompraCRUDService:
                 requisicion_item_uuid=item_data.get("requisicion_item_uuid"),
                 cantidad=calc["cantidad"],
                 valor_unitario=calc["valor_unitario"],
+                costo_real_unitario=item_data.get("costo_real_unitario"),
                 porcentaje_iva=calc["porcentaje_iva"],
                 valor_iva=calc["iva"],
                 subtotal=calc["subtotal"],
@@ -274,6 +276,9 @@ class OrdenCompraCRUDService:
                     existente.valor_iva = calc["iva"]
                     existente.subtotal = calc["subtotal"]
                     existente.total = calc["total"]
+                    # Si no viene, se conserva el que ya tenia la linea.
+                    if "costo_real_unitario" in item_data:
+                        existente.costo_real_unitario = item_data["costo_real_unitario"]
                     existente.full_clean()
                     items_a_actualizar.append(existente)
                 else:
@@ -284,6 +289,7 @@ class OrdenCompraCRUDService:
                         requisicion_item_uuid=item_data.get("requisicion_item_uuid"),
                         cantidad=calc["cantidad"],
                         valor_unitario=calc["valor_unitario"],
+                        costo_real_unitario=item_data.get("costo_real_unitario"),
                         porcentaje_iva=calc["porcentaje_iva"],
                         valor_iva=calc["iva"],
                         subtotal=calc["subtotal"],
@@ -305,6 +311,7 @@ class OrdenCompraCRUDService:
                         "item_inventario_uuid",
                         "cantidad",
                         "valor_unitario",
+                        "costo_real_unitario",
                         "porcentaje_iva",
                         "valor_iva",
                         "subtotal",
@@ -396,6 +403,7 @@ class OrdenCompraCRUDService:
             factura_id_previo,
         )
         return orden
+
 
 class RecepcionCompraCRUDService:
     """

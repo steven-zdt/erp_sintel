@@ -459,6 +459,16 @@ class ItemOrdenCompra(BaseModel):
         verbose_name=_("Valor Unitario"),
     )
 
+    # Lo que cobra el proveedor por unidad (sin IVA). Solo compara: no cambia ningun total.
+    costo_real_unitario = models.DecimalField(
+        max_digits=15,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.00"))],
+        verbose_name=_("Costo real unitario del proveedor"),
+    )
+
     porcentaje_iva = models.DecimalField(
         max_digits=5,
         decimal_places=2,
