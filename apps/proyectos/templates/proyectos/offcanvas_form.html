@@ -1018,6 +1018,65 @@
             <span id="planeacion-aviso-aprobacion-texto">Para avanzar a Planeación, el Inicio debe estar aprobado.</span>
           </div>
 
+          <div id="pry-preinstalacion">
+            <div class="alert alert-info py-2 small mb-3">
+              <i class="bi bi-clipboard-check me-1"></i>
+              <strong>Visita técnica y planeación de preinstalación.</strong>
+              La cotización es lo vendido; aquí se documenta lo verificado en campo. Las diferencias se
+              muestran y se aprueban aparte: nunca cambian la cotización ni el alcance.
+            </div>
+            <div class="small mb-2" id="pry-pre-bloqueos-wrap" hidden>
+              <div class="alert alert-warning py-2 mb-0">
+                <div class="fw-semibold mb-1">Falta para pasar a Ejecución (visita técnica y acta):</div>
+                <ul class="mb-0" id="pry-pre-bloqueos"></ul>
+              </div>
+            </div>
+            <div class="small text-danger mb-2" id="pry-pre-msg" role="status"></div>
+
+            <ul class="nav nav-pills nav-fill small my-3 flex-nowrap" id="pry-pre-tabs" role="tablist">
+              <li class="nav-item" role="presentation"><button type="button" class="nav-link active px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-visita" role="tab">1. Visita técnica</button></li>
+              <li class="nav-item" role="presentation"><button type="button" class="nav-link disabled px-1" tabindex="-1" aria-disabled="true" title="Próximo lote: zonas y puntos de instalación">2. Diseño</button></li>
+              <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-recursos" role="tab">3. Recursos</button></li>
+              <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-ejecucion" role="tab">4. Ejecución y seguridad</button></li>
+              <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-acta" role="tab">5. Validación y acta</button></li>
+            </ul>
+
+            <div class="tab-content">
+              <div class="tab-pane fade show active" id="pry-pre-visita" role="tabpanel">
+                <div id="pry-pre-visitas-hechas" class="mb-3"></div>
+                <div class="card"><div class="card-body" id="pry-pre-visita-activa"></div></div>
+              </div>
+
+              <div class="tab-pane fade" id="pry-pre-recursos" role="tabpanel">
+                <div class="card mb-3">
+                  <div class="card-body">
+                    <h6 class="text-primary mb-2"><i class="bi bi-tools me-2"></i>Recursos verificados en campo</h6>
+                    <div class="small text-muted mb-2">Cantidades que realmente se necesitan (sin precios). Enlace al ítem cotizado para comparar.</div>
+                    <div class="table-responsive"><table class="table table-sm align-middle mb-2">
+                      <thead><tr><th>Tipo</th><th>Descripción</th><th class="text-end">Cantidad</th><th>Disponibilidad</th><th>Origen</th><th></th></tr></thead>
+                      <tbody id="pry-pre-recursos-tbody"></tbody>
+                    </table></div>
+                    <div class="row g-2 align-items-end" id="pry-pre-recurso-form">
+                      <div class="col-md-2"><label class="form-label small mb-0" for="pry-pre-r-tipo">Tipo</label>
+                        <select class="form-select form-select-sm" id="pry-pre-r-tipo"><option value="EQUIPO">Equipo</option><option value="MATERIAL">Material</option><option value="HERRAMIENTA">Herramienta</option></select></div>
+                      <div class="col-md-4"><label class="form-label small mb-0" for="pry-pre-r-desc">Descripción</label><input type="text" class="form-control form-control-sm" id="pry-pre-r-desc" maxlength="250"></div>
+                      <div class="col-md-2"><label class="form-label small mb-0" for="pry-pre-r-cant">Cantidad</label><input type="number" min="0" step="0.01" class="form-control form-control-sm" id="pry-pre-r-cant"></div>
+                      <div class="col-md-4"><label class="form-label small mb-0" for="pry-pre-r-item">Ítem cotizado</label>
+                        <select class="form-select form-select-sm" id="pry-pre-r-item"><option value="">No cotizado</option></select></div>
+                      <div class="col-md-3"><label class="form-label small mb-0" for="pry-pre-r-disp">Disponibilidad</label>
+                        <select class="form-select form-select-sm" id="pry-pre-r-disp"><option value="POR_CONFIRMAR">Por confirmar</option><option value="EN_STOCK">En stock</option><option value="POR_COMPRAR">Por comprar</option><option value="ALQUILAR">Alquilar</option></select></div>
+                      <div class="col-md-3"><button type="button" class="btn btn-sm btn-primary w-100" id="pry-pre-r-agregar"><i class="bi bi-plus-lg me-1"></i>Agregar recurso</button></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="card mb-3">
+                  <div class="card-body">
+                    <h6 class="text-primary mb-2"><i class="bi bi-arrow-left-right me-2"></i>Diferencias frente a la cotización</h6>
+                    <div class="small text-muted mb-2" id="pry-pre-dif-resumen"></div>
+                    <div id="pry-pre-diferencias"></div>
+                  </div>
+                </div>
+                <div class="small fw-semibold text-muted mb-2">Control de costos y compras (valores de la cotización)</div>
           <div class="card mb-3" id="pry-abastecimiento">
             <div class="card-body">
               <div class="d-flex justify-content-between align-items-center mb-2">
@@ -1063,6 +1122,9 @@
             </div>
           </div>
 
+              </div>
+
+              <div class="tab-pane fade" id="pry-pre-ejecucion" role="tabpanel">
           <div class="card mb-3" id="pry-checklist-sst">
             <div class="card-body">
               <h6 class="text-primary mb-3"><i class="bi bi-shield-check me-2"></i>Personal, herramientas y seguridad (SST)</h6>
@@ -1117,6 +1179,38 @@
                 <i class="bi bi-save me-1"></i>Guardar borrador
               </button>
               <span class="small text-muted ms-2" id="pry-checklist-msg"></span>
+            </div>
+          </div>
+
+              </div>
+
+              <div class="tab-pane fade" id="pry-pre-acta" role="tabpanel">
+                <div class="card mb-3">
+                  <div class="card-body">
+                    <h6 class="text-primary mb-2"><i class="bi bi-list-check me-2"></i>Pendientes de la preinstalación</h6>
+                    <div id="pry-pre-pendientes" class="mb-2"></div>
+                    <div class="row g-2 align-items-end" id="pry-pre-pendiente-form">
+                      <div class="col-md-5"><label class="form-label small mb-0" for="pry-pre-p-desc">Pendiente</label><input type="text" class="form-control form-control-sm" id="pry-pre-p-desc" maxlength="300"></div>
+                      <div class="col-md-3"><label class="form-label small mb-0" for="pry-pre-p-resp">Responsable</label><input type="text" class="form-control form-control-sm" id="pry-pre-p-resp" maxlength="150"></div>
+                      <div class="col-md-2"><label class="form-label small mb-0" for="pry-pre-p-fecha">Fecha límite</label><input type="date" class="form-control form-control-sm" id="pry-pre-p-fecha"></div>
+                      <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" id="pry-pre-p-critico"><label class="form-check-label small" for="pry-pre-p-critico">Bloquea el acta</label></div>
+                        <button type="button" class="btn btn-sm btn-primary w-100 mt-1" id="pry-pre-p-agregar">Agregar</button></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="card">
+                  <div class="card-body">
+                    <h6 class="text-primary mb-2"><i class="bi bi-file-earmark-pdf me-2"></i>Acta de preinstalación</h6>
+                    <div class="small mb-2" id="pry-pre-acta-estado"></div>
+                    <ul class="small text-danger mb-2" id="pry-pre-acta-bloqueos"></ul>
+                    <div class="d-flex flex-wrap gap-2" id="pry-pre-acta-botones">
+                      <button type="button" class="btn btn-sm btn-outline-primary" id="pry-pre-acta-generar">Generar acta</button>
+                      <button type="button" class="btn btn-sm btn-success" id="pry-pre-acta-aprobar">Aprobar acta</button>
+                      <a class="btn btn-sm btn-outline-secondary" id="pry-pre-acta-pdf" target="_blank" rel="noopener" href="#"><i class="bi bi-download me-1"></i>Ver PDF</a>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

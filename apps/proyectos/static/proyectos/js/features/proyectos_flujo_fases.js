@@ -635,6 +635,7 @@
         try {
             if ($('pry-abastecimiento')) {
                 await Promise.all([refrescarAbastecimiento(), refrescarChecklist(), refrescarEstadoCompras()]);
+                if (w.Sintel.ProyectosPreinstalacion) await w.Sintel.ProyectosPreinstalacion.refresh(datosProyecto);
             }
             if (proyecto.fase_actual === 'CIERRE' && $('pry-cierre-definitivo')) {
                 await refrescarCierre();

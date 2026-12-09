@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Acta de preinstalación {{ c.proyecto.codigo|default:c.proyecto.nombre }} v{{ acta.version }}</title>
+<style>
+  @page { size: letter; margin: 1.6cm; }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 9pt; color: #222; }
+  h1 { font-size: 15pt; margin: 0 0 2pt 0; }
+  h2 { font-size: 11pt; margin: 12pt 0 4pt 0; padding-bottom: 2pt; border-bottom: 1px solid #888; }
+  .sub { color: #555; font-size: 8.5pt; }
+  table { width: 100%; border-collapse: collapse; margin-top: 3pt; }
+  th { background: #e9edf2; text-align: left; font-size: 8.5pt; padding: 3pt; border: 1px solid #bbb; }
+  td { padding: 3pt; border: 1px solid #ccc; vertical-align: top; font-size: 8.5pt; }
+  .nota { margin-top: 10pt; font-size: 8pt; color: #555; }
+  .firmas td { height: 42pt; border: none; border-top: 1px solid #333; width: 45%; font-size: 8.5pt; }
+</style>
+</head>
+<body>
+<h1>Acta de preinstalación</h1>
+<div class="sub">
+  {% if empresa %}{{ empresa.razon_social }}{% endif %} · Versión {{ acta.version }} ·
+  Estado: {{ acta.get_estado_display }}{% if acta.aprobada_en %} · Aprobada {{ acta.aprobada_en|date:"Y-m-d H:i" }}{% endif %}
+</div>
+
+<h2>1. Proyecto y alcance comprometido</h2>
+<table>
+  <tr><th width="22%">Proyecto</th><td>{{ c.proyecto.codigo }} {{ c.proyecto.nombre }}</td></tr>
+  <tr><th>Cliente</th><td>{{ c.proyecto.cliente }}</td></tr>
+  <tr><th>Cotización de origen</th><td>{% if c.cotizacion %}{{ c.cotizacion.numero }}{% else %}Sin cotización vinculada{% endif %}</td></tr>
+  <tr><th>Lugar</th><td>{{ c.alcance.direccion }}{% if c.alcance.municipio %}, {{ c.alcance.municipio }}{% endif %}</td></tr>
+  <tr><th>Contacto en sitio</th><td>{{ c.alcance.contacto }}</td></tr>
+  <tr><th>Fechas</th><td>{{ c.alcance.inicio }} a {{ c.alcance.fin }}</td></tr>
+  <tr><th>Alcance (v{{ c.alcance.version }})</th><td>{{ c.alcance.descripcion|linebreaksbr }}</td></tr>
+  <tr><th>Actividades</th><td>{{ c.alcance.actividades|linebreaksbr }}</td></tr>
+  <tr><th>Exclusiones</th><td>{{ c.alcance.exclusiones|linebreaksbr }}</td></tr>
+  <tr><th>Criterios de aceptación</th><td>{{ c.alcance.criterios_aceptacion|linebreaksbr }}</td></tr>
+</table>
+
+<h2>2. Visita técnica</h2>
+{% if c.visita %}
+<table>
+  <tr><th width="22%">Fecha</th><td>{{ c.visita.fecha }}</td></tr>
+  <tr><th>Técnico</th><td>{{ c.visita.tecnico }}</td></tr>
+  <tr><th>Asistentes</th><td>{{ c.visita.asistentes|linebreaksbr }}</td></tr>
+  <tr><th>Hallazgos</th><td>{{ c.visita.hallazgos|linebreaksbr }}</td></tr>
+  <tr><th>Energía</th><td>{{ c.visita.energia|linebreaksbr }}</td></tr>
+  <tr><th>Conectividad</th><td>{{ c.visita.conectividad|linebreaksbr }}</td></tr>
+  <tr><th>Obra civil</th><td>{{ c.visita.obra_civil|linebreaksbr }}</td></tr>
+  <tr><th>Accesos y altura</th><td>{{ c.visita.acceso|linebreaksbr }}</td></tr>
+  <tr><th>Registro fotográfico</th><td>{% for a in c.visita.adjuntos %}{{ a.nombre }}{% if a.zona %} ({{ a.zona }}){% endif %}{% if a.descripcion %}: {{ a.descripcion }}{% endif %}<br/>{% empty %}Sin adjuntos{% endfor %}</td></tr>
+</table>
+{% else %}<p>Sin visita registrada.</p>{% endif %}
+
+<h2>3. Recursos verificados en campo</h2>
+<table>
+  <tr><th>Tipo</th><th>Descripción</th><th>Cantidad</th><th>Cotizado</th><th>Disponibilidad</th><th>Origen</th></tr>
+  {% for r in c.recursos %}
+  <tr>
+    <td>{{ r.tipo }}</td><td>{{ r.descripcion }}</td><td>{{ r.cantidad }} {{ r.unidad }}</td>
+    <td>{% if r.cotizado %}{{ r.cotizado }}{% else %}&mdash;{% endif %}</td>
+    <td>{{ r.disponibilidad }}</td>
+    <td>{% if r.requisicion_numero %}Sol. compra {{ r.requisicion_numero }}{% elif r.cotizacion_item_uuid %}Cotización {{ c.cotizacion.numero }}{% else %}&mdash;{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="6">Sin recursos registrados.</td></tr>{% endfor %}
+</table>
+
+<h2>4. Diferencias frente a la cotización</h2>
+<table>
+  <tr><th>Tipo</th><th>Descripción</th><th>Cotizada</th><th>Verificada</th><th>Decisión</th></tr>
+  {% for d in c.diferencias %}
+  <tr><td>{{ d.tipo }}</td><td>{{ d.descripcion }}</td><td>{{ d.cotizada }}</td><td>{{ d.verificada }}</td><td>{{ d.estado }}{% if d.motivo %}: {{ d.motivo }}{% endif %}</td></tr>
+  {% empty %}<tr><td colspan="5">Sin diferencias.</td></tr>{% endfor %}
+</table>
+
+<h2>5. Ejecución y seguridad</h2>
+<table>
+  <tr><th width="22%">Nivel de riesgo</th><td>{{ c.ejecucion_seguridad.nivel_riesgo }}</td></tr>
+  <tr><th>Personal</th><td>{{ c.ejecucion_seguridad.personal }}{% if c.ejecucion_seguridad.equipo %} — {{ c.ejecucion_seguridad.equipo|join:", " }}{% endif %}</td></tr>
+  <tr><th>Condiciones</th><td>{% if c.ejecucion_seguridad.alturas %}Trabajo en alturas. {% endif %}{% if c.ejecucion_seguridad.andamios %}Andamios. {% endif %}{% if c.ejecucion_seguridad.escaleras %}Escaleras.{% endif %}</td></tr>
+  <tr><th>Herramientas especiales</th><td>{{ c.ejecucion_seguridad.herramientas|linebreaksbr }}</td></tr>
+</table>
+
+<h2>6. Pendientes</h2>
+<table>
+  <tr><th>Pendiente</th><th>Responsable</th><th>Fecha límite</th><th>Crítico</th><th>Estado</th></tr>
+  {% for p in c.pendientes %}
+  <tr><td>{{ p.descripcion }}</td><td>{{ p.responsable }}</td><td>{{ p.fecha_limite }}</td><td>{% if p.critico %}Sí{% else %}No{% endif %}</td><td>{{ p.estado }}</td></tr>
+  {% empty %}<tr><td colspan="5">Sin pendientes.</td></tr>{% endfor %}
+</table>
+
+<p class="nota">Esta acta describe lo que se planea ejecutar según la visita técnica; no es una cotización ni modifica el alcance comercial. Los valores y condiciones comerciales rigen en la cotización {% if c.cotizacion %}{{ c.cotizacion.numero }}{% else %}de origen{% endif %}.</p>
+
+<table class="firmas">
+  <tr><td>Aprobó (SINTEL)</td><td>&nbsp;</td><td>Recibe (cliente)</td></tr>
+</table>
+</body>
+</html>

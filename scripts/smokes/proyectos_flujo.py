@@ -115,7 +115,11 @@ def run(ctx):
     chk("VISOR crear -> 403", api("POST", PRY, visor, json=base).status_code == 403)
     # Fase 0 (Registro): cliente, fecha de inicio y comercial son obligatorios
     r = api("POST", PRY, admin, json={"nombre": f"{TAG} incompleto"})
-    chk("Fase 0 sin cliente/fecha/comercial -> 400", r.status_code == 400, f"{r.status_code} {r.text[:150]}")
+    chk(
+        "Fase 0 sin cliente/fecha/comercial -> 400",
+        r.status_code == 400,
+        f"{r.status_code} {r.text[:150]}",
+    )
 
     # ---- 1. Alta y validaciones ----
     r = api("POST", PRY, admin, json=base)
@@ -484,7 +488,43 @@ def run(ctx):
     )
     chk("checklist SST guardado (borrador) -> 200", r.status_code == 200, r.text[:200])
     chk("guardar checklist no avanza de fase", Pry.get(uuid=up).fase_actual == "PLANEACION")
-    api("PATCH", URL, admin, json={"responsable_operativo_id": 3, "responsable_operativo_nombre": f"{TAG} op"})
+    api(
+        "PATCH",
+        URL,
+        admin,
+        json={"responsable_operativo_id": 3, "responsable_operativo_nombre": f"{TAG} op"},
+    )
+    r = api("POST", AV, admin, json={"fase": "EJECUCION"})
+    chk(
+        "PLANEACION -> EJECUCION sin visita ni acta -> 400",
+        r.status_code == 400 and "preinstalacion_incompleta" in r.text,
+        r.text[:250],
+    )
+    # Visita tecnica y acta de preinstalacion (lote 1 de la Fase 2)
+    r = api(
+        "POST",
+        URL + "visitas/",
+        admin,
+        json={"fecha_visita": "2026-12-01", "tecnico_nombre": f"{TAG} tec", "hallazgos": "ok"},
+    )
+    chk("visita tecnica creada -> 201", r.status_code == 201, r.text[:150])
+    vuuid = r.json()["visitas"][0]["uuid"] if r.status_code == 201 else ""
+    png = bytes.fromhex("89504e470d0a1a0a") + b"0" * 20
+    r = api(
+        "POST",
+        f"{URL}visitas/{vuuid}/adjuntos/",
+        admin,
+        files={"archivo": ("sitio.png", png, "image/png")},
+    )
+    chk("foto de la visita -> 201", r.status_code == 201, r.text[:150])
+    r = api("POST", f"{URL}visitas/{vuuid}/realizar/", admin)
+    chk("visita realizada -> 200", r.status_code == 200, r.text[:150])
+    r = api("POST", URL + "acta/generar/", admin)
+    chk("acta generada -> 201", r.status_code == 201, r.text[:150])
+    r = api("POST", URL + "acta/aprobar/", admin)
+    chk("acta aprobada -> 200", r.status_code == 200, r.text[:200])
+    r = api("GET", URL + "acta/pdf/", admin)
+    chk("acta PDF -> 200", r.status_code == 200 and r.content[:5] == b"%PDF-", f"{r.status_code}")
     r = api("POST", AV, admin, json={"fase": "EJECUCION"})
     chk("PLANEACION -> EJECUCION -> 200", r.status_code == 200, r.text[:250])
 
@@ -593,10 +633,17 @@ def run(ctx):
             informe_final_archivo="proyectos/finales/pryshk.pdf",
         )
         r = api("GET", URL + "cierre/", admin)
-        chk("balance de cierre expone utilidad y dias", "balance" in r.text and "dias_reales" in r.text)
+        chk(
+            "balance de cierre expone utilidad y dias",
+            "balance" in r.text and "dias_reales" in r.text,
+        )
         r = api("POST", URL + "cerrar-definitivamente/", admin)
         chk("cierre definitivo -> 200", r.status_code == 200, f"{r.status_code} {r.text[:200]}")
-        chk("estado CERRADO", _json(r).get("estado_general") == "CERRADO", _json(r).get("estado_general"))
+        chk(
+            "estado CERRADO",
+            _json(r).get("estado_general") == "CERRADO",
+            _json(r).get("estado_general"),
+        )
         r = api("PATCH", URL, admin, json={"descripcion": "x"})
         chk("PATCH en CIERRE -> 4xx (solo lectura)", 400 <= r.status_code < 500, f"{r.status_code}")
         r = api("POST", TAREAS, admin, json={**tarea, "titulo": f"{TAG} tarde"})

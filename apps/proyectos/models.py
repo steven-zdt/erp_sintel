@@ -370,17 +370,25 @@ class Proyecto(BaseModel):
     receptor_nombre = models.CharField(_("Nombre de quien recibe"), max_length=200, blank=True)
     contacto_sitio_nombre = models.CharField(_("Encargado en sitio"), max_length=150, blank=True)
     contacto_sitio_cargo = models.CharField(_("Cargo del encargado"), max_length=100, blank=True)
-    contacto_sitio_telefono = models.CharField(_("Telefono del encargado"), max_length=30, blank=True)
+    contacto_sitio_telefono = models.CharField(
+        _("Telefono del encargado"), max_length=30, blank=True
+    )
     contacto_sitio_email = models.EmailField(_("Correo del encargado"), blank=True)
     # Ubicacion de la instalacion: una sola por proyecto. Es dato del proyecto (queda congelado aunque
     # luego cambie la direccion maestra del cliente) y NO es la sede de SINTEL (`sede`).
     trabajo_presencial = models.BooleanField(_("Trabajo presencial"), default=True)
     sitio_motivo_no_presencial = models.TextField(_("Por que no es presencial"), blank=True)
-    sitio_direccion = models.CharField(_("Direccion exacta de la instalacion"), max_length=255, blank=True)
-    sitio_complemento = models.CharField(_("Complemento de la direccion"), max_length=255, blank=True)
+    sitio_direccion = models.CharField(
+        _("Direccion exacta de la instalacion"), max_length=255, blank=True
+    )
+    sitio_complemento = models.CharField(
+        _("Complemento de la direccion"), max_length=255, blank=True
+    )
     sitio_municipio = models.CharField(_("Municipio del sitio"), max_length=100, blank=True)
     sitio_departamento = models.CharField(_("Departamento del sitio"), max_length=100, blank=True)
-    sitio_pais = models.CharField(_("Pais del sitio"), max_length=60, blank=True, default="Colombia")
+    sitio_pais = models.CharField(
+        _("Pais del sitio"), max_length=60, blank=True, default="Colombia"
+    )
     sitio_area = models.CharField(_("Area o punto de intervencion"), max_length=255, blank=True)
     sitio_instrucciones_ingreso = models.TextField(_("Instrucciones de ingreso"), blank=True)
     # Horario autorizado por el cliente.
@@ -422,7 +430,9 @@ class Proyecto(BaseModel):
     criterios_aceptacion = models.TextField(_("Criterios de aceptacion"), blank=True)
     supuestos_alcance = models.TextField(_("Condiciones y supuestos"), blank=True)
     # Linea base: se crea al pasar a Planeacion (version 1); despues cada cambio es otra version.
-    alcance_version = models.PositiveIntegerField(_("Version del alcance"), default=0, editable=False)
+    alcance_version = models.PositiveIntegerField(
+        _("Version del alcance"), default=0, editable=False
+    )
     alcance_confirmado_en = models.DateTimeField(
         _("Alcance confirmado en"), null=True, blank=True, editable=False
     )
@@ -1589,3 +1599,234 @@ class ChecklistPlaneacionProyecto(BaseModel):
 
     def __str__(self):
         return f"Checklist {self.proyecto_id}"
+
+
+# ==============================================================================
+# FASE 2: VISITA TECNICA Y PLANEACION DE PREINSTALACION
+# (INFORME_AUDITORIA_FASE2_VISITA_TECNICA_20261209.md, lote 1)
+# La cotizacion es lo VENDIDO; esto documenta lo VERIFICADO en campo. Nada de aqui modifica la
+# cotizacion ni el alcance de la Fase 1: las diferencias se muestran y se aprueban aparte. Sin
+# precios: los valores se ven solo por enlace a la cotizacion/requisicion de origen.
+# ==============================================================================
+
+
+class VisitaTecnicaProyecto(BaseModel):
+    """Visita tecnica al sitio (N por proyecto). REALIZADA exige fecha, tecnico, hallazgos y fotos."""
+
+    class Estado(models.TextChoices):
+        BORRADOR = "BORRADOR", _("Borrador")
+        REALIZADA = "REALIZADA", _("Realizada")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto, on_delete=models.CASCADE, related_name="visitas_tecnicas"
+    )
+    estado = models.CharField(
+        _("Estado"), max_length=10, choices=Estado.choices, default=Estado.BORRADOR
+    )
+    fecha_visita = models.DateField(_("Fecha de la visita"), null=True, blank=True)
+    tecnico_id = models.IntegerField(_("ID del tecnico"), null=True, blank=True)
+    tecnico_nombre = models.CharField(_("Tecnico que visito"), max_length=150, blank=True)
+    asistentes = models.TextField(_("Asistentes"), blank=True)
+    hallazgos = models.TextField(_("Hallazgos"), blank=True)
+    cond_energia = models.TextField(_("Energia electrica"), blank=True)
+    cond_conectividad = models.TextField(_("Conectividad / red"), blank=True)
+    cond_obra_civil = models.TextField(_("Obra civil / canalizacion"), blank=True)
+    cond_acceso = models.TextField(_("Accesos y altura"), blank=True)
+    realizada_en = models.DateTimeField(_("Realizada en"), null=True, blank=True, editable=False)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Visita tecnica")
+        verbose_name_plural = _("Visitas tecnicas")
+        ordering = ["-fecha_visita", "-id"]
+
+    def __str__(self):
+        return f"Visita {self.fecha_visita or 's/f'} - {self.proyecto_id}"
+
+
+def _adjunto_visita_ruta(instance, filename):
+    return f"proyectos/visitas/{instance.visita.uuid}/{filename}"
+
+
+class VisitaAdjunto(BaseModel):
+    """Foto o plano de la visita (almacenamiento privado; solo por endpoint autenticado)."""
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    visita = models.ForeignKey(
+        VisitaTecnicaProyecto, on_delete=models.CASCADE, related_name="adjuntos"
+    )
+    archivo = models.FileField(
+        _("Archivo"), upload_to=_adjunto_visita_ruta, storage=_documentos_storage, max_length=255
+    )
+    nombre = models.CharField(_("Nombre"), max_length=200, blank=True)
+    zona = models.CharField(_("Zona o ubicacion"), max_length=150, blank=True)
+    descripcion = models.CharField(_("Descripcion"), max_length=300, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Adjunto de visita")
+        verbose_name_plural = _("Adjuntos de visita")
+        ordering = ["id"]
+
+
+class RecursoPlaneadoProyecto(BaseModel):
+    """Lo que se necesita REALMENTE instalar/usar segun la visita. Sin precios (cantidades y enlaces)."""
+
+    class Tipo(models.TextChoices):
+        MATERIAL = "MATERIAL", _("Material")
+        EQUIPO = "EQUIPO", _("Equipo / dispositivo")
+        HERRAMIENTA = "HERRAMIENTA", _("Herramienta")
+
+    class Disponibilidad(models.TextChoices):
+        POR_CONFIRMAR = "POR_CONFIRMAR", _("Por confirmar")
+        EN_STOCK = "EN_STOCK", _("En stock")
+        POR_COMPRAR = "POR_COMPRAR", _("Por comprar")
+        ALQUILAR = "ALQUILAR", _("Alquilar")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto, on_delete=models.CASCADE, related_name="recursos_planeados"
+    )
+    tipo = models.CharField(_("Tipo"), max_length=12, choices=Tipo.choices)
+    descripcion = models.CharField(_("Descripcion"), max_length=250)
+    cantidad_requerida = models.DecimalField(
+        _("Cantidad requerida"), max_digits=12, decimal_places=2
+    )
+    unidad = models.CharField(_("Unidad"), max_length=30, blank=True, default="und")
+    disponibilidad = models.CharField(
+        _("Disponibilidad"),
+        max_length=14,
+        choices=Disponibilidad.choices,
+        default=Disponibilidad.POR_CONFIRMAR,
+    )
+    cotizacion_item_uuid = models.UUIDField(
+        _("Item de la cotizacion de origen"), null=True, blank=True, db_index=True
+    )
+    requisicion_uuid = models.UUIDField(_("Solicitud de compra"), null=True, blank=True)
+    observaciones = models.CharField(_("Observaciones"), max_length=300, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Recurso planeado")
+        verbose_name_plural = _("Recursos planeados")
+        ordering = ["tipo", "id"]
+
+
+class DiferenciaPlaneacionProyecto(BaseModel):
+    """Diferencia entre lo cotizado y lo verificado en campo; se calcula, no se escribe a mano.
+    Su decision (aprobar/rechazar con motivo) se pierde si cambian las cantidades comparadas."""
+
+    class Tipo(models.TextChoices):
+        CANTIDAD = "CANTIDAD", _("Cantidad distinta de la cotizada")
+        NUEVO = "NUEVO", _("Recurso no cotizado")
+        SIN_VERIFICAR = "SIN_VERIFICAR", _("Cotizado y no verificado en campo")
+
+    class Estado(models.TextChoices):
+        PENDIENTE = "PENDIENTE", _("Pendiente")
+        APROBADA = "APROBADA", _("Aprobada")
+        RECHAZADA = "RECHAZADA", _("Rechazada")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto, on_delete=models.CASCADE, related_name="diferencias_planeacion"
+    )
+    clave = models.CharField(_("Clave"), max_length=80)
+    tipo = models.CharField(_("Tipo"), max_length=14, choices=Tipo.choices)
+    descripcion = models.CharField(_("Descripcion"), max_length=250)
+    cantidad_cotizada = models.DecimalField(
+        _("Cantidad cotizada"), max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    cantidad_verificada = models.DecimalField(
+        _("Cantidad verificada"), max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    cotizacion_item_uuid = models.UUIDField(null=True, blank=True)
+    recurso_uuid = models.UUIDField(null=True, blank=True)
+    estado = models.CharField(
+        _("Estado"), max_length=10, choices=Estado.choices, default=Estado.PENDIENTE
+    )
+    decision_motivo = models.TextField(_("Motivo de la decision"), blank=True)
+    decidido_por = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="diferencias_planeacion_decididas",
+    )
+    decidido_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Diferencia de planeacion")
+        verbose_name_plural = _("Diferencias de planeacion")
+        ordering = ["tipo", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["proyecto", "clave"], name="uniq_diferencia_por_clave")
+        ]
+
+
+class PendientePlaneacionProyecto(BaseModel):
+    """Pendiente de la preinstalacion con responsable; los criticos bloquean el acta."""
+
+    class Estado(models.TextChoices):
+        ABIERTO = "ABIERTO", _("Abierto")
+        CERRADO = "CERRADO", _("Cerrado")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto, on_delete=models.CASCADE, related_name="pendientes_planeacion"
+    )
+    descripcion = models.CharField(_("Descripcion"), max_length=300)
+    responsable = models.CharField(_("Responsable"), max_length=150, blank=True)
+    fecha_limite = models.DateField(_("Fecha limite"), null=True, blank=True)
+    critico = models.BooleanField(_("Bloquea el acta"), default=False)
+    estado = models.CharField(
+        _("Estado"), max_length=8, choices=Estado.choices, default=Estado.ABIERTO
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Pendiente de planeacion")
+        verbose_name_plural = _("Pendientes de planeacion")
+        ordering = ["estado", "fecha_limite", "id"]
+
+
+def _acta_ruta(instance, filename):
+    return f"proyectos/actas/{instance.proyecto.uuid}/{filename}"
+
+
+class ActaPreinstalacion(BaseModel):
+    """Acta de preinstalacion: foto fija de lo que se planea ejecutar (sin precios). Versionada."""
+
+    class Estado(models.TextChoices):
+        BORRADOR = "BORRADOR", _("Borrador")
+        APROBADA = "APROBADA", _("Aprobada")
+        REEMPLAZADA = "REEMPLAZADA", _("Reemplazada")
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto, on_delete=models.CASCADE, related_name="actas_preinstalacion"
+    )
+    version = models.PositiveIntegerField(_("Version"))
+    estado = models.CharField(
+        _("Estado"), max_length=12, choices=Estado.choices, default=Estado.BORRADOR
+    )
+    contenido = models.JSONField(_("Contenido"), default=dict)
+    generada_por = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    aprobada_por = models.ForeignKey(
+        "perfil.Perfil", on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
+    )
+    aprobada_en = models.DateTimeField(null=True, blank=True)
+    pdf = models.FileField(
+        _("PDF"),
+        upload_to=_acta_ruta,
+        storage=_documentos_storage,
+        null=True,
+        blank=True,
+        max_length=255,
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Acta de preinstalacion")
+        verbose_name_plural = _("Actas de preinstalacion")
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(fields=["proyecto", "version"], name="uniq_acta_version")
+        ]

@@ -54,6 +54,7 @@ from ..services.business_service import cerrar_proyecto_definitivamente
 from ..services.estado_compras_service import EstadoComprasProyectoService
 from ..services.planeacion_service import AbastecimientoService, ChecklistPlaneacionService
 from .mixins import ProyectoServiceMixin
+from .planeacion_tecnica_views import PlaneacionTecnicaMixin
 from .serializers import (
     AlcanceProyectoVersionSerializer,
     CotizacionCostoProyectoSerializer,
@@ -101,7 +102,11 @@ logger = logging.getLogger(__name__)
 
 
 class ProyectoViewSet(
-    EliminacionEnCascadaMixin, ProyectoServiceMixin, ServiceErrorMixin, BaseModelViewSet
+    PlaneacionTecnicaMixin,
+    EliminacionEnCascadaMixin,
+    ProyectoServiceMixin,
+    ServiceErrorMixin,
+    BaseModelViewSet,
 ):
     """
     ViewSet para Proyectos v3.5.

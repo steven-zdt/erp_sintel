@@ -40,6 +40,12 @@ def gate_inicio_abierto(monkeypatch):
         "validar_o_fallar",
         staticmethod(lambda proyecto: None),
     )
+    # Lote 1 de la Fase 2 (visita tecnica y acta): lo cubre test_planeacion_tecnica.py.
+    from apps.proyectos.services.planeacion_tecnica_service import PlaneacionTecnicaService
+
+    monkeypatch.setattr(
+        PlaneacionTecnicaService, "validar_o_fallar", staticmethod(lambda proyecto: None)
+    )
 
 
 def dejar_listo_para_cierre(proyecto):
