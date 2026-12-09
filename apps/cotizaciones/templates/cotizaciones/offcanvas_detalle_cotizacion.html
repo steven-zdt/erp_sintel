@@ -110,6 +110,59 @@
             </dl>
         </div>
     </div>
+
+    {# ── Utilidad de la cotización (resumen sin IVA; el IVA no es ingreso) ───────────── #}
+    <p class="erp-section mt-4"><i class="bi bi-graph-up-arrow"></i>Utilidad de la cotización</p>
+    <div id="cot-det-utilidad-panel" class="erp-card-soft mb-2">
+        {% if utilidad.sin_costos %}
+        <div class="alert alert-warning py-2 small mb-3"><i class="bi bi-exclamation-triangle me-1"></i>Los ítems no tienen costo registrado: la utilidad que se ve aquí es igual al valor cobrado. Registra el costo de cada ítem para ver la utilidad real.</div>
+        {% endif %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0 erp-items">
+                <thead>
+                    <tr>
+                        <th>Rubro</th>
+                        <th class="text-end">Costo</th>
+                        <th class="text-end">Se cobra</th>
+                        <th class="text-end">Utilidad</th>
+                        <th class="text-end">Margen</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in utilidad.filas %}
+                    <tr>
+                        <td>{{ f.titulo }}</td>
+                        <td class="text-end erp-num">${{ f.costo|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">${{ f.venta|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num fw-medium">${{ f.utilidad|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">{% if f.margen_pct is not None %}{{ f.margen_pct|floatformat:"1" }}%{% else %}—{% endif %}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="text-center text-muted py-2">Sin ítems</td></tr>
+                    {% endfor %}
+                    <tr class="table-light fw-semibold">
+                        <td>Utilidad de los ítems</td>
+                        <td class="text-end erp-num">${{ utilidad.costo_total|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">${{ utilidad.venta_items|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num" id="cot-det-utilidad-items">${{ utilidad.utilidad_items|floatformat:"0g" }}</td>
+                        <td class="text-end erp-num">{% if utilidad.margen_items_pct is not None %}{{ utilidad.margen_items_pct|floatformat:"1" }}%{% else %}—{% endif %}</td>
+                    </tr>
+                    {% if utilidad.aplica_aiu %}
+                    <tr><td colspan="3">Administración (AIU)</td><td class="text-end erp-num">${{ utilidad.admin|floatformat:"0g" }}</td><td></td></tr>
+                    <tr><td colspan="3">Imprevistos (AIU)</td><td class="text-end erp-num">${{ utilidad.imprevistos|floatformat:"0g" }}</td><td></td></tr>
+                    <tr><td colspan="3">Utilidad (AIU)</td><td class="text-end erp-num">${{ utilidad.utilidad_aiu|floatformat:"0g" }}</td><td></td></tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+        <dl class="erp-sum mt-3 mb-0">
+            <div><dt>Valor antes de IVA</dt><dd class="erp-num">${{ utilidad.valor_antes_iva|floatformat:"0g" }}</dd></div>
+            <div><dt>Costo total</dt><dd class="erp-num">${{ utilidad.costo_total|floatformat:"0g" }}</dd></div>
+            <div class="erp-sum__total erp-sum__total--ok"><dt>Ganancia antes de IVA{% if utilidad.aplica_aiu %} <span class="fw-normal small">(incluye Administración, Imprevistos y Utilidad del AIU)</span>{% endif %}</dt><dd class="erp-num" id="cot-det-ganancia">${{ utilidad.ganancia|floatformat:"0g" }}</dd></div>
+            <div><dt>Margen sobre el valor cobrado</dt><dd class="erp-num">{% if utilidad.margen_pct is not None %}{{ utilidad.margen_pct|floatformat:"1" }}%{% else %}—{% endif %}</dd></div>
+            <div><dt>Ganancia sobre el costo</dt><dd class="erp-num">{% if utilidad.sobre_costo_pct is not None %}{{ utilidad.sobre_costo_pct|floatformat:"1" }}%{% else %}—{% endif %}</dd></div>
+        </dl>
+    </div>
 </div>
 
 <div class="offcanvas-footer p-3 bg-light border-top d-flex flex-wrap justify-content-end gap-2">

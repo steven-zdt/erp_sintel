@@ -59,6 +59,28 @@ class ProyectoCotizacionPlaneacionService:
     con el Presupuesto Planeado (Fase 2 del ciclo de vida del Proyecto)."""
 
     @staticmethod
+    def _bloqueo_por_valores(cotizacion):
+        """(False, error, 422) si lo guardado en la cotizacion no coincide con su formula; si no, None."""
+        from apps.cotizaciones.services.business_service import CotizacionService
+
+        problemas = CotizacionService.verificar_integridad(cotizacion)
+        if not problemas:
+            return None
+        return (
+            False,
+            {
+                "error": "cotizacion_valores_inconsistentes",
+                "message": (
+                    f"Los valores de la cotizacion {cotizacion.numero_cotizacion} no son exactos: "
+                    + " ".join(problemas)
+                    + " Corrigela antes de usarla en el proyecto."
+                ),
+                "diferencias": problemas,
+            },
+            422,
+        )
+
+    @staticmethod
     @transaction.atomic
     def vincular_cotizacion(*, proyecto, cotizacion_uuid, confirmar_reemplazo=False):
         """
@@ -134,6 +156,12 @@ class ProyectoCotizacionPlaneacionService:
                 },
                 422,
             )
+
+        # Los valores que toma el proyecto deben ser EXACTAMENTE los de la cotizacion: si lo guardado
+        # no coincide con su formula (items o total), no se vincula hasta corregir la cotizacion.
+        bloqueo = ProyectoCotizacionPlaneacionService._bloqueo_por_valores(cotizacion)
+        if bloqueo:
+            return bloqueo
 
         # Regla E (idempotencia): ya vinculada a ESTE proyecto -> no-op exitoso.
         if proyecto.cotizacion_id == cotizacion.id:
@@ -244,6 +272,9 @@ class ProyectoCotizacionPlaneacionService:
                 "porcentaje_aiu_admin",
                 "porcentaje_aiu_imprevistos",
                 "porcentaje_aiu_utilidad",
+                "aplica_aiu",
+                "iva_porcentaje",
+                "total_con_impuestos",
             )
             .first()
         )
@@ -307,18 +338,15 @@ class ProyectoCotizacionPlaneacionService:
         total_cotizado_items = sum((v["cotizado"] for v in recursos.values()), Decimal("0.00"))
         total_costo_base = sum((v["costo_base"] for v in recursos.values()), Decimal("0.00"))
 
-        # "Valor cotizado antes de IVA" a nivel de cabecera (Fase 8/26 UI):
-        # subtotal de items + AIU (administracion/imprevistos/utilidad),
-        # SIN IVA -- misma formula que CotizacionService.calcular_totales()
-        # usa para `base_iva`, sin duplicar ese calculo (se deriva aqui
-        # porque Cotizacion no persiste `base_iva` como campo propio).
-        pct_aiu_total = (
-            (cotizacion.porcentaje_aiu_admin or Decimal("0.00"))
-            + (cotizacion.porcentaje_aiu_imprevistos or Decimal("0.00"))
-            + (cotizacion.porcentaje_aiu_utilidad or Decimal("0.00"))
-        )
-        aiu_total = total_cotizado_items * (pct_aiu_total / Decimal("100.00"))
-        valor_antes_iva = total_cotizado_items + aiu_total
+        # Valores de la cotizacion TAL COMO ELLA LOS CALCULA: nunca se recalculan aqui (antes se
+        # sumaban los % de AIU sin mirar `aplica_aiu`, y en una cotizacion normal con % cargados
+        # el valor salia inflado). `CotizacionService.resumen` es la formula unica (apps/core/aiu.py);
+        # "antes de IVA" = total - IVA (items + Administracion + Imprevistos + Utilidad).
+        from apps.cotizaciones.services.business_service import CotizacionService
+
+        valores = CotizacionService.resumen(cotizacion)
+        valor_antes_iva = valores["total"] - valores["iva"]
+        problemas = CotizacionService.verificar_integridad(cotizacion)
 
         return {
             "cotizacion": {
@@ -330,6 +358,15 @@ class ProyectoCotizacionPlaneacionService:
                 if cotizacion.fecha_emision
                 else None,
                 "valor_antes_iva": str(_q(valor_antes_iva)),
+                "aplica_aiu": bool(cotizacion.aplica_aiu),
+                "administracion": str(_q(valores["admin"])),
+                "imprevistos": str(_q(valores["imprevistos"])),
+                "utilidad": str(_q(valores["utilidad"])),
+                "iva": str(_q(valores["iva"])),
+                "total_con_iva": str(_q(valores["total"])),
+                # Lista vacia = lo guardado en la cotizacion coincide con su formula.
+                "diferencias": problemas,
+                "valores_exactos": not problemas,
             },
             "resumen": {
                 "mano_obra": {
@@ -409,6 +446,10 @@ class ProyectoCotizacionPlaneacionService:
                 },
                 422,
             )
+
+        bloqueo = ProyectoCotizacionPlaneacionService._bloqueo_por_valores(cotizacion)
+        if bloqueo:
+            return bloqueo
 
         resultado = PresupuestoBusinessService.sincronizar_desde_cotizacion(
             proyecto=proyecto, cotizacion=cotizacion

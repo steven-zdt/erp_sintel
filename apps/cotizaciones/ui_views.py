@@ -163,6 +163,7 @@ class CotizacionDetalleOffcanvasView(CotizacionTemplateView):
             except Cotizacion.DoesNotExist:
                 raise Http404("Cotizacion no encontrada") from None
             context["resumen"] = CotizacionService.resumen(context["cotizacion"])
+            context["utilidad"] = CotizacionService.resumen_utilidad(context["cotizacion"])
             context.update(AprobacionClienteService.contexto_detalle(context["cotizacion"]))
             # El boton de la tabla abre el panel con el formulario de aprobacion ya desplegado.
             context["abrir_aprobacion"] = bool(self.request.GET.get("aprobar"))

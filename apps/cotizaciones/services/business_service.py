@@ -367,6 +367,111 @@ class CotizacionService:
             cotizacion.porcentaje_aiu_utilidad,
         )
 
+    # Rubros del detalle, en el orden y con los nombres que ve el usuario en la cotizacion.
+    RUBROS_UTILIDAD = (
+        ("PRODUCTO", "Dispositivos"),
+        ("MATERIAL", "Infraestructura"),
+        ("SERVICIO", "Servicios"),
+    )
+
+    @classmethod
+    def resumen_utilidad(cls, cotizacion) -> dict:
+        """Utilidad de la cotizacion organizada y resumida (solo lectura, sin IVA).
+
+        Parte de los mismos valores que el desglose (`resumen`): por rubro, lo que cuesta
+        (cantidad x costo), lo que se cobra (subtotales de los items) y la diferencia. Con AIU,
+        Administracion, Imprevistos y Utilidad se cobran ademas del valor de los items y se
+        muestran aparte. El IVA nunca entra: no es ingreso de la empresa.
+        """
+        q = CotizacionItemBusinessService._q
+        resumen = cls.resumen(cotizacion)
+        costos = CotizacionCRUDService.get_items_costo_por_tipo(cotizacion.id)
+        ventas = resumen["rubros"]
+
+        def pct(parte, base):
+            return (
+                (parte / base * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+                if base
+                else None
+            )
+
+        filas = []
+        conocidos = {t for t, _ in cls.RUBROS_UTILIDAD}
+        rubros = list(cls.RUBROS_UTILIDAD) + [(t, t) for t in ventas if t not in conocidos]
+        for tipo, titulo in rubros:
+            venta = ventas.get(tipo, {}).get("valor", Decimal("0.00"))
+            costo = q(costos.get(tipo, Decimal("0")))
+            if not venta and not costo:
+                continue
+            utilidad = venta - costo
+            filas.append(
+                {
+                    "tipo": tipo,
+                    "titulo": titulo,
+                    "costo": costo,
+                    "venta": venta,
+                    "utilidad": utilidad,
+                    "margen_pct": pct(utilidad, venta),
+                    "sobre_costo_pct": pct(utilidad, costo),
+                }
+            )
+
+        costo_total = sum((f["costo"] for f in filas), Decimal("0.00"))
+        venta_items = sum((f["venta"] for f in filas), Decimal("0.00"))
+        utilidad_items = venta_items - costo_total
+        aiu = resumen["admin"] + resumen["imprevistos"] + resumen["utilidad"]
+        antes_iva = resumen["total"] - resumen["iva"]
+        ganancia = antes_iva - costo_total
+        return {
+            "aplica_aiu": resumen["aplica_aiu"],
+            "filas": filas,
+            "costo_total": costo_total,
+            "venta_items": venta_items,
+            "utilidad_items": utilidad_items,
+            "margen_items_pct": pct(utilidad_items, venta_items),
+            "sobre_costo_items_pct": pct(utilidad_items, costo_total),
+            "admin": resumen["admin"],
+            "imprevistos": resumen["imprevistos"],
+            "utilidad_aiu": resumen["utilidad"],
+            "aiu_total": aiu,
+            "valor_antes_iva": antes_iva,
+            "ganancia": ganancia,
+            "margen_pct": pct(ganancia, antes_iva),
+            "sobre_costo_pct": pct(ganancia, costo_total),
+            "sin_costos": costo_total == 0 and venta_items > 0,
+        }
+
+    @classmethod
+    def verificar_integridad(cls, cotizacion) -> list[str]:
+        """Diferencias entre lo guardado y la formula unica; lista vacia = los valores son exactos.
+
+        Revisa cada item (precio y subtotal = costo x (1 + utilidad %), cantidad x precio) y el total
+        de la cabecera contra `resumen`. Lo usa Proyectos antes de tomar valores de la cotizacion.
+        """
+        tolerancia = Decimal("0.01")
+        problemas = []
+        for item in cotizacion.items.all():
+            precio, subtotal = CotizacionItemBusinessService.calcular_precios(
+                item.cantidad or Decimal("0"),
+                item.costo_unitario or Decimal("0"),
+                item.porcentaje_utilidad or Decimal("0"),
+            )
+            if (
+                abs(precio - (item.precio_unitario_venta or 0)) > tolerancia
+                or abs(subtotal - (item.subtotal_linea or 0)) > tolerancia
+            ):
+                problemas.append(
+                    f"El item «{(item.descripcion or '')[:40]}» guarda {item.subtotal_linea} y su "
+                    f"costo y utilidad dan {subtotal}."
+                )
+        esperado = cls.resumen(cotizacion)["total"]
+        if abs(esperado - (cotizacion.total_con_impuestos or 0)) > tolerancia:
+            problemas.append(
+                f"El total guardado ({cotizacion.total_con_impuestos}) no coincide con el que dan "
+                f"sus items y porcentajes ({esperado})."
+            )
+        return problemas
+
     @staticmethod
     def calcular_totales(cotizacion_id):
         cotizacion = CotizacionCRUDService.get_cotizacion_for_totals(cotizacion_id)

@@ -1739,6 +1739,17 @@
             setText('cot-plan-estado', cot.estado || '—');
             setText('cot-plan-fecha', cot.fecha_emision ? `Fecha: ${cot.fecha_emision}` : '');
             setText('cot-plan-valor-antes-iva', w.proyectosAPI.formatCurrency(cot.valor_antes_iva));
+            setText('cot-plan-iva-total', cot.total_con_iva
+                ? `IVA ${w.proyectosAPI.formatCurrency(cot.iva)} · Total ${w.proyectosAPI.formatCurrency(cot.total_con_iva)}`
+                : '');
+            const difEl = d.getElementById('cot-plan-diferencias');
+            if (difEl) {
+                const difs = Array.isArray(cot.diferencias) ? cot.diferencias : [];
+                difEl.classList.toggle('d-none', difs.length === 0);
+                difEl.textContent = difs.length
+                    ? `Los valores de esta cotización no son exactos y no se pueden usar en el proyecto hasta corregirla. ${difs.join(' ')}`
+                    : '';
+            }
 
             const r = data.resumen || {};
             setText('cot-plan-mo-cotizado', w.proyectosAPI.formatCurrency(r.mano_obra && r.mano_obra.cotizado));
