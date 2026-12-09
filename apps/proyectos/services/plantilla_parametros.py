@@ -117,6 +117,12 @@ ESQUEMA = [
                 "ayuda": "Visita realizada, diferencias aprobadas y acta aprobada. Se suma al checklist SST.",
             },
             {
+                "clave": "planeacion_exige_diseno",
+                "etiqueta": "Diseño de instalación para pasar a Ejecución",
+                "tipo": "bool",
+                "ayuda": "Al menos una zona con sus puntos de instalación. Se suma al checklist SST.",
+            },
+            {
                 "clave": "ejecucion_margen_minimo_pct",
                 "etiqueta": "Margen planeado mínimo para pasar a Ejecución",
                 "tipo": "pct",
@@ -152,6 +158,7 @@ def parametros_defecto() -> dict:
             "planeacion_exige_proveedor": False,
             "planeacion_exige_cotizacion": False,
             "planeacion_exige_visita_acta": True,
+            "planeacion_exige_diseno": True,
             "ejecucion_margen_minimo_pct": 0,
             "cierre_avance_minimo_pct": 0,
         },

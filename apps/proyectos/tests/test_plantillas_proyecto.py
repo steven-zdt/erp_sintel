@@ -81,8 +81,10 @@ def test_defecto_es_el_comportamiento_previo():
     assert not any(d["requisitos"].values())
     assert not any(d["contrato"].values())
     # Excepcion decidida por el usuario (2026-12-09): visita tecnica y acta de preinstalacion son
-    # obligatorias por defecto para pasar a Ejecucion; cada plantilla puede desactivarlas.
+    # obligatorias por defecto para pasar a Ejecucion, y el diseno de instalacion (lote 2) igual;
+    # cada plantilla puede desactivarlos.
     assert d["fases"].pop("planeacion_exige_visita_acta") is True
+    assert d["fases"].pop("planeacion_exige_diseno") is True
     assert not any(d["fases"].values())
 
 

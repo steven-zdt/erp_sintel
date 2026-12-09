@@ -1830,3 +1830,77 @@ class ActaPreinstalacion(BaseModel):
         constraints = [
             models.UniqueConstraint(fields=["proyecto", "version"], name="uniq_acta_version")
         ]
+
+
+# ==============================================================================
+# FASE 2, LOTE 2: DISENO DE INSTALACION (zonas, puntos y planos/fotos por zona)
+# ==============================================================================
+
+
+class ZonaInstalacionProyecto(BaseModel):
+    """Zona del sitio donde se instala (piso, area, fachada...) con sus condiciones fisicas."""
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto, on_delete=models.CASCADE, related_name="zonas_instalacion"
+    )
+    nombre = models.CharField(_("Zona"), max_length=150)
+    ubicacion = models.CharField(
+        _("Ubicacion (piso, area, referencia)"), max_length=250, blank=True
+    )
+    condiciones = models.TextField(_("Condiciones del sitio"), blank=True)
+    altura_trabajo_m = models.DecimalField(
+        _("Altura de trabajo (m)"), max_digits=5, decimal_places=2, null=True, blank=True
+    )
+    observaciones = models.TextField(_("Observaciones"), blank=True)
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Zona de instalacion")
+        verbose_name_plural = _("Zonas de instalacion")
+        ordering = ["id"]
+
+
+class PuntoInstalacionProyecto(BaseModel):
+    """Dispositivo o elemento a instalar en una zona, con su ubicacion exacta."""
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    zona = models.ForeignKey(
+        ZonaInstalacionProyecto, on_delete=models.CASCADE, related_name="puntos"
+    )
+    descripcion = models.CharField(_("Dispositivo / elemento"), max_length=250)
+    cantidad = models.DecimalField(_("Cantidad"), max_digits=10, decimal_places=2, default=1)
+    ubicacion_exacta = models.CharField(_("Ubicacion exacta"), max_length=300, blank=True)
+    notas = models.CharField(_("Notas"), max_length=300, blank=True)
+    cotizacion_item_uuid = models.UUIDField(
+        _("Item de la cotizacion de origen"), null=True, blank=True, db_index=True
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Punto de instalacion")
+        verbose_name_plural = _("Puntos de instalacion")
+        ordering = ["id"]
+
+
+def _adjunto_zona_ruta(instance, filename):
+    return f"proyectos/zonas/{instance.zona.uuid}/{filename}"
+
+
+class ZonaAdjunto(BaseModel):
+    """Plano o foto de una zona (almacenamiento privado; solo por endpoint autenticado)."""
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    zona = models.ForeignKey(
+        ZonaInstalacionProyecto, on_delete=models.CASCADE, related_name="adjuntos"
+    )
+    archivo = models.FileField(
+        _("Archivo"), upload_to=_adjunto_zona_ruta, storage=_documentos_storage, max_length=255
+    )
+    nombre = models.CharField(_("Nombre"), max_length=200, blank=True)
+    descripcion = models.CharField(
+        _("Descripcion / referencia en el plano"), max_length=300, blank=True
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Adjunto de zona")
+        verbose_name_plural = _("Adjuntos de zona")
+        ordering = ["id"]

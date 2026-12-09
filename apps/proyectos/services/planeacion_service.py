@@ -258,7 +258,9 @@ class AbastecimientoService:
             raise ValidationError({"detail": "El item de presupuesto no existe en este proyecto."})
         if item.requisicion_uuid:
             raise ValidationError(
-                {"detail": "El item ya tiene una solicitud de compra generada y no se puede modificar."}
+                {
+                    "detail": "El item ya tiene una solicitud de compra generada y no se puede modificar."
+                }
             )
         if "costo_planeado_fecha" in data:
             valor = data["costo_planeado_fecha"]

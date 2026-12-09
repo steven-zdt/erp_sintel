@@ -14,6 +14,7 @@ from apps.perfil.services.crud_service import PerfilCRUDService
 from ..services.planeacion_tecnica_service import (
     ActaService,
     DiferenciaService,
+    DisenoService,
     PendienteService,
     PlaneacionTecnicaService,
     RecursoService,
@@ -111,6 +112,91 @@ class PlaneacionTecnicaMixin:
         adjunto = self._adjunto(proyecto, vuuid, auuid)
         if request.method == "DELETE":
             VisitaService.quitar_adjunto(proyecto, adjunto)
+            return self._resumen(proyecto)
+        return FileResponse(adjunto.archivo.open("rb"), filename=adjunto.nombre or "adjunto")
+
+    # ---- diseno: zonas, puntos y planos/fotos por zona
+    def _zona(self, proyecto, zuuid):
+        z = proyecto.zonas_instalacion.filter(uuid=_valida_uuid(zuuid)).first()
+        if z is None:
+            raise NotFound("Zona no encontrada.")
+        return z
+
+    @action(detail=True, methods=["post"], url_path="zonas")
+    def zona_crear(self, request, uuid=None):
+        proyecto = self.get_object()
+        DisenoService.guardar_zona(proyecto, _datos(request))
+        return self._resumen(proyecto, status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["patch", "delete"],
+        url_path=_UUID.format("zuuid").join(["zonas/", ""]),
+    )
+    def zona_detalle(self, request, uuid=None, zuuid=None):
+        proyecto = self.get_object()
+        zona = self._zona(proyecto, zuuid)
+        if request.method == "DELETE":
+            DisenoService.eliminar_zona(proyecto, zona)
+        else:
+            DisenoService.guardar_zona(proyecto, _datos(request), zona)
+        return self._resumen(proyecto)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=_UUID.format("zuuid").join(["zonas/", "/puntos"]),
+    )
+    def punto_crear(self, request, uuid=None, zuuid=None):
+        proyecto = self.get_object()
+        DisenoService.guardar_punto(proyecto, self._zona(proyecto, zuuid), _datos(request))
+        return self._resumen(proyecto, status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["patch", "delete"],
+        url_path=_UUID.format("zuuid").join(["zonas/", "/puntos/"]) + _UUID.format("puuid"),
+    )
+    def punto_detalle(self, request, uuid=None, zuuid=None, puuid=None):
+        proyecto = self.get_object()
+        zona = self._zona(proyecto, zuuid)
+        punto = zona.puntos.filter(uuid=_valida_uuid(puuid)).first()
+        if punto is None:
+            raise NotFound("Punto no encontrado.")
+        if request.method == "DELETE":
+            DisenoService.eliminar_punto(proyecto, punto)
+        else:
+            DisenoService.guardar_punto(proyecto, zona, _datos(request), punto)
+        return self._resumen(proyecto)
+
+    @action(
+        detail=True,
+        methods=["post"],
+        url_path=_UUID.format("zuuid").join(["zonas/", "/adjuntos"]),
+    )
+    def zona_adjuntar(self, request, uuid=None, zuuid=None):
+        proyecto = self.get_object()
+        archivo = request.FILES.get("archivo")
+        if archivo is None:
+            raise ValidationError({"archivo": "Seleccione un archivo."})
+        DisenoService.agregar_adjunto(
+            proyecto, self._zona(proyecto, zuuid), archivo, request.data.get("descripcion", "")
+        )
+        return self._resumen(proyecto, status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["delete", "get"],
+        url_path=_UUID.format("zuuid").join(["zonas/", "/adjuntos/"]) + _UUID.format("auuid"),
+    )
+    def zona_adjunto(self, request, uuid=None, zuuid=None, auuid=None):
+        """DELETE quita el plano/foto; GET lo descarga (almacenamiento privado)."""
+        proyecto = self.get_object()
+        adjunto = self._zona(proyecto, zuuid).adjuntos.filter(uuid=_valida_uuid(auuid)).first()
+        if adjunto is None:
+            raise NotFound("Adjunto no encontrado.")
+        if request.method == "DELETE":
+            DisenoService.quitar_adjunto(proyecto, adjunto)
             return self._resumen(proyecto)
         return FileResponse(adjunto.archivo.open("rb"), filename=adjunto.nombre or "adjunto")
 

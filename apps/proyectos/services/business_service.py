@@ -521,13 +521,10 @@ def cambiar_fase_proyecto(
         from .planeacion_service import ChecklistPlaneacionService
 
         ChecklistPlaneacionService.validar_o_fallar(proyecto_actual)
-        _reglas_planeacion = reglas_de_snapshot(proyecto_actual.plantilla_snapshot)
-        if _reglas_planeacion is not None and _reglas_planeacion.flag(
-            "fases", "planeacion_exige_visita_acta"
-        ):
-            from .planeacion_tecnica_service import PlaneacionTecnicaService
+        from .planeacion_tecnica_service import PlaneacionTecnicaService
 
-            PlaneacionTecnicaService.validar_o_fallar(proyecto_actual)
+        # Diseno, visita y acta: lo que exija la plantilla del proyecto (se suma al checklist SST).
+        PlaneacionTecnicaService.validar_o_fallar(proyecto_actual)
 
     # Gobernanza: lo que la plantilla con la que nacio el proyecto exige para avanzar. Los
     # proyectos anteriores a las plantillas (sin copia) no se validan.

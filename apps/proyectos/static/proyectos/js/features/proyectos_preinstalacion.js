@@ -1,7 +1,7 @@
 /**
  * proyectos_preinstalacion.js -- Fase 2: visita tecnica y planeacion de preinstalacion (lote 1).
  *
- * Tablero de 4 bloques (el 2 «Diseno» llega en otro lote): visita tecnica con fotos, recursos
+ * Tablero de 5 bloques: visita tecnica con fotos, diseno (zonas, puntos y planos), recursos
  * verificados y diferencias frente a la cotizacion, ejecucion y seguridad (checklist existente) y
  * validacion/acta. Solo pinta y transporta: las reglas (obligatorios, diferencias, gate, acta) viven
  * en el backend; todo texto del servidor se pinta con textContent (nunca innerHTML).
@@ -158,7 +158,6 @@
         adj.appendChild(ul);
         if (editable) {
             const f = el('div', 'row g-2 align-items-end');
-            f.innerHTML = '';
             const mk = (cls, id, etiqueta, tipo) => {
                 const g = el('div', cls);
                 const l = el('label', 'form-label small mb-0', etiqueta);
@@ -188,6 +187,123 @@
             );
             activa.appendChild(b);
         }
+    }
+
+    function pintarDiseno() {
+        const cont = $('pry-pre-zonas');
+        cont.replaceChildren();
+        const al = $('pry-pre-diseno-alertas');
+        al.replaceChildren();
+        (res.diseno_alertas || []).forEach((t) => al.appendChild(el('div', '', t)));
+        al.hidden = !(res.diseno_alertas || []).length;
+        const items = (res.items_cotizacion || []).filter((i) => i.tipo_item !== 'SERVICIO');
+        (res.zonas || []).forEach((z) => {
+            const c = el('div', 'card mb-3');
+            const b = el('div', 'card-body');
+            const t = el('div', 'd-flex align-items-center gap-2');
+            t.appendChild(el('h6', 'text-primary mb-0', z.nombre));
+            if (z.ubicacion) t.appendChild(el('span', 'small text-muted', z.ubicacion));
+            if (z.altura_trabajo_m) t.appendChild(el('span', 'badge bg-secondary', `${z.altura_trabajo_m} m`));
+            if (res.editable) {
+                const q = boton('Quitar zona', 'btn-link text-danger p-0 ms-auto', 'zona-quitar', { zona: z.uuid });
+                t.appendChild(q);
+            }
+            b.appendChild(t);
+            if (z.condiciones) b.appendChild(el('div', 'small text-muted mt-1', z.condiciones));
+            const tb = el('table', 'table table-sm align-middle mt-2 mb-2');
+            const th = el('thead');
+            const trh = el('tr');
+            ['Dispositivo', 'Cantidad', 'Ubicación exacta', 'Ítem cotizado', ''].forEach((h) => trh.appendChild(el('th', '', h)));
+            th.appendChild(trh);
+            tb.appendChild(th);
+            const tbd = el('tbody');
+            z.puntos.forEach((p) => {
+                const tr = el('tr');
+                const it = items.find((i) => i.uuid === p.cotizacion_item_uuid);
+                tr.append(
+                    el('td', '', p.descripcion + (p.notas ? ` (${p.notas})` : '')),
+                    el('td', '', p.cantidad),
+                    el('td', '', p.ubicacion_exacta || '—'),
+                    el('td', 'small', it ? it.descripcion : '—'),
+                );
+                const a = el('td', 'text-end');
+                if (res.editable) a.appendChild(boton('Quitar', 'btn-link text-danger p-0', 'punto-quitar', { zona: z.uuid, punto: p.uuid }));
+                tr.appendChild(a);
+                tbd.appendChild(tr);
+            });
+            if (!z.puntos.length) {
+                const tr = el('tr');
+                const td = el('td', 'small text-muted', 'Esta zona aún no tiene puntos.');
+                td.colSpan = 5;
+                tr.appendChild(td);
+                tbd.appendChild(tr);
+            }
+            tb.appendChild(tbd);
+            b.appendChild(tb);
+            if (res.editable) {
+                const f = el('div', 'row g-2 align-items-end mb-2');
+                f.dataset.zonaForm = z.uuid;
+                const campo = (cls, etiqueta, clave, tipo) => {
+                    const g = el('div', cls);
+                    g.appendChild(el('label', 'form-label small mb-0', etiqueta));
+                    const i = el('input', 'form-control form-control-sm');
+                    i.type = tipo;
+                    i.dataset.pz = clave;
+                    if (tipo === 'number') { i.min = '0'; i.step = '0.01'; }
+                    g.appendChild(i);
+                    return g;
+                };
+                f.append(campo('col-md-3', 'Dispositivo', 'descripcion', 'text'), campo('col-md-2', 'Cantidad', 'cantidad', 'number'), campo('col-md-3', 'Ubicación exacta', 'ubicacion_exacta', 'text'));
+                const gi = el('div', 'col-md-3');
+                gi.appendChild(el('label', 'form-label small mb-0', 'Ítem cotizado'));
+                const sel = el('select', 'form-select form-select-sm');
+                sel.dataset.pz = 'cotizacion_item_uuid';
+                sel.appendChild(new Option('No cotizado', ''));
+                items.forEach((i) => sel.appendChild(new Option(`${i.descripcion} (cot. ${i.cantidad})`, i.uuid)));
+                gi.appendChild(sel);
+                const gb = el('div', 'col-md-1');
+                gb.appendChild(boton('+', 'btn-primary w-100', 'punto-agregar', { zona: z.uuid }));
+                f.append(gi, gb);
+                b.appendChild(f);
+            }
+            // Planos y fotos de la zona
+            const adj = el('div', 'small');
+            adj.appendChild(el('span', 'fw-semibold', 'Planos y fotos: '));
+            if (!z.adjuntos.length) adj.appendChild(el('span', 'text-muted', 'sin adjuntos'));
+            z.adjuntos.forEach((a) => {
+                const link = el('a', '', a.nombre || 'adjunto');
+                link.href = `${API}/${proyecto.uuid}/zonas/${z.uuid}/adjuntos/${a.uuid}/`;
+                link.target = '_blank';
+                link.rel = 'noopener';
+                adj.append(link, d.createTextNode(`${a.descripcion ? ` (${a.descripcion})` : ''} `));
+                if (res.editable) adj.appendChild(boton('×', 'btn-link text-danger p-0 me-2', 'zadj-quitar', { zona: z.uuid, adjunto: a.uuid }));
+            });
+            b.appendChild(adj);
+            if (res.editable) {
+                const f = el('div', 'row g-2 align-items-end mt-1');
+                f.dataset.zonaAdj = z.uuid;
+                const a1 = el('div', 'col-md-5');
+                const fi = el('input', 'form-control form-control-sm');
+                fi.type = 'file';
+                fi.accept = '.jpg,.jpeg,.png,.pdf';
+                fi.dataset.pa = 'archivo';
+                a1.appendChild(fi);
+                const a2 = el('div', 'col-md-4');
+                const de = el('input', 'form-control form-control-sm');
+                de.type = 'text';
+                de.placeholder = 'Referencia en el plano (opcional)';
+                de.dataset.pa = 'descripcion';
+                a2.appendChild(de);
+                const a3 = el('div', 'col-md-3');
+                a3.appendChild(boton('Adjuntar', 'btn-outline-primary w-100', 'zadj-agregar', { zona: z.uuid }));
+                f.append(a1, a2, a3);
+                b.appendChild(f);
+            }
+            c.appendChild(b);
+            cont.appendChild(c);
+        });
+        if (!(res.zonas || []).length) cont.appendChild(el('div', 'small text-muted', 'Aún no hay zonas. Agregue la primera.'));
+        $('pry-pre-zona-form').hidden = !res.editable;
     }
 
     function pintarRecursos() {
@@ -300,6 +416,7 @@
         if (!res) return;
         pintarBloqueos();
         pintarVisitas();
+        pintarDiseno();
         pintarRecursos();
         pintarDiferencias();
         pintarPendientes();
@@ -332,6 +449,25 @@
             return llamar('POST', `${base(b.dataset.visita)}adjuntos/`, fd, 'Adjunto agregado.');
         }
         if (a === 'adjunto-quitar') return llamar('DELETE', `${base(b.dataset.visita)}adjuntos/${b.dataset.adjunto}/`, undefined, 'Adjunto quitado.');
+        if (a === 'zona-quitar') return llamar('DELETE', `zonas/${b.dataset.zona}/`, undefined, 'Zona quitada.');
+        if (a === 'punto-quitar') return llamar('DELETE', `zonas/${b.dataset.zona}/puntos/${b.dataset.punto}/`, undefined, 'Punto quitado.');
+        if (a === 'punto-agregar') {
+            const f = d.querySelector(`[data-zona-form="${b.dataset.zona}"]`);
+            const v = {};
+            f.querySelectorAll('[data-pz]').forEach((i) => { v[i.dataset.pz] = i.value; });
+            v.cotizacion_item_uuid = v.cotizacion_item_uuid || null;
+            return llamar('POST', `zonas/${b.dataset.zona}/puntos/`, v, 'Punto agregado.');
+        }
+        if (a === 'zadj-agregar') {
+            const f = d.querySelector(`[data-zona-adj="${b.dataset.zona}"]`);
+            const archivo = f.querySelector('[data-pa=archivo]').files[0];
+            if (!archivo) { mensaje('Seleccione un archivo.', true); return null; }
+            const fd = new FormData();
+            fd.append('archivo', archivo);
+            fd.append('descripcion', f.querySelector('[data-pa=descripcion]').value);
+            return llamar('POST', `zonas/${b.dataset.zona}/adjuntos/`, fd, 'Plano o foto agregado.');
+        }
+        if (a === 'zadj-quitar') return llamar('DELETE', `zonas/${b.dataset.zona}/adjuntos/${b.dataset.adjunto}/`, undefined, 'Adjunto quitado.');
         if (a === 'recurso-quitar') return llamar('DELETE', `recursos/${b.dataset.recurso}/`, undefined, 'Recurso quitado.');
         if (a === 'dif-decidir') {
             const motivo = (d.querySelector(`[data-motivo-dif="${b.dataset.dif}"]`) || {}).value || '';
@@ -359,6 +495,14 @@
                     disponibilidad: $('pry-pre-r-disp').value,
                 }, 'Recurso agregado.');
                 if (r) { $('pry-pre-r-desc').value = ''; $('pry-pre-r-cant').value = ''; $('pry-pre-r-item').value = ''; }
+            } else if (t.id === 'pry-pre-z-agregar') {
+                const r = await llamar('POST', 'zonas/', {
+                    nombre: $('pry-pre-z-nombre').value,
+                    ubicacion: $('pry-pre-z-ubic').value,
+                    altura_trabajo_m: $('pry-pre-z-altura').value || null,
+                    condiciones: $('pry-pre-z-cond').value,
+                }, 'Zona agregada.');
+                if (r) { ['nombre', 'ubic', 'altura', 'cond'].forEach((k) => { $(`pry-pre-z-${k}`).value = ''; }); }
             } else if (t.id === 'pry-pre-p-agregar') {
                 const r = await llamar('POST', 'pendientes/', {
                     descripcion: $('pry-pre-p-desc').value,

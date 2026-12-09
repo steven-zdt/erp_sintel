@@ -22,9 +22,12 @@ from ..models import (
     ActaPreinstalacion,
     DiferenciaPlaneacionProyecto,
     PendientePlaneacionProyecto,
+    PuntoInstalacionProyecto,
     RecursoPlaneadoProyecto,
     VisitaAdjunto,
     VisitaTecnicaProyecto,
+    ZonaAdjunto,
+    ZonaInstalacionProyecto,
 )
 
 Estado = DiferenciaPlaneacionProyecto.Estado
@@ -41,6 +44,15 @@ EXT_ADJUNTO = {
     ".pdf": (b"%PDF-",),
 }
 TAMANO_MAX_ADJUNTO = 10 * 1024 * 1024
+
+
+def _borrar_archivo(archivo) -> None:
+    """Quita el archivo del disco; si el sistema lo tiene tomado, el registro se borra igual
+    (un archivo suelto no es un dato del negocio)."""
+    try:
+        archivo.delete(save=False)
+    except OSError:
+        pass
 
 
 def _editable(proyecto) -> None:
@@ -181,7 +193,7 @@ class VisitaService:
     @transaction.atomic
     def quitar_adjunto(proyecto, adjunto):
         _editable(proyecto)
-        adjunto.archivo.delete(save=False)
+        _borrar_archivo(adjunto.archivo)
         adjunto.delete()
 
 
@@ -432,6 +444,188 @@ class PendienteService:
         pendiente.delete()
 
 
+# ---------------------------------------------------------------------- diseno
+def _n(d: Decimal) -> str:
+    return format(d.normalize(), "f")
+
+
+def _decimal_opcional(valor, campo, maximo):
+    if valor in (None, ""):
+        return None
+    try:
+        v = Decimal(str(valor))
+    except InvalidOperation, ValueError, TypeError:
+        raise ValidationError({campo: "Numero no valido."}) from None
+    if v < 0 or v > maximo:
+        raise ValidationError({campo: f"Debe estar entre 0 y {maximo}."})
+    return v.quantize(Decimal("0.01"))
+
+
+class DisenoService:
+    """Zonas del sitio, puntos (dispositivo + ubicacion exacta) y planos/fotos por zona."""
+
+    @staticmethod
+    @transaction.atomic
+    def guardar_zona(proyecto, data: dict, zona=None):
+        _editable(proyecto)
+        if zona is None:
+            if not _txt(data.get("nombre")):
+                raise ValidationError({"nombre": "El nombre de la zona es obligatorio."})
+            zona = ZonaInstalacionProyecto(proyecto=proyecto)
+        if "nombre" in data:
+            if not _txt(data["nombre"]):
+                raise ValidationError({"nombre": "El nombre de la zona es obligatorio."})
+            zona.nombre = _txt(data["nombre"])[:150]
+        for campo, largo in (("ubicacion", 250), ("condiciones", None), ("observaciones", None)):
+            if campo in data:
+                zona.__setattr__(campo, _txt(data[campo])[:largo] if largo else _txt(data[campo]))
+        if "altura_trabajo_m" in data:
+            zona.altura_trabajo_m = _decimal_opcional(
+                data["altura_trabajo_m"], "altura_trabajo_m", Decimal("999")
+            )
+        zona.save()
+        return zona
+
+    @staticmethod
+    @transaction.atomic
+    def eliminar_zona(proyecto, zona):
+        _editable(proyecto)
+        for adj in zona.adjuntos.all():
+            _borrar_archivo(adj.archivo)
+        zona.delete()
+
+    @staticmethod
+    def _item_valido(proyecto, uid):
+        if not uid:
+            return None
+        if RecursoService._item_cotizacion(proyecto, uid) is None:
+            raise ValidationError(
+                {
+                    "cotizacion_item_uuid": "El item no pertenece a la cotizacion vinculada "
+                    "de este proyecto (o no es un material/equipo)."
+                }
+            )
+        return uid
+
+    @staticmethod
+    @transaction.atomic
+    def guardar_punto(proyecto, zona, data: dict, punto=None):
+        _editable(proyecto)
+        if punto is None:
+            if not _txt(data.get("descripcion")):
+                raise ValidationError({"descripcion": "Indique el dispositivo o elemento."})
+            punto = PuntoInstalacionProyecto(zona=zona)
+        if "descripcion" in data:
+            if not _txt(data["descripcion"]):
+                raise ValidationError({"descripcion": "Indique el dispositivo o elemento."})
+            punto.descripcion = _txt(data["descripcion"])[:250]
+        if "cantidad" in data or punto.pk is None:
+            punto.cantidad = _cantidad(data.get("cantidad", 1), "cantidad")
+        for campo, largo in (("ubicacion_exacta", 300), ("notas", 300)):
+            if campo in data:
+                setattr(punto, campo, _txt(data[campo])[:largo])
+        if "cotizacion_item_uuid" in data:
+            punto.cotizacion_item_uuid = DisenoService._item_valido(
+                proyecto, data["cotizacion_item_uuid"] or None
+            )
+        punto.save()
+        return punto
+
+    @staticmethod
+    @transaction.atomic
+    def eliminar_punto(proyecto, punto):
+        _editable(proyecto)
+        punto.delete()
+
+    @staticmethod
+    @transaction.atomic
+    def agregar_adjunto(proyecto, zona, archivo, descripcion=""):
+        _editable(proyecto)
+        VisitaService.validar_adjunto(archivo)
+        return ZonaAdjunto.objects.create(
+            zona=zona,
+            archivo=archivo,
+            nombre=(archivo.name or "")[:200],
+            descripcion=_txt(descripcion)[:300],
+        )
+
+    @staticmethod
+    @transaction.atomic
+    def quitar_adjunto(proyecto, adjunto):
+        _editable(proyecto)
+        _borrar_archivo(adjunto.archivo)
+        adjunto.delete()
+
+    @staticmethod
+    def alertas(proyecto) -> list[str]:
+        """Cobertura del diseno frente a lo verificado: INFORMATIVO (no bloquea)."""
+        zonas = list(proyecto.zonas_instalacion.prefetch_related("puntos"))
+        if not zonas:
+            return []
+        puntos: dict[str, Decimal] = {}
+        for z in zonas:
+            for p in z.puntos.all():
+                if p.cotizacion_item_uuid:
+                    k = str(p.cotizacion_item_uuid)
+                    puntos[k] = puntos.get(k, Decimal("0")) + p.cantidad
+        verificado: dict[str, Decimal] = {}
+        for r in proyecto.recursos_planeados.exclude(cotizacion_item_uuid=None):
+            k = str(r.cotizacion_item_uuid)
+            verificado[k] = verificado.get(k, Decimal("0")) + r.cantidad_requerida
+        alertas = []
+        for item in RecursoService._items_cotizacion(proyecto):
+            k = str(item.uuid)
+            ub, ver = puntos.get(k, Decimal("0")), verificado.get(k)
+            if ub > 0 and ver is not None and ub != ver:
+                alertas.append(
+                    f"{item.descripcion}: {_n(ub)} ubicado(s) en el diseno y {_n(ver)} verificado(s) en recursos."
+                )
+            elif ub == 0 and ver is not None and item.tipo_item == "PRODUCTO":
+                alertas.append(
+                    f"{item.descripcion}: equipo verificado que aun no esta ubicado en el diseno."
+                )
+        return alertas
+
+    @staticmethod
+    def bloqueos(proyecto) -> list[str]:
+        zonas = list(proyecto.zonas_instalacion.prefetch_related("puntos"))
+        if not zonas:
+            return ["Falta el diseno de instalacion: registre al menos una zona con sus puntos."]
+        vacias = [z.nombre for z in zonas if not z.puntos.all()]
+        if vacias:
+            return [f"Hay zonas sin puntos de instalacion: {', '.join(vacias)}."]
+        return []
+
+    @staticmethod
+    def contenido(proyecto) -> dict:
+        return {
+            "zonas": [
+                {
+                    "nombre": z.nombre,
+                    "ubicacion": z.ubicacion,
+                    "condiciones": z.condiciones,
+                    "altura_m": str(z.altura_trabajo_m) if z.altura_trabajo_m is not None else "",
+                    "observaciones": z.observaciones,
+                    "puntos": [
+                        {
+                            "descripcion": p.descripcion,
+                            "cantidad": str(p.cantidad),
+                            "ubicacion": p.ubicacion_exacta,
+                            "notas": p.notas,
+                            "cotizacion_item_uuid": str(p.cotizacion_item_uuid or ""),
+                        }
+                        for p in z.puntos.all()
+                    ],
+                    "adjuntos": [
+                        {"nombre": a.nombre, "descripcion": a.descripcion} for a in z.adjuntos.all()
+                    ],
+                }
+                for z in proyecto.zonas_instalacion.prefetch_related("puntos", "adjuntos")
+            ],
+            "alertas": DisenoService.alertas(proyecto),
+        }
+
+
 # ----------------------------------------------------------------------- acta
 class ActaService:
     @staticmethod
@@ -497,6 +691,7 @@ class ActaService:
                 if visita
                 else None
             ),
+            "diseno": DisenoService.contenido(proyecto),
             "recursos": [
                 {
                     "uuid": str(r.uuid),
@@ -657,8 +852,20 @@ class ActaService:
 # ------------------------------------------------------------------ gate/resumen
 class PlaneacionTecnicaService:
     @staticmethod
-    def bloqueos(proyecto) -> list[str]:
-        """Razones por las que falta la parte tecnica para pasar a Ejecucion (vacio = lista)."""
+    def exigencias(proyecto) -> dict:
+        """Que exige la plantilla del proyecto. Sin plantilla (proyectos anteriores) no se exige nada."""
+        from .plantilla_service import reglas_de_snapshot
+
+        reglas = reglas_de_snapshot(proyecto.plantilla_snapshot)
+        if reglas is None:
+            return {"visita_acta": False, "diseno": False}
+        return {
+            "visita_acta": reglas.flag("fases", "planeacion_exige_visita_acta"),
+            "diseno": reglas.flag("fases", "planeacion_exige_diseno"),
+        }
+
+    @staticmethod
+    def _bloqueos_visita_acta(proyecto) -> list[str]:
         razones = []
         if ActaService.visita_vigente(proyecto) is None:
             razones.append("Falta registrar la visita tecnica como realizada.")
@@ -679,12 +886,26 @@ class PlaneacionTecnicaService:
         return razones
 
     @staticmethod
+    def bloqueos(proyecto, solo_exigidos: bool = False) -> list[str]:
+        """Lo que falta de la parte tecnica para pasar a Ejecucion (vacio = lista). Por defecto es
+        informativo (todo lo que falta); con `solo_exigidos` solo lo que pide la plantilla."""
+        exige = (
+            PlaneacionTecnicaService.exigencias(proyecto)
+            if solo_exigidos
+            else {"visita_acta": True, "diseno": True}
+        )
+        razones = DisenoService.bloqueos(proyecto) if exige["diseno"] else []
+        if exige["visita_acta"]:
+            razones += PlaneacionTecnicaService._bloqueos_visita_acta(proyecto)
+        return razones
+
+    @staticmethod
     def validar_o_fallar(proyecto) -> None:
-        razones = PlaneacionTecnicaService.bloqueos(proyecto)
+        razones = PlaneacionTecnicaService.bloqueos(proyecto, solo_exigidos=True)
         if razones:
             raise ValidationError(
                 {
-                    "detail": "La visita tecnica y el acta de preinstalacion no estan listas.",
+                    "detail": "El diseno, la visita tecnica y el acta de preinstalacion no estan listas.",
                     "error": "preinstalacion_incompleta",
                     "bloqueos_preinstalacion": razones,
                 }
@@ -744,6 +965,36 @@ class PlaneacionTecnicaService:
                 }
                 for v in proyecto.visitas_tecnicas.all()
             ],
+            "zonas": [
+                {
+                    "uuid": str(z.uuid),
+                    "nombre": z.nombre,
+                    "ubicacion": z.ubicacion,
+                    "condiciones": z.condiciones,
+                    "altura_trabajo_m": str(z.altura_trabajo_m)
+                    if z.altura_trabajo_m is not None
+                    else "",
+                    "observaciones": z.observaciones,
+                    "puntos": [
+                        {
+                            "uuid": str(p.uuid),
+                            "descripcion": p.descripcion,
+                            "cantidad": str(p.cantidad),
+                            "ubicacion_exacta": p.ubicacion_exacta,
+                            "notas": p.notas,
+                            "cotizacion_item_uuid": str(p.cotizacion_item_uuid or ""),
+                        }
+                        for p in z.puntos.all()
+                    ],
+                    "adjuntos": [
+                        {"uuid": str(a.uuid), "nombre": a.nombre, "descripcion": a.descripcion}
+                        for a in z.adjuntos.all()
+                    ],
+                }
+                for z in proyecto.zonas_instalacion.prefetch_related("puntos", "adjuntos")
+            ],
+            "diseno_alertas": DisenoService.alertas(proyecto),
+            "exigencias": PlaneacionTecnicaService.exigencias(proyecto),
             "recursos": actual["recursos"],
             "diferencias": [
                 {

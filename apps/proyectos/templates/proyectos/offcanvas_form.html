@@ -1035,7 +1035,7 @@
 
             <ul class="nav nav-pills nav-fill small my-3 flex-nowrap" id="pry-pre-tabs" role="tablist">
               <li class="nav-item" role="presentation"><button type="button" class="nav-link active px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-visita" role="tab">1. Visita técnica</button></li>
-              <li class="nav-item" role="presentation"><button type="button" class="nav-link disabled px-1" tabindex="-1" aria-disabled="true" title="Próximo lote: zonas y puntos de instalación">2. Diseño</button></li>
+              <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-diseno" role="tab">2. Diseño</button></li>
               <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-recursos" role="tab">3. Recursos</button></li>
               <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-ejecucion" role="tab">4. Ejecución y seguridad</button></li>
               <li class="nav-item" role="presentation"><button type="button" class="nav-link px-1" data-bs-toggle="pill" data-bs-target="#pry-pre-acta" role="tab">5. Validación y acta</button></li>
@@ -1045,6 +1045,24 @@
               <div class="tab-pane fade show active" id="pry-pre-visita" role="tabpanel">
                 <div id="pry-pre-visitas-hechas" class="mb-3"></div>
                 <div class="card"><div class="card-body" id="pry-pre-visita-activa"></div></div>
+              </div>
+
+              <div class="tab-pane fade" id="pry-pre-diseno" role="tabpanel">
+                <div class="small text-muted mb-2">Zonas del sitio y los puntos donde va cada dispositivo. Enlace cada punto al ítem cotizado para que el sistema avise si lo ubicado no coincide con lo verificado (solo informa, no bloquea).</div>
+                <div id="pry-pre-diseno-alertas" class="alert alert-warning py-2 small" hidden></div>
+                <div id="pry-pre-zonas" class="mb-3"></div>
+                <div class="card" id="pry-pre-zona-form">
+                  <div class="card-body">
+                    <h6 class="text-primary mb-2"><i class="bi bi-geo-alt me-2"></i>Nueva zona</h6>
+                    <div class="row g-2 align-items-end">
+                      <div class="col-md-4"><label class="form-label small mb-0" for="pry-pre-z-nombre">Zona</label><input type="text" class="form-control form-control-sm" id="pry-pre-z-nombre" maxlength="150"></div>
+                      <div class="col-md-4"><label class="form-label small mb-0" for="pry-pre-z-ubic">Ubicación (piso, área)</label><input type="text" class="form-control form-control-sm" id="pry-pre-z-ubic" maxlength="250"></div>
+                      <div class="col-md-2"><label class="form-label small mb-0" for="pry-pre-z-altura">Altura (m)</label><input type="number" min="0" step="0.1" class="form-control form-control-sm" id="pry-pre-z-altura"></div>
+                      <div class="col-md-2"><button type="button" class="btn btn-sm btn-primary w-100" id="pry-pre-z-agregar">Agregar zona</button></div>
+                      <div class="col-12"><label class="form-label small mb-0" for="pry-pre-z-cond">Condiciones del sitio</label><textarea class="form-control form-control-sm" rows="2" id="pry-pre-z-cond"></textarea></div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div class="tab-pane fade" id="pry-pre-recursos" role="tabpanel">

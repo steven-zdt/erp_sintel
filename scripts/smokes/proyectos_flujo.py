@@ -519,6 +519,24 @@ def run(ctx):
     chk("foto de la visita -> 201", r.status_code == 201, r.text[:150])
     r = api("POST", f"{URL}visitas/{vuuid}/realizar/", admin)
     chk("visita realizada -> 200", r.status_code == 200, r.text[:150])
+    # Diseno de instalacion (lote 2): zona, punto y plano
+    r = api("POST", URL + "zonas/", admin, json={"nombre": f"{TAG} lobby", "altura_trabajo_m": "3"})
+    chk("zona de instalacion -> 201", r.status_code == 201, r.text[:150])
+    zuuid = r.json()["zonas"][0]["uuid"] if r.status_code == 201 else ""
+    r = api(
+        "POST",
+        f"{URL}zonas/{zuuid}/puntos/",
+        admin,
+        json={"descripcion": "Camara", "cantidad": "2"},
+    )
+    chk("punto de instalacion -> 201", r.status_code == 201, r.text[:150])
+    r = api(
+        "POST",
+        f"{URL}zonas/{zuuid}/adjuntos/",
+        admin,
+        files={"archivo": ("plano.png", png, "image/png")},
+    )
+    chk("plano de la zona -> 201", r.status_code == 201, r.text[:150])
     r = api("POST", URL + "acta/generar/", admin)
     chk("acta generada -> 201", r.status_code == 201, r.text[:150])
     r = api("POST", URL + "acta/aprobar/", admin)

@@ -1,4 +1,5 @@
-"""Fase 2 (lote 1): visita tecnica, recursos, diferencias frente a la cotizacion, pendientes y acta."""
+"""Fase 2: visita tecnica, diseno por zonas y puntos, recursos, diferencias frente a la cotizacion,
+pendientes y acta."""
 
 import datetime as dt
 from decimal import Decimal
@@ -12,6 +13,7 @@ from apps.proyectos.models import ActaPreinstalacion, Proyecto
 from apps.proyectos.services.planeacion_tecnica_service import (
     ActaService,
     DiferenciaService,
+    DisenoService,
     PendienteService,
     PlaneacionTecnicaService,
     RecursoService,
@@ -72,6 +74,17 @@ def _visita_realizada(pry):
     )
     VisitaService.agregar_adjunto(pry, v, SimpleUploadedFile("sitio.png", PNG), zona="Lobby")
     return VisitaService.marcar_realizada(pry, v)
+
+
+def _diseno(pry, cot):
+    z = DisenoService.guardar_zona(pry, {"nombre": "Lobby", "altura_trabajo_m": "3.5"})
+    camara = cot.items.get(descripcion="Camara IP")
+    DisenoService.guardar_punto(
+        pry,
+        z,
+        {"descripcion": "Camara IP", "cantidad": "4", "cotizacion_item_uuid": str(camara.uuid)},
+    )
+    return z
 
 
 def _recursos_iguales(pry, cot):
@@ -202,6 +215,7 @@ def test_acta_exige_visita_realizada(pry):
 def test_flujo_completo_hasta_acta_aprobada_y_pdf(pry, cot):
     _visita_realizada(pry)
     _recursos_iguales(pry, cot)
+    _diseno(pry, cot)
     acta = ActaService.generar(pry)
     assert acta.version == 1 and acta.estado == "BORRADOR"
     # Sin precios en el acta
@@ -233,6 +247,7 @@ def test_no_aprueba_con_diferencias_o_pendientes_criticos(pry, cot):
 def test_cambiar_la_planeacion_deja_el_acta_desactualizada(pry, cot):
     _visita_realizada(pry)
     _recursos_iguales(pry, cot)
+    _diseno(pry, cot)
     ActaService.generar(pry)
     ActaService.aprobar(pry)
     assert PlaneacionTecnicaService.bloqueos(pry) == []
@@ -289,8 +304,10 @@ def test_gate_a_ejecucion_exige_visita_y_acta_si_la_plantilla_lo_pide(api_admin,
     )
     r = api_admin.post(f"{PRY}{pry.uuid}/avanzar-fase/", {"fase": "EJECUCION"}, format="json")
     assert r.status_code == 400 and "preinstalacion_incompleta" in str(r.json()), r.content
+    assert "diseno" in str(r.json()).lower()
     _visita_realizada(pry)
     _recursos_iguales(pry, cot)
+    _diseno(pry, cot)
     ActaService.generar(pry)
     ActaService.aprobar(pry)
     r = api_admin.post(f"{PRY}{pry.uuid}/avanzar-fase/", {"fase": "EJECUCION"}, format="json")
@@ -303,6 +320,7 @@ def test_la_plantilla_puede_desactivar_el_gate(api_admin, pry):
     plantilla, reglas = resolver("INSTALACION")
     snap = snapshot(plantilla, reglas)
     snap["parametros"]["fases"]["planeacion_exige_visita_acta"] = False
+    snap["parametros"]["fases"]["planeacion_exige_diseno"] = False
     Proyecto.objects.filter(pk=pry.pk).update(plantilla_snapshot=snap, responsable_operativo_id=3)
     from apps.proyectos.services.planeacion_service import ChecklistPlaneacionService
 
@@ -378,12 +396,125 @@ def test_uuid_mal_formado_es_404(api_admin, pry):
 
 def test_eliminar_el_proyecto_borra_su_planeacion_tecnica(pry, cot):
     from apps.core.eliminacion import eliminar_en_cascada
-    from apps.proyectos.models import VisitaTecnicaProyecto
+    from apps.proyectos.models import VisitaTecnicaProyecto, ZonaInstalacionProyecto
 
     _visita_realizada(pry)
     _recursos_iguales(pry, cot)
+    _diseno(pry, cot)
     ActaService.generar(pry)
     eliminar_en_cascada(pry)
     assert not Proyecto.objects.filter(pk=pry.pk).exists()
     assert not VisitaTecnicaProyecto.objects.exists() and not ActaPreinstalacion.objects.exists()
+    assert not ZonaInstalacionProyecto.objects.exists()
     assert Cotizacion.objects.filter(pk=cot.pk).exists()  # la cotizacion se conserva
+
+
+# ------------------------------------------------------------------- diseno (lote 2)
+def test_diseno_valida_zona_punto_e_item_ajeno(pry, cot):
+    with pytest.raises(ValidationError):
+        DisenoService.guardar_zona(pry, {"nombre": " "})
+    with pytest.raises(ValidationError):
+        DisenoService.guardar_zona(pry, {"nombre": "A", "altura_trabajo_m": "-1"})
+    z = DisenoService.guardar_zona(pry, {"nombre": "Piso 1", "ubicacion": "Torre A"})
+    with pytest.raises(ValidationError):
+        DisenoService.guardar_punto(pry, z, {"descripcion": "", "cantidad": 1})
+    with pytest.raises(ValidationError):
+        DisenoService.guardar_punto(pry, z, {"descripcion": "Cam", "cantidad": 0})
+    servicio = cot.items.get(tipo_item="SERVICIO")
+    with pytest.raises(ValidationError):  # un servicio no se ubica en el plano
+        DisenoService.guardar_punto(
+            pry,
+            z,
+            {"descripcion": "Cam", "cantidad": 1, "cotizacion_item_uuid": str(servicio.uuid)},
+        )
+    p = DisenoService.guardar_punto(pry, z, {"descripcion": "Cam", "cantidad": 2})
+    assert p.cantidad == Decimal("2.00")
+
+
+def test_diseno_bloqueos_sin_zonas_o_zonas_vacias(pry, cot):
+    assert "Falta el diseno" in DisenoService.bloqueos(pry)[0]
+    z = DisenoService.guardar_zona(pry, {"nombre": "Patio"})
+    assert "sin puntos" in DisenoService.bloqueos(pry)[0]
+    DisenoService.guardar_punto(pry, z, {"descripcion": "Camara", "cantidad": 1})
+    assert DisenoService.bloqueos(pry) == []
+
+
+def test_diseno_alerta_descuadres_con_lo_verificado_sin_bloquear(pry, cot):
+    _recursos_iguales(pry, cot)  # verificado: 4 camaras, 300 m de cable
+    z = DisenoService.guardar_zona(pry, {"nombre": "Lobby"})
+    camara = cot.items.get(descripcion="Camara IP")
+    DisenoService.guardar_punto(
+        pry, z, {"descripcion": "Camara", "cantidad": "3", "cotizacion_item_uuid": str(camara.uuid)}
+    )
+    alertas = DisenoService.alertas(pry)
+    assert any("3 ubicado" in a and "4 verificado" in a for a in alertas), alertas
+    assert DisenoService.bloqueos(pry) == []  # solo informa
+    DisenoService.guardar_punto(
+        pry,
+        z,
+        {"descripcion": "Camara 4", "cantidad": "1", "cotizacion_item_uuid": str(camara.uuid)},
+    )
+    assert not any("Camara IP" in a for a in DisenoService.alertas(pry))
+
+
+def test_el_diseno_entra_al_acta_y_su_cambio_la_desactualiza(pry, cot):
+    _visita_realizada(pry)
+    _recursos_iguales(pry, cot)
+    z = _diseno(pry, cot)
+    ActaService.generar(pry)
+    acta = ActaService.aprobar(pry)
+    assert acta.contenido["diseno"]["zonas"][0]["nombre"] == "Lobby"
+    assert "Camara IP" in str(acta.contenido["diseno"])
+    assert "110" not in str(acta.contenido["diseno"])  # sin precios
+    DisenoService.guardar_zona(pry, {"observaciones": "cambio"}, z)
+    assert ActaService.vigente(pry).contenido != ActaService.contenido_actual(pry)
+
+
+def test_adjuntos_de_zona_validan_y_se_borran_con_la_zona(pry):
+    z = DisenoService.guardar_zona(pry, {"nombre": "Fachada"})
+    with pytest.raises(ValidationError):
+        DisenoService.agregar_adjunto(pry, z, SimpleUploadedFile("x.exe", b"MZ"))
+    a = DisenoService.agregar_adjunto(pry, z, SimpleUploadedFile("plano.png", PNG), "Plano piso 1")
+    ruta = a.archivo.path
+    import os
+
+    assert os.path.exists(ruta)
+    DisenoService.eliminar_zona(pry, z)
+    assert not os.path.exists(ruta)
+
+
+def test_api_diseno_crud_y_roles(api_admin, api_operador, api_visor, pry, cot):
+    base = f"{PRY}{pry.uuid}/"
+    r = api_admin.post(f"{base}zonas/", {"nombre": "Lobby", "altura_trabajo_m": "3"}, format="json")
+    assert r.status_code == 201, r.content
+    zu = r.json()["zonas"][0]["uuid"]
+    assert api_operador.post(f"{base}zonas/", {"nombre": "X"}, format="json").status_code == 403
+    assert api_visor.get(f"{base}planeacion-tecnica/").status_code == 200
+    r = api_admin.post(
+        f"{base}zonas/{zu}/puntos/", {"descripcion": "Camara", "cantidad": "2"}, format="json"
+    )
+    assert r.status_code == 201, r.content
+    pu = r.json()["zonas"][0]["puntos"][0]["uuid"]
+    r = api_admin.patch(f"{base}zonas/{zu}/puntos/{pu}/", {"cantidad": "5"}, format="json")
+    assert r.json()["zonas"][0]["puntos"][0]["cantidad"] == "5.00"
+    f = SimpleUploadedFile("plano.png", PNG, content_type="image/png")
+    r = api_admin.post(
+        f"{base}zonas/{zu}/adjuntos/", {"archivo": f, "descripcion": "Piso 1"}, format="multipart"
+    )
+    assert r.status_code == 201, r.content
+    au = r.json()["zonas"][0]["adjuntos"][0]["uuid"]
+    descarga = api_admin.get(f"{base}zonas/{zu}/adjuntos/{au}/")
+    assert descarga.status_code == 200
+    assert api_admin.delete(f"{base}zonas/{zu}/adjuntos/{au}/").status_code == 200
+    assert api_admin.delete(f"{base}zonas/{zu}/puntos/{pu}/").status_code == 200
+    assert api_admin.get(f"{base}zonas/no-es-uuid/").status_code in (404, 405)
+    assert api_admin.delete(f"{base}zonas/{zu}/").status_code == 200
+    assert api_admin.get(f"{base}planeacion-tecnica/").json()["zonas"] == []
+
+
+def test_exigencias_y_en_ejecucion_el_diseno_es_solo_consulta(pry):
+    assert PlaneacionTecnicaService.exigencias(pry) == {"visita_acta": False, "diseno": False}
+    Proyecto.objects.filter(pk=pry.pk).update(fase_actual="EJECUCION")
+    pry.refresh_from_db()
+    with pytest.raises(ValidationError):
+        DisenoService.guardar_zona(pry, {"nombre": "Z"})
