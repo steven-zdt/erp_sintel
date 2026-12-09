@@ -1,4 +1,4 @@
-"""Planeacion: el proveedor sugerido se compara con el tipo del item (aviso, nunca bloqueo) y la requisicion
+"""Planeacion: el proveedor sugerido se compara con el tipo del item (aviso, nunca bloqueo) y la solicitud de compra
 generada conserva la categoria del recurso (decision del usuario 2026-12-06)."""
 
 import datetime as dt

@@ -1,6 +1,6 @@
 """
-Una cotizacion aprobada muestra los procesos que abre (factura, requisicion de compra, proyecto, venta)
-y permite generar la requisicion desde alli. Todo es opcional: solo es control para el usuario.
+Una cotizacion aprobada muestra los procesos que abre (factura, solicitud de compra, proyecto, venta)
+y permite generar la solicitud de compra desde alli. Todo es opcional: solo es control para el usuario.
 """
 
 # ruff: noqa: F811 -- `perfil` es el fixture importado
@@ -87,10 +87,10 @@ def test_generar_requisicion_desde_la_cotizacion_y_seguir_sus_procesos(
 
     html = panel()
     assert numero in html and 'data-cot-accion="ver-requisicion"' in html
-    assert "Generar otra requisición" in html
+    assert "Generar otra solicitud de compra" in html
     assert fila()["requisicion_numero"] == numero and fila()["requisiciones_total"] == 1
 
-    # Admite otra requisicion; la cancelada pierde el vinculo (decisiones del usuario 2026-11-30)
+    # Admite otra solicitud de compra; la cancelada pierde el vinculo (decisiones del usuario 2026-11-30)
     assert f'data-cotizacion-uuid="{cot.uuid}"' in formulario()
     r = api_admin.post("/api/v1/compras/requisiciones/", cuerpo_requisicion, format="json")
     assert r.status_code == 201, r.content
@@ -102,7 +102,7 @@ def test_generar_requisicion_desde_la_cotizacion_y_seguir_sus_procesos(
     valores = client.get(
         f"/api/v1/compras/requisiciones/render-valores-cotizacion/?uuid={cot.uuid}"
     ).content.decode()
-    assert f"Requisiciones de esta cotización: {numero}, {segunda}" in valores
+    assert f"Solicitudes de Compra de esta cotización: {numero}, {segunda}" in valores
 
     r = api_admin.post(f"/api/v1/compras/requisiciones/{primera}/cancelar/", {}, format="json")
     assert r.status_code == 200, r.content

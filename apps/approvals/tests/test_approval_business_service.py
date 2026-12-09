@@ -91,7 +91,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         # creacion fresca (201), sino el de idempotencia/reuso (200), que ya
         # cubre `test_crear_solicitud_es_idempotente_no_duplica_pendiente`
         # mas abajo. Se retira esa llamada para que este test siga probando
-        # lo que su nombre promete: crear_solicitud() sobre una Requisicion
+        # lo que su nombre promete: crear_solicitud() sobre una Solicitud de Compra
         # sin ninguna SolicitudAprobacion previa.
         ok, solicitud, code = ApprovalBusinessService.crear_solicitud(
             tipo_documento=SolicitudAprobacion.TipoDocumento.REQUISICION,
@@ -205,7 +205,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
 
     def test_aprobar_delega_al_business_service_del_dominio(self):
         """#26 del plan: nunca `objeto.estado = 'APROBADA'` directo -- la
-        aprobacion real de la Requisicion debe pasar por
+        aprobacion real de la Solicitud de Compra debe pasar por
         RequisicionCompraBusinessService.aprobar_requisicion()."""
         solicitud = self._crear_pendiente()
         ok, solicitud, code = ApprovalBusinessService.aprobar(
@@ -312,7 +312,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
         self.assertEqual(code, 200)
 
     def test_aprobar_requisicion_directo_cierra_la_solicitud_sin_pasar_por_approvals(self):
-        """El camino actual real (boton "Aprobar" de la UI de Requisiciones
+        """El camino actual real (boton "Aprobar" de la UI de Solicitudes de Compra
         llama a RequisicionCompraBusinessService.aprobar_requisicion()
         directo, sin pasar por ApprovalBusinessService) debe dejar la
         SolicitudAprobacion correctamente cerrada de todos modos -- nunca
@@ -336,7 +336,7 @@ class ApprovalBusinessServiceTests(SintelTestCase):
     def test_aprobar_bloqueado_si_el_documento_cambio_desde_el_envio(self):
         """#13 del plan: revalidar snapshot antes de aprobar. Si el
         documento cambio (simulado aqui forzando el snapshot guardado a un
-        valor distinto -- en este codebase editar una requisicion
+        valor distinto -- en este codebase editar una solicitud de compra
         PENDIENTE_APROBACION ya esta bloqueado por otra via, pero la
         revalidacion es defensa en profundidad, no la unica linea)."""
         solicitud = self._crear_pendiente()

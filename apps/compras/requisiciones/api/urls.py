@@ -14,5 +14,5 @@ urlpatterns = router.urls
 
 if django.conf.settings.DEBUG:
     logger.debug(
-        f"URLs de requisiciones de compra generadas: {[str(url.pattern) for url in router.urls]}"
+        f"URLs de solicitudes de compra generadas: {[str(url.pattern) for url in router.urls]}"
     )

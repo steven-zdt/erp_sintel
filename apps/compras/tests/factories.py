@@ -17,7 +17,7 @@ PREFIJO_REQUISICION = "REQ"
 
 def plantilla_requisicion():
     plantilla, _ = PlantillaOrdenCompra.objects.get_or_create(
-        nombre="Plantilla Requisiciones Test",
+        nombre="Plantilla Solicitudes de Compra Test",
         tipo_documento=PlantillaOrdenCompra.TipoDocumento.REQUISICION,
         defaults={
             "prefijo": PREFIJO_REQUISICION,
@@ -36,7 +36,7 @@ def cliente_requisicion():
         defaults={
             "tipo_persona": "JURIDICA",
             "tipo_documento": "NIT",
-            "razon_social": "Cliente Requisiciones Test",
+            "razon_social": "Cliente Solicitudes de Compra Test",
             "regimen_tributario": "ORDINARIO",
             "activo": True,
         },

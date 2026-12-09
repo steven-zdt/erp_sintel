@@ -6,7 +6,7 @@ Agrupa dos responsabilidades de la misma fase (mismo criterio que inicio_service
 - ChecklistPlaneacionService -- checklist operativo/documental/SST y su gate
   `PLANEACION -> EJECUCION` ("Aprobar planeacion e iniciar ejecucion").
 - AbastecimientoService      -- matriz de abastecimiento (proveedor sugerido y costo a la fecha por
-  item del presupuesto) y generacion de requisiciones de compra desde la planeacion.
+  item del presupuesto) y generacion de solicitudes de compra desde la planeacion.
 
 Reglas de arquitectura: los imports hacia `compras`, `clientes`, `empresa` van DENTRO de las
 funciones (architecture_audit R1: sin ciclos a nivel de modulo).
@@ -258,7 +258,7 @@ class AbastecimientoService:
             raise ValidationError({"detail": "El item de presupuesto no existe en este proyecto."})
         if item.requisicion_uuid:
             raise ValidationError(
-                {"detail": "El item ya tiene una requisicion generada y no se puede modificar."}
+                {"detail": "El item ya tiene una solicitud de compra generada y no se puede modificar."}
             )
         if "costo_planeado_fecha" in data:
             valor = data["costo_planeado_fecha"]
@@ -294,9 +294,9 @@ class AbastecimientoService:
     @staticmethod
     @transaction.atomic
     def generar_requisiciones_desde_planeacion(proyecto, items_uuids, usuario=None):
-        """Crea las requisiciones de compra de los items seleccionados, una por proveedor sugerido
-        (los items sin proveedor van juntos). Cada item queda marcado con su requisicion para que
-        no se duplique. Devuelve la lista de requisiciones creadas."""
+        """Crea las solicitudes de compra de los items seleccionados, una por proveedor sugerido
+        (los items sin proveedor van juntos). Cada item queda marcado con su solicitud de compra para que
+        no se duplique. Devuelve la lista de solicitudes de compra creadas."""
         from apps.clientes.models import Cliente
         from apps.compras.models import PlantillaOrdenCompra
         from apps.compras.requisiciones.models import RequisicionCompra
@@ -308,7 +308,7 @@ class AbastecimientoService:
         if proyecto.fase_actual != "PLANEACION":
             raise ValidationError(
                 {
-                    "detail": "Las requisiciones se generan desde la Planeacion.",
+                    "detail": "Las solicitudes de compra se generan desde la Planeacion.",
                     "error": "campo_fuera_de_fase",
                 }
             )
@@ -392,7 +392,7 @@ class AbastecimientoService:
                     {
                         "detail": detalle.get("message")
                         or detalle.get("detail")
-                        or "No se pudo crear la requisicion.",
+                        or "No se pudo crear la solicitud de compra.",
                         "error": detalle.get("error", "requisicion_no_creada"),
                     }
                 )

@@ -166,7 +166,7 @@ def test_alerta_de_sobrecosto_con_neto_sobre_lo_planeado(api_admin, escenario):
 @pytest.mark.django_db
 def test_orden_compartida_no_atribuye_recibido(api_admin, escenario):
     proyecto, item, otro = escenario["proyecto"], escenario["item"], escenario["otro"]
-    # Proveedores sugeridos distintos => una requisicion por proveedor.
+    # Proveedores sugeridos distintos => una solicitud de compra por proveedor.
     ItemPresupuestoProyecto.objects.filter(pk=item.pk).update(proveedor_asignado_id=1)
     ItemPresupuestoProyecto.objects.filter(pk=otro.pk).update(proveedor_asignado_id=2)
     ids = [str(item.uuid), str(otro.uuid)]

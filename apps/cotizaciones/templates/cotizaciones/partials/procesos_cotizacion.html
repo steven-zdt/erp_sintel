@@ -6,7 +6,7 @@
         <li class="list-group-item px-0">
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
                 <div>
-                    <div class="fw-semibold">Requisición de compra</div>
+                    <div class="fw-semibold">Solicitud de compra</div>
                     {% for r in requisiciones %}
                     <div>
                         <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-cot-accion="ver-requisicion"
@@ -15,11 +15,11 @@
                         {% if r.ordenes %}<span class="text-muted">· Orden de compra: {% for o in r.ordenes %}{{ o.numero_documento }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
                     </div>
                     {% empty %}
-                    <div class="text-muted">Sin requisición.</div>
+                    <div class="text-muted">Sin solicitud de compra.</div>
                     {% endfor %}
                 </div>
                 <button type="button" class="btn btn-outline-primary btn-sm py-0 solo-escritura" data-cot-accion="generar-requisicion"
-                        data-uuid="{{ cotizacion.uuid }}">{% if requisiciones %}Generar otra requisición{% else %}Generar requisición{% endif %}</button>
+                        data-uuid="{{ cotizacion.uuid }}">{% if requisiciones %}Generar otra solicitud de compra{% else %}Generar solicitud de compra{% endif %}</button>
             </div>
         </li>
         <li class="list-group-item px-0">

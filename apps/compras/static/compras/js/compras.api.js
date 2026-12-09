@@ -75,14 +75,14 @@
             // PLAN_NUEVA_REQUISICION_FORMULARIO.md #4/#12: cotizaciones
             // filtradas en BACKEND (excluye las ya vinculadas a CUALQUIER
             // requisicion) -- usado por el widget "Vincular Cotización" en
-            // "Nueva Requisición de Compra" (requisiciones_editor.js).
+            // "Nueva Solicitud de Compra" (requisiciones_editor.js).
             cotizacionesDisponibles: () => _fetch('GET', `${REQUISICIONES_ROOT}cotizaciones-disponibles/`),
             renderValores: (uuid) => `${REQUISICIONES_ROOT}render-valores-cotizacion/?uuid=${uuid}`,
             renderCrear: () => `${REQUISICIONES_ROOT}render-offcanvas/crear/`,
             renderEditar: (uuid) => `${REQUISICIONES_ROOT}render-offcanvas/editar/?uuid=${uuid}`,
             renderDetalle: (uuid) => `${REQUISICIONES_ROOT}render-offcanvas/detalle/?uuid=${uuid}`,
             // Fase 10 de PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md (#32):
-            // Requisiciones aptas para consolidar en una Orden de Compra,
+            // Solicitudes de Compra aptas para consolidar en una Orden de Compra,
             // con saldo real (uuid/numero/cotizacion/proyecto/valor_total/
             // valor_comprometido/saldo/estado) -- reemplaza el uso de
             // requisiciones.list + filtro client-side por estado.
@@ -127,7 +127,7 @@
             return _fetch('POST', `${API_ROOT}${uuid}/desvincular-factura/`);
         },
 
-        // Vincula una Requisicion existente (con saldo disponible) a una
+        // Vincula una Solicitud de Compra existente (con saldo disponible) a una
         // Orden de Compra YA CREADA -- complementa la seleccion obligatoria
         // al crear (mismo patron que vincularFactura/desvincularFactura).
         vincularRequisicion: function(uuid, requisicionUuid) {

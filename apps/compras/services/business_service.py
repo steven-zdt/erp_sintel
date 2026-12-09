@@ -336,7 +336,7 @@ class OrdenCompraBusinessService:
 
             # 5. DSV: Requisiciones (N:N -- PLAN_CENTRO_APROBACIONES_
             # DASHBOARD_COMPRAS.md #3): toda Orden de Compra nueva DEBE
-            # llevar >= 1 Requisicion. Sin excepcion posible (el escape
+            # llevar >= 1 Solicitud de Compra. Sin excepcion posible (el escape
             # `es_excepcional` existio brevemente el 2026-09-26 y se retiro
             # el mismo dia: "la excepcion no debe seguir funcionando para
             # nuevas OC"). Nunca bypass por API/servicio alterno -- esta es
@@ -358,7 +358,7 @@ class OrdenCompraBusinessService:
                     False,
                     {
                         "error": "requisicion_requerida",
-                        "message": "Toda Orden de Compra debe estar asociada a al menos una Requisicion.",
+                        "message": "Toda Orden de Compra debe estar asociada a al menos una Solicitud de Compra.",
                     },
                     422,
                 )
@@ -373,7 +373,7 @@ class OrdenCompraBusinessService:
                         False,
                         {
                             "error": "requisicion_invalida",
-                            "message": f"La requisicion '{req_raw}' no es valida.",
+                            "message": f"La solicitud de compra '{req_raw}' no es valida.",
                         },
                         400,
                     )
@@ -382,7 +382,7 @@ class OrdenCompraBusinessService:
                         False,
                         {
                             "error": "requisicion_no_disponible",
-                            "message": f"La requisicion {requisicion.numero_documento} no esta en un estado disponible para generar ordenes (estado actual: {requisicion.estado}).",
+                            "message": f"La solicitud de compra {requisicion.numero_documento} no esta en un estado disponible para generar ordenes (estado actual: {requisicion.estado}).",
                         },
                         422,
                     )
@@ -393,18 +393,18 @@ class OrdenCompraBusinessService:
                     False,
                     {
                         "error": "requisiciones_duplicadas",
-                        "message": "No se puede repetir la misma requisicion.",
+                        "message": "No se puede repetir la misma solicitud de compra.",
                     },
                     400,
                 )
 
-            # Concurrencia (#25 del plan): re-lockear las filas de Requisicion
+            # Concurrencia (#25 del plan): re-lockear las filas de Solicitud de Compra
             # con select_for_update(), en orden deterministico por id (evita
             # deadlocks entre 2 transacciones concurrentes que consolidan las
-            # mismas Requisiciones en distinto orden), ANTES de calcular
+            # mismas Solicitudes de Compra en distinto orden), ANTES de calcular
             # saldos/montos mas abajo. `_obtener_entidad_por_id_o_uuid()` NO
             # bloquea (es un simple .filter().first()) -- sin este re-fetch,
-            # 2 OC creadas en paralelo contra la misma Requisicion podrian
+            # 2 OC creadas en paralelo contra la misma Solicitud de Compra podrian
             # ambas leer el mismo saldo "libre" y sobre-consumirlo (hallazgo
             # real de la autoauditoria Fase 13, corregido aqui).
             requisiciones_por_id = {
@@ -420,7 +420,7 @@ class OrdenCompraBusinessService:
             data.pop("es_excepcional", None)
             data.pop("motivo_excepcion", None)
 
-            # Las lineas que vienen de una requisicion deben ser de ALGUNA de las
+            # Las lineas que vienen de una solicitud de compra deben ser de ALGUNA de las
             # requisiciones elegidas y no exceder lo pendiente por ordenar.
             from apps.compras.services.requisicion_consumo_service import (
                 RequisicionConsumoService,
@@ -428,7 +428,7 @@ class OrdenCompraBusinessService:
 
             RequisicionConsumoService.validar_cantidades(requisiciones, items_data)
 
-            # Origen obligatorio (2026-12-08): de la orden o heredado de sus requisiciones.
+            # Origen obligatorio (2026-12-08): de la orden o heredado de sus solicitudes de compra.
             if not (
                 data.get("proyecto")
                 or data.get("cotizacion")
@@ -444,7 +444,7 @@ class OrdenCompraBusinessService:
                     422,
                 )
 
-            # 6. Crear la orden (sin persistir aun las requisiciones vinculadas
+            # 6. Crear la orden (sin persistir aun las solicitudes de compra vinculadas
             # -- el total de la orden solo se conoce despues de que CRUD
             # calcula subtotal/impuestos/total a partir de items_data).
             orden = OrdenCompraCRUDService.crear_orden(data, items_data, sede)
@@ -457,8 +457,8 @@ class OrdenCompraBusinessService:
             if montos_explicitos:
                 montos = {r: Decimal(str(montos_explicitos[str(r.uuid)])) for r in requisiciones}
             else:
-                # Cada requisicion consume lo que sus lineas aportan a la orden; lo que la
-                # orden agrega sin requisicion de origen se prorratea (ver el servicio).
+                # Cada solicitud de compra consume lo que sus lineas aportan a la orden; lo que la
+                # orden agrega sin solicitud de compra de origen se prorratea (ver el servicio).
                 montos = RequisicionConsumoService.calcular_montos(orden, requisiciones)
 
             ok_budget, mensaje_budget = ProcurementBudgetControlService.validar_consolidacion_oc(
@@ -673,7 +673,7 @@ class OrdenCompraBusinessService:
 
         CORRECCION 2026-10-06 (pedido explicito del usuario: lo que el
         administrador debe autorizar desde el Dashboard es la Orden de
-        Compra, no la Requisicion): `nuevo_estado == "APROBADA"` ya NUNCA se
+        Compra, no la Solicitud de Compra): `nuevo_estado == "APROBADA"` ya NUNCA se
         acepta por esta via directa -- antes BORRADOR->APROBADA y
         PENDIENTE->APROBADA eran ambos alcanzables aqui sin pasar por ningun
         gate, lo que dejaba la aprobacion fuera del Centro de Aprobaciones.
@@ -683,7 +683,7 @@ class OrdenCompraBusinessService:
         apps/approvals/services/business_service.py). Al pasar a
         PENDIENTE se crea la SolicitudAprobacion real -- misma transaccion,
         mismo criterio que RequisicionCompraBusinessService.
-        enviar_a_aprobacion() usaba antes para Requisicion.
+        enviar_a_aprobacion() usaba antes para Solicitud de Compra.
         """
         try:
             orden = OrdenCompra.objects.filter(uuid=orden_uuid).first()
@@ -729,7 +729,7 @@ class OrdenCompraBusinessService:
             orden = OrdenCompraCRUDService.cambiar_estado(orden, nuevo_estado)
 
             if nuevo_estado == "ANULADA" and estado_anterior != "ANULADA":
-                # Anular libera lo que la orden consumia de sus requisiciones.
+                # Anular libera lo que la orden consumia de sus solicitudes de compra.
                 from apps.compras.services.requisicion_consumo_service import (
                     RequisicionConsumoService,
                 )
@@ -764,7 +764,7 @@ class OrdenCompraBusinessService:
                     # se propaga el error y la transaccion completa
                     # (transicion + intento de solicitud) hace rollback,
                     # mismo criterio que enviar_a_aprobacion() de
-                    # Requisiciones.
+                    # Solicitudes de Compra.
                     raise ValidationError({"solicitud_aprobacion": error_sol})
 
             return True, orden, 200
@@ -810,7 +810,7 @@ class OrdenCompraBusinessService:
         la reutiliza). `solicitante`: la orden no tiene su propio campo de
         usuario creador (ver models.py), asi que si no viene `usuario`
         explicito (ej. una llamada interna sin request) se usa el
-        solicitante de la primera Requisicion vinculada -- toda OrdenCompra
+        solicitante de la primera Solicitud de Compra vinculada -- toda OrdenCompra
         real tiene >= 1 (invariante de crear_orden_compra())."""
         from apps.approvals.models import SolicitudAprobacion
         from apps.approvals.services.business_service import ApprovalBusinessService
@@ -867,7 +867,7 @@ class OrdenCompraBusinessService:
                     400,
                 )
 
-            # Generar la orden ya saca la requisicion de APROBADA (EN_PROCESO_COMPRA ->
+            # Generar la orden ya saca la solicitud de compra de APROBADA (EN_PROCESO_COMPRA ->
             # PARCIALMENTE_ATENDIDA/ATENDIDA): exigir APROBADA dejaba sin aprobar toda OC
             # creada con "Generar orden". Bloquean las que nunca se aprobaron o se cancelaron.
             from apps.compras.requisiciones.models import RequisicionCompra
@@ -1008,7 +1008,7 @@ class OrdenCompraBusinessService:
         apps/facturas/management/commands/migrar_facturas_a_compras.py).
 
         A diferencia de Ventas, `OrdenCompraBusinessService.crear_orden_compra()`
-        no sirve aqui: exige >=1 Requisicion APROBADA real con control de
+        no sirve aqui: exige >=1 Solicitud de Compra APROBADA real con control de
         presupuesto (DSV, "sin excepcion posible", linea ~343 de este mismo
         archivo), pensado para solicitudes NUEVAS que se van a comprar, no
         para reconstruir compras historicas ya recibidas y pagadas. Por eso
@@ -1136,7 +1136,7 @@ class OrdenCompraBusinessService:
             factura=factura,
             tipo_relacion="MIGRACION",
             es_principal=True,
-            observacion="Factura de origen de esta requisicion de migracion automatica.",
+            observacion="Factura de origen de esta solicitud de compra de migracion automatica.",
         )
 
         orden = OrdenCompra.objects.create(
@@ -1179,7 +1179,7 @@ class OrdenCompraBusinessService:
             requisicion=requisicion,
             monto_asignado=orden.total,
         )
-        # G4-02: todos los items nacen ordenados, asi que la requisicion queda ATENDIDA.
+        # G4-02: todos los items nacen ordenados, asi que la solicitud de compra queda ATENDIDA.
         from apps.compras.requisiciones.services.business_service import (
             RequisicionCompraBusinessService,
         )
@@ -1187,7 +1187,7 @@ class OrdenCompraBusinessService:
         RequisicionCompraBusinessService.recalcular_estado(requisicion)
 
         logger.info(
-            "[ComprasBS] Orden id=%s y Requisicion id=%s creadas por migracion desde Factura id=%s.",
+            "[ComprasBS] Orden id=%s y Solicitud de Compra id=%s creadas por migracion desde Factura id=%s.",
             orden.id,
             requisicion.id,
             factura.id,
@@ -1506,18 +1506,18 @@ class OrdenCompraBusinessService:
         orden_uuid: str, requisicion_uuid: str
     ) -> tuple[bool, Any, int]:
         """
-        Vincula manualmente una Requisicion ya existente (con saldo
+        Vincula manualmente una Solicitud de Compra ya existente (con saldo
         disponible) a esta Orden de Compra YA EXISTENTE -- complementa a
-        crear_orden_compra() (que exige >=1 Requisicion al crear)
+        crear_orden_compra() (que exige >=1 Solicitud de Compra al crear)
         permitiendo agregar MAS despues, mismo patron que
         vincular_factura_existente(). Reutiliza
         ProcurementBudgetControlService (#20 del plan: "una regla, una
         implementacion") -- nunca reinventa el calculo de saldo.
 
         Decision explicita del usuario (2026-09-28): el monto asignado es
-        SIEMPRE el saldo COMPLETO disponible de la Requisicion en el
+        SIEMPRE el saldo COMPLETO disponible de la Solicitud de Compra en el
         momento de vincular (no un monto parcial editable) -- deja la
-        Requisicion sin saldo restante, por lo que deja de aparecer como
+        Solicitud de Compra sin saldo restante, por lo que deja de aparecer como
         "disponible" para cualquier otra Orden ("no se puede reutilizar en
         otras ordenes de compra, solo en una").
         """
@@ -1577,7 +1577,7 @@ class OrdenCompraBusinessService:
                     False,
                     {
                         "error": "requisicion_not_found",
-                        "message": "La requisicion no existe.",
+                        "message": "La solicitud de compra no existe.",
                     },
                     404,
                 )
@@ -1588,7 +1588,7 @@ class OrdenCompraBusinessService:
                     {
                         "error": "requisicion_no_disponible",
                         "message": (
-                            f"La requisicion {requisicion.numero_documento} no esta en un estado "
+                            f"La solicitud de compra {requisicion.numero_documento} no esta en un estado "
                             f"disponible para vincular (estado actual: {requisicion.estado})."
                         ),
                     },
@@ -1602,7 +1602,7 @@ class OrdenCompraBusinessService:
                     False,
                     {
                         "error": "requisicion_ya_vinculada",
-                        "message": "Esta requisicion ya esta vinculada a esta Orden de Compra.",
+                        "message": "Esta solicitud de compra ya esta vinculada a esta Orden de Compra.",
                     },
                     409,
                 )
@@ -1614,7 +1614,7 @@ class OrdenCompraBusinessService:
                     {
                         "error": "sin_saldo_disponible",
                         "message": (
-                            f"La requisicion {requisicion.numero_documento} no tiene saldo disponible "
+                            f"La solicitud de compra {requisicion.numero_documento} no tiene saldo disponible "
                             f"(ya fue consumida por otra(s) Orden(es) de Compra)."
                         ),
                     },
@@ -1642,7 +1642,7 @@ class OrdenCompraBusinessService:
         Contraparte de vincular_requisicion_existente() -- solo permite
         quitar mientras la Orden sigue en BORRADOR/PENDIENTE (una vez
         APROBADA el presupuesto ya quedo comprometido --
-        cambiar_estado_orden_compra() ya exige que TODAS las requisiciones
+        cambiar_estado_orden_compra() ya exige que TODAS las solicitudes de compra
         vinculadas esten APROBADA antes de aprobar la Orden). Nunca deja la
         Orden sin NINGUNA requisicion vinculada (mismo invariante que exige
         crear_orden_compra() al crear).
@@ -1683,7 +1683,7 @@ class OrdenCompraBusinessService:
                     False,
                     {
                         "error": "vinculo_no_encontrado",
-                        "message": "Esta requisicion no esta vinculada a esta Orden de Compra.",
+                        "message": "Esta solicitud de compra no esta vinculada a esta Orden de Compra.",
                     },
                     404,
                 )
@@ -1693,7 +1693,7 @@ class OrdenCompraBusinessService:
                     False,
                     {
                         "error": "requisicion_requerida",
-                        "message": "La Orden debe tener al menos una Requisicion vinculada -- vincule otra antes de quitar esta.",
+                        "message": "La Orden debe tener al menos una Solicitud de Compra vinculada -- vincule otra antes de quitar esta.",
                     },
                     422,
                 )

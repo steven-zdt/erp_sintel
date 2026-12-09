@@ -708,7 +708,7 @@ class ProyectoViewSet(
     @action(detail=True, methods=["get"], url_path="estado-compras")
     def estado_compras(self, request, uuid=None):
         """GET /api/v1/proyectos/{uuid}/estado-compras/ -- planeado vs ordenado vs recibido por
-        requisicion, con semaforo (sin solicitar -> facturado) y alerta de sobrecosto."""
+        solicitud de compra, con semaforo (sin solicitar -> facturado) y alerta de sobrecosto."""
         return Response(EstadoComprasProyectoService.calcular(self.get_object()))
 
     @action(detail=True, methods=["post"], url_path="abastecimiento/actualizar-item")
@@ -727,8 +727,7 @@ class ProyectoViewSet(
 
     @action(detail=True, methods=["post"], url_path="generar-requisiciones")
     def generar_requisiciones(self, request, uuid=None):
-        """POST .../generar-requisiciones/ -- Body: {items: [uuid, ...]}. Crea las requisiciones
-        de compra de los items elegidos (una por proveedor sugerido)."""
+        """POST .../generar-requisiciones/ -- Body: {items: [uuid, ...]}. Crea las solicitudes de compra de los items elegidos (una por proveedor sugerido)."""
         proyecto = self.get_object()
         creadas = AbastecimientoService.generar_requisiciones_desde_planeacion(
             proyecto,

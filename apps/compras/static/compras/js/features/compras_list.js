@@ -607,7 +607,7 @@
         // formulario de creacion/edicion (mas abajo) -- antes disparaba el
         // hx-trigger del panel HTMX retirado; ahora recarga la tabla directo.
         // El detalle de items cambio (cantidad, valor, filas sincronizadas): el monto que
-        // consume cada requisicion de una orden nueva se recalcula en vivo.
+        // consume cada solicitud de compra de una orden nueva se recalcula en vivo.
         d.body.addEventListener('compras:totales', function (ev) {
             const widget = ev.target.querySelector && ev.target.querySelector('#compra-requisicion-widget');
             if (widget && !widget.getAttribute('data-compra-uuid')) renderRequisicionesPendientes(widget);
@@ -655,7 +655,7 @@
                     return;
                 }
 
-                // ── Vincular Requisicion existente (adicional a las ya    ──
+                // ── Vincular Solicitud de Compra existente (adicional a las ya    ──
                 // exigidas al crear la Orden). Busqueda client-side sobre el
                 // listado de "disponibles-para-orden" (con saldo real via
                 // ProcurementBudgetControlService) -- mismo criterio de
@@ -667,7 +667,7 @@
                         return;
                     }
 
-                    // Quitar una requisicion PENDIENTE (modo creacion, aun sin
+                    // Quitar una solicitud de compra PENDIENTE (modo creacion, aun sin
                     // guardar la Orden) -- solo local, nunca llama al backend.
                     const btnQuitarPendienteReq = e.target.closest('[data-compra-requisicion-action="quitar-pendiente"]');
                     if (btnQuitarPendienteReq) {
@@ -687,7 +687,7 @@
                     if (btnQuitarReq) {
                         const requisicionUuid = btnQuitarReq.getAttribute('data-requisicion-uuid');
                         const requisicionNumero = btnQuitarReq.getAttribute('data-requisicion-numero') || '';
-                        if (!w.confirm('Quitar la requisicion ' + requisicionNumero + ' de esta Orden de Compra?')) return;
+                        if (!w.confirm('Quitar la solicitud de compra ' + requisicionNumero + ' de esta Orden de Compra?')) return;
                         const compraUuidReq = reqWidget.getAttribute('data-compra-uuid');
                         btnQuitarReq.disabled = true;
                         w.Sintel.Compras.API.desvincularRequisicion(compraUuidReq, requisicionUuid).then(() => {
@@ -696,7 +696,7 @@
                             ComprasList.refresh();
                         }).catch((err) => {
                             btnQuitarReq.disabled = false;
-                            const msg = (err.data && (err.data.message || err.data.detail)) || 'No se pudo quitar la requisicion.';
+                            const msg = (err.data && (err.data.message || err.data.detail)) || 'No se pudo quitar la solicitud de compra.';
                             w.UIManager?.notifyError(msg);
                         });
                         return;
@@ -810,7 +810,7 @@
         }
     }
 
-    // ─── Vincular Requisicion existente ────────────────────────────────────
+    // ─── Vincular Solicitud de Compra existente ────────────────────────────────────
 
     function mostrarBuscadorRequisicion(widget) {
         const panel = widget.querySelector('#compra-requisicion-buscador-panel');
@@ -876,7 +876,7 @@
         if (!resultados) return;
         resultados.innerHTML = `
             <div class="alert alert-warning p-2 small mb-0">
-              Vincular la requisicion <strong>${requisicionNumero}</strong> a esta Orden de Compra?
+              Vincular la solicitud de compra <strong>${requisicionNumero}</strong> a esta Orden de Compra?
               <div class="mt-2 d-flex gap-2">
                 <button type="button" class="btn btn-success btn-sm" id="compra-requisicion-confirmar"
                         data-requisicion-uuid-confirm="${requisicionUuid}"
@@ -894,8 +894,8 @@
             ? w.DOMUtils.formatCurrency(n) : ('$' + n.toLocaleString('es-CO'));
     }
 
-    // Monto que el backend asignara a cada requisicion pendiente: el total de las lineas del
-    // detalle que vienen de ella (data-requisicion-uuid); lo que la orden agrega sin requisicion
+    // Monto que el backend asignara a cada solicitud de compra pendiente: el total de las lineas del
+    // detalle que vienen de ella (data-requisicion-uuid); lo que la orden agrega sin solicitud de compra
     // de origen se reparte en proporcion a los saldos (mismo criterio que RequisicionConsumoService).
     function _montosAsignadosPendientes(widget, pendientes) {
         const form = widget.closest('form');
@@ -919,7 +919,7 @@
         return montos;
     }
 
-    // Modo creacion: renderiza la lista de requisiciones PENDIENTES (aun no
+    // Modo creacion: renderiza la lista de solicitudes de compra PENDIENTES (aun no
     // guardadas) -- mismo widget que usa la Orden ya existente, pero sin
     // tocar el backend hasta handleFormSubmit() (compras_editor.js).
     function renderRequisicionesPendientes(widget) {
@@ -991,9 +991,9 @@
             renderResultadosRequisicion(widget, widget.querySelector('#compra-requisicion-buscar-input')?.value || '');
 
             // Sincroniza automaticamente el Detalle de Items con los items de
-            // la requisicion recien vinculada (Val. Unitario <-
+            // la solicitud de compra recien vinculada (Val. Unitario <-
             // valor_unitario_estimado) -- complementa "Agregar Item" manual,
-            // nunca lo reemplaza. Best effort: si falla, la requisicion ya
+            // nunca lo reemplaza. Best effort: si falla, la solicitud de compra ya
             // quedo agregada igual, el usuario puede cargar el detalle a mano.
             const formReq = widget.closest('form');
             if (formReq && w.Sintel.Compras.API.requisiciones.get) {
@@ -1014,7 +1014,7 @@
             ComprasList.refresh();
         }).catch((err) => {
             btn.disabled = false;
-            const msg = (err.data && (err.data.message || err.data.detail)) || 'Error al vincular la requisicion.';
+            const msg = (err.data && (err.data.message || err.data.detail)) || 'Error al vincular la solicitud de compra.';
             w.UIManager?.notifyError(msg);
         });
     }

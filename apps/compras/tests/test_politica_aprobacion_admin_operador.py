@@ -1,5 +1,5 @@
 """Politica de aprobacion (decision del usuario, 2026-10-24): lo que crea un ADMIN queda aprobado; lo que crea un
-OPERADOR lo aprueba el ADMIN. Aplica a requisiciones y ordenes de compra."""
+OPERADOR lo aprueba el ADMIN. Aplica a solicitudes de compra y ordenes de compra."""
 
 from datetime import date
 

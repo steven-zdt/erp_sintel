@@ -4,7 +4,7 @@ Estado de compras de un proyecto (plan de sinergia, bloque 1): une lo planeado e
 -> factura). Solo lectura: Proyectos no escribe en Compras ni crea asientos (Modelo Pull).
 
 Regla del proyecto (sin certeza del 100 % no se asume): el reparto de una orden entre varias
-requisiciones no se prorratea. Si una orden atiende mas de una requisicion, el valor recibido y
+solicitudes de compra no se prorratea. Si una orden atiende mas de una solicitud de compra, el valor recibido y
 el neto de esa orden NO se atribuyen a una sola requisicion (`oc_compartida`, valor `None`).
 
 Imports de Compras/Facturas siempre dentro de funciones (architecture_audit: sin ciclos).
@@ -26,7 +26,7 @@ FACTURADO = "FACTURADO"
 
 ETIQUETAS = {
     SIN_SOLICITAR: "Sin solicitar",
-    REQUISICION_ENVIADA: "Requisición enviada",
+    REQUISICION_ENVIADA: "Solicitud de Compra enviada",
     ORDEN_EN_TRAMITE: "Orden en trámite",
     ORDEN_APROBADA: "Orden aprobada",
     RECIBIDO_PARCIAL: "Recibido parcial",
@@ -42,7 +42,7 @@ def _q(valor) -> Decimal:
 
 
 def _estado_de_requisicion(requisicion, ordenes, tiene_factura_requisicion) -> str:
-    """Deriva el estado del abastecimiento de una requisicion desde sus ordenes activas."""
+    """Deriva el estado del abastecimiento de una solicitud de compra desde sus ordenes activas."""
     if requisicion is None or requisicion.estado in _REQ_SIN_COMPRA:
         return SIN_SOLICITAR
     if not ordenes:
@@ -63,7 +63,7 @@ def _estado_de_requisicion(requisicion, ordenes, tiene_factura_requisicion) -> s
 class EstadoComprasProyectoService:
     @staticmethod
     def calcular(proyecto) -> dict:
-        """Devuelve, por requisicion generada desde la Planeacion, planeado vs ordenado vs
+        """Devuelve, por solicitud de compra generada desde la Planeacion, planeado vs ordenado vs
         recibido y su semaforo; mas los items sin solicitar y los totales del proyecto."""
         from django.db.models import Sum
 
@@ -131,7 +131,7 @@ class EstadoComprasProyectoService:
             )
             compartida = any(n_req_por_orden[o.id] > 1 for o in ordenes)
             ordenado = _q(monto_por_req.get(req_uuid))
-            # Neto y recibido solo si ninguna orden se comparte con otra requisicion.
+            # Neto y recibido solo si ninguna orden se comparte con otra solicitud de compra.
             if compartida or not ordenes:
                 ordenado_neto = None
                 recibido = None if compartida else Decimal("0.00")
@@ -174,7 +174,7 @@ class EstadoComprasProyectoService:
 
         filas.sort(key=lambda f: f["requisicion_numero"] or "")
         alertas = [
-            f"La requisición {f['requisicion_numero']} supera en {f['sobrecosto']} lo planeado/vendido."
+            f"La solicitud de compra {f['requisicion_numero']} supera en {f['sobrecosto']} lo planeado/vendido."
             for f in filas
             if f["alerta_sobrecosto"]
         ]

@@ -1,5 +1,5 @@
 """
-Procesos que abre una cotizacion aprobada (factura, requisiciones de compra, proyecto y venta).
+Procesos que abre una cotizacion aprobada (factura, solicitudes de compra, proyecto y venta).
 
 Es solo seguimiento: ninguno es requisito para aprobar ni para abrir otro.
 """

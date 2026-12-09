@@ -1,6 +1,6 @@
 """
 Gobernanza de compras: la plantilla (antes solo «Numeración») define el etiquetado y las reglas de
-calculo, retenciones y limites que heredan la Requisicion y la Orden de Compra. Cada documento guarda
+calculo, retenciones y limites que heredan la Solicitud de Compra y la Orden de Compra. Cada documento guarda
 una copia de las reglas con las que se creo, y la obligacion que nace en Cuentas por Pagar es el total
 menos las retenciones de la plantilla.
 """
@@ -141,8 +141,8 @@ class DocumentosGobernadosTests(SintelTestCase):
                 "retenciones": {"retefuente_pct": 4, "reteiva_pct": 15},
             },
         )
-        # La requisicion se estima con el mismo IVA que la orden (si no, el control presupuestal
-        # rechaza una orden con IVA contra una requisicion sin IVA).
+        # La solicitud de compra se estima con el mismo IVA que la orden (si no, el control presupuestal
+        # rechaza una orden con IVA contra una solicitud de compra sin IVA).
         self.plantilla_req = _plantilla(
             "REQUISICION",
             "Gobernada REQ",
@@ -305,7 +305,7 @@ class DocumentosGobernadosTests(SintelTestCase):
         self.assertFalse(ok)
         self.assertEqual(RequisicionCompra.objects.count(), 0)
 
-    # --- aprobacion automatica por tope (el total de la requisicion de prueba es 10.000) ------
+    # --- aprobacion automatica por tope (el total de la solicitud de compra de prueba es 10.000) ------
 
     def _estado_al_enviar(self, rol, tope, nombre):
         from django.contrib.auth import get_user_model

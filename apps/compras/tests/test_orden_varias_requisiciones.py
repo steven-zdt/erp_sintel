@@ -1,6 +1,6 @@
 """
-Una Orden de Compra puede consolidar varias Requisiciones (y una Requisicion repartirse en
-varias Ordenes): cada requisicion consume solo lo que sus lineas aportan a la orden, y su
+Una Orden de Compra puede consolidar varias Requisiciones (y una Solicitud de Compra repartirse en
+varias Ordenes): cada solicitud de compra consume solo lo que sus lineas aportan a la orden, y su
 cantidad ordenada y su estado siguen a las ordenes activas.
 """
 

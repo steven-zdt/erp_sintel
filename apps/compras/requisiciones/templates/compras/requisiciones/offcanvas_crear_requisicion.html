@@ -1,4 +1,4 @@
-{# offcanvas_crear_requisicion.html - Crear/Editar Requisicion de Compra #}
+{# offcanvas_crear_requisicion.html - Crear/Editar Solicitud de Compra #}
 {# Mismo patron visual que apps/compras/templates/tenant/compras/offcanvas_crear_compras.html #}
 <style>
   #offcanvas-requisicion-crear { width: 800px !important; max-width: 100vw; }
@@ -38,7 +38,7 @@
     <div>
       <h5 class="offcanvas-title fw-semibold" id="offcanvas-requisicion-crear-label">
         <i class="bi bi-plus-circle text-primary me-2"></i>
-        {% if mode == 'edit' %}Editar requisición{% else %}Nueva requisición de compra{% endif %}
+        {% if mode == 'edit' %}Editar solicitud de compra{% else %}Nueva solicitud de compra{% endif %}
       </h5>
       <p class="small text-muted mb-0 mt-1">{% if mode == 'edit' %}Solo se edita mientras es un borrador.{% else %}Describe qué necesitas y por qué. Luego se envía a aprobación y de ahí sale la orden de compra.{% endif %}</p>
     </div>
@@ -85,7 +85,7 @@
           </div>
           {% else %}
           <div class="col-md-6">
-            <label class="form-label">Número de Requisición</label>
+            <label class="form-label">Número de Solicitud de Compra</label>
             <input type="text" class="form-control" disabled
                    value="{{ instance.numero_documento }}{% if instance.plantilla %} ({{ instance.plantilla.nombre }}){% endif %}">
             <div class="form-text">El número de documento no se puede modificar.</div>
@@ -173,7 +173,7 @@
 
         {# Proyecto -- 0..1 real (FK directa RequisicionCompra.proyecto,     #}
         {# sin exclusividad: el mismo Proyecto puede estar en muchas         #}
-        {# Requisiciones). Disponible en creacion Y edicion (ya era editable #}
+        {# Solicitudes de Compra). Disponible en creacion Y edicion (ya era editable #}
         {# antes vía <select>).                                              #}
         <div>
           <div class="d-flex justify-content-between align-items-center mb-2">
@@ -259,7 +259,7 @@
     <div class="d-flex justify-content-end gap-2">
       <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="offcanvas">Cancelar</button>
       <button type="submit" class="btn btn-primary btn-sm" id="btn-guardar-requisicion" form="requisicion-crear-form">
-        <i class="bi bi-save me-1"></i>{% if mode == 'edit' %}Guardar cambios{% else %}Crear requisición{% endif %}
+        <i class="bi bi-save me-1"></i>{% if mode == 'edit' %}Guardar cambios{% else %}Crear solicitud de compra{% endif %}
       </button>
     </div>
   </div>

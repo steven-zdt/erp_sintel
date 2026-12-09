@@ -11,7 +11,7 @@ Reemplazados por `OrdenCompraRequisicion` (N:N real, con `monto_asignado`
 para el control financiero, ver `budget_control_service.py`).
 
 Estos tests verifican:
-1. Crear una orden SIN ninguna requisicion es rechazado (422) -- ya no
+1. Crear una orden SIN ninguna solicitud de compra es rechazado (422) -- ya no
    existe ninguna via de excepcion.
 2. Cuando SI hay requisicion(es) vinculada(s), la orden solo puede
    aprobarse si TODAS estan APROBADA.
@@ -65,7 +65,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
     def _items_oc(self):
         return [
             {
-                "descripcion": "Item OC sin requisicion",
+                "descripcion": "Item OC sin solicitud de compra",
                 "cantidad": "1",
                 "valor_unitario": "10000",
                 "porcentaje_iva": "0",
@@ -73,7 +73,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
         ]
 
     def test_crear_orden_sin_requisicion_es_rechazada(self):
-        """Sin ninguna requisicion, la creacion debe rechazarse (422) -- no
+        """Sin ninguna solicitud de compra, la creacion debe rechazarse (422) -- no
         se crea nada. Ya no existe ninguna via de excepcion."""
         data = {
             "plantilla": str(self.plantilla.uuid),
@@ -130,9 +130,9 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
     def test_orden_con_requisicion_no_aprobada_no_puede_aprobarse(self):
         """N:N (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3): a
         diferencia del FK unico original, `crear_orden_compra()` ya exige
-        que CADA Requisicion este en `ESTADOS_DISPONIBLES_PARA_COMPRA`
+        que CADA Solicitud de Compra este en `ESTADOS_DISPONIBLES_PARA_COMPRA`
         (APROBADA/EN_PROCESO_COMPRA/PARCIALMENTE_ATENDIDA) desde el momento
-        de la CREACION -- una Requisicion en BORRADOR ya no puede ni
+        de la CREACION -- una Solicitud de Compra en BORRADOR ya no puede ni
         siquiera vincularse a una OC nueva (rechazo temprano, `422
         requisicion_no_disponible`), no solo al intentar aprobar la orden
         despues."""
@@ -197,7 +197,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
         self.assertEqual(orden.estado, "APROBADA")
 
     def test_orden_generada_desde_requisicion_puede_aprobarse(self):
-        """ "Generar orden" (crear_orden_desde_requisicion) deja la requisicion ATENDIDA:
+        """ "Generar orden" (crear_orden_desde_requisicion) deja la solicitud de compra ATENDIDA:
         antes la aprobacion exigia APROBADA y esa OC nunca podia aprobarse."""
         req = self._crear_requisicion_aprobada()
         item = req.items.get()
@@ -249,7 +249,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
 
     def test_crear_orden_con_dos_requisiciones_consolida_ambas(self):
         """N:N real (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3): una
-        OC puede consolidar varias requisiciones -- el monto se reparte
+        OC puede consolidar varias solicitudes de compra -- el monto se reparte
         proporcional al total_estimado de cada una (sin montos explicitos)."""
         req1 = self._crear_requisicion_aprobada(
             valor_unitario_estimado="10000", numero_cotizacion="COT-NN-1"
@@ -286,7 +286,7 @@ class OrdenCompraRequisicionIntegracionTests(SintelTestCase):
 
     def test_crear_orden_excede_saldo_de_requisicion_es_rechazada(self):
         """Control financiero (#23/#24 del plan): la orden no puede consumir
-        mas saldo del que tiene la requisicion. No se crea nada (rollback
+        mas saldo del que tiene la solicitud de compra. No se crea nada (rollback
         completo, incluida la OrdenCompra que ya se habia insertado antes
         de la validacion de presupuesto)."""
         req = self._crear_requisicion_aprobada(valor_unitario_estimado="10000")  # saldo = 10000

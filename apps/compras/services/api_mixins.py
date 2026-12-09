@@ -119,7 +119,7 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
         return self.business_service_class.registrar_abono(orden_uuid, monto, observaciones)
 
     def service_vincular_requisicion(self, orden_uuid: str, requisicion_uuid: str):
-        """Vinculacion manual de una Requisicion existente (con saldo) a
+        """Vinculacion manual de una Solicitud de Compra existente (con saldo) a
         una Orden ya creada -- complementa la seleccion obligatoria al
         crear."""
         return self.business_service_class.vincular_requisicion_existente(
@@ -132,7 +132,7 @@ class OrdenCompraServiceMixin(BaseServiceMixin):
         )
 
     def service_desvincular_requisicion(self, orden_uuid: str, requisicion_uuid: str):
-        """Elimina el vinculo con una Requisicion (nunca la Requisicion en
+        """Elimina el vinculo con una Requisicion (nunca la Solicitud de Compra en
         si)."""
         return self.business_service_class.desvincular_requisicion_existente(
             orden_uuid, requisicion_uuid

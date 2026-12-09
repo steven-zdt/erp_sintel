@@ -214,7 +214,7 @@ class RequisicionPermisosTests(SintelTestCase):
 
 class RequisicionTrazabilidadDesdeProyectoTests(SintelTestCase):
     """Pedido explicito del usuario (2026-09-25): al asignar un Proyecto a
-    una requisicion, resolver y listar automaticamente su Cotizacion/Factura
+    una solicitud de compra, resolver y listar automaticamente su Cotizacion/Factura
     de origen -- usando unicamente el mecanismo real ya existente (Proyecto
     es Zero-Coupling, sin FK a Cotizaciones: el codigo "PRJ-COT-<codigo>"
     que genera CotizacionService.convertir_a_proyecto() es la unica forma

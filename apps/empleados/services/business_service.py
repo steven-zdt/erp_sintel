@@ -1475,7 +1475,7 @@ class PeriodoNominaBusinessService:
         """Devuelve el periodo a PRELIQUIDADO para permitir corregir devengos
         puntuales (anular + recrear) antes de re-enviar a revision. Cierra
         su propia SolicitudAprobacion PENDIENTE si existe (best-effort,
-        mismo criterio que Requisiciones) -- alcanzable tanto directo como
+        mismo criterio que Solicitudes de Compra) -- alcanzable tanto directo como
         via el Centro de Aprobaciones (aplicar_rechazo_desde_centro())."""
         if periodo.estado != "EN_REVISION":
             raise ValidationError(

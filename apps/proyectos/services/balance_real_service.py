@@ -9,7 +9,7 @@ Reglas:
   van aparte para no distorsionar la utilidad (el IVA de compras es descontable).
 - Sin certeza no se asume: una factura que no esta aceptada, o cuyo IVA no se puede discriminar,
   no se mezcla en silencio; queda en `excluidas` / `sin_iva_discriminado` con su motivo.
-- Una factura se cuenta una sola vez aunque llegue por la orden y por la requisicion.
+- Una factura se cuenta una sola vez aunque llegue por la orden y por la solicitud de compra.
 - Imports de Compras/Facturas/Clientes dentro de funciones (architecture_audit: sin ciclos).
 """
 
@@ -47,7 +47,7 @@ def _pct(parte: Decimal, base: Decimal):
 class BalanceRealProyectoService:
     @staticmethod
     def _ordenes_del_proyecto(proyecto):
-        """Ordenes activas del proyecto: las asociadas directo y las que atienden sus requisiciones."""
+        """Ordenes activas del proyecto: las asociadas directo y las que atienden sus solicitudes de compra."""
         from apps.compras.models import OrdenCompra
         from apps.compras.services.budget_control_service import ESTADOS_ORDEN_ACTIVA
 
@@ -58,7 +58,7 @@ class BalanceRealProyectoService:
 
     @staticmethod
     def _facturas_de_compra(proyecto, ordenes) -> list:
-        """Facturas de compra del proyecto, una sola vez cada una (por la orden o la requisicion)."""
+        """Facturas de compra del proyecto, una sola vez cada una (por la orden o la solicitud de compra)."""
         from apps.compras.requisiciones.models import RequisicionFactura
         from apps.facturas.models import Factura
 

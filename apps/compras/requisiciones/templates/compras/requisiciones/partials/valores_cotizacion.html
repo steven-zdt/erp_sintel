@@ -1,11 +1,11 @@
-{# Valores de una cotizacion para armar la requisicion. Contexto: cotizacion, requisiciones, grupos, costo, cotizado. Los botones los atiende requisiciones_editor.js. #}
+{# Valores de una cotizacion para armar la solicitud de compra. Contexto: cotizacion, requisiciones, grupos, costo, cotizado. Los botones los atiende requisiciones_editor.js. #}
 <div class="border rounded mb-2">
     <div class="d-flex flex-wrap justify-content-between gap-2 px-2 py-1 bg-light small">
         <span class="fw-semibold">Cotización {{ cotizacion.codigo_unico|default:cotizacion.numero_cotizacion }}</span>
         <span class="erp-num">Costo ${{ costo|floatformat:"0g" }} · Cotizado ${{ cotizado|floatformat:"0g" }}</span>
     </div>
     {% if requisiciones %}
-    <div class="px-2 py-1 small text-muted border-top" data-req-existentes>Requisiciones de esta cotización: {{ requisiciones|join:", " }}</div>
+    <div class="px-2 py-1 small text-muted border-top" data-req-existentes>Solicitudes de Compra de esta cotización: {{ requisiciones|join:", " }}</div>
     {% endif %}
     {% for g in grupos %}
     <details class="border-top" open data-req-grupo>

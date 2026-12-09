@@ -5,7 +5,7 @@ Las ordenes asociadas a una factura de venta o a una cotizacion no pueden, sumad
 Si lo superan, la orden exige una nota que explique por que debe aprobarse; la aprueba un ADMIN.
 
 El centro es la factura de venta y/o la cotizacion de la orden; si no tiene ninguna, las cotizaciones de
-sus requisiciones. Se compara total con total (ambos con impuestos). Las ordenes anuladas no consumen.
+sus solicitudes de compra. Se compara total con total (ambos con impuestos). Las ordenes anuladas no consumen.
 """
 
 from decimal import Decimal

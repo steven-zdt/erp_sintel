@@ -71,7 +71,7 @@ class ApprovalTraceServiceTests(SintelTestCase):
         )
         # CORRECCION 2026-10-06: enviar_a_aprobacion() ya no crea la
         # SolicitudAprobacion como side-effect (el gate real del
-        # administrador paso a ser Orden de Compra, no Requisicion) -- se
+        # administrador paso a ser Orden de Compra, no Solicitud de Compra) -- se
         # crea aqui explicito para seguir probando la rama REQUISICION de
         # ApprovalTraceService.construir_trazabilidad(), que se conserva
         # solo para leer solicitudes historicas de ese tipo.

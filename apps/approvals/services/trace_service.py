@@ -146,7 +146,7 @@ class ApprovalTraceService:
                 {"from": nodo_proyecto["uuid"], "to": nodo_oc["uuid"], "tipo": "CONTEXTO"}
             )
 
-        # Requisiciones de origen (N:N, ver OrdenCompraRequisicion) -- cada
+        # Solicitudes de Compra de origen (N:N, ver OrdenCompraRequisicion) -- cada
         # una que no este APROBADA bloqueara la aprobacion real (ver
         # OrdenCompraBusinessService.aplicar_aprobacion_desde_centro()); se
         # alerta aqui ANTES de que el administrador intente aprobar.
@@ -171,12 +171,12 @@ class ApprovalTraceService:
                 {"from": nodo_requisicion["uuid"], "to": nodo_oc["uuid"], "tipo": "GENERA"}
             )
             # Mismos estados que acepta cambiar_estado_orden_compra al aprobar: generar la orden
-            # ya saca la requisicion de APROBADA.
+            # ya saca la solicitud de compra de APROBADA.
             if requisicion.estado not in estados_aprobados:
                 alerts.append(
                     {
                         "nivel": "ROJO",
-                        "mensaje": f"La requisicion {requisicion.numero_documento} todavia no esta APROBADA -- bloqueara la aprobacion de esta orden.",
+                        "mensaje": f"La solicitud de compra {requisicion.numero_documento} todavia no esta APROBADA -- bloqueara la aprobacion de esta orden.",
                     }
                 )
 
@@ -192,7 +192,7 @@ class ApprovalTraceService:
             )
 
         # Timeline: unica fuente real para Orden de Compra (no tiene su
-        # propio historial append-only como Requisicion).
+        # propio historial append-only como Solicitud de Compra).
         dto["timeline"] = sorted(
             (
                 {
@@ -348,7 +348,7 @@ class ApprovalTraceService:
             alerts.append(
                 {
                     "nivel": "ROJO",
-                    "mensaje": f"Las ordenes de compra generadas superan el valor estimado de la requisicion en {formatear_cop(-saldo_requisicion)}.",
+                    "mensaje": f"Las ordenes de compra generadas superan el valor estimado de la solicitud de compra en {formatear_cop(-saldo_requisicion)}.",
                 }
             )
         if cotizacion:
@@ -359,7 +359,7 @@ class ApprovalTraceService:
                 alerts.append(
                     {
                         "nivel": "ROJO",
-                        "mensaje": f"Las requisiciones de la cotizacion {cotizacion.numero_cotizacion} superan el valor autorizado en {formatear_cop(-saldo_cotizacion)}.",
+                        "mensaje": f"Las solicitudes de compra de la cotizacion {cotizacion.numero_cotizacion} superan el valor autorizado en {formatear_cop(-saldo_cotizacion)}.",
                     }
                 )
         dto["financial_summary"] = resumen

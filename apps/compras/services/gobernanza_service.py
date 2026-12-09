@@ -1,5 +1,5 @@
 """
-Gobernanza de compras: la plantilla de la Requisicion / Orden de Compra define como se calculan sus
+Gobernanza de compras: la plantilla de la Solicitud de Compra / Orden de Compra define como se calculan sus
 totales (IVA por defecto, descuento, retenciones) y que reglas debe cumplir.
 
 El documento guarda una copia de las reglas con las que se creo (`plantilla_snapshot`): editar la

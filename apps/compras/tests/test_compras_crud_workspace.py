@@ -63,9 +63,9 @@ class ComprasCrudWorkspaceTests(SintelTestCase):
         self.requisicion = self._crear_requisicion_aprobada()
 
     def _crear_requisicion_aprobada(self):
-        """Toda OrdenCompra ahora requiere >= 1 Requisicion, sin excepcion
+        """Toda OrdenCompra ahora requiere >= 1 Solicitud de Compra, sin excepcion
         posible (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3) -- este
-        archivo no es especifico de Requisiciones, pero ya no existe una via
+        archivo no es especifico de Solicitudes de Compra, pero ya no existe una via
         de excepcion para evitar fabricar esta cadena."""
         cotizacion = Cotizacion.objects.create(
             numero_cotizacion="COT-CRUD-TEST",

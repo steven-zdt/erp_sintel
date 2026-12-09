@@ -1,7 +1,7 @@
 """
-Consumo de Requisiciones por Ordenes de Compra (relacion N:N).
+Consumo de Solicitudes de Compra por Ordenes de Compra (relacion N:N).
 
-Una Orden de Compra puede consolidar varias Requisiciones y una Requisicion puede
+Una Orden de Compra puede consolidar varias Solicitudes de Compra y una Solicitud de Compra puede
 repartirse en varias Ordenes. El consumo se DERIVA de los items de las ordenes que
 no estan anuladas (`ItemOrdenCompra.requisicion_item_uuid`), nunca se acumula a
 mano: asi crear, editar, anular o eliminar una orden deja siempre el mismo resultado.
@@ -9,9 +9,9 @@ mano: asi crear, editar, anular o eliminar una orden deja siempre el mismo resul
 - `cantidad_ordenada` de cada item de la requisicion = suma de las cantidades de sus
   lineas en ordenes activas.
 - `monto_asignado` de cada vinculo orden-requisicion = total de las lineas de esa
-  orden que vienen de la requisicion; lo que la orden agrega sin requisicion de
-  origen se reparte proporcional al total estimado de las requisiciones vinculadas.
-- El estado de la requisicion se recalcula: APROBADA sin ordenes, PARCIALMENTE_ATENDIDA
+  orden que vienen de la solicitud de compra; lo que la orden agrega sin solicitud de compra de
+  origen se reparte proporcional al total estimado de las solicitudes de compra vinculadas.
+- El estado de la solicitud de compra se recalcula: APROBADA sin ordenes, PARCIALMENTE_ATENDIDA
   con ordenes que no cubren todo y ATENDIDA cuando cubren todo lo aprobado.
 """
 
@@ -47,9 +47,9 @@ _ESTADOS_CON_CONSUMO = (
 class RequisicionConsumoService:
     @staticmethod
     def validar_cantidades(requisiciones: list, items_data: list, orden: OrdenCompra | None = None):
-        """Las lineas con `requisicion_item_uuid` deben pertenecer a una de las requisiciones
+        """Las lineas con `requisicion_item_uuid` deben pertenecer a una de las solicitudes de compra
         vinculadas y no pueden pedir mas que lo pendiente por ordenar (descontando lo que
-        ya consumen las demas ordenes activas). Debe llamarse con las requisiciones bloqueadas."""
+        ya consumen las demas ordenes activas). Debe llamarse con las solicitudes de compra bloqueadas."""
         por_item: dict[str, Decimal] = defaultdict(lambda: _CERO)
         for linea in items_data:
             uuid_item = linea.get("requisicion_item_uuid")
@@ -69,7 +69,7 @@ class RequisicionConsumoService:
             if item is None:
                 raise ValidationError(
                     {
-                        "items": f"La linea de requisicion {uuid_item} no pertenece a ninguna de las requisiciones de la orden."
+                        "items": f"La linea de solicitud de compra {uuid_item} no pertenece a ninguna de las solicitudes de compra de la orden."
                     }
                 )
             en_otras = ItemOrdenCompra.objects.filter(
@@ -83,7 +83,7 @@ class RequisicionConsumoService:
                 raise ValidationError(
                     {
                         "items": (
-                            f"'{item.descripcion}' de la requisicion {item.requisicion.numero_documento} "
+                            f"'{item.descripcion}' de la solicitud de compra {item.requisicion.numero_documento} "
                             f"solo tiene {pendiente} pendiente por ordenar (se piden {cantidad})."
                         )
                     }
@@ -122,7 +122,7 @@ class RequisicionConsumoService:
             if monto < _CERO:
                 raise ValidationError(
                     {
-                        "presupuesto": f"El monto asignado a la requisicion {requisicion.numero_documento} no puede ser negativo."
+                        "presupuesto": f"El monto asignado a la solicitud de compra {requisicion.numero_documento} no puede ser negativo."
                     }
                 )
             saldo = ProcurementBudgetControlService.obtener_saldo_requisicion(requisicion)
@@ -139,7 +139,7 @@ class RequisicionConsumoService:
                 raise ValidationError(
                     {
                         "presupuesto": (
-                            f"La requisicion {requisicion.numero_documento} tiene un saldo disponible de "
+                            f"La solicitud de compra {requisicion.numero_documento} tiene un saldo disponible de "
                             f"{formatear_cop(saldo)}, pero se le esta asignando {formatear_cop(monto)}."
                         )
                     }
@@ -162,7 +162,7 @@ class RequisicionConsumoService:
 
     @staticmethod
     def reconciliar(requisiciones, comentario: str = "Recalculo por ordenes de compra.") -> None:
-        """Recalcula `cantidad_ordenada` de los items y el estado de cada requisicion."""
+        """Recalcula `cantidad_ordenada` de los items y el estado de cada solicitud de compra."""
         for requisicion in requisiciones:
             requisicion = RequisicionCompra.objects.select_for_update().get(pk=requisicion.pk)
             if requisicion.estado not in _ESTADOS_CON_CONSUMO:

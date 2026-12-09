@@ -360,7 +360,7 @@
     if (buscar) buscar.focus({ preventScroll: true });
   }
 
-  // ── Requisicion de compra (opcional): se crea y se consulta en Compras ──
+  // ── Solicitud de compra (opcional): se crea y se consulta en Compras ──
 
   function _abrirEnCompras(url) {
     var enlace = d.querySelector('#nav a[data-tab="compras"]');

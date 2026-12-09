@@ -89,17 +89,17 @@
                             </div>
                             <div id="compra-requisicion-buscador">
                                 <button type="button" class="btn btn-outline-primary btn-sm mb-2" data-compra-requisicion-action="mostrar-buscador">
-                                    <i class="bi bi-search me-1"></i>Vincular requisición
+                                    <i class="bi bi-search me-1"></i>Vincular solicitud de compra
                                 </button>
                                 <div id="compra-requisicion-buscador-panel" class="d-none border rounded p-2 bg-light">
                                     <input type="text" class="form-control form-control-sm mb-2"
                                            id="compra-requisicion-buscar-input"
-                                           placeholder="Buscar por numero de requisición...">
+                                           placeholder="Buscar por numero de solicitud de compra...">
                                     <div id="compra-requisicion-buscar-resultados" class="small"></div>
                                 </div>
                             </div>
                             <div class="d-flex justify-content-between flex-wrap gap-1 mt-1">
-                                <div class="form-text mb-0">Obligatorio, sin excepción. Solo Requisiciones Aprobadas o En Proceso de Compra con saldo disponible.</div>
+                                <div class="form-text mb-0">Obligatorio, sin excepción. Solo Solicitudes de Compra Aprobadas o En Proceso de Compra con saldo disponible.</div>
                                 <div class="small fw-semibold" id="compra-requisicion-total-seleccionado">Total seleccionado: $0</div>
                             </div>
                         </div>
@@ -114,14 +114,14 @@
                         <i class="bi bi-list-check me-1"></i>¿Qué pides?
                     </p>
                     <div class="d-flex gap-2">
-                        {# Panel manual: busca entre las requisiciones ya      #}
+                        {# Panel manual: busca entre las solicitudes de compra ya      #}
                         {# vinculadas (widget #compra-requisicion-widget de    #}
                         {# arriba, "Asociaciones") y (re)sincroniza sus items   #}
                         {# en esta misma tabla -- complementa la sincronizacion #}
                         {# automatica al vincular, dando control explicito     #}
                         {# desde la propia seccion de Items (compras_editor.js).#}
                         <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-sincronizar-requisicion">
-                            <i class="bi bi-arrow-repeat me-1"></i>Sincronizar Requisición
+                            <i class="bi bi-arrow-repeat me-1"></i>Sincronizar Solicitud de Compra
                         </button>
                         <button type="button" class="btn btn-outline-primary btn-sm" id="btn-agregar-item">
                             <i class="bi bi-plus-lg me-1"></i>Agregar Item
@@ -131,12 +131,12 @@
 
                 <div id="sincronizar-requisicion-panel" class="d-none border rounded p-2 bg-light mb-3">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="small fw-semibold text-muted">Requisiciones vinculadas a esta orden</span>
+                        <span class="small fw-semibold text-muted">Solicitudes de Compra vinculadas a esta orden</span>
                         <button type="button" class="btn-close btn-sm" id="btn-cerrar-sincronizar-requisicion" aria-label="Cerrar"></button>
                     </div>
                     <input type="text" class="form-control form-control-sm mb-2"
                            id="sincronizar-requisicion-buscar-input"
-                           placeholder="Buscar por número de requisición...">
+                           placeholder="Buscar por número de solicitud de compra...">
                     <div id="sincronizar-requisicion-lista" class="small"></div>
                 </div>
 

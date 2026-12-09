@@ -24,9 +24,9 @@ logger = logging.getLogger(__name__)
 
 class RequisicionCompraBusinessService:
     """
-    Logica de negocio para Requisiciones de Compra: maquina de estados,
+    Logica de negocio para Solicitudes de Compra: maquina de estados,
     DSV, y orquestacion de la generacion de OrdenCompra a partir de una
-    requisicion APROBADA. Ver docs/compras/REQUISICIONES_DESIGN.md.
+    solicitud de compra APROBADA. Ver docs/compras/REQUISICIONES_DESIGN.md.
     """
 
     # Ver docs/compras/REQUISICIONES_DESIGN.md #4. EN_PROCESO_COMPRA/
@@ -50,7 +50,7 @@ class RequisicionCompraBusinessService:
     }
 
     ESTADOS_CON_ORDENES_PERMITIDAS = {"APROBADA", "EN_PROCESO_COMPRA", "PARCIALMENTE_ATENDIDA"}
-    # Una requisicion rechazada o cancelada pierde su vinculo con la cotizacion (decision del usuario
+    # Una solicitud de compra rechazada o cancelada pierde su vinculo con la cotizacion (decision del usuario
     # 2026-11-30).
     ESTADOS_SIN_COTIZACION = {"RECHAZADA", "CANCELADA"}
 
@@ -91,7 +91,7 @@ class RequisicionCompraBusinessService:
         if cliente is not None and cotizacion.cliente_id and cotizacion.cliente_id != cliente.id:
             raise ValidationError(
                 {
-                    "cotizacion": "La cotización seleccionada pertenece a un cliente diferente al cliente de la requisición."
+                    "cotizacion": "La cotización seleccionada pertenece a un cliente diferente al cliente de la solicitud de compra."
                 }
             )
         return cotizacion
@@ -105,7 +105,7 @@ class RequisicionCompraBusinessService:
     def crear_requisicion(
         data: dict, items_data: list, sede: Any, solicitante: Any
     ) -> tuple[bool, Any, int]:
-        """Crea la requisicion con el numero que asigna su plantilla. Si algo falla se deshace
+        """Crea la solicitud de compra con el numero que asigna su plantilla. Si algo falla se deshace
         todo, tambien el consecutivo reservado: un intento rechazado no gasta numeros."""
         ok, resultado, codigo = RequisicionCompraBusinessService._crear_requisicion(
             data, items_data, sede, solicitante
@@ -167,7 +167,7 @@ class RequisicionCompraBusinessService:
                     False,
                     {
                         "error": "plantilla_requerida",
-                        "message": "Debe seleccionar la plantilla de numeracion de esta requisicion.",
+                        "message": "Debe seleccionar la plantilla de numeracion de esta solicitud de compra.",
                     },
                     422,
                 )
@@ -192,7 +192,7 @@ class RequisicionCompraBusinessService:
                     False,
                     {
                         "error": "cliente_requerido",
-                        "message": "Debe seleccionar el cliente de esta requisicion.",
+                        "message": "Debe seleccionar el cliente de esta solicitud de compra.",
                     },
                     422,
                 )
@@ -216,7 +216,7 @@ class RequisicionCompraBusinessService:
             # revalida con select_for_update() + coherencia de Cliente via
             # el helper compartido con vincular_cotizacion() (#2/#3 del
             # mismo documento) -- se resuelven y validan ANTES de crear la
-            # Requisicion (fail fast, nunca queda una Requisicion creada
+            # Requisicion (fail fast, nunca queda una Solicitud de Compra creada
             # con una cotizacion invalida a medias).
             from apps.cotizaciones.models import Cotizacion
 
@@ -260,7 +260,7 @@ class RequisicionCompraBusinessService:
                         False,
                         {
                             "error": "area_invalida",
-                            "message": "El area especificada no pertenece a la sede de esta requisicion.",
+                            "message": "El area especificada no pertenece a la sede de esta solicitud de compra.",
                         },
                         400,
                     )
@@ -337,7 +337,7 @@ class RequisicionCompraBusinessService:
             # vincular automaticamente su Cotizacion/Factura de origen
             # (trazabilidad de solo lectura, ver
             # _sincronizar_trazabilidad_desde_proyecto) -- best-effort,
-            # nunca bloquea la creacion de la requisicion si no se
+            # nunca bloquea la creacion de la solicitud de compra si no se
             # encuentra nada o si algo falla en la resolucion.
             if requisicion.proyecto_id:
                 try:
@@ -368,7 +368,7 @@ class RequisicionCompraBusinessService:
             if not requisicion:
                 return (
                     False,
-                    {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                    {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                     404,
                 )
 
@@ -456,7 +456,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
 
@@ -495,7 +495,7 @@ class RequisicionCompraBusinessService:
         NO crea una SolicitudAprobacion -- el documento que el administrador
         autoriza desde el Centro de Aprobaciones del Dashboard es la Orden
         de Compra (ver OrdenCompraBusinessService.cambiar_estado_orden_compra()),
-        no la Requisicion. La aprobacion de la Requisicion sigue siendo un
+        no la Solicitud de Compra. La aprobacion de la Solicitud de Compra sigue siendo un
         paso real del flujo de Compras (aprobar_requisicion()/
         rechazar_requisicion(), mismo permiso de siempre), simplemente ya no
         aparece en el Dashboard."""
@@ -503,7 +503,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
         if not (requisicion.justificacion or "").strip():
@@ -511,7 +511,7 @@ class RequisicionCompraBusinessService:
                 False,
                 {
                     "error": "justificacion_requerida",
-                    "message": "La justificacion es obligatoria para enviar la requisicion a aprobacion.",
+                    "message": "La justificacion es obligatoria para enviar la solicitud de compra a aprobacion.",
                 },
                 422,
             )
@@ -542,7 +542,7 @@ class RequisicionCompraBusinessService:
 
     @staticmethod
     def _tope(requisicion) -> tuple[Decimal, bool]:
-        """(tope de la plantilla, si la requisicion cabe en el con todas sus lineas valoradas)."""
+        """(tope de la plantilla, si la solicitud de compra cabe en el con todas sus lineas valoradas)."""
         tope = reglas_del_documento(requisicion).dec("reglas", "tope_aprobacion_automatica")
         dentro = bool(
             tope > 0
@@ -554,7 +554,7 @@ class RequisicionCompraBusinessService:
     @staticmethod
     def _incumplimientos(requisicion) -> list[str]:
         """Lo que impide la aprobacion automatica ademas del tope (categorias y valor cotizado). No bloquea:
-        la requisicion queda pendiente y la aprueba un ADMIN."""
+        la solicitud de compra queda pendiente y la aprueba un ADMIN."""
         reglas = reglas_del_documento(requisicion)
         motivos = []
         permitidas = reglas.lista("reglas", "categorias_permitidas")
@@ -611,7 +611,7 @@ class RequisicionCompraBusinessService:
 
     @staticmethod
     def _aprobar_por_tope(requisicion, usuario) -> tuple[bool, Any, int]:
-        """Decision del usuario 2026-12-08: con tope en su plantilla (copia del documento), la requisicion
+        """Decision del usuario 2026-12-08: con tope en su plantilla (copia del documento), la solicitud de compra
         de un OPERADOR que no lo supera se aprueba sola; sin tope, o con alguna linea sin valor (el total
         no es confiable), la aprueba un ADMIN."""
         tope, dentro = RequisicionCompraBusinessService._tope(requisicion)
@@ -627,9 +627,9 @@ class RequisicionCompraBusinessService:
     def _cerrar_solicitud_aprobacion_si_existe(
         requisicion, nuevo_estado: str, usuario, observacion: str = ""
     ):
-        """Fase 5 (#26/#28 del plan): si esta requisicion tiene una
+        """Fase 5 (#26/#28 del plan): si esta solicitud de compra tiene una
         SolicitudAprobacion PENDIENTE (creada por enviar_a_aprobacion()), se
-        cierra aqui mismo. Import local (Requisiciones -> Approvals, nunca
+        cierra aqui mismo. Import local (Solicitudes de Compra -> Approvals, nunca
         al reves) -- si la app Approvals no esta disponible por alguna
         razon, no bloquea la transicion real del dominio (best-effort,
         igual criterio que _sincronizar_trazabilidad_desde_proyecto).
@@ -658,7 +658,7 @@ class RequisicionCompraBusinessService:
                 .first()
             )
             if solicitud:
-                # nuevo_estado es vocabulario PROPIO de Requisicion
+                # nuevo_estado es vocabulario PROPIO de Solicitud de Compra
                 # ("APROBADA"/"RECHAZADA", #2.1 del plan) -- se traduce al
                 # vocabulario del motor (LOOP 2: RECHAZADA ya no existe ahi,
                 # es DEVUELTA_CORRECCION).
@@ -682,7 +682,7 @@ class RequisicionCompraBusinessService:
                 )
         except Exception as exc:
             logger.warning(
-                "[RequisicionBS] No se pudo cerrar la SolicitudAprobacion de la requisicion id=%s: %s",
+                "[RequisicionBS] No se pudo cerrar la SolicitudAprobacion de la solicitud de compra id=%s: %s",
                 requisicion.id,
                 exc,
             )
@@ -690,7 +690,7 @@ class RequisicionCompraBusinessService:
     @staticmethod
     def aplicar_politica_de_aprobacion(requisicion: RequisicionCompra, perfil) -> RequisicionCompra:
         """
-        Politica del usuario (2026-10-24, memoria.md): la requisicion que crea un ADMIN queda APROBADA sola (pasa por enviar_a_aprobacion y
+        Politica del usuario (2026-10-24, memoria.md): la solicitud de compra que crea un ADMIN queda APROBADA sola (pasa por enviar_a_aprobacion y
         aprobar_requisicion); la de un OPERADOR se envia a aprobacion y la aprueba un ADMIN con la accion `aprobar`.
         Un fallo no deshace la creacion: queda en BORRADOR con la advertencia en `requisicion._advertencias`.
         """
@@ -794,7 +794,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
 
@@ -803,7 +803,7 @@ class RequisicionCompraBusinessService:
                 False,
                 {
                     "error": "requisicion_cerrada",
-                    "message": "Una requisición rechazada o cancelada no se vincula a cotizaciones.",
+                    "message": "Una solicitud de compra rechazada o cancelada no se vincula a cotizaciones.",
                 },
                 422,
             )
@@ -873,7 +873,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
 
@@ -905,7 +905,7 @@ class RequisicionCompraBusinessService:
 
     # ==================================================================
     # Trazabilidad automatica desde Proyecto (pedido explicito del usuario,
-    # 2026-09-25): dado el Proyecto de una Requisicion, resuelve y vincula
+    # 2026-09-25): dado el Proyecto de una Solicitud de Compra, resuelve y vincula
     # (solo lectura/trazabilidad, nunca reinterpretacion de negocio) la
     # Cotizacion y Factura reales de origen, usando UNICAMENTE mecanismos
     # ya existentes -- Proyecto es Zero-Coupling (sin FK a Cotizaciones,
@@ -968,7 +968,7 @@ class RequisicionCompraBusinessService:
     def _sincronizar_trazabilidad_desde_proyecto(requisicion: RequisicionCompra) -> dict:
         """Resuelve y vincula (idempotente, via get_or_create -- mismo
         criterio que vincular_cotizacion()/vincular_factura()) la
-        Cotizacion/Factura de origen del Proyecto de esta requisicion.
+        Cotizacion/Factura de origen del Proyecto de esta solicitud de compra.
         Retorna {'cotizacion': bool, 'factura': bool} indicando que se
         encontro/vinculo. No falla si no encuentra nada -- ausencia de
         trazabilidad es un resultado valido, no un error."""
@@ -988,7 +988,7 @@ class RequisicionCompraBusinessService:
                 defaults={
                     "tipo_relacion": "ORIGEN_PROYECTO",
                     "es_principal": True,
-                    "observacion": "Vinculada automaticamente desde el Proyecto de la requisicion.",
+                    "observacion": "Vinculada automaticamente desde el Proyecto de la solicitud de compra.",
                 },
             )
             resultado["cotizacion"] = True
@@ -1003,7 +1003,7 @@ class RequisicionCompraBusinessService:
                 defaults={
                     "tipo_relacion": "ORIGEN_PROYECTO",
                     "es_principal": True,
-                    "observacion": "Vinculada automaticamente desde el Proyecto de la requisicion.",
+                    "observacion": "Vinculada automaticamente desde el Proyecto de la solicitud de compra.",
                 },
             )
             resultado["factura"] = True
@@ -1014,7 +1014,7 @@ class RequisicionCompraBusinessService:
     def sincronizar_trazabilidad_proyecto(requisicion_uuid: str) -> tuple[bool, Any, int]:
         """Entrada publica (API) para re-disparar la sincronizacion
         manualmente -- util si el Proyecto se asigna/cambia despues de
-        creada la requisicion, o si la Factura/Venta aparece mas tarde."""
+        creada la solicitud de compra, o si la Factura/Venta aparece mas tarde."""
         requisicion = (
             RequisicionCompra.objects.select_related("proyecto")
             .filter(
@@ -1025,7 +1025,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
         if not requisicion.proyecto_id:
@@ -1033,7 +1033,7 @@ class RequisicionCompraBusinessService:
                 False,
                 {
                     "error": "sin_proyecto",
-                    "message": "Esta requisicion no tiene un proyecto asignado.",
+                    "message": "Esta solicitud de compra no tiene un proyecto asignado.",
                 },
                 422,
             )
@@ -1044,7 +1044,7 @@ class RequisicionCompraBusinessService:
         return True, resultado, 200
 
     # ==================================================================
-    # Generacion de OrdenCompra desde una Requisicion
+    # Generacion de OrdenCompra desde una Solicitud de Compra
     # ==================================================================
 
     @staticmethod
@@ -1060,7 +1060,7 @@ class RequisicionCompraBusinessService:
         estado -> valida cantidades disponibles -> delega la
         creacion real de la OrdenCompra a OrdenCompraBusinessService (nunca
         duplica su logica DSV de plantilla/proveedor) -> acumula
-        cantidad_ordenada en los items de la requisicion -> recalcula estado.
+        cantidad_ordenada en los items de la solicitud de compra -> recalcula estado.
 
         `items_ordenados`: lista de {requisicion_item_uuid, cantidad,
         valor_unitario (opcional, default = valor_unitario_estimado),
@@ -1072,7 +1072,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
 
@@ -1084,7 +1084,7 @@ class RequisicionCompraBusinessService:
                 False,
                 {
                     "error": "requisicion_no_disponible",
-                    "message": f"No se pueden generar ordenes desde una requisicion en estado {requisicion.estado}.",
+                    "message": f"No se pueden generar ordenes desde una solicitud de compra en estado {requisicion.estado}.",
                 },
                 422,
             )
@@ -1101,7 +1101,7 @@ class RequisicionCompraBusinessService:
                     False,
                     {
                         "error": "item_invalido",
-                        "message": f"El item {linea.get('requisicion_item_uuid')} no pertenece a esta requisicion.",
+                        "message": f"El item {linea.get('requisicion_item_uuid')} no pertenece a esta solicitud de compra.",
                     },
                     400,
                 )
@@ -1156,7 +1156,7 @@ class RequisicionCompraBusinessService:
         if not success:
             return False, orden_o_error, status_code
 
-        # crear_orden_compra ya dejo la cantidad ordenada y el estado de la requisicion al dia.
+        # crear_orden_compra ya dejo la cantidad ordenada y el estado de la solicitud de compra al dia.
         requisicion.refresh_from_db()
         return True, orden_o_error, status_code
 
@@ -1207,7 +1207,7 @@ class RequisicionCompraBusinessService:
         if not requisicion:
             return (
                 False,
-                {"error": "requisicion_no_encontrada", "message": "La requisicion no existe."},
+                {"error": "requisicion_no_encontrada", "message": "La solicitud de compra no existe."},
                 404,
             )
 

@@ -93,14 +93,14 @@
   var _requisicionesDisponiblesCache = null;
 
   /**
-   * Obtiene Requisiciones disponibles para consolidar en una Orden de
+   * Obtiene Solicitudes de Compra disponibles para consolidar en una Orden de
    * Compra, con saldo real por fila (Fase 10 de
    * PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md, #32) -- ya filtradas y
    * calculadas server-side por RequisicionCompraSelector.
    * get_available_for_purchase() + ProcurementBudgetControlService (unico
    * calculo de saldo, #20 del plan). Reemplaza el fetch-todas+filtro
    * client-side que usaba esta funcion antes del N:N.
-   * @returns {Promise<Array>} Lista de requisiciones disponibles con saldo
+   * @returns {Promise<Array>} Lista de solicitudes de compra disponibles con saldo
    */
   async function fetchRequisicionesDisponibles() {
     if (_requisicionesDisponiblesCache && (Date.now() - _requisicionesDisponiblesCache.timestamp < CACHE_TTL_MS)) {
@@ -154,7 +154,7 @@
    * el catalogo completo de proveedores/proyectos -- 3+ caracteres disparan
    * una busqueda real al servidor (`?search=`, debounce 300ms), mismo
    * criterio UX que los buscadores ya existentes en Compras (Vincular
-   * requisición / Buscar Factura).
+   * solicitud de compra / Buscar Factura).
    *
    * @param {HTMLFormElement} form
    * @param {Object} cfg

@@ -316,6 +316,6 @@ class RequisicionCompraCreateUpdateSerializer(serializers.ModelSerializer):
     def validate_items(self, value):
         if not value:
             raise serializers.ValidationError(
-                "Debe proporcionar al menos un item para la requisicion."
+                "Debe proporcionar al menos un item para la solicitud de compra."
             )
         return value

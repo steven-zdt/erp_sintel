@@ -1,5 +1,5 @@
 """
-Services de requisiciones de compra - SSoT para logica de negocio.
+Services de solicitudes de compra - SSoT para logica de negocio.
 """
 
 from .api_mixins import RequisicionCompraServiceMixin

@@ -110,7 +110,7 @@ class RequisicionCompraApiTests(SintelTestCase):
         )
         self.assertEqual(resp.status_code, status.HTTP_201_CREATED, resp.content)
         created = resp.json()
-        # Politica de aprobacion (2026-10-24): el ADMIN crea y la requisicion queda APROBADA sola.
+        # Politica de aprobacion (2026-10-24): el ADMIN crea y la solicitud de compra queda APROBADA sola.
         self.assertEqual(created["estado"], "APROBADA")
         self.assertEqual(created["numero_documento"], numero_requisicion(1))
         self.assertEqual(len(created["items"]), 1)

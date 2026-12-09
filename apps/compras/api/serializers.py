@@ -95,7 +95,7 @@ class ItemOrdenCompraSerializer(serializers.ModelSerializer):
     """
 
     uuid = serializers.UUIDField(required=False)
-    # Linea de la requisicion de la que sale este item: define cuanto consume cada requisicion de
+    # Linea de la solicitud de compra de la que sale este item: define cuanto consume cada solicitud de compra de
     # una orden que consolida varias (ver RequisicionConsumoService).
     requisicion_item_uuid = serializers.UUIDField(required=False, allow_null=True)
 
@@ -141,7 +141,7 @@ class OrdenCompraListSerializer(serializers.ModelSerializer):
         return ""
 
     def get_requisiciones_origen(self, obj) -> str:
-        """Numeros de las requisiciones que dieron origen a la orden (una orden puede tener varias)."""
+        """Numeros de las solicitudes de compra que dieron origen a la orden (una orden puede tener varias)."""
         return ", ".join(
             v.requisicion.numero_documento
             for v in obj.requisiciones_vinculadas.all()
@@ -363,7 +363,7 @@ class OrdenCompraCreateUpdateSerializer(serializers.ModelSerializer):
     )
     # N:N (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3), reemplaza el FK
     # unico + escape `es_excepcional` que existieron brevemente el
-    # 2026-09-26: toda Orden de Compra nueva DEBE llevar >= 1 Requisicion,
+    # 2026-09-26: toda Orden de Compra nueva DEBE llevar >= 1 Solicitud de Compra,
     # sin excepcion posible ("no debe seguir funcionando para nuevas OC").
     # `allow_empty=False` refuerza a nivel de serializer lo que
     # OrdenCompraBusinessService.crear_orden_compra() ya valida (defensa en

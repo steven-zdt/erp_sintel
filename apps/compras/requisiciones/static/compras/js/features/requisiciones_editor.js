@@ -1,5 +1,5 @@
 /**
- * Feature: Editor de Requisicion de Compra (crear/editar)
+ * Feature: Editor de Solicitud de Compra (crear/editar)
  * Mismo patron que apps/compras/static/compras/js/features/compras_editor.js
  * pero con items propios de RequisicionCompraItem (tipo_item, cantidad_solicitada,
  * valor_unitario_estimado).
@@ -73,7 +73,7 @@
     }
 
     // ─── Armado manual a partir de la cotizacion ──────────────────────────────
-    // La requisicion se arma a mano: los valores de cada cotizacion vinculada (equipos, materiales y
+    // La solicitud de compra se arma a mano: los valores de cada cotizacion vinculada (equipos, materiales y
     // mano de obra) se muestran como referencia y el usuario agrega lo que va a pedir. Cantidad, valor
     // e IVA quedan editables. Val. Unit. Est. <- costo (lo que la empresa paga, no el precio de venta).
 
@@ -113,7 +113,7 @@
             var repetida = !esta && guardadas.indexOf(boton.dataset.descripcion.trim()) !== -1;
             boton.disabled = esta;
             boton.textContent = esta ? 'Agregado' : (repetida ? 'Agregar otra vez' : 'Agregar');
-            boton.title = repetida ? 'La requisición ya tiene un ítem con esta descripción' : '';
+            boton.title = repetida ? 'La solicitud de compra ya tiene un ítem con esta descripción' : '';
         });
     }
 
@@ -180,7 +180,7 @@
     // API.requisiciones.cotizacionesDisponibles() (filtrado en BACKEND --
     // excluye cotizaciones ya vinculadas a CUALQUIER requisicion, documento
     // #12) y se acumulan localmente en `form._cotizacionesVinculadas` (la
-    // Requisicion aun no existe) -- se envian TODAS juntas en el payload de
+    // Solicitud de Compra aun no existe) -- se envian TODAS juntas en el payload de
     // creacion (`cotizaciones: [...]`), validadas atomicamente por el
     // backend (coherencia de Cliente) -- no hay vinculacion diferida
     // post-creacion para cotizaciones en este formulario.
@@ -263,7 +263,7 @@
     // .md #17-20) ────────────────────────────────────────────────────────────
     // Mismo patron visual/JS que Cotizaciones, pero 0..1 real (FK directa
     // RequisicionCompra.proyecto, sin exclusividad -- el mismo Proyecto
-    // puede estar en muchas Requisiciones). Reemplaza el <select> anterior;
+    // puede estar en muchas Solicitudes de Compra). Reemplaza el <select> anterior;
     // disponible en creacion Y edicion.
 
     // Fase 4 (PLAN_OPTIMIZACION_COMPRAS...): busqueda bajo demanda real --
@@ -561,7 +561,7 @@
 
             renderCotizacionesVinculadas(offcanvasEl, form);
 
-            // Abierto con «Generar requisición» desde una cotizacion: llega ya vinculada, con sus items.
+            // Abierto con «Generar solicitud de compra» desde una cotizacion: llega ya vinculada, con sus items.
             var inicial = form.dataset;
             if (inicial.proyectoUuid) {
                 renderProyectoVinculado(offcanvasEl, inicial.proyectoUuid, inicial.proyectoNombre);
@@ -672,7 +672,7 @@
                 // TODAS se envian juntas en el mismo payload de creacion;
                 // el backend las valida atomicamente (coherencia de
                 // Cliente) -- si alguna falla, no se crea
-                // nada (nunca queda una Requisicion parcial).
+                // nada (nunca queda una Solicitud de Compra parcial).
                 payload.cotizaciones = form._cotizacionesVinculadas.map(function(c) { return c.uuid; });
             }
             if (btnGuardar) { btnGuardar.disabled = true; btnGuardar.textContent = esEdicion ? 'Guardando...' : 'Creando...'; }
@@ -685,7 +685,7 @@
                 if (bsInstance) bsInstance.hide();
                 d.body.dispatchEvent(new CustomEvent('requisicion-changed'));
                 var numeroCreado = guardada?.numero_documento || guardada?.data?.numero_documento || '';
-                w.UIManager?.notifySuccess?.(esEdicion ? 'Requisición actualizada correctamente' : ('Requisición ' + numeroCreado + ' creada correctamente').replace('  ', ' '));
+                w.UIManager?.notifySuccess?.(esEdicion ? 'Solicitud de Compra actualizada correctamente' : ('Solicitud de Compra ' + numeroCreado + ' creada correctamente').replace('  ', ' '));
             } catch (err) {
                 var data = err.data || {};
                 var msgs = Object.values(data).flat().join(' ') || ('Error ' + (err.status || ''));
@@ -694,7 +694,7 @@
             } finally {
                 if (btnGuardar) {
                     btnGuardar.disabled = false;
-                    btnGuardar.textContent = esEdicion ? 'Guardar Cambios' : 'Crear Requisición';
+                    btnGuardar.textContent = esEdicion ? 'Guardar Cambios' : 'Crear Solicitud de Compra';
                 }
             }
         });

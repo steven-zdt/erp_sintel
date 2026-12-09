@@ -42,7 +42,7 @@
               role="tab"
               aria-controls="subtab-requisiciones"
               aria-selected="false">
-        <i class="bi bi-clipboard-check me-2"></i>Requisiciones
+        <i class="bi bi-clipboard-check me-2"></i>Solicitudes de Compra
       </button>
     </li>
     <li class="nav-item" role="presentation">
@@ -133,7 +133,7 @@
       {% include 'compras/partials/tabla_plantillas.html' %}
     </div>
 
-    {# ── TAB 3: Requisiciones de Compra ───────────────────────────────── #}
+    {# ── TAB 3: Solicitudes de Compra ───────────────────────────────── #}
     <div class="tab-pane fade" id="subtab-requisiciones" role="tabpanel" aria-labelledby="subtab-requisiciones-btn">
 
       <div class="erp-page-header">
@@ -147,7 +147,7 @@
                   hx-get="/api/v1/compras/requisiciones/render-offcanvas/crear/"
                   hx-target="#offcanvas-container-requisiciones"
                   hx-swap="innerHTML">
-            <i class="bi bi-plus-lg me-1"></i>Nueva requisición
+            <i class="bi bi-plus-lg me-1"></i>Nueva solicitud de compra
           </button>
         </div>
       </div>
@@ -223,7 +223,7 @@
 {# Offcanvas Container - Plantillas #}
 <div id="offcanvas-container-plantillas"></div>
 
-{# Offcanvas Container - Requisiciones #}
+{# Offcanvas Container - Solicitudes de Compra #}
 <div id="offcanvas-container-requisiciones"></div>
 
 {# Offcanvas Container - Facturas de Compra (propio, no el de #tab-facturas: #}

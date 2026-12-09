@@ -67,7 +67,7 @@ _SEDE_TRAVERSALS = ("sede__nombre",)
 _AREA_TRAVERSALS = ("area__nombre",)
 
 # Estados considerados "activos" para efectos de flujo de compra -- una vez
-# APROBADA, la requisicion puede generar ordenes hasta quedar ATENDIDA.
+# APROBADA, la solicitud de compra puede generar ordenes hasta quedar ATENDIDA.
 ESTADOS_DISPONIBLES_PARA_COMPRA = (
     RequisicionCompra.Estado.APROBADA,
     RequisicionCompra.Estado.EN_PROCESO_COMPRA,

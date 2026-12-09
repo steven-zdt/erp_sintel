@@ -111,7 +111,7 @@
     // legible para la columna "Tipo" -- mismo calco de valores que
     // SolicitudAprobacion.TipoDocumento (models.py), ningun tipo inventado.
     var TIPO_DOCUMENTO_LABEL = {
-        REQUISICION: 'Requisición',
+        REQUISICION: 'Solicitud de Compra',
         ORDEN_COMPRA: 'Orden de Compra',
         COTIZACION: 'Cotización',
         PROYECTO_INICIO: 'Proyecto',
@@ -253,9 +253,9 @@
         var rows = [
             ['Cotización', fs.valor_cotizacion],
             ['Saldo Cotización', fs.saldo_cotizacion],
-            ['Requisición', fs.valor_requisicion],
+            ['Solicitud de Compra', fs.valor_requisicion],
             ['Comprometido', fs.comprometido_requisicion],
-            ['Saldo Requisición', fs.saldo_requisicion],
+            ['Saldo Solicitud de Compra', fs.saldo_requisicion],
         ];
         return rows.filter(function(r) { return r[1] !== undefined && r[1] !== null; }).map(function(r) {
             return '<dt class="col-7">' + escapeHtml(r[0]) + '</dt><dd class="col-5 text-end">' + fmtMoney(r[1]) + '</dd>';
@@ -341,7 +341,7 @@
                         refrescarTodo();
                         // CORRECCION 2026-10-06: el documento aprobado aqui es
                         // ahora tipicamente una Orden de Compra, no una
-                        // Requisicion -- se refresca el grid de Compras si
+                        // Solicitud de Compra -- se refresca el grid de Compras si
                         // esta cargado en la pagina (no-op si no), ademas del
                         // evento legacy de Requisiciones (se conserva por si
                         // alguna solicitud historica sigue siendo REQUISICION).

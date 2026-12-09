@@ -2,7 +2,7 @@
 Cotizacion del proveedor (PDF) y costo real de una orden de compra.
 
 Decision del usuario 2026-12-08: son datos para COMPARAR. No cambian los totales de la orden, la cuenta
-por pagar ni el consumo de las requisiciones.
+por pagar ni el consumo de las solicitudes de compra.
 """
 
 from decimal import Decimal
@@ -64,7 +64,7 @@ class SoporteProveedorService:
 
     @staticmethod
     def comparativo(orden: OrdenCompra) -> dict:
-        """Por linea: lo estimado en la requisicion, lo ordenado y lo que cobra el proveedor."""
+        """Por linea: lo estimado en la solicitud de compra, lo ordenado y lo que cobra el proveedor."""
         from apps.compras.requisiciones.models import RequisicionCompraItem
 
         items = list(orden.items.all())

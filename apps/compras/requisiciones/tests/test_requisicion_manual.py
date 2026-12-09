@@ -1,5 +1,5 @@
 """
-La requisicion se arma a mano viendo los valores de la cotizacion (equipos, materiales, mano de obra) y
+La solicitud de compra se arma a mano viendo los valores de la cotizacion (equipos, materiales, mano de obra) y
 su numero lo da la plantilla que la crea (decision del usuario 2026-11-30).
 """
 
@@ -54,7 +54,7 @@ class RequisicionManualTests(SintelTestCase):
             for g in ("Equipos (1)", "Materiales (1)", "Mano de obra y servicios (1)")
         ]
         self.assertEqual(posiciones, sorted(posiciones))
-        # Costo (lo que se compra) sin formato local en los datos que pasan a la requisicion
+        # Costo (lo que se compra) sin formato local en los datos que pasan a la solicitud de compra
         self.assertEqual(
             re.findall(r'data-valor="([^"]+)"', texto), ["150000.00", "1200.50", "300000.00"]
         )

@@ -1,6 +1,6 @@
 """
 Eliminacion en cascada de cotizaciones (decision del usuario 2026-11-30): borrar una cotizacion, en cualquier
-estado, borra sus items, soportes, historial y vinculos con requisiciones; la factura, la venta y el proyecto
+estado, borra sus items, soportes, historial y vinculos con solicitudes de compra; la factura, la venta y el proyecto
 que la usaban se conservan sin el vinculo. Borrar una plantilla conserva las cotizaciones (usan su copia).
 """
 

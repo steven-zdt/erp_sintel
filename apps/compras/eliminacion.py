@@ -1,5 +1,5 @@
 """
-Lo que Compras deshace al eliminar en cascada (decisiones del usuario 2026-11-30): borrar una requisicion no
+Lo que Compras deshace al eliminar en cascada (decisiones del usuario 2026-11-30): borrar una solicitud de compra no
 borra sus ordenes; borrar una plantilla no borra sus documentos; borrar una orden o una recepcion quita sus
 entradas de inventario (la existencia puede quedar negativa, con aviso) y su obligacion por pagar, salvo la que
 nace de una factura.
@@ -16,10 +16,10 @@ CERO = Decimal("0")
 
 
 def _vinculo_con_requisicion(vinculo, eliminacion: Eliminacion) -> None:
-    """Se borra el vinculo orden-requisicion: se avisa de la orden que queda, o se libera la requisicion."""
+    """Se borra el vinculo orden-requisicion: se avisa de la orden que queda, o se libera la solicitud de compra."""
     orden, requisicion_id = vinculo.orden_compra, vinculo.requisicion_id
     if not eliminacion.incluye("compras.OrdenCompra", orden.pk):
-        eliminacion.aviso(f"La orden de compra {orden} se conserva, sin esa requisición.")
+        eliminacion.aviso(f"La orden de compra {orden} se conserva, sin esa solicitud de compra.")
     elif not eliminacion.incluye("compras_requisiciones.RequisicionCompra", requisicion_id):
         eliminacion.al_terminar(
             ("requisicion", requisicion_id), lambda: _liberar_requisicion(requisicion_id)

@@ -13,7 +13,7 @@ via `OrdenCompraBusinessService.crear_requisicion_y_orden_desde_factura_
 compra()`.
 
 A diferencia de Ventas, `OrdenCompraBusinessService.crear_orden_compra()`
-(el flujo normal) exige una Requisicion APROBADA real con control de
+(el flujo normal) exige una Solicitud de Compra APROBADA real con control de
 presupuesto -- pensado para compras NUEVAS, no para reconstruir compras
 historicas ya recibidas y pagadas. Por eso este comando crea tambien una
 RequisicionCompra de migracion (sin cliente ni plantilla, mismo patron ya

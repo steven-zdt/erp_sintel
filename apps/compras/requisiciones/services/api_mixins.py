@@ -104,6 +104,6 @@ class RequisicionCompraServiceMixin(BaseServiceMixin):
         return self.selector_class.get_siguiente_consecutivo()
 
     def service_get_disponibles_para_orden(self):
-        """Fase 7 del plan (#32): Requisiciones que pueden vincularse a una
+        """Fase 7 del plan (#32): Solicitudes de Compra que pueden vincularse a una
         nueva/existente Orden de Compra."""
         return self.selector_class.get_available_for_purchase()

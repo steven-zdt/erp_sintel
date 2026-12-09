@@ -43,7 +43,7 @@ class RequisicionCompraViewSet(
     BaseModelViewSet,
 ):
     """
-    ViewSet para Requisiciones de Compra. Mismo patron que
+    ViewSet para Solicitudes de Compra. Mismo patron que
     OrdenCompraViewSet (apps.compras.api.viewsets) -- SedeAwareModel,
     Service Layer via Tuple[bool, Any, int].
     """
@@ -255,7 +255,7 @@ class RequisicionCompraViewSet(
         """Re-resuelve y vincula la Cotizacion/Factura de origen del
         Proyecto de esta requisicion (ver RequisicionCompraBusinessService.
         _sincronizar_trazabilidad_desde_proyecto -- ya se dispara
-        automaticamente al crear la requisicion; este endpoint es para
+        automaticamente al crear la solicitud de compra; este endpoint es para
         re-disparlarlo manualmente si el proyecto se asigna/cambia despues,
         o si la Venta/Factura aparece mas tarde)."""
         try:
@@ -268,7 +268,7 @@ class RequisicionCompraViewSet(
 
     @action(detail=True, methods=["post"], url_path="crear-orden")
     def crear_orden(self, request, uuid=None):
-        """Genera una OrdenCompra a partir de esta requisicion. Delega toda
+        """Genera una OrdenCompra a partir de esta solicitud de compra. Delega toda
         la logica DSV de plantilla/proveedor a OrdenCompraBusinessService --
         ver RequisicionCompraBusinessService.crear_orden_desde_requisicion()."""
         try:
@@ -335,7 +335,7 @@ class RequisicionCompraViewSet(
     @action(detail=False, methods=["get"], url_path="disponibles-para-orden")
     def disponibles_para_orden(self, request):
         """Fase 7 del plan (#32): listado minimo para el selector de
-        Requisiciones al crear una Orden de Compra. El saldo se calcula
+        Solicitudes de Compra al crear una Orden de Compra. El saldo se calcula
         via ProcurementBudgetControlService (#20 del plan: "una regla, una
         implementacion") -- nunca recalculado aqui."""
         try:
@@ -390,7 +390,7 @@ class RequisicionCompraViewSet(
     @action(detail=False, methods=["get"], url_path="cotizaciones-disponibles")
     def cotizaciones_disponibles(self, request):
         """Cotizaciones APROBADAS que se pueden vincular a una requisicion (pedido del usuario,
-        2026-09-28), con los numeros de las requisiciones que ya tengan: no impiden crear otra
+        2026-09-28), con los numeros de las solicitudes de compra que ya tengan: no impiden crear otra
         (decision del usuario 2026-11-30). GET simple; el frontend filtra sobre su copia."""
         try:
             from apps.cotizaciones.models import Cotizacion
@@ -416,7 +416,7 @@ class RequisicionCompraViewSet(
                     "cliente_id": c.cliente_id,
                     "cliente_nombre": c.cliente.razon_social if c.cliente_id else "",
                     "total_con_impuestos": str(c.total_con_impuestos),
-                    # Informativo: ya puede tener otras requisiciones
+                    # Informativo: ya puede tener otras solicitudes de compra
                     "requisiciones": sorted(
                         v.requisicion.numero_documento for v in c.requisiciones_vinculadas.all()
                     ),
@@ -460,7 +460,7 @@ class RequisicionCompraViewSet(
         url_path="render-kpis",
     )
     def render_kpis(self, request):
-        """Tarjetas de la lista (HTMX): una por etapa del ciclo de la requisicion."""
+        """Tarjetas de la lista (HTMX): una por etapa del ciclo de la solicitud de compra."""
         from apps.compras.requisiciones.services.selectors import RequisicionCompraSelector
         from apps.core.api.utils import render_template_safe
 
@@ -541,7 +541,7 @@ class RequisicionCompraViewSet(
         url_path="render-valores-cotizacion",
     )
     def render_valores_cotizacion(self, request):
-        """Equipos, materiales y mano de obra de una cotizacion, para armar la requisicion."""
+        """Equipos, materiales y mano de obra de una cotizacion, para armar la solicitud de compra."""
         from apps.compras.requisiciones.services.selectors import valores_cotizacion
         from apps.cotizaciones.models import Cotizacion
 

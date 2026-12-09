@@ -240,7 +240,7 @@
         });
         const t = datos.totales || {};
         $('pry-compras-resumen').textContent = filas.length
-            ? `${filas.length} requisición(es) · ${t.items_sin_solicitar} ítem(s) sin solicitar de ${t.items_total}`
+            ? `${filas.length} solicitud de compra(es) · ${t.items_sin_solicitar} ítem(s) sin solicitar de ${t.items_total}`
             : 'Aún no hay compras solicitadas.';
         const cont = $('pry-compras-alertas');
         cont.textContent = '';
@@ -284,7 +284,7 @@
         if (res.ok) {
             pintarMatriz(res.data.abastecimiento);
             const nums = res.data.requisiciones.map((r) => r.numero_documento).join(', ');
-            mensaje('pry-abast-msg', `Requisiciones creadas: ${nums}`);
+            mensaje('pry-abast-msg', `Solicitudes de Compra creadas: ${nums}`);
             refrescarEstadoCompras();
         } else {
             mensaje('pry-abast-msg', textoError(res), true);

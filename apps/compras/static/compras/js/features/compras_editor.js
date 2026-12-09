@@ -93,7 +93,7 @@
         const totalPie = d.getElementById('compra-footer-total');
         if (totalPie) totalPie.textContent = formatCurrency(totalAcumulado);
         form.dataset.total = totalAcumulado.toFixed(2);
-        // Los montos que consume cada requisicion salen de estas lineas: avisar al widget.
+        // Los montos que consume cada solicitud de compra salen de estas lineas: avisar al widget.
         form.dispatchEvent(new CustomEvent('compras:totales', { bubbles: true }));
     }
 
@@ -140,7 +140,7 @@
 
     // `datos` es opcional -- sin el, se comporta exactamente igual que antes
     // (fila en blanco para carga MANUAL via #btn-agregar-item). Con el, se
-    // usa para precargar una fila desde una Requisicion vinculada (ver
+    // usa para precargar una fila desde una Solicitud de Compra vinculada (ver
     // agregarItemsDesdeRequisicion mas abajo) -- nunca reemplaza el flujo
     // manual, solo lo complementa.
     function agregarItemRow(tbody, form, datos) {
@@ -180,7 +180,7 @@
         if (datos) {
             // Asignado via propiedad `.value` (nunca interpolado en el HTML
             // de arriba) para no abrir una via de XSS con la descripcion
-            // del item de la requisicion.
+            // del item de la solicitud de compra.
             const descInput = row.querySelector('.item-descripcion');
             const invInput = row.querySelector('.item-inventario-uuid');
             const cantInput = row.querySelector('.item-cantidad');
@@ -197,12 +197,12 @@
             if (valorInput && datos.valor_unitario !== undefined && datos.valor_unitario !== null) {
                 valorInput.value = datos.valor_unitario;
             }
-            // El % de IVA de la requisicion viene de un input libre
+            // El % de IVA de la solicitud de compra viene de un input libre
             // (requisiciones_editor.js::req-item-iva, sin presets) -- no
             // asumir que siempre cae en 0/5/19. Bug real detectado: una
             // tasa fuera de esos 3 presets no matcheaba ninguna <option> y
             // el select se quedaba en su 19% por defecto, sincronizando
-            // "Val. Unitario" pero perdiendo el IVA real de la requisicion.
+            // "Val. Unitario" pero perdiendo el IVA real de la solicitud de compra.
             // Fix: si no existe la opcion, se agrega dinamicamente con el
             // valor real en vez de descartarlo.
             if (ivaSelect && datos.porcentaje_iva !== undefined && datos.porcentaje_iva !== null) {
@@ -226,10 +226,10 @@
         actualizarTotales(form);
     }
 
-    // ─── Sincronizacion automatica de Items desde una Requisicion ─────────────
-    // Al vincular una Requisicion (boton "Vincular requisición",
+    // ─── Sincronizacion automatica de Items desde una Solicitud de Compra ─────────────
+    // Al vincular una Requisicion (boton "Vincular solicitud de compra",
     // compras_list.js::guardarVinculoRequisicion), se agrega una fila de
-    // Detalle de Items por cada item de la requisicion, con Val. Unitario
+    // Detalle de Items por cada item de la solicitud de compra, con Val. Unitario
     // <- valor_unitario_estimado. Es una funcion ADICIONAL: el boton
     // "Agregar Item" manual sigue disponible y sin cambios de comportamiento.
 
@@ -237,8 +237,8 @@
         const tbody = form.querySelector('#items-tbody');
         if (!tbody || !Array.isArray(items) || !items.length) return;
 
-        // opts.forzarResync=true (panel manual "Sincronizar Requisición"):
-        // reemplaza las filas ya sincronizadas desde esta requisicion con
+        // opts.forzarResync=true (panel manual "Sincronizar Solicitud de Compra"):
+        // reemplaza las filas ya sincronizadas desde esta solicitud de compra con
         // datos frescos. Sin el (sincronizacion automatica al vincular),
         // evita duplicar si ya estaba sincronizada.
         const forzarResync = !!(opts && opts.forzarResync);
@@ -272,7 +272,7 @@
         });
     }
 
-    // Contraparte de agregarItemsDesdeRequisicion: al quitar una requisicion
+    // Contraparte de agregarItemsDesdeRequisicion: al quitar una solicitud de compra
     // PENDIENTE (aun sin guardar la Orden), remueve solo las filas que se
     // sincronizaron automaticamente desde ella -- las filas cargadas a mano
     // nunca se tocan.
@@ -283,8 +283,8 @@
         actualizarTotales(form);
     }
 
-    // ─── Panel "Sincronizar Requisición" (manual, junto a Agregar Item) ───────
-    // Deja buscar/ver las requisiciones ya vinculadas a esta orden (widget
+    // ─── Panel "Sincronizar Solicitud de Compra" (manual, junto a Agregar Item) ───────
+    // Deja buscar/ver las solicitudes de compra ya vinculadas a esta orden (widget
     // #compra-requisicion-widget en "Asociaciones") y disparar/re-disparar
     // la sincronizacion de sus items hacia Detalle de Items bajo demanda.
 
@@ -305,7 +305,7 @@
 
         const todas = _requisicionesVinculadasForm(form);
         if (!todas.length) {
-            lista.innerHTML = '<div class="text-muted p-2">Aún no has vinculado ninguna requisición a esta orden (usa "Vincular requisición" en Asociaciones).</div>';
+            lista.innerHTML = '<div class="text-muted p-2">Aún no has vinculado ninguna solicitud de compra a esta orden (usa "Vincular solicitud de compra" en Asociaciones).</div>';
             return;
         }
 
@@ -339,11 +339,11 @@
         const detalle = await w.Sintel.Compras.API.requisiciones.get(requisicionUuid);
         const items = (detalle && detalle.items) || [];
         if (!items.length) {
-            w.UIManager?.notifyError('Esta requisición no tiene items para sincronizar.');
+            w.UIManager?.notifyError('Esta solicitud de compra no tiene items para sincronizar.');
             return;
         }
         agregarItemsDesdeRequisicion(form, requisicionUuid, items, { forzarResync: true });
-        w.UIManager?.notifySuccess('Detalle de Items sincronizado desde la requisición.');
+        w.UIManager?.notifySuccess('Detalle de Items sincronizado desde la solicitud de compra.');
     }
 
     // ─── Form Submission y Guardado ───────────────────────────────────────────
@@ -359,8 +359,8 @@
         const proyectoVal = form.querySelector('#proyecto')?.value || null;
         const observacionesVal = form.querySelector('#observaciones')?.value || '';
         const descuentoVal = form.querySelector('#compra-descuento')?.value;
-        // Widget "Vincular requisición" (compras_list.js) -- en modo
-        // creacion acumula las requisiciones elegidas en
+        // Widget "Vincular solicitud de compra" (compras_list.js) -- en modo
+        // creacion acumula las solicitudes de compra elegidas en
         // widget._requisicionesPendientes (nunca llama al backend hasta
         // que exista la Orden).
         const reqWidgetForm = form.querySelector('#compra-requisicion-widget');
@@ -473,12 +473,12 @@
         // hidden, se re-valida aqui.
         if (!payload.proveedor) marcar(form.querySelector('#proveedor-buscar'), 'Busca y elige el proveedor de la lista.');
 
-        // Toda Orden de Compra debe tener >= 1 Requisicion, sin excepcion posible
+        // Toda Orden de Compra debe tener >= 1 Solicitud de Compra, sin excepcion posible
         // (PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #3).
         if (mode === 'create' && payload.requisiciones.length === 0) {
             marcar(
                 form.querySelector('[data-compra-requisicion-action="mostrar-buscador"]'),
-                'Vincula al menos una requisición: toda orden nace de una.'
+                'Vincula al menos una solicitud de compra: toda orden nace de una.'
             );
         }
 
@@ -764,7 +764,7 @@
             getValue: (f) => f.uuid,
             getLabel: (f) => [f.numero, f.tercero].filter(Boolean).join(' · '),
         });
-        // Requisiciones: widget "Vincular requisición" (buscar + agregar),
+        // Requisiciones: widget "Vincular solicitud de compra" (buscar + agregar),
         // carga sus propios datos on-demand al abrir el buscador -- ver
         // compras_list.js (mismo widget que la Orden ya existente).
 
@@ -806,8 +806,8 @@
             });
         }
 
-        // Sincronizar Requisición (panel manual, junto a Agregar Item):
-        // busca/ve las requisiciones vinculadas a esta orden y dispara la
+        // Sincronizar Solicitud de Compra (panel manual, junto a Agregar Item):
+        // busca/ve las solicitudes de compra vinculadas a esta orden y dispara la
         // sincronizacion de sus items hacia Detalle de Items bajo demanda.
         const btnSincronizarReq = form.querySelector('#btn-sincronizar-requisicion');
         const panelSincronizarReq = form.querySelector('#sincronizar-requisicion-panel');
@@ -848,7 +848,7 @@
                     .then(() => renderPanelSincronizarRequisicion(form, inputBuscarReq?.value || ''))
                     .catch((err) => {
                         console.warn(MOD, 'Error al sincronizar items desde requisicion:', err);
-                        w.UIManager?.notifyError('No se pudo sincronizar el detalle de items de la requisición.');
+                        w.UIManager?.notifyError('No se pudo sincronizar el detalle de items de la solicitud de compra.');
                     })
                     .finally(() => { btnSync.disabled = false; });
             });

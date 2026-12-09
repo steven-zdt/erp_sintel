@@ -1,6 +1,6 @@
 """
 ProcurementBudgetControlService -- control financiero unico
-Cotizacion -> Requisiciones -> OrdenCompra.
+Cotizacion -> Solicitudes de Compra -> OrdenCompra.
 
 PLAN_CENTRO_APROBACIONES_DASHBOARD_COMPRAS.md #17-25: "una regla, una
 implementacion, muchos consumidores" (#20) -- ningun otro servicio debe
@@ -46,7 +46,7 @@ class ProcurementBudgetControlService:
     @staticmethod
     def obtener_saldo_cotizacion(cotizacion) -> Decimal:
         """total_con_impuestos de la Cotizacion menos la suma de
-        total_estimado de sus Requisiciones activas (tipo_relacion='ORIGEN'
+        total_estimado de sus Solicitudes de Compra activas (tipo_relacion='ORIGEN'
         -- la cotizacion de origen obligatoria, nunca vinculos adicionales
         de contexto)."""
         from apps.compras.requisiciones.models import RequisicionCotizacion
@@ -61,7 +61,7 @@ class ProcurementBudgetControlService:
 
     @staticmethod
     def obtener_saldo_requisicion(requisicion) -> Decimal:
-        """total_estimado de la Requisicion menos la suma de monto_asignado
+        """total_estimado de la Solicitud de Compra menos la suma de monto_asignado
         de sus OrdenCompraRequisicion activas."""
         from apps.compras.models import OrdenCompraRequisicion
 
@@ -74,16 +74,16 @@ class ProcurementBudgetControlService:
 
     @staticmethod
     def validar_requisicion_contra_cotizacion(requisicion, cotizacion) -> tuple[bool, str]:
-        """Bloquea si la SUMA de requisiciones activas de la Cotizacion
+        """Bloquea si la SUMA de solicitudes de compra activas de la Cotizacion
         (incluyendo `requisicion`, que puede o no estar ya contada segun el
         punto del flujo en que se llame) supera `cotizacion.total_con_impuestos`
-        (#17). Enganche real (llamar esto antes de aprobar una Requisicion)
+        (#17). Enganche real (llamar esto antes de aprobar una Solicitud de Compra)
         es Fase 5 -- este metodo queda listo, sin caller todavia."""
         saldo = ProcurementBudgetControlService.obtener_saldo_cotizacion(cotizacion)
         if saldo < Decimal("0.00"):
             exceso = -saldo
             return False, (
-                f"Las requisiciones activas de la cotizacion {cotizacion.numero_cotizacion} "
+                f"Las solicitudes de compra activas de la cotizacion {cotizacion.numero_cotizacion} "
                 f"superan en {formatear_cop(exceso)} el valor autorizado ({formatear_cop(cotizacion.total_con_impuestos)})."
             )
         return True, ""
@@ -100,12 +100,12 @@ class ProcurementBudgetControlService:
             if monto < Decimal("0.00"):
                 return (
                     False,
-                    f"El monto asignado a la requisicion {requisicion.numero_documento} no puede ser negativo.",
+                    f"El monto asignado a la solicitud de compra {requisicion.numero_documento} no puede ser negativo.",
                 )
             saldo = ProcurementBudgetControlService.obtener_saldo_requisicion(requisicion)
             if monto > saldo:
                 return False, (
-                    f"La requisicion {requisicion.numero_documento} tiene un saldo disponible de "
+                    f"La solicitud de compra {requisicion.numero_documento} tiene un saldo disponible de "
                     f"{formatear_cop(saldo)}, pero se le esta asignando {formatear_cop(monto)}."
                 )
         return True, ""
@@ -118,7 +118,7 @@ class ProcurementBudgetControlService:
         `total_estimado` de cada una. Decision explicita (el plan no fija el
         criterio de reparto, solo exige que la suma nunca exceda el saldo,
         ver validar_consolidacion_oc) -- usado cuando el caller no especifica
-        montos explicitos por requisicion."""
+        montos explicitos por solicitud de compra."""
         total_estimado_acumulado = sum((r.total_estimado or Decimal("0.00")) for r in requisiciones)
         if total_estimado_acumulado <= Decimal("0.00"):
             # Sin base para prorratear (ej. todas en $0) -- reparto igualitario.

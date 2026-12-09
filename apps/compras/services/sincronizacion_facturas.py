@@ -1,7 +1,7 @@
 """
 Sincronizar Compras con Facturas (boton «Sincronizar con Facturas» de Compras).
 
-Una factura de compra cargada en Facturas no crea sola una requisicion ni una orden (la orden nace del
+Una factura de compra cargada en Facturas no crea sola una solicitud de compra ni una orden (la orden nace del
 proceso de compra y la factura se vincula a ella). Lo que SI se sincroniza aqui:
   - la cuenta por pagar de cada compra (misma regla de `SincronizacionCxPConFacturas`: vincula el
     proveedor registrado despues y crea la CxP con certeza);

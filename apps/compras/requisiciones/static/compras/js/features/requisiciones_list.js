@@ -1,5 +1,5 @@
 /**
- * Feature: Listado y maquina de estados de Requisiciones de Compra
+ * Feature: Listado y maquina de estados de Solicitudes de Compra
  * DataTables 3.x (#tabla-requisiciones-compra), mismo patron que
  * compras_list.js (ver docs/remediation/DATATABLES_PILOT_VENTAS_STATUS.md).
  */
@@ -31,10 +31,10 @@
             }
         },
 
-        // Borra la requisicion; sus ordenes de compra se conservan.
+        // Borra la solicitud de compra; sus ordenes de compra se conservan.
         eliminar: async function(uuid) {
             const url = w.Sintel.Compras.API.requisiciones.detail(uuid);
-            if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la requisición')) this.refresh();
+            if (await w.Sintel.Core.Eliminacion.confirmar(url, 'la solicitud de compra')) this.refresh();
         }
     };
 
@@ -123,7 +123,7 @@
             (rel ? '<div class="erp-date__rel">' + escapeHtmlReq(rel) + '</div>' : '') + '</div>';
     }
 
-    // La fecha de necesidad solo preocupa mientras la requisicion sigue abierta.
+    // La fecha de necesidad solo preocupa mientras la solicitud de compra sigue abierta.
     function renderFechaNecesidad(value, type, row) {
         if (!value) return '<span class="text-muted small" title="No se definio fecha de necesidad">Sin fecha</span>';
         var f = formatFechaReq(value);
@@ -175,7 +175,7 @@
     }
 
     var REQ_COLUMNS = [
-        { data: 'numero_documento', title: 'Requisición', className: 'text-start', render: renderNumero },
+        { data: 'numero_documento', title: 'Solicitud de Compra', className: 'text-start', render: renderNumero },
         { data: 'fecha_solicitud', title: 'Solicitada', className: 'text-nowrap', render: renderFechaSolicitud },
         { data: 'fecha_necesidad', title: 'Se necesita', className: 'text-nowrap', render: renderFechaNecesidad },
         { data: null, title: 'Solicitante', orderable: false, render: renderSolicitante },
@@ -242,7 +242,7 @@
             createdRow: function (row, data) { row.dataset.uuid = data.uuid; },
             emptyTable: '<div class="erp-empty"><i class="bi bi-clipboard-check"></i>' +
                 '<strong>Aún no hay requisiciones</strong>' +
-                'Crea la primera con el botón «Nueva requisición».</div>',
+                'Crea la primera con el botón «Nueva solicitud de compra».</div>',
             zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
                 '<strong>No encontramos requisiciones con ese filtro</strong>' +
                 'Prueba otra búsqueda o quita el filtro activo.</div>',
@@ -364,7 +364,7 @@
         });
 
         if (!hayPendientes) {
-            w.UIManager?.notifyError?.('No hay items pendientes por ordenar en esta requisición.');
+            w.UIManager?.notifyError?.('No hay items pendientes por ordenar en esta solicitud de compra.');
             return;
         }
 
@@ -426,7 +426,7 @@
             d.body.dispatchEvent(new CustomEvent('compra-updated'));
         } catch (err) {
             var ayuda = err.data?.error === 'origen_requerido'
-                ? ' Vincule una cotización a esta requisición, o créela desde «Nueva orden» en Órdenes de Compra.' : '';
+                ? ' Vincule una cotización a esta solicitud de compra, o créela desde «Nueva orden» en Órdenes de Compra.' : '';
             showError(mensajeErrorOrden(err.data) + ayuda);
         } finally {
             if (btn) { btn.disabled = false; btn.textContent = 'Generar Orden de Compra'; }
@@ -487,11 +487,11 @@
 
             if (e.target.closest('.btn-req-enviar-aprobacion')) {
                 e.preventDefault();
-                var confirmed = await w.UIManager?.confirm('¿Enviar esta requisición a aprobación?');
+                var confirmed = await w.UIManager?.confirm('¿Enviar esta solicitud de compra a aprobación?');
                 if (!confirmed) return;
                 try {
                     await w.Sintel.Compras.API.requisiciones.enviarAprobacion(uuid);
-                    cerrarYRefrescar('Requisición enviada a aprobación.');
+                    cerrarYRefrescar('Solicitud de Compra enviada a aprobación.');
                 } catch (err) {
                     w.UIManager?.notifyError?.((err.data && err.data.message) || 'Error al enviar a aprobación.');
                 }
@@ -500,11 +500,11 @@
 
             if (e.target.closest('.btn-req-aprobar')) {
                 e.preventDefault();
-                var confirmedA = await w.UIManager?.confirm('¿Aprobar esta requisición?');
+                var confirmedA = await w.UIManager?.confirm('¿Aprobar esta solicitud de compra?');
                 if (!confirmedA) return;
                 try {
                     await w.Sintel.Compras.API.requisiciones.aprobar(uuid);
-                    cerrarYRefrescar('Requisición aprobada.');
+                    cerrarYRefrescar('Solicitud de Compra aprobada.');
                 } catch (err) {
                     w.UIManager?.notifyError?.((err.data && err.data.message) || 'Error al aprobar.');
                 }
@@ -513,11 +513,11 @@
 
             if (e.target.closest('.btn-req-cancelar')) {
                 e.preventDefault();
-                var confirmedC = await w.UIManager?.confirm('¿Cancelar esta requisición? Esta accion no se puede revertir.');
+                var confirmedC = await w.UIManager?.confirm('¿Cancelar esta solicitud de compra? Esta accion no se puede revertir.');
                 if (!confirmedC) return;
                 try {
                     await w.Sintel.Compras.API.requisiciones.cancelar(uuid);
-                    cerrarYRefrescar('Requisición cancelada.');
+                    cerrarYRefrescar('Solicitud de Compra cancelada.');
                 } catch (err) {
                     w.UIManager?.notifyError?.((err.data && err.data.message) || 'Error al cancelar.');
                 }
@@ -546,7 +546,7 @@
                 }
                 try {
                     await w.Sintel.Compras.API.requisiciones.rechazar(uuid, motivo);
-                    cerrarYRefrescar('Requisición rechazada.');
+                    cerrarYRefrescar('Solicitud de Compra rechazada.');
                 } catch (err) {
                     w.UIManager?.notifyError?.((err.data && err.data.message) || 'Error al rechazar.');
                 }

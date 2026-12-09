@@ -59,7 +59,7 @@ def _calcular_item(item_data: dict) -> dict:
 
 
 def _totales_requisicion(totales: dict) -> dict:
-    """Traduce los totales de la gobernanza a los campos de la requisicion. Las retenciones se
+    """Traduce los totales de la gobernanza a los campos de la solicitud de compra. Las retenciones se
     informan aparte: el total estimado no las descuenta."""
     return {
         "descuento_estimado": totales["descuento"],
@@ -85,7 +85,7 @@ class RequisicionCompraCRUDService:
         """Crea la cabecera + items dentro de una transaccion. `data` ya trae
         `numero_documento`/`consecutivo` asignados por el BusinessService."""
         if not items_data:
-            raise ValidationError("Una requisicion de compra debe contener al menos un item.")
+            raise ValidationError("Una solicitud de compra debe contener al menos un item.")
 
         data = data.copy()
         numero_documento = data.pop("numero_documento")
@@ -149,7 +149,7 @@ class RequisicionCompraCRUDService:
         RequisicionCompraItem.objects.bulk_create(items_a_crear)
 
         logger.info(
-            "[RequisicionCRUD] Creada Requisicion id=%s numero=%s",
+            "[RequisicionCRUD] Creada Solicitud de Compra id=%s numero=%s",
             requisicion.id,
             numero_documento,
         )
@@ -165,7 +165,7 @@ class RequisicionCompraCRUDService:
         estando fuera de los estados editables')."""
         if requisicion.estado != RequisicionCompra.Estado.BORRADOR:
             raise ValidationError(
-                f"No se puede modificar una requisicion en estado {requisicion.estado}."
+                f"No se puede modificar una solicitud de compra en estado {requisicion.estado}."
             )
 
         data = data.copy()
@@ -175,12 +175,12 @@ class RequisicionCompraCRUDService:
             if campo in data:
                 setattr(requisicion, campo, data[campo])
 
-        # Gobernanza: se edita bajo las reglas con las que la requisicion se creo.
+        # Gobernanza: se edita bajo las reglas con las que la solicitud de compra se creo.
         reglas = reglas_del_documento(requisicion)
 
         if items_data is not None:
             if not items_data:
-                raise ValidationError("Una requisicion de compra debe contener al menos un item.")
+                raise ValidationError("Una solicitud de compra debe contener al menos un item.")
             items_data = GobernanzaCompra.aplicar_iva_defecto(reglas, items_data)
 
             # Fase 6 (PLAN_OPTIMIZACION_COMPRAS...): sincronizacion
@@ -301,7 +301,7 @@ class RequisicionCompraCRUDService:
 
         requisicion.full_clean()
         requisicion.save()
-        logger.info("[RequisicionCRUD] Actualizada Requisicion id=%s", requisicion.id)
+        logger.info("[RequisicionCRUD] Actualizada Solicitud de Compra id=%s", requisicion.id)
         return requisicion
 
     @staticmethod

@@ -53,7 +53,7 @@
           <select class="form-select" id="plt-tipo-documento" required
                   {% if plantilla %}disabled{% endif %}>
             <option value="ORDEN_COMPRA" {% if not plantilla or plantilla.tipo_documento == 'ORDEN_COMPRA' %}selected{% endif %}>Orden de Compra</option>
-            <option value="REQUISICION" {% if plantilla.tipo_documento == 'REQUISICION' %}selected{% endif %}>Requisición de Compra</option>
+            <option value="REQUISICION" {% if plantilla.tipo_documento == 'REQUISICION' %}selected{% endif %}>Solicitud de Compra</option>
           </select>
           {% if plantilla %}
             <div class="form-text">No se puede cambiar el tipo de documento de una plantilla ya en uso.</div>

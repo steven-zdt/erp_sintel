@@ -127,7 +127,7 @@ def run(ctx):
         )
     datos["otro_admin"] = otro_admin
 
-    # ---- Requisicion ----
+    # ---- Solicitud de Compra ----
     payload = {
         "plantilla": str(datos["plantilla_req"].uuid),
         "cliente": str(datos["cliente"].uuid),
@@ -158,7 +158,7 @@ def run(ctx):
         # El numero lo da la plantilla, y un intento rechazado no lo gasta
         plantilla = datos["plantilla_req"]
         ctx.check(
-            "numero de la requisicion segun su plantilla",
+            "numero de la solicitud de compra segun su plantilla",
             r.json().get("numero_documento") == f"{plantilla.prefijo}-1",
             r.json().get("numero_documento"),
         )
@@ -235,7 +235,7 @@ def run(ctx):
         item_req.get("cantidad_aprobada"),
     )
 
-    # ---- Orden de compra desde la requisicion ----
+    # ---- Orden de compra desde la solicitud de compra ----
     cuerpo_oc = {
         "orden": {
             "plantilla": str(datos["plantilla_oc"].uuid),
@@ -401,6 +401,6 @@ def run(ctx):
     producto.refresh_from_db()
     ctx.check("el stock vuelve a 0", producto.stock_actual == 0, producto.stock_actual)
     url_req = f"/api/v1/compras/requisiciones/{uuids['requisicion']}/"
-    ctx.check("la requisicion se conserva", ctx.api("get", url_req, ctx.admin).status_code == 200)
+    ctx.check("la solicitud de compra se conserva", ctx.api("get", url_req, ctx.admin).status_code == 200)
     r = ctx.api("delete", url_req, ctx.admin)
     ctx.check("requisicion DELETE ADMIN 200", r.status_code == 200, r.text[:200])

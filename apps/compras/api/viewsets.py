@@ -361,7 +361,7 @@ class OrdenCompraViewSet(
 
     @action(detail=True, methods=["post"], url_path="vincular-requisicion")
     def vincular_requisicion(self, request, uuid=None):
-        """Vincula manualmente una Requisicion existente (con saldo
+        """Vincula manualmente una Solicitud de Compra existente (con saldo
         disponible) a esta Orden de Compra ya creada."""
         try:
             requisicion_uuid = request.data.get("requisicion_uuid")
@@ -379,7 +379,7 @@ class OrdenCompraViewSet(
     )
     @action(detail=True, methods=["post"], url_path="asociar-requisiciones")
     def asociar_requisiciones(self, request, uuid=None):
-        """Vincula una o varias requisiciones a la orden; si una falla no queda ninguna."""
+        """Vincula una o varias solicitudes de compra a la orden; si una falla no queda ninguna."""
         try:
             entrada = AsociarRequisicionesSerializer(data=request.data)
             entrada.is_valid(raise_exception=True)
@@ -394,7 +394,7 @@ class OrdenCompraViewSet(
 
     @action(detail=True, methods=["post"], url_path="desvincular-requisicion")
     def desvincular_requisicion(self, request, uuid=None):
-        """Elimina el vinculo con una Requisicion (nunca la Requisicion en
+        """Elimina el vinculo con una Requisicion (nunca la Solicitud de Compra en
         si). Bloqueado si la Orden ya no esta en Borrador/Pendiente, o si
         seria la ultima requisicion vinculada."""
         try:

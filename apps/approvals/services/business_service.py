@@ -7,9 +7,9 @@ motor sin enganche real. **Fase 5 (2026-09-26)** lo conecto originalmente a
 
 **CORRECCION 2026-10-06** (pedido explicito del usuario): el documento que
 el administrador debe autorizar desde el Dashboard es la Orden de Compra,
-no la Requisicion -- `OrdenCompraBusinessService.cambiar_estado_orden_compra()`
+no la Solicitud de Compra -- `OrdenCompraBusinessService.cambiar_estado_orden_compra()`
 crea la `SolicitudAprobacion` real al pasar a PENDIENTE (y bloquea el salto
-directo a APROBADA fuera de este flujo). Requisicion ya NO crea solicitudes
+directo a APROBADA fuera de este flujo). Solicitud de Compra ya NO crea solicitudes
 nuevas; su entrada en el registry se conserva solo para leer historial.
 
 Regla de oro (#26 del plan): NUNCA `objeto.estado = "APROBADA"` directo desde
@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 # Fase 8 del plan (banner/bandeja del Centro de Aprobaciones): umbrales de
 # riesgo presupuestal, expresados como % de la Cotizacion de origen ya
-# comprometido por Requisiciones activas AL MOMENTO DE ENVIAR a aprobacion
+# comprometido por Solicitudes de Compra activas AL MOMENTO DE ENVIAR a aprobacion
 # (congelado en el snapshot, igual criterio que el resto de #13 -- revalidado
 # en aprobar()). Constante de backend documentada, nunca hardcodeada en JS
 # (#34 del plan).
@@ -68,8 +68,8 @@ def _rechazar_requisicion(objeto_uuid, usuario, motivo):
 def _calcular_riesgo_requisicion(requisicion) -> tuple[str, Decimal | None]:
     """Fase 8 (#34 del plan): prioridad/riesgo real, nunca inventado en el
     frontend. % = cuanto de la Cotizacion de origen ya esta comprometido por
-    TODAS sus Requisiciones activas (incluyendo esta), en el momento del
-    envio -- una Requisicion que satura el presupuesto de su Cotizacion es
+    TODAS sus Solicitudes de Compra activas (incluyendo esta), en el momento del
+    envio -- una Solicitud de Compra que satura el presupuesto de su Cotizacion es
     mas critica que una con margen amplio, independientemente de su propio
     valor absoluto. Sin Cotizacion de origen o Cotizacion sin total: BAJA
     (nada que medir), consistente con no inventar un heuristico distinto."""

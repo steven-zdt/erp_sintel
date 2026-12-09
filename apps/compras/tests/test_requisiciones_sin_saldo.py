@@ -1,4 +1,4 @@
-"""G4-02 / G10-01: una requisicion migrada nace ATENDIDA y el selector de ordenes no la ofrece."""
+"""G4-02 / G10-01: una solicitud de compra migrada nace ATENDIDA y el selector de ordenes no la ofrece."""
 
 from decimal import Decimal
 

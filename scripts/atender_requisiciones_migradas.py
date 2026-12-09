@@ -1,5 +1,5 @@
 """
-G4-02: las requisiciones de migracion (MIGREQ-*) quedaron APROBADA ("lista para ordenar") con el 100 %
+G4-02: las solicitudes de compra de migracion (MIGREQ-*) quedaron APROBADA ("lista para ordenar") con el 100 %
 de sus items ordenados. Las deriva a su estado real (ATENDIDA) con `recalcular_estado`, que deja el
 historial de estados. Solo toca requisiciones cuyos items estan todos atendidos.
 

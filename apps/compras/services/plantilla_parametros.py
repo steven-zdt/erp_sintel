@@ -1,6 +1,6 @@
 """
 Parametros de gobernanza de las plantillas de compras (reglas de calculo, retenciones y limites que
-heredan la Requisicion y la Orden de Compra desde su plantilla).
+heredan la Solicitud de Compra y la Orden de Compra desde su plantilla).
 
 La plantilla de compras tambien numera (prefijo, rango, consecutivo); aqui viven solo las reglas
 editables en JSON. Los valores por defecto reproducen el comportamiento previo (IVA por linea, sin
@@ -87,7 +87,7 @@ ESQUEMA = [
                 "clave": "tope_aprobacion_automatica",
                 "etiqueta": "Aprobación automática hasta (requisiciones)",
                 "tipo": "pesos",
-                "ayuda": "La requisición de un operador hasta este total se aprueba sola. 0 = sin tope.",
+                "ayuda": "La solicitud de compra de un operador hasta este total se aprueba sola. 0 = sin tope.",
             },
             {
                 "clave": "categorias_permitidas",

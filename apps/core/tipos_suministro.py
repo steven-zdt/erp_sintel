@@ -3,7 +3,7 @@ Tipos de suministro: vocabulario UNICO para decir que le compra el ERP a un prov
 
 Son las mismas categorias del presupuesto de Proyectos (`ItemPresupuestoProyecto.Categoria`), que ya es el destino
 oficial del mapa de cotizaciones (PRODUCTO -> EQUIPOS, MATERIAL -> MATERIALES, SERVICIO -> MANO_OBRA), asi un
-item de cotizacion, de planeacion o de requisicion se compara con el proveedor sin traducciones. Un test verifica que
+item de cotizacion, de planeacion o de solicitud de compra se compara con el proveedor sin traducciones. Un test verifica que
 no se separen. Vive en `core` para que Proveedores, Compras y Proyectos lo usen sin depender entre si.
 """
 

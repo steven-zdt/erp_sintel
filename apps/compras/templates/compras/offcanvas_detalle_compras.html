@@ -163,7 +163,7 @@
                 {% if instance.cotizacion %}<div>Cotización: <strong>{{ instance.cotizacion.numero_cotizacion }}</strong></div>{% endif %}
                 {% if instance.factura_venta %}<div>Factura de venta: <strong>{{ instance.factura_venta.numero }}</strong></div>{% endif %}
                 {% if not instance.proyecto and not instance.cotizacion and not instance.factura_venta %}
-                <div class="text-muted">La orden no tiene origen propio; revisa sus requisiciones.</div>
+                <div class="text-muted">La orden no tiene origen propio; revisa sus solicitudes de compra.</div>
                 {% endif %}
             </div>
         </div>
@@ -245,13 +245,13 @@
         </div>
         {% endif %}
 
-        {# ── Sección: Requisiciones de origen vinculadas ────────────── #}
-        {# Vinculacion MANUAL de Requisiciones existentes (con saldo       #}
+        {# ── Sección: Solicitudes de Compra de origen vinculadas ────────────── #}
+        {# Vinculacion MANUAL de Solicitudes de Compra existentes (con saldo       #}
         {# disponible) ADICIONALES a las exigidas al crear la Orden --     #}
-        {# nunca reutiliza una Requisicion ya sin saldo (consumida por     #}
+        {# nunca reutiliza una Solicitud de Compra ya sin saldo (consumida por     #}
         {# otra Orden) ni permite duplicar el vinculo en esta misma Orden. #}
         <div class="section-divider" id="compra-requisicion-widget" data-compra-uuid="{{ instance.uuid }}">
-            <p class="section-title">Requisiciones de Origen</p>
+            <p class="section-title">Solicitudes de Compra de Origen</p>
 
             <div id="compra-requisicion-lista">
                 {% for vinculo in instance.requisiciones_vinculadas.all %}
@@ -274,12 +274,12 @@
             {% if instance.estado == 'BORRADOR' or instance.estado == 'PENDIENTE' %}
             <div id="compra-requisicion-buscador">
                 <button type="button" class="solo-escritura btn btn-outline-primary btn-sm mb-2" data-compra-requisicion-action="mostrar-buscador">
-                    <i class="bi bi-search me-1"></i>Vincular requisición existente
+                    <i class="bi bi-search me-1"></i>Vincular solicitud de compra existente
                 </button>
                 <div id="compra-requisicion-buscador-panel" class="d-none border rounded p-2 bg-light">
                     <input type="text" class="form-control form-control-sm mb-2"
                            id="compra-requisicion-buscar-input"
-                           placeholder="Buscar por numero de requisición...">
+                           placeholder="Buscar por numero de solicitud de compra...">
                     <div id="compra-requisicion-buscar-resultados" class="small"></div>
                 </div>
             </div>

@@ -17,7 +17,7 @@ def _proyecto(proyecto, eliminacion: Eliminacion) -> None:
 
     for modelo, nombre in (
         (OrdenCompra, "orden(es) de compra"),
-        (RequisicionCompra, "requisición(es)"),
+        (RequisicionCompra, "solicitud de compra(es)"),
         (Venta, "venta(s)"),
     ):
         cantidad = modelo.objects.filter(proyecto=proyecto).count()

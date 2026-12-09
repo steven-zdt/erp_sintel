@@ -35,7 +35,7 @@ class ReglasAprobacionRequisicionTests(base.OrigenYSoporteProveedorTests):
                 {"reglas": {"tope_aprobacion_automatica": 10000, **reglas}}
             ),
         )
-        # La requisicion de prueba cuesta 2.000 y su linea no declara categoria.
+        # La solicitud de compra de prueba cuesta 2.000 y su linea no declara categoria.
         return self._requisicion(plantilla=plantilla)
 
     def _enviar(self, req):
