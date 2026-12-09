@@ -241,10 +241,10 @@
             order: [[1, 'desc']],
             createdRow: function (row, data) { row.dataset.uuid = data.uuid; },
             emptyTable: '<div class="erp-empty"><i class="bi bi-clipboard-check"></i>' +
-                '<strong>Aún no hay requisiciones</strong>' +
+                '<strong>Aún no hay solicitudes de compra</strong>' +
                 'Crea la primera con el botón «Nueva solicitud de compra».</div>',
             zeroRecords: '<div class="erp-empty"><i class="bi bi-search"></i>' +
-                '<strong>No encontramos requisiciones con ese filtro</strong>' +
+                '<strong>No encontramos solicitudes de compra con ese filtro</strong>' +
                 'Prueba otra búsqueda o quita el filtro activo.</div>',
         });
         bindFiltroEstadoReq();

@@ -312,7 +312,7 @@
         { data: 'sede_nombre', title: 'Sede', visible: false },
         { data: 'total', title: 'Total', className: 'text-end', render: function (v) { return renderTotalOrden(v); } },
         { data: 'estado', title: 'Estado', render: renderEstadoOrden },
-        { data: 'requisiciones_origen', title: 'Requisiciones', orderable: false, searchable: false, className: 'small text-nowrap', render: function (v) { return v ? escapeHtmlOrden(v) : '<span class="text-muted">—</span>'; } },
+        { data: 'requisiciones_origen', title: 'Solicitudes de Compra', orderable: false, searchable: false, className: 'small text-nowrap', render: function (v) { return v ? escapeHtmlOrden(v) : '<span class="text-muted">—</span>'; } },
         { data: null, title: '', orderable: false, searchable: false, className: 'text-nowrap', render: renderAccionesOrden },
     ];
 
@@ -402,7 +402,7 @@
 
     var TIPO_DOCUMENTO_LABELS_PLANTILLA = {
         ORDEN_COMPRA: 'Órdenes de compra',
-        REQUISICION: 'Requisiciones',
+        REQUISICION: 'Solicitudes de Compra',
     };
 
     function renderTipoDocumentoPlantilla(value) {
@@ -691,7 +691,7 @@
                         const compraUuidReq = reqWidget.getAttribute('data-compra-uuid');
                         btnQuitarReq.disabled = true;
                         w.Sintel.Compras.API.desvincularRequisicion(compraUuidReq, requisicionUuid).then(() => {
-                            w.UIManager?.notifySuccess('Requisicion desvinculada.');
+                            w.UIManager?.notifySuccess('Solicitud de Compra desvinculada.');
                             _cerrarOffcanvasCompraDesde(reqWidget);
                             ComprasList.refresh();
                         }).catch((err) => {
@@ -824,12 +824,12 @@
 
     function cargarRequisicionesDisponibles(widget) {
         const resultados = widget.querySelector('#compra-requisicion-buscar-resultados');
-        if (resultados) resultados.innerHTML = '<div class="text-muted p-2"><i class="bi bi-arrow-repeat"></i> Cargando requisiciones disponibles...</div>';
+        if (resultados) resultados.innerHTML = '<div class="text-muted p-2"><i class="bi bi-arrow-repeat"></i> Cargando solicitudes de compra disponibles...</div>';
         w.Sintel.Compras.API.requisiciones.disponiblesParaOrden().then((items) => {
             widget._requisicionesDisponiblesCache = items || [];
             renderResultadosRequisicion(widget, widget.querySelector('#compra-requisicion-buscar-input')?.value || '');
         }).catch(() => {
-            if (resultados) resultados.innerHTML = '<div class="text-danger p-2">Error al cargar requisiciones disponibles.</div>';
+            if (resultados) resultados.innerHTML = '<div class="text-danger p-2">Error al cargar solicitudes de compra disponibles.</div>';
         });
     }
 
@@ -852,7 +852,7 @@
 
         if (!items.length) {
             resultados.innerHTML = '<div class="text-muted p-2">' +
-                (cache.length ? 'Sin resultados.' : 'No hay requisiciones disponibles con saldo.') +
+                (cache.length ? 'Sin resultados.' : 'No hay solicitudes de compra disponibles con saldo.') +
                 '</div>';
             return;
         }
@@ -930,7 +930,7 @@
         const montos = _montosAsignadosPendientes(widget, pendientes);
 
         if (!pendientes.length) {
-            lista.innerHTML = '<div class="text-muted small mb-2">Sin requisiciones agregadas.</div>';
+            lista.innerHTML = '<div class="text-muted small mb-2">Sin solicitudes de compra agregadas.</div>';
         } else {
             lista.innerHTML = pendientes.map((r) => `
                 <div class="d-flex align-items-center justify-content-between border rounded p-2 mb-2">
@@ -938,7 +938,7 @@
                     <div class="fw-semibold">${r.numero}</div>
                     <div class="text-muted small">Monto asignado: ${_fmtMoneyCompra(montos[r.uuid])} de ${_fmtMoneyCompra(r.saldo)} disponibles</div>
                     ${montos[r.uuid] > (parseFloat(r.saldo) || 0) + 0.005
-                        ? '<div class="text-danger small">Excede el saldo de la requisicion: baja la cantidad o el valor de sus lineas.</div>' : ''}
+                        ? '<div class="text-danger small">Excede el saldo de la solicitud de compra: baja la cantidad o el valor de sus lineas.</div>' : ''}
                   </div>
                   <button type="button" class="btn btn-outline-danger btn-sm" data-compra-requisicion-action="quitar-pendiente" data-requisicion-uuid="${r.uuid}">
                     <i class="bi bi-x-lg"></i>
@@ -949,7 +949,7 @@
 
         if (totalEl) {
             const total = pendientes.reduce((acc, r) => acc + (montos[r.uuid] || 0), 0);
-            totalEl.textContent = 'Total asignado a las requisiciones: ' + _fmtMoneyCompra(total);
+            totalEl.textContent = 'Total asignado a las solicitudes de compra: ' + _fmtMoneyCompra(total);
         }
     }
 
@@ -1009,7 +1009,7 @@
 
         btn.disabled = true;
         w.Sintel.Compras.API.vincularRequisicion(compraUuid, requisicionUuid).then(() => {
-            w.UIManager?.notifySuccess('Requisicion vinculada correctamente.');
+            w.UIManager?.notifySuccess('Solicitud de Compra vinculada correctamente.');
             _cerrarOffcanvasCompraDesde(widget);
             ComprasList.refresh();
         }).catch((err) => {
