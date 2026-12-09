@@ -123,6 +123,13 @@ def validar_datos(proyecto, data) -> None:
         errores["horario_fin"] = "La hora de fin debe ser posterior a la de inicio."
     if bool(ini) != bool(fin):
         errores["horario_fin"] = "Indique la hora de inicio y la de fin."
+    if final("requiere_permisos_especiales") is False and (
+        final("permisos_especiales") or _txt(final("permiso_otro"))
+    ):
+        errores["permisos_especiales"] = (
+            "Marco que no requiere permisos especiales pero hay permisos indicados: "
+            "quitelos o cambie la respuesta a «Si»."
+        )
     aviso = data.get("aviso_previo_horas")
     if aviso is not None and aviso > 720:
         errores["aviso_previo_horas"] = "El aviso previo no puede superar 720 horas."

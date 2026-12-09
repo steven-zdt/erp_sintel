@@ -194,3 +194,23 @@ def test_formulario_de_alcance_confirmado_queda_bloqueado_y_con_historial(api_ad
     assert 'data-confirmado="1"' in html and "pry-alcance-btn-cambiar" in html
     assert '<fieldset id="pry-alcance-ficha" disabled' in html
     assert "Historial del alcance (2)" in html and "Se aclara" in html
+
+
+def test_sin_permisos_no_admite_permisos_contradictorios(inicio):
+    with pytest.raises(ValidationError) as e:
+        svc.validar_datos(
+            inicio, {"requiere_permisos_especiales": False, "permisos_especiales": ["ELECTRICO"]}
+        )
+    assert "permisos_especiales" in e.value.detail
+    svc.validar_datos(
+        inicio, {"requiere_permisos_especiales": True, "permisos_especiales": ["ELECTRICO"]}
+    )
+
+
+def test_operador_no_registra_cambios_de_alcance(api_operador, confirmado):
+    r = api_operador.post(
+        f"{PRY}{confirmado.uuid}/alcance-cambio/",
+        {"exclusiones": "Z", "tipo_cambio": "ACLARACION", "motivo": "m"},
+        format="json",
+    )
+    assert r.status_code == 403

@@ -44,7 +44,7 @@
             if (el.dataset && el.closest('[data-lista-json]')) v = JSON.parse(v || '[]');
             else if (v === 'true') v = true;
             else if (v === 'false') v = false;
-            else if (v === '') v = (el.type === 'number' || el.type === 'time' || el.type === 'date' || el.tagName === 'SELECT') ? null : '';
+            else if (v === '') v = (el.type === 'number' || el.type === 'time' || el.type === 'date' || el.name === 'requiere_permisos_especiales') ? null : '';
             datos[el.name] = v;
         });
         return datos;

@@ -431,6 +431,9 @@
         // Seleccionar todos los inputs, selects, textareas en el step
         const inputs = pane.querySelectorAll('input, select, textarea, [contenteditable]');
         inputs.forEach(input => {
+            // La ficha de alcance se bloquea con su propio <fieldset> (alcance confirmado: solo se
+            // cambia registrando motivo y version), no con el solo-lectura de fases anteriores.
+            if (input.closest('#pry-alcance-ficha-wrap')) return;
             if (readOnly) {
                 input.setAttribute('readonly', 'readonly');
                 input.setAttribute('disabled', 'disabled');
@@ -448,6 +451,7 @@
         if (readOnly) {
             const buttons = pane.querySelectorAll('button:not(.btn-wizard-back):not(.btn-wizard-next):not([data-bs-dismiss])');
             buttons.forEach(btn => {
+                if (btn.closest('#pry-alcance-ficha-wrap')) return;
                 btn.disabled = true;
                 btn.style.opacity = '0.5';
             });
