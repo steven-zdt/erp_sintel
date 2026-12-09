@@ -446,12 +446,17 @@ def _faltantes_registro(obj) -> list[str]:
 
 
 def _faltantes_alcance(proyecto) -> list[str]:
-    """Datos de la Fase 1 (Cotizacion y Alcance) que deben estar para pasar a Planeacion."""
+    """Datos de la Fase 1 (Alcance del proyecto) que deben estar para pasar a Planeacion."""
     faltan = []
     if not (proyecto.alcance_vendido or "").strip():
         faltan.append("el alcance vendido")
     if not proyecto.responsable_tecnico_id:
         faltan.append("el responsable tecnico")
+    from .alcance_service import faltantes as faltantes_ficha
+
+    for f in faltantes_ficha(proyecto):
+        if f != "el alcance detallado":  # ya se pidio arriba como «alcance vendido»
+            faltan.append(f)
     return faltan
 
 
@@ -499,7 +504,7 @@ def cambiar_fase_proyecto(
         if faltan:
             raise ValidationError(
                 {
-                    "detail": f"Para pasar a Cotizacion y Alcance falta: {', '.join(faltan)}.",
+                    "detail": f"Para pasar a Alcance del proyecto falta: {', '.join(faltan)}.",
                     "error": "registro_incompleto",
                 }
             )
@@ -589,6 +594,11 @@ def cambiar_fase_proyecto(
     # (Fase 47 - la version anterior solo mutaba en memoria, dependia de que
     # el caller hiciera un save() explicito despues; eso ya no es necesario).
     save_proyecto(proyecto, update_fields=update_fields)
+
+    if fase_actual == "INICIO" and nueva_fase == "PLANEACION":
+        from .alcance_service import confirmar_linea_base
+
+        confirmar_linea_base(proyecto, usuario=usuario)
 
     HistorialFaseProyecto.objects.create(
         proyecto=proyecto,
@@ -802,6 +812,11 @@ def orchestrate_update_proyecto(proyecto, data, usuario=None):
                     "error": "campo_fuera_de_fase",
                 }
             )
+
+    from . import alcance_service
+
+    alcance_service.bloquear_si_confirmado(proyecto, data)
+    alcance_service.validar_datos(proyecto, data)
 
     for key, value in data.items():
         if hasattr(proyecto, key):

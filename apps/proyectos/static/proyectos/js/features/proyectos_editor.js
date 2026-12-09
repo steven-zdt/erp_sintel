@@ -103,6 +103,8 @@
             }
         });
 
+        w.Sintel.ProyectosAlcance?.preparar(form, formData);
+
         formData.delete('uuid');
         return formData;
     }
@@ -211,11 +213,11 @@
             errorContainer.textContent = '';
         }
 
-        // Registro nuevo en la Fase 0: el boton dice «Guardar y pasar a Cotización y Alcance»,
+        // Registro nuevo en la Fase 0: el boton dice «Guardar y pasar a Alcance del proyecto»,
         // asi que se queda en el asistente y avanza al paso 1 en vez de cerrar el panel.
         const pasarAlPaso1 = isCreation && !silent && currentStep === 0;
         if (pasarAlPaso1 && w.SintelFeedback && typeof w.SintelFeedback.success === 'function') {
-            w.SintelFeedback.success('Proyecto creado. Continúe con Cotización y Alcance.');
+            w.SintelFeedback.success('Proyecto creado. Continúe con el Alcance del proyecto.');
         }
 
         // Si no es silencioso, cerrar Offcanvas y dar feedback
@@ -397,7 +399,7 @@
                 const saveLabel = d.querySelector('#proy-wizard-save-label');
                 if (saveLabel) {
                     saveLabel.textContent = (isNew && stepIdx === 0)
-                        ? 'Guardar y pasar a Cotización y Alcance'
+                        ? 'Guardar y pasar a Alcance del proyecto'
                         : 'Guardar Todo';
                 }
             } else {
@@ -506,7 +508,7 @@
         if (badgeFase) {
             const labelMap = {
                 'BORRADOR': '0. Registro',
-                'INICIO': '1. Cotización y Alcance',
+                'INICIO': '1. Alcance del proyecto',
                 'PLANEACION': '2. Planeación y SST',
                 'EJECUCION': '3. Ejecución y Seguimiento',
                 'CIERRE': '4. Cierre y Mejora'
@@ -557,7 +559,7 @@
         const btnAvanzar = d.getElementById('btn-wizard-avanzar');
         if (btnAvanzar) {
             const ORDEN = ['BORRADOR', 'INICIO', 'PLANEACION', 'EJECUCION', 'CIERRE'];
-            const LABELS = { INICIO: '1. Cotización y Alcance', PLANEACION: '2. Planeación y SST', EJECUCION: '3. Ejecución y Seguimiento', CIERRE: '4. Cierre y Mejora' };
+            const LABELS = { INICIO: '1. Alcance del proyecto', PLANEACION: '2. Planeación y SST', EJECUCION: '3. Ejecución y Seguimiento', CIERRE: '4. Cierre y Mejora' };
             const idx = ORDEN.indexOf(currentFase);
             const siguiente = (idx >= 0 && idx < ORDEN.length - 1) ? ORDEN[idx + 1] : null;
             if (currentProyecto && siguiente) {

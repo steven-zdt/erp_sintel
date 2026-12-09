@@ -15,6 +15,7 @@ from rest_framework import serializers
 from apps.core.api.utils import NormalizationMixin, UUIDOrPKRelatedField
 from apps.empresa.models import Sede
 from apps.proyectos.models import (
+    AlcanceProyectoVersion,
     AsignacionPersonal,
     CotizacionCostoProyecto,
     DocumentoProyecto,
@@ -519,6 +520,32 @@ class HistorialFaseProyectoSerializer(serializers.ModelSerializer):
             "fase_nueva",
             "usuario_nombre",
             "motivo",
+            "created_at",
+        ]
+        read_only_fields = fields
+
+    def get_usuario_nombre(self, obj) -> str | None:
+        if not obj.usuario_id:
+            return None
+        return str(obj.usuario.user) if getattr(obj.usuario, "user_id", None) else str(obj.usuario)
+
+
+class AlcanceProyectoVersionSerializer(serializers.ModelSerializer):
+    """Solo lectura: historial append-only del alcance confirmado."""
+
+    usuario_nombre = serializers.SerializerMethodField()
+
+    class Meta:
+        model = AlcanceProyectoVersion
+        fields = [
+            "uuid",
+            "version",
+            "tipo_cambio",
+            "motivo",
+            "referencia_aprobacion",
+            "usuario_nombre",
+            "cambios",
+            "contenido",
             "created_at",
         ]
         read_only_fields = fields

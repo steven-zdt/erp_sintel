@@ -2,7 +2,7 @@
 Flujo de 5 fases (plan de reestructuracion 2026-12-04): requisitos propios de cada fase, SIN el
 fixture que abre los gates heredados.
 
-0 Registro -> 1 Cotizacion y Alcance -> 2 Planeacion y SST -> 3 Ejecucion -> 4 Cierre.
+0 Registro -> 1 Alcance del proyecto -> 2 Planeacion y SST -> 3 Ejecucion -> 4 Cierre.
 """
 
 import datetime as dt
@@ -16,6 +16,7 @@ from apps.compras.requisiciones.models import RequisicionCompra
 from apps.empresa.models import Sede
 from apps.proyectos.models import ChecklistPlaneacionProyecto, ItemPresupuestoProyecto, Proyecto
 from apps.proyectos.services.inicio_service import ProyectoInicioAprobacionService
+from apps.proyectos.tests.alcance_datos import ALCANCE_COMPLETO
 from apps.proyectos.tests.conftest import dejar_listo_para_cierre
 
 PRY = "/api/v1/proyectos/"
@@ -83,7 +84,7 @@ def test_fase1_exige_alcance_y_responsable_tecnico(
 
     r = api_admin.patch(
         f"{PRY}{proyecto_registrado.uuid}/",
-        {"alcance_vendido": "Cableado estructurado. Excluye obra civil."},
+        {**{k: (str(v) if hasattr(v, "isoformat") else v) for k, v in ALCANCE_COMPLETO.items()}},
         format="json",
     )
     assert r.status_code == 200, r.content
@@ -107,8 +108,8 @@ def en_planeacion(db):
         cliente_nombre="Cliente Flujo",
         fecha_inicio=dt.date.today(),
         responsable_comercial_id=1,
-        alcance_vendido="Alcance",
         responsable_tecnico_id=2,
+        **{**ALCANCE_COMPLETO, "alcance_vendido": "Alcance"},
     )
 
 

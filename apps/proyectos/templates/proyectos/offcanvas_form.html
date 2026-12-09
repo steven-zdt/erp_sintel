@@ -163,7 +163,7 @@
       </div>
       <div class="step-node locked" data-step="1" id="node-step-1">
         <div class="step-circle"><i class="bi bi-play-fill"></i></div>
-        <div class="step-label">1. Cotización y Alcance</div>
+        <div class="step-label">1. Alcance del proyecto</div>
       </div>
       <div class="step-node locked" data-step="2" id="node-step-2">
         <div class="step-circle"><i class="bi bi-pencil-square"></i></div>
@@ -269,7 +269,7 @@
         
         <div class="unlocked-content" id="unlocked-step-1">
           <h5 class="fs-6 fw-semibold border-bottom pb-2 mb-3">
-            <i class="bi bi-play-fill me-2"></i>Fase 1: Cotización y Alcance
+            <i class="bi bi-play-fill me-2"></i>Fase 1: Alcance del proyecto
           </h5>
           <p class="text-muted small mb-3">
             Complete estos pasos en orden para enviar el proyecto a aprobación: asigne
@@ -369,11 +369,286 @@
               <input type="hidden" id="proyecto-responsable-tecnico-id"     name="responsable_tecnico_id"     value="{% if proyecto and proyecto.responsable_tecnico_id %}{{ proyecto.responsable_tecnico_id }}{% endif %}">
               <input type="hidden" id="proyecto-responsable-tecnico-nombre" name="responsable_tecnico_nombre" value="{% if proyecto %}{{ proyecto.responsable_tecnico_nombre }}{% endif %}">
             </div>
-            <div class="col-md-12">
-              <label for="pry-alcance-vendido" class="form-label">¿Qué se vendió exactamente y qué exclusiones aplica? *</label>
-              <textarea class="form-control" id="pry-alcance-vendido" name="alcance_vendido" rows="4"
-                        placeholder="Ej. Cableado estructurado de 40 puntos. Excluye obra civil y canalización.">{% if proyecto %}{{ proyecto.alcance_vendido }}{% endif %}</textarea>
-              <div class="form-text">Es obligatorio para pasar a Planeación.</div>
+            <div class="col-md-12" id="pry-alcance-ficha-wrap"
+                 data-confirmado="{% if proyecto and proyecto.alcance_version %}1{% else %}0{% endif %}"
+                 data-uuid="{% if proyecto %}{{ proyecto.uuid }}{% endif %}">
+              {% if proyecto and proyecto.alcance_version %}
+              <div class="alert alert-info py-2 small d-flex flex-wrap align-items-center gap-2" id="pry-alcance-confirmado">
+                <span><i class="bi bi-lock-fill me-1"></i>Alcance confirmado — versión <strong id="pry-alcance-version">{{ proyecto.alcance_version }}</strong>.
+                  Los cambios se registran con motivo y quedan en el historial.</span>
+                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" id="pry-alcance-btn-cambiar">
+                  <i class="bi bi-pencil me-1"></i>Registrar cambio de alcance
+                </button>
+              </div>
+              <div class="border rounded p-3 mb-3 d-none bg-light" id="pry-alcance-cambio">
+                <div class="row g-2">
+                  <div class="col-md-4">
+                    <label class="form-label" for="pry-alc-tipo-cambio">Tipo de cambio *</label>
+                    <select class="form-select" id="pry-alc-tipo-cambio">
+                      <option value="ACLARACION">Aclaración</option>
+                      <option value="AJUSTE_APROBADO">Ajuste aprobado por el cliente</option>
+                      <option value="CAMBIO_ALCANCE">Cambio de alcance</option>
+                    </select>
+                  </div>
+                  <div class="col-md-8">
+                    <label class="form-label" for="pry-alc-referencia">Referencia de la aprobación del cliente</label>
+                    <input type="text" class="form-control" id="pry-alc-referencia" maxlength="255"
+                           placeholder="Obligatoria en ajuste aprobado y cambio de alcance (correo, acta, orden…)">
+                  </div>
+                  <div class="col-12">
+                    <label class="form-label" for="pry-alc-motivo">Motivo *</label>
+                    <textarea class="form-control" id="pry-alc-motivo" rows="2"></textarea>
+                  </div>
+                  <div class="col-12 d-flex gap-2 align-items-center">
+                    <button type="button" class="btn btn-sm btn-primary" id="pry-alcance-btn-guardar-cambio">Guardar cambio</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="pry-alcance-btn-cancelar">Cancelar</button>
+                    <span class="small" id="pry-alcance-cambio-msg" role="status"></span>
+                  </div>
+                </div>
+              </div>
+              {% endif %}
+
+              <fieldset id="pry-alcance-ficha" {% if proyecto and proyecto.alcance_version %}disabled{% endif %}>
+                <p class="text-muted small mb-2">Complete la ficha antes de pasar a Planeación. Es lo que se compromete con el cliente; el nivel de riesgo y los controles SST se validan en la Fase 2.</p>
+
+                <details class="border rounded mb-2" open>
+                  <summary class="px-3 py-2 fw-semibold">A. Quién recibe y contacto en sitio</summary>
+                  <div class="row g-2 p-3 pt-1">
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-receptor-tipo">Quién recibe la instalación</label>
+                      <select class="form-select" id="pry-receptor-tipo" name="receptor_tipo">
+                        <option value="">El cliente contractual</option>
+                        {% for cod, nom in alc_receptores %}<option value="{{ cod }}" {% if proyecto and proyecto.receptor_tipo == cod %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+                      </select>
+                    </div>
+                    <div class="col-md-8">
+                      <label class="form-label" for="pry-receptor-nombre">Nombre de quien recibe</label>
+                      <input type="text" class="form-control" id="pry-receptor-nombre" name="receptor_nombre" maxlength="200" value="{% if proyecto %}{{ proyecto.receptor_nombre }}{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label" for="pry-contacto-nombre">Encargado en sitio *</label>
+                      <input type="text" class="form-control" id="pry-contacto-nombre" name="contacto_sitio_nombre" maxlength="150" value="{% if proyecto %}{{ proyecto.contacto_sitio_nombre }}{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label" for="pry-contacto-cargo">Cargo</label>
+                      <input type="text" class="form-control" id="pry-contacto-cargo" name="contacto_sitio_cargo" maxlength="100" value="{% if proyecto %}{{ proyecto.contacto_sitio_cargo }}{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label" for="pry-contacto-telefono">Teléfono *</label>
+                      <input type="text" class="form-control" id="pry-contacto-telefono" name="contacto_sitio_telefono" maxlength="30" value="{% if proyecto %}{{ proyecto.contacto_sitio_telefono }}{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label" for="pry-contacto-email">Correo</label>
+                      <input type="email" class="form-control" id="pry-contacto-email" name="contacto_sitio_email" value="{% if proyecto %}{{ proyecto.contacto_sitio_email }}{% endif %}">
+                    </div>
+                  </div>
+                </details>
+
+                <details class="border rounded mb-2" open>
+                  <summary class="px-3 py-2 fw-semibold">B. Ubicación de la instalación</summary>
+                  <div class="row g-2 p-3 pt-1">
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-trabajo-presencial">¿Trabajo presencial?</label>
+                      <select class="form-select" id="pry-trabajo-presencial" name="trabajo_presencial">
+                        <option value="true" {% if not proyecto or proyecto.trabajo_presencial %}selected{% endif %}>Sí, en sitio</option>
+                        <option value="false" {% if proyecto and not proyecto.trabajo_presencial %}selected{% endif %}>No</option>
+                      </select>
+                    </div>
+                    <div class="col-md-8">
+                      <label class="form-label" for="pry-sitio-motivo">Si no es presencial, ¿por qué?</label>
+                      <input type="text" class="form-control" id="pry-sitio-motivo" name="sitio_motivo_no_presencial" value="{% if proyecto %}{{ proyecto.sitio_motivo_no_presencial }}{% endif %}">
+                    </div>
+                    <div class="col-md-8">
+                      <label class="form-label" for="pry-sitio-direccion">Dirección exacta *</label>
+                      <input type="text" class="form-control" id="pry-sitio-direccion" name="sitio_direccion" maxlength="255" value="{% if proyecto %}{{ proyecto.sitio_direccion }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-sitio-complemento">Complemento</label>
+                      <input type="text" class="form-control" id="pry-sitio-complemento" name="sitio_complemento" maxlength="255" value="{% if proyecto %}{{ proyecto.sitio_complemento }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-sitio-municipio">Municipio *</label>
+                      <input type="text" class="form-control" id="pry-sitio-municipio" name="sitio_municipio" maxlength="100" value="{% if proyecto %}{{ proyecto.sitio_municipio }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-sitio-departamento">Departamento *</label>
+                      <input type="text" class="form-control" id="pry-sitio-departamento" name="sitio_departamento" maxlength="100" value="{% if proyecto %}{{ proyecto.sitio_departamento }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-sitio-pais">País</label>
+                      <input type="text" class="form-control" id="pry-sitio-pais" name="sitio_pais" maxlength="60" value="{% if proyecto %}{{ proyecto.sitio_pais }}{% else %}Colombia{% endif %}">
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-sitio-area">Área o punto de intervención</label>
+                      <input type="text" class="form-control" id="pry-sitio-area" name="sitio_area" maxlength="255" value="{% if proyecto %}{{ proyecto.sitio_area }}{% endif %}">
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-sitio-ingreso">Instrucciones de ingreso</label>
+                      <textarea class="form-control" id="pry-sitio-ingreso" name="sitio_instrucciones_ingreso" rows="2">{% if proyecto %}{{ proyecto.sitio_instrucciones_ingreso }}{% endif %}</textarea>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="border rounded mb-2" open>
+                  <summary class="px-3 py-2 fw-semibold">C. Fechas y horario</summary>
+                  <div class="row g-2 p-3 pt-1">
+                    <div class="col-md-4">
+                      <label class="form-label">Inicio (del registro)</label>
+                      <input type="text" class="form-control" readonly value="{% if proyecto and proyecto.fecha_inicio %}{{ proyecto.fecha_inicio|date:'Y-m-d' }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="proyecto-fecha-fin">Fecha estimada de fin *</label>
+                      <input type="date" class="form-control" id="proyecto-fecha-fin" name="fecha_fin_estimada"
+                             value="{% if proyecto and proyecto.fecha_fin_estimada %}{{ proyecto.fecha_fin_estimada|date:'Y-m-d' }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-horario-coordinar">¿Horario por coordinar?</label>
+                      <select class="form-select" id="pry-horario-coordinar" name="horario_por_coordinar">
+                        <option value="false" {% if not proyecto or not proyecto.horario_por_coordinar %}selected{% endif %}>No, ya está definido</option>
+                        <option value="true" {% if proyecto and proyecto.horario_por_coordinar %}selected{% endif %}>Sí, se coordina después</option>
+                      </select>
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label" for="pry-horario-inicio">Hora de inicio</label>
+                      <input type="time" class="form-control" id="pry-horario-inicio" name="horario_inicio" value="{% if proyecto and proyecto.horario_inicio %}{{ proyecto.horario_inicio|time:'H:i' }}{% endif %}">
+                    </div>
+                    <div class="col-md-3">
+                      <label class="form-label" for="pry-horario-fin">Hora de fin</label>
+                      <input type="time" class="form-control" id="pry-horario-fin" name="horario_fin" value="{% if proyecto and proyecto.horario_fin %}{{ proyecto.horario_fin|time:'H:i' }}{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label d-block">Días autorizados</label>
+                      <div class="d-flex flex-wrap gap-2" data-lista-json="dias_autorizados">
+                        {% for cod, nom in alc_dias %}
+                        <div class="form-check form-check-inline m-0">
+                          <input class="form-check-input" type="checkbox" id="pry-dia-{{ cod }}" value="{{ cod }}" {% if proyecto and cod in proyecto.dias_autorizados %}checked{% endif %}>
+                          <label class="form-check-label small" for="pry-dia-{{ cod }}">{{ nom|slice:":3" }}</label>
+                        </div>
+                        {% endfor %}
+                        <input type="hidden" name="dias_autorizados" value="[]">
+                      </div>
+                    </div>
+                    <div class="col-md-8">
+                      <label class="form-label" for="pry-horario-restricciones">Restricciones y ventanas de trabajo</label>
+                      <input type="text" class="form-control" id="pry-horario-restricciones" name="horario_restricciones" value="{% if proyecto %}{{ proyecto.horario_restricciones }}{% endif %}">
+                    </div>
+                    <div class="col-md-2">
+                      <label class="form-label" for="pry-coordinacion-previa">Coord. previa</label>
+                      <select class="form-select" id="pry-coordinacion-previa" name="requiere_coordinacion_previa">
+                        <option value="false" {% if not proyecto or not proyecto.requiere_coordinacion_previa %}selected{% endif %}>No</option>
+                        <option value="true" {% if proyecto and proyecto.requiere_coordinacion_previa %}selected{% endif %}>Sí</option>
+                      </select>
+                    </div>
+                    <div class="col-md-2">
+                      <label class="form-label" for="pry-aviso-previo">Aviso (h)</label>
+                      <input type="number" min="0" max="720" class="form-control" id="pry-aviso-previo" name="aviso_previo_horas" value="{% if proyecto and proyecto.aviso_previo_horas is not None %}{{ proyecto.aviso_previo_horas }}{% endif %}">
+                    </div>
+                  </div>
+                </details>
+
+                <details class="border rounded mb-2" open>
+                  <summary class="px-3 py-2 fw-semibold">D. Tipo de trabajo, alturas y permisos</summary>
+                  <div class="row g-2 p-3 pt-1">
+                    <div class="col-md-12">
+                      <label class="form-label d-block">Tipo de trabajo *</label>
+                      <div class="d-flex flex-wrap gap-3" data-lista-json="tipos_trabajo">
+                        {% for cod, nom in alc_tipos_trabajo %}
+                        <div class="form-check m-0">
+                          <input class="form-check-input" type="checkbox" id="pry-tt-{{ cod }}" value="{{ cod }}" {% if proyecto and cod in proyecto.tipos_trabajo %}checked{% endif %}>
+                          <label class="form-check-label small" for="pry-tt-{{ cod }}">{{ nom }}</label>
+                        </div>
+                        {% endfor %}
+                        <input type="hidden" name="tipos_trabajo" value="[]">
+                      </div>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-tt-otro">Si marcó «Otro», descríbalo</label>
+                      <input type="text" class="form-control" id="pry-tt-otro" name="tipo_trabajo_otro" maxlength="200" value="{% if proyecto %}{{ proyecto.tipo_trabajo_otro }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-modalidad">Modalidad *</label>
+                      <select class="form-select" id="pry-modalidad" name="modalidad_trabajo">
+                        <option value="">Seleccione…</option>
+                        {% for cod, nom in alc_modalidades %}<option value="{{ cod }}" {% if proyecto and proyecto.modalidad_trabajo == cod %}selected{% endif %}>{{ nom }}</option>{% endfor %}
+                      </select>
+                    </div>
+                    <div class="col-md-8">
+                      <label class="form-label" for="pry-cond-alturas">Condiciones del trabajo en alturas (si aplica)</label>
+                      <input type="text" class="form-control" id="pry-cond-alturas" name="condiciones_alturas" value="{% if proyecto %}{{ proyecto.condiciones_alturas }}{% endif %}">
+                    </div>
+                    <div class="col-md-4">
+                      <label class="form-label" for="pry-req-permisos">¿Requiere permisos especiales? *</label>
+                      <select class="form-select" id="pry-req-permisos" name="requiere_permisos_especiales">
+                        <option value="">Seleccione…</option>
+                        <option value="true" {% if proyecto and proyecto.requiere_permisos_especiales is True %}selected{% endif %}>Sí</option>
+                        <option value="false" {% if proyecto and proyecto.requiere_permisos_especiales is False %}selected{% endif %}>No</option>
+                      </select>
+                    </div>
+                    <div class="col-md-8">
+                      <label class="form-label d-block">Permisos esperados</label>
+                      <div class="d-flex flex-wrap gap-3" data-lista-json="permisos_especiales">
+                        {% for cod, nom in alc_permisos %}
+                        <div class="form-check m-0">
+                          <input class="form-check-input" type="checkbox" id="pry-pe-{{ cod }}" value="{{ cod }}" {% if proyecto and cod in proyecto.permisos_especiales %}checked{% endif %}>
+                          <label class="form-check-label small" for="pry-pe-{{ cod }}">{{ nom }}</label>
+                        </div>
+                        {% endfor %}
+                        <input type="hidden" name="permisos_especiales" value="[]">
+                      </div>
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label" for="pry-permiso-otro">Otro permiso</label>
+                      <input type="text" class="form-control" id="pry-permiso-otro" name="permiso_otro" maxlength="200" value="{% if proyecto %}{{ proyecto.permiso_otro }}{% endif %}">
+                    </div>
+                    <div class="col-md-6">
+                      <label class="form-label" for="pry-obs-riesgo">Observaciones de riesgo</label>
+                      <input type="text" class="form-control" id="pry-obs-riesgo" name="observaciones_riesgo" value="{% if proyecto %}{{ proyecto.observaciones_riesgo }}{% endif %}">
+                    </div>
+                  </div>
+                </details>
+
+                <details class="border rounded mb-2" open>
+                  <summary class="px-3 py-2 fw-semibold">E. Compromisos y límites</summary>
+                  <div class="row g-2 p-3 pt-1">
+                    <div class="col-md-12">
+                      <label for="pry-alcance-vendido" class="form-label">Alcance detallado: ¿qué se vendió exactamente? *</label>
+                      <textarea class="form-control" id="pry-alcance-vendido" name="alcance_vendido" rows="3"
+                                placeholder="Ej. Cableado estructurado de 40 puntos, certificación y rotulado.">{% if proyecto %}{{ proyecto.alcance_vendido }}{% endif %}</textarea>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-actividades">Actividades comprometidas *</label>
+                      <textarea class="form-control" id="pry-actividades" name="actividades_comprometidas" rows="3">{% if proyecto %}{{ proyecto.actividades_comprometidas }}{% endif %}</textarea>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-resp-cliente">Responsabilidades del cliente o tercero *</label>
+                      <textarea class="form-control" id="pry-resp-cliente" name="responsabilidades_cliente" rows="2">{% if proyecto %}{{ proyecto.responsabilidades_cliente }}{% endif %}</textarea>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-exclusiones">Exclusiones expresas *</label>
+                      <textarea class="form-control" id="pry-exclusiones" name="exclusiones" rows="2" placeholder="Si no hay, escriba «Ninguna».">{% if proyecto %}{{ proyecto.exclusiones }}{% endif %}</textarea>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-criterios">Criterios de aceptación *</label>
+                      <textarea class="form-control" id="pry-criterios" name="criterios_aceptacion" rows="2">{% if proyecto %}{{ proyecto.criterios_aceptacion }}{% endif %}</textarea>
+                    </div>
+                    <div class="col-md-12">
+                      <label class="form-label" for="pry-supuestos">Condiciones y supuestos</label>
+                      <textarea class="form-control" id="pry-supuestos" name="supuestos_alcance" rows="2">{% if proyecto %}{{ proyecto.supuestos_alcance }}{% endif %}</textarea>
+                    </div>
+                  </div>
+                </details>
+              </fieldset>
+
+              {% if alcance_versiones %}
+              <details class="border rounded mb-2" id="pry-alcance-historial">
+                <summary class="px-3 py-2 fw-semibold">Historial del alcance ({{ alcance_versiones|length }})</summary>
+                <ul class="list-unstyled small mb-0 p-3 pt-1" id="pry-alcance-historial-lista">
+                  {% for v in alcance_versiones %}
+                  <li class="mb-1"><strong>v{{ v.version }}</strong> · {{ v.get_tipo_cambio_display }} · {{ v.created_at|date:"Y-m-d H:i" }} — {{ v.motivo }}{% if v.referencia_aprobacion %} <span class="text-muted">(ref.: {{ v.referencia_aprobacion }})</span>{% endif %}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+              {% endif %}
             </div>
 
             {% comment %}Bloque legacy "Factura (centro de costos)" `factura_costo` retirado del
@@ -727,7 +1002,7 @@
               <span id="locked-step-2-estado-texto">Complete la información económica y envíela a revisión en la Fase 1.</span>
             </p>
             <button type="button" class="btn btn-outline-primary" onclick="window.ProyectosEditorModule.irAFaseInicio()">
-              <i class="bi bi-arrow-left-circle me-1"></i>Ir a Fase 1: Cotización y Alcance
+              <i class="bi bi-arrow-left-circle me-1"></i>Ir a Fase 1: Alcance del proyecto
             </button>
           </div>
         </div>
@@ -846,11 +1121,6 @@
           </div>
 
           <div class="row g-3">
-            <div class="col-md-6 mt-3">
-              <label for="proyecto-fecha-fin" class="form-label">Fecha Fin Estimada</label>
-              <input type="date" class="form-control" id="proyecto-fecha-fin" name="fecha_fin_estimada" 
-                     value="{% if proyecto and proyecto.fecha_fin_estimada %}{{ proyecto.fecha_fin_estimada|date:'Y-m-d' }}{% endif %}">
-            </div>
             
             <div class="col-md-12 mt-3">
               <label for="proyecto-valor" class="form-label">Valor Total Contrato Proyectado</label>

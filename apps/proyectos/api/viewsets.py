@@ -24,6 +24,7 @@ from apps.core.api.permissions import IsAdminOrReadOnly
 from apps.core.api.renderers import SafeTemplateHTMLRenderer
 from apps.core.datatable import ColumnFilter, ColumnFilterType, DataTableServer, DataTableSpec
 
+from .. import catalogos_alcance
 from ..models import (
     CotizacionCostoProyecto,
     InversionProyectoInicio,
@@ -54,6 +55,7 @@ from ..services.estado_compras_service import EstadoComprasProyectoService
 from ..services.planeacion_service import AbastecimientoService, ChecklistPlaneacionService
 from .mixins import ProyectoServiceMixin
 from .serializers import (
+    AlcanceProyectoVersionSerializer,
     CotizacionCostoProyectoSerializer,
     DocumentoProyectoSerializer,
     HistorialFaseProyectoSerializer,
@@ -374,6 +376,43 @@ class ProyectoViewSet(
         historial = proyecto.historial_fases.select_related("usuario__user").all()
         serializer = HistorialFaseProyectoSerializer(historial, many=True)
         return Response(serializer.data)
+
+    @action(detail=True, methods=["get"], url_path="alcance-versiones")
+    def alcance_versiones(self, request, uuid=None):
+        """GET /api/v1/proyectos/{uuid}/alcance-versiones/ -- historial del alcance (solo lectura)."""
+        proyecto = self.get_object()
+        versiones = proyecto.versiones_alcance.select_related("usuario__user").all()
+        return Response(AlcanceProyectoVersionSerializer(versiones, many=True).data)
+
+    @action(detail=True, methods=["post"], url_path="alcance-cambio")
+    def alcance_cambio(self, request, uuid=None):
+        """
+        POST /api/v1/proyectos/{uuid}/alcance-cambio/ -- cambio del alcance ya confirmado.
+        Cuerpo: tipo_cambio, motivo, referencia_aprobacion (si aplica) + los campos a cambiar.
+        """
+        from ..services import alcance_service
+
+        proyecto = self.get_object()
+        datos = dict(request.data.items()) if hasattr(request.data, "items") else {}
+        meta = {k: datos.pop(k, "") for k in ("tipo_cambio", "motivo", "referencia_aprobacion")}
+        serializer = self.get_serializer(proyecto, data=datos, partial=True)
+        serializer.is_valid(raise_exception=True)
+        campos = {
+            k: v
+            for k, v in serializer.validated_data.items()
+            if k in alcance_service.CAMPOS_VERSIONADOS
+        }
+        version = alcance_service.registrar_cambio(
+            proyecto,
+            campos,
+            meta["tipo_cambio"],
+            meta["motivo"],
+            meta["referencia_aprobacion"],
+            usuario=PerfilCRUDService.perfil_de(request.user),
+        )
+        return Response(
+            AlcanceProyectoVersionSerializer(version).data, status=status.HTTP_201_CREATED
+        )
 
     @action(detail=True, methods=["get"], url_path="gastos")
     def gastos(self, request, uuid=None):
@@ -1002,6 +1041,12 @@ class ProyectoViewSet(
             "fases": Proyecto.FASES,
             "estados_tarea": Proyecto.ESTADO_TAREA,
             "historial_prefill": historial_prefill,
+            "alc_receptores": catalogos_alcance.RECEPTOR_TIPOS,
+            "alc_tipos_trabajo": catalogos_alcance.TIPOS_TRABAJO,
+            "alc_modalidades": catalogos_alcance.MODALIDADES_TRABAJO,
+            "alc_permisos": catalogos_alcance.PERMISOS_ESPECIALES,
+            "alc_dias": catalogos_alcance.DIAS_SEMANA,
+            "alcance_versiones": list(proyecto.versiones_alcance.all()[:20]) if proyecto else [],
         }
 
         # [v3.5] Ruta local FSD

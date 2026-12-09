@@ -27,6 +27,7 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 from apps.core.models import BaseModel
+from apps.proyectos import catalogos_alcance
 from apps.proyectos.choices.ambito_plantilla import AMBITOS_PLANTILLA_PROYECTO
 
 # Storage privado para el expediente documental (DocumentoProyecto). NO usa el
@@ -352,6 +353,80 @@ class Proyecto(BaseModel):
         help_text=_("Que se vendio exactamente y que exclusiones aplica."),
     )
 
+    # --- FASE 1: FICHA DE ALCANCE Y CONDICIONES DE EJECUCION (PLAN_ALCANCE_PROYECTO_ERP_SINTEL) ---
+    # Todo nullable/vacio: los proyectos existentes no se rellenan con datos supuestos. Las fechas del
+    # compromiso son `fecha_inicio` y `fecha_fin_estimada` (decision del usuario 2026-12-09: una sola
+    # fecha, sin duplicarlas). `alcance_vendido` es el «alcance detallado y limites» (la columna no
+    # se renombra). Las reglas viven en services/alcance_service.py; nunca en serializer/JS/template.
+    # Quien recibe la instalacion (dato del proyecto: no crea ningun cliente maestro).
+    receptor_tipo = models.CharField(
+        _("Quien recibe la instalacion"),
+        max_length=15,
+        choices=catalogos_alcance.RECEPTOR_TIPOS,
+        blank=True,
+        default="",
+        help_text=_("Vacio = el cliente contractual."),
+    )
+    receptor_nombre = models.CharField(_("Nombre de quien recibe"), max_length=200, blank=True)
+    contacto_sitio_nombre = models.CharField(_("Encargado en sitio"), max_length=150, blank=True)
+    contacto_sitio_cargo = models.CharField(_("Cargo del encargado"), max_length=100, blank=True)
+    contacto_sitio_telefono = models.CharField(_("Telefono del encargado"), max_length=30, blank=True)
+    contacto_sitio_email = models.EmailField(_("Correo del encargado"), blank=True)
+    # Ubicacion de la instalacion: una sola por proyecto. Es dato del proyecto (queda congelado aunque
+    # luego cambie la direccion maestra del cliente) y NO es la sede de SINTEL (`sede`).
+    trabajo_presencial = models.BooleanField(_("Trabajo presencial"), default=True)
+    sitio_motivo_no_presencial = models.TextField(_("Por que no es presencial"), blank=True)
+    sitio_direccion = models.CharField(_("Direccion exacta de la instalacion"), max_length=255, blank=True)
+    sitio_complemento = models.CharField(_("Complemento de la direccion"), max_length=255, blank=True)
+    sitio_municipio = models.CharField(_("Municipio del sitio"), max_length=100, blank=True)
+    sitio_departamento = models.CharField(_("Departamento del sitio"), max_length=100, blank=True)
+    sitio_pais = models.CharField(_("Pais del sitio"), max_length=60, blank=True, default="Colombia")
+    sitio_area = models.CharField(_("Area o punto de intervencion"), max_length=255, blank=True)
+    sitio_instrucciones_ingreso = models.TextField(_("Instrucciones de ingreso"), blank=True)
+    # Horario autorizado por el cliente.
+    horario_inicio = models.TimeField(_("Hora de inicio autorizada"), null=True, blank=True)
+    horario_fin = models.TimeField(_("Hora de fin autorizada"), null=True, blank=True)
+    dias_autorizados = models.JSONField(_("Dias autorizados"), default=list, blank=True)
+    horario_por_coordinar = models.BooleanField(_("Horario por coordinar"), default=False)
+    horario_restricciones = models.TextField(_("Restricciones y ventanas de trabajo"), blank=True)
+    requiere_coordinacion_previa = models.BooleanField(
+        _("Requiere coordinacion previa para ingresar"), default=False
+    )
+    aviso_previo_horas = models.PositiveSmallIntegerField(
+        _("Aviso previo (horas)"), null=True, blank=True
+    )
+    # Tipo de trabajo y condiciones CONOCIDAS al vender. No reemplaza ATS, permisos diligenciados, EPP
+    # ni el checklist SST de la Fase 2; el nivel de riesgo lo valida SST alla (no se pide aqui).
+    tipos_trabajo = models.JSONField(_("Tipos de trabajo"), default=list, blank=True)
+    tipo_trabajo_otro = models.CharField(_("Otro tipo de trabajo"), max_length=200, blank=True)
+    modalidad_trabajo = models.CharField(
+        _("Modalidad de trabajo"),
+        max_length=10,
+        choices=catalogos_alcance.MODALIDADES_TRABAJO,
+        blank=True,
+        default="",
+    )
+    condiciones_alturas = models.TextField(_("Condiciones del trabajo en alturas"), blank=True)
+    requiere_permisos_especiales = models.BooleanField(
+        _("Requiere permisos especiales"), null=True, blank=True
+    )
+    permisos_especiales = models.JSONField(_("Permisos especiales"), default=list, blank=True)
+    permiso_otro = models.CharField(_("Otro permiso"), max_length=200, blank=True)
+    observaciones_riesgo = models.TextField(_("Observaciones de riesgo"), blank=True)
+    # Compromisos.
+    actividades_comprometidas = models.TextField(_("Actividades comprometidas"), blank=True)
+    responsabilidades_cliente = models.TextField(
+        _("Responsabilidades del cliente o tercero"), blank=True
+    )
+    exclusiones = models.TextField(_("Exclusiones expresas"), blank=True)
+    criterios_aceptacion = models.TextField(_("Criterios de aceptacion"), blank=True)
+    supuestos_alcance = models.TextField(_("Condiciones y supuestos"), blank=True)
+    # Linea base: se crea al pasar a Planeacion (version 1); despues cada cambio es otra version.
+    alcance_version = models.PositiveIntegerField(_("Version del alcance"), default=0, editable=False)
+    alcance_confirmado_en = models.DateTimeField(
+        _("Alcance confirmado en"), null=True, blank=True, editable=False
+    )
+
     # --- FASE 4: CIERRE, BALANCE Y MEJORA (plan de reestructuracion del flujo) ---
     observaciones_cierre = models.TextField(_("Observaciones de cierre"), blank=True, default="")
     resumen_administrativo = models.TextField(_("Resumen administrativo"), blank=True, default="")
@@ -624,6 +699,63 @@ class HistorialFaseProyecto(BaseModel):
 
     def __str__(self):
         return f"{self.proyecto.nombre}: {self.fase_anterior} -> {self.fase_nueva}"
+
+
+class AlcanceProyectoVersion(BaseModel):
+    """
+    Historial append-only del alcance confirmado del proyecto (PLAN_ALCANCE_PROYECTO_ERP_SINTEL §7).
+
+    La version 1 (CONFIRMACION) se crea al pasar a Planeacion y es la linea base; despues, cada cambio
+    del alcance crea otra version con el motivo, el tipo de cambio, la referencia de aprobacion del
+    cliente (cuando aplica: el sistema nunca la da por hecha) y el antes/despues de cada campo.
+    No existe update ni delete en el Service Layer.
+    """
+
+    uuid = models.UUIDField(default=uuid_module.uuid4, unique=True, editable=False, db_index=True)
+    proyecto = models.ForeignKey(
+        Proyecto,
+        on_delete=models.CASCADE,
+        related_name="versiones_alcance",
+        verbose_name=_("Proyecto"),
+    )
+    version = models.PositiveIntegerField(_("Version"))
+    tipo_cambio = models.CharField(
+        _("Tipo de cambio"), max_length=20, choices=catalogos_alcance.TIPOS_CAMBIO_ALCANCE
+    )
+    motivo = models.TextField(_("Motivo"), blank=True, default="")
+    referencia_aprobacion = models.CharField(
+        _("Referencia de aprobacion del cliente"), max_length=255, blank=True, default=""
+    )
+    usuario = models.ForeignKey(
+        "perfil.Perfil",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="versiones_alcance_proyecto",
+        verbose_name=_("Usuario"),
+    )
+    cambios = models.JSONField(
+        _("Cambios"),
+        default=dict,
+        blank=True,
+        help_text=_('{campo: {"antes": ..., "despues": ...}}; vacio en la linea base.'),
+    )
+    contenido = models.JSONField(
+        _("Contenido completo del alcance en esta version"), default=dict, blank=True
+    )
+
+    class Meta(BaseModel.Meta):
+        verbose_name = _("Version del alcance")
+        verbose_name_plural = _("Versiones del alcance")
+        ordering = ["-version"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["proyecto", "version"], name="uniq_alcance_version_por_proyecto"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.proyecto_id} v{self.version} ({self.tipo_cambio})"
 
 
 class ProyectoFacturaVenta(BaseModel):

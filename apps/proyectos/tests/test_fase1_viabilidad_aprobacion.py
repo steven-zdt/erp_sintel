@@ -32,6 +32,7 @@ from apps.proyectos.services.inicio_service import (
     ProyectoInicioAprobacionService,
     ProyectoInicioResumenService,
 )
+from apps.proyectos.tests.alcance_datos import ALCANCE_COMPLETO
 
 
 def _crear_factura(
@@ -234,6 +235,7 @@ class TestGateAprobacionInicio:
                 "fecha_inicio": "2026-01-15",
                 "responsable_comercial_id": 1,
                 "responsable_comercial_nombre": "Asesor Test",
+                **ALCANCE_COMPLETO,
                 "alcance_vendido": "Instalacion completa, excluye obra civil",
                 "responsable_tecnico_id": 1,
                 "responsable_tecnico_nombre": "Tecnico Test",
