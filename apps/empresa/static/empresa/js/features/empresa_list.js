@@ -65,9 +65,42 @@
         });
     }
 
+    // Auditoria UX 2026-12-20: las tarjetas "Sedes registradas" y "Áreas/Departamentos" se quedaban
+    // en 0 porque nadie las llenaba (las tablas de Sedes y Áreas solo cargan al abrir su pestaña).
+    // Se consultan al entrar y cada vez que se crea, edita o elimina una sede o un área.
+    const CONTADORES = [
+        { id: 'total-sedes', url: '/api/v1/empresas/sedes/?page_size=1', evento: 'sede-updated' },
+        { id: 'total-areas', url: '/api/v1/empresas/areas/?page_size=1', evento: 'area-updated' },
+    ];
+
+    async function actualizarContador(c) {
+        const el = d.getElementById(c.id);
+        const Http = w.Sintel && w.Sintel.Core && w.Sintel.Core.Http;
+        if (!el || !Http) return;
+        try {
+            const res = await Http.get(c.url);
+            if (!res || !res.ok || !res.data) return;
+            const data = res.data;
+            const total = typeof data.count === 'number'
+                ? data.count
+                : (Array.isArray(data.results) ? data.results.length : (Array.isArray(data) ? data.length : null));
+            if (total !== null) el.textContent = String(total);
+        } catch (err) {
+            console.warn(`${MOD} No se pudo contar ${c.id}`, err);
+        }
+    }
+
+    function initContadores() {
+        CONTADORES.forEach((c) => {
+            actualizarContador(c);
+            d.body.addEventListener(c.evento, () => actualizarContador(c));
+        });
+    }
+
     function init() {
         initListEvents();
         initEventListeners();
+        initContadores();
     }
 
     if (d.readyState === 'loading') {

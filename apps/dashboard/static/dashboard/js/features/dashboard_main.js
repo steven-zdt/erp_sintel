@@ -134,7 +134,9 @@
         if (aprobaciones && aprobaciones.pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-check2-square', valor: num(aprobaciones.pendientes), texto: plural(aprobaciones.pendientes, 'solicitud por aprobar', 'solicitudes por aprobar'), sub: 'Esperan tu visto bueno', ancla: 'centro-aprobaciones-section' });
         if (inv && inv.productos_bajo_stock > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-box-seam', valor: num(inv.productos_bajo_stock), texto: plural(inv.productos_bajo_stock, 'producto con stock bajo', 'productos con stock bajo'), sub: 'Conviene reponerlos', ir: 'inventario' });
         if (!historico && emp && emp.nominas_pendientes > 0) items.push({ nivel: 2, clase: 'erp-kpi--pending', icono: 'bi-people', valor: num(emp.nominas_pendientes), texto: plural(emp.nominas_pendientes, 'nómina pendiente', 'nóminas pendientes'), sub: 'Falta procesarlas', ir: 'empleados' });
-        if (g && g.gastos_pendientes > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-receipt', valor: num(g.gastos_pendientes), texto: plural(g.gastos_pendientes, 'gasto pendiente', 'gastos pendientes'), sub: 'Sin cerrar', ir: 'gastos' });
+        // Auditoria UX 2026-12-20: aqui salia "166 gastos pendientes · Sin cerrar", pero ese numero
+        // son los gastos vigentes (el modulo Gastos los llama asi y ya suman en los totales): no
+        // piden ninguna accion, por eso no van en "Necesita tu atención".
         if (!historico && f && f.facturas_pendientes > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-file-earmark-text', valor: num(f.facturas_pendientes), texto: plural(f.facturas_pendientes, 'factura pendiente', 'facturas pendientes'), sub: 'Aún sin cobrar', ir: 'facturas' });
         if (!historico && prov && parseFloat(prov.cartera_pendiente) > 0) items.push({ nivel: 1, clase: 'erp-kpi--info', icono: 'bi-truck', valor: COP(prov.cartera_pendiente), texto: 'por pagar a proveedores', sub: 'Cartera pendiente', ir: 'proveedores' });
 
@@ -188,7 +190,10 @@
             tile('erp-kpi--ok', 'bi-cash-stack', 'Ingresos', COP(ingresos), 'Facturado este mes') +
             tile('erp-kpi--pending', 'bi-receipt', 'Gastos', COP(gastos), 'Documentos soporte vigentes') +
             tile('erp-kpi--info', 'bi-people', 'Nómina', COP(nomina), 'Pagos al equipo') +
-            tile(claseResultado, iconoResultado, 'Resultado estimado', COP(resultado), resultado < 0 ? 'Gastas más de lo que facturas' : 'Lo que queda del mes') +
+            tile(claseResultado, iconoResultado, 'Resultado estimado', COP(resultado),
+                resultado < 0 ? 'Gastas más de lo que facturas'
+                    // Con ingresos y sin ningun gasto del mes el resultado sale inflado: se avisa.
+                    : (ingresos > 0 && gastos === 0 ? 'Aún no hay gastos del mes registrados' : 'Lo que queda del mes')) +
             '</div>' +
             (total
                 ? `<div class="erp-bar" role="img" aria-label="Ingresos ${pIn}% frente a egresos ${100 - pIn}%">
@@ -211,7 +216,7 @@
         const f = _metricas?.facturas;
         if (!f) { el.outerHTML = sinDatos('facturas', 'bi-receipt', 'erp-area--ok', 'Facturación'); return; }
         el.outerHTML = areaCard('facturas', 'bi-receipt', 'erp-area--ok', 'Facturación', 'Ingresos del mes', COP(f.ingresos_mes), [
-            ['Facturas en total', num(f.total_facturas), ''],
+            ['Facturas de venta', num(f.total_facturas), ''],
             ['Pendientes', _metricas.periodo_historico ? 'No gestionado' : num(f.facturas_pendientes), _metricas.periodo_historico ? '' : nivelSi(f.facturas_pendientes, 'warn')],
             ['Vencidas', _metricas.periodo_historico ? 'No gestionado' : num(f.facturas_vencidas), _metricas.periodo_historico ? '' : nivelSi(f.facturas_vencidas, 'alert')],
         ]);
@@ -251,7 +256,8 @@
         const historico = !!_metricas.periodo_historico;
         el.outerHTML = areaCard('gastos', 'bi-cash-stack', 'erp-area--pending', 'Gastos', 'Gastado este mes', COP(g.total_gastos_mes), [
             ['Promedio por gasto', COP(g.gasto_promedio), ''],
-            ['Pendientes', num(g.gastos_pendientes), historico ? '' : nivelSi(g.gastos_pendientes, 'warn')],
+            // Mismo termino que el modulo Gastos: son los vigentes, no algo pendiente de hacer.
+            ['Vigentes', num(g.gastos_pendientes), ''],
             ['Anulados', num(g.gastos_anulados), ''],
         ]);
     }
@@ -262,9 +268,11 @@
         const inv = _metricas?.inventario;
         if (!inv) { el.outerHTML = sinDatos('inventario', 'bi-box-seam', 'erp-area--ok', 'Inventario'); return; }
         el.outerHTML = areaCard('inventario', 'bi-box-seam', 'erp-area--ok', 'Inventario', 'Valor del inventario', COP(inv.valor_inventario), [
-            ['Productos', num(inv.total_productos), ''],
+            // El total incluye productos, servicios y activos fijos: se dice para que no choque
+            // con la pestaña Productos del inventario.
+            ['Productos, servicios y activos', num(inv.total_productos), ''],
             ['Con stock bajo', num(inv.productos_bajo_stock), nivelSi(inv.productos_bajo_stock, 'warn')],
-            ['Movimientos del mes', num(inv.movimientos_mes), ''],
+            ['Movimientos registrados', num(inv.movimientos_mes), ''],
         ]);
     }
 

@@ -4,7 +4,7 @@
 <div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-mailinbox" aria-labelledby="offcanvas-mailinbox-label">
   <div class="offcanvas-header border-bottom">
     <h5 class="offcanvas-title" id="offcanvas-mailinbox-label">
-      <i class="bi bi-envelope-plus me-2 text-success"></i>Nueva Configuracion de Correo
+      <i class="bi bi-envelope-plus me-2 text-success"></i>Nueva configuración de correo
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>
   </div>
@@ -57,7 +57,7 @@
           </div>
           <div class="col-md-4">
             <label for="mailinbox-imap_port" class="form-label small fw-bold">Puerto *</label>
-            <input type="number" class="form-control" id="mailinbox-imap_port" name="imap_port"
+            <input type="number" min="1" max="65535" class="form-control" id="mailinbox-imap_port" name="imap_port"
                    required placeholder="993" value="993">
           </div>
           <div class="col-md-6">
@@ -66,10 +66,10 @@
                    required placeholder="correo@ejemplo.com">
           </div>
           <div class="col-md-6">
-            <label for="mailinbox-imap_password" class="form-label small fw-bold">Contrasena IMAP *</label>
+            <label for="mailinbox-imap_password" class="form-label small fw-bold">Contraseña IMAP *</label>
             <div class="input-group">
               <input type="password" class="form-control" id="mailinbox-imap_password" name="imap_password"
-                     required placeholder="Contrasena o App Password">
+                     required placeholder="Contraseña o contraseña de aplicación">
               <button type="button" class="btn btn-outline-secondary btn-toggle-pwd" data-target="mailinbox-imap_password">
                 <i class="bi bi-eye"></i>
               </button>
@@ -124,7 +124,7 @@
       {# Probar Conexion #}
       <div class="mb-3">
         <button type="button" class="btn btn-outline-info w-100" id="btn-probar-conexion-mailinbox">
-          <i class="bi bi-wifi me-1"></i>Probar Conexion
+          <i class="bi bi-wifi me-1"></i>Probar conexión
         </button>
         <div id="test-connection-result" class="mt-2 d-none"></div>
       </div>
@@ -137,7 +137,7 @@
         <i class="bi bi-x-circle me-1"></i>Cancelar
       </button>
       <button type="button" class="btn btn-success" id="btn-guardar-mailinbox">
-        <i class="bi bi-plus-circle me-1"></i>Crear Configuracion
+        <i class="bi bi-plus-circle me-1"></i>Crear configuración
       </button>
     </div>
   </div>

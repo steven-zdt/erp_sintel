@@ -85,6 +85,9 @@
     async function show() {
         const el = form();
         if (el) el.style.display = 'block';
+        // Auditoria UX 2026-12-20: el formulario queda al final de la lista y no se veia al
+        // pulsar "Nueva tarea"; se lleva a la vista.
+        el?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
         await loadLookups();
         const context = w.Sintel?.ProyectosNuevaTarea?.getContext?.() || {};
         if (context.empleadoUuid) {

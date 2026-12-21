@@ -374,7 +374,7 @@ def test_test_connection_guardada_con_clave_rotada(api_admin, settings):
 def test_render_offcanvas_crear_y_editar(api_admin):
     resp = api_admin.get(f"{URL}render-offcanvas/")
     assert resp.status_code == 200
-    assert "Nueva Configuracion de Correo" in resp.content.decode()
+    assert "Nueva configuración de correo" in resp.content.decode()
 
     config = _crear()
     html = api_admin.get(f"{URL}render-offcanvas/?uuid={config.uuid}").content.decode()

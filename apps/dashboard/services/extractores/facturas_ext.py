@@ -30,16 +30,18 @@ class FacturasExtractor:
                 "fecha_emision",
                 sin_contexto="corte",
             )
-            total_facturas = qs.count()
+            # Auditoria UX 2026-12-20: total, pendientes y vencidas salen del mismo calculo que
+            # usa Cartera (CarteraSelector.get_cartera_kpis_facturas_venta). Antes el Dashboard
+            # contaba con Factura.estado_pago y Factura.fecha_vencimiento, que los abonos no
+            # actualizan y que casi siempre llega vacia: mostraba 35 pendientes y 0 vencidas
+            # mientras Cartera mostraba 11 y 10.
+            from apps.clientes.services.selectors import CarteraSelector
 
-            # Pendientes = no pagadas completamente
-            facturas_pendientes = qs.filter(estado_pago__in=["NO_PAGADA", "PAGO_PARCIAL"]).count()
-
-            # Vencidas = fecha de vencimiento pasada y sin pagar
+            kpis = CarteraSelector.get_cartera_kpis_facturas_venta()
+            total_facturas = kpis["total_count"]
+            facturas_pendientes = kpis["pendiente_count"]
+            facturas_vencidas = kpis["vencidas_count"]
             hoy = fecha_referencia()
-            facturas_vencidas = qs.filter(
-                fecha_vencimiento__lt=hoy, estado_pago__in=["NO_PAGADA", "PAGO_PARCIAL"]
-            ).count()
 
             # Ingresos del mes actual (facturas ACEPTADA emitidas este mes)
             inicio_mes = hoy.replace(day=1)

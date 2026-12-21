@@ -24,13 +24,13 @@
         </div>
         <div class="col-md-6">
           <label for="historial-cantidad" class="form-label fw-bold">Cantidad <span class="text-danger">*</span></label>
-          <input type="number" class="form-control" id="historial-cantidad" name="cantidad" step="0.01" value="1.00" required>
+          <input type="number" min="0.01" class="form-control" id="historial-cantidad" name="cantidad" step="0.01" value="1.00" required>
         </div>
         <div class="col-md-6">
           <label for="historial-valor-cobrado" class="form-label fw-bold">Valor cobrado <span class="text-danger">*</span></label>
           <div class="input-group">
             <span class="input-group-text">$</span>
-            <input type="number" class="form-control" id="historial-valor-cobrado" name="valor_cobrado" step="0.01" value="0.00" required>
+            <input type="number" min="0" class="form-control" id="historial-valor-cobrado" name="valor_cobrado" step="0.01" value="0.00" required>
           </div>
         </div>
         <div class="col-md-6">
