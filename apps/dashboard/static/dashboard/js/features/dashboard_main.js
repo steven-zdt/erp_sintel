@@ -441,7 +441,7 @@
             { title: "Valor Proyectos", field: "valor_proyectos", formatter: function(cell) {
                 return COP(cell.getValue());
             }, hozAlign: "right" },
-            { title: "Movs. Inventario", field: "movimientos_inventario", hozAlign: "center", formatter: function(cell) {
+            { title: "Movimientos de inventario", field: "movimientos_inventario", hozAlign: "center", formatter: function(cell) {
                 const val = parseInt(cell.getValue()) || 0;
                 return val > 0 ? `<span class="badge bg-info text-dark">${val}</span>` : `<span class="text-muted">-</span>`;
             }}

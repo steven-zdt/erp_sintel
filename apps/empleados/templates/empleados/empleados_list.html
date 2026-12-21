@@ -74,15 +74,6 @@
     <div class="mb-0">
       <ul class="nav nav-tabs" id="empleados-tabs" role="tablist">
         <li class="nav-item" role="presentation">
-          <button class="nav-link" id="empleados-tab-resoluciones" data-bs-toggle="tab" data-bs-target="#empleados-tab-pane-resoluciones"
-            type="button" role="tab" aria-controls="empleados-tab-pane-resoluciones" aria-selected="false">
-            <i class="bi bi-file-earmark-lock2 me-2"></i>Numeración DIAN
-            <span data-module="resoluciones" data-loading-icon class="ms-2 d-none">
-              <i class="bi bi-hourglass-split"></i>
-            </span>
-          </button>
-        </li>
-        <li class="nav-item" role="presentation">
           <button class="nav-link{% if request.user.rol == "VISOR" %} active{% endif %}" id="tab-empleados-btn" data-bs-toggle="tab" data-bs-target="#tab-pane-empleados"
             type="button" role="tab" aria-controls="tab-pane-empleados" aria-selected="false">
             <i class="bi bi-people me-2"></i>Colaboradores
@@ -149,6 +140,16 @@
           </button>
         </li>
         {% endif %}
+        {# Auditoria UX 2026-12-20: Numeración DIAN era la primera pestaña; es configuración y va al final, junto a Reglas. #}
+        <li class="nav-item" role="presentation">
+          <button class="nav-link" id="empleados-tab-resoluciones" data-bs-toggle="tab" data-bs-target="#empleados-tab-pane-resoluciones"
+            type="button" role="tab" aria-controls="empleados-tab-pane-resoluciones" aria-selected="false">
+            <i class="bi bi-file-earmark-lock2 me-2"></i>Numeración DIAN
+            <span data-module="resoluciones" data-loading-icon class="ms-2 d-none">
+              <i class="bi bi-hourglass-split"></i>
+            </span>
+          </button>
+        </li>
       </ul>
     </div>
 

@@ -44,34 +44,37 @@
       </a>
       {% endif %}
     </div>
-    {# Fase 5 (2026-10-30): secuencia unica sin secciones. Centro de Aprobaciones sigue embebido en Dashboard (Fase 3, sin entrada propia). Usuarios y roles/Gastos/DIAN/Reportes no estaban en la secuencia pedida: se ubicaron junto al grupo mas afin. Facturas de Compra/Venta abren el mismo modulo y activan su sub-pestana interna (data-naturaleza + facturas_list.js::initNavSidebarNaturaleza). #}
+    {# Auditoria UX 2026-12-20: el menu se agrupa por flujo de trabajo (Ventas, Compras y gastos,  #}
+    {# Operacion, Personas, Finanzas, Configuracion) y el Dashboard va primero y abre por defecto. #}
+    {# Los encabezados son <li> de la misma lista (sin <ul> anidados) para no romper el orden que  #}
+    {# revisa test_sidebar_facturas_unificado: Facturas, luego Cartera y Cuentas por pagar.        #}
     <ul class="nav flex-column" id="nav">
-      {% if "perfil" in modulos %}<li class="nav-item"><a href="#perfil" data-tab="perfil" class="nav-link"><i class="bi bi-person-circle me-2"></i>Usuarios y roles</a></li>{% endif %}
-      {% if "empresa" in modulos %}<li class="nav-item"><a href="#empresa" data-tab="empresa" class="nav-link"><i class="bi bi-building me-2"></i>Empresa</a></li>{% endif %}
+      {% if "dashboard" in modulos %}<li class="nav-item"><a href="#dashboard" data-tab="dashboard" class="nav-link"><i class="bi bi-speedometer2 me-2"></i>Inicio</a></li>{% endif %}
+      {% if "clientes" in modulos or "cotizaciones" in modulos or "ventas" in modulos or "facturas" in modulos %}<li class="nav-section-header" role="presentation">Ventas</li>{% endif %}
       {% if "clientes" in modulos %}<li class="nav-item"><a href="#clientes" data-tab="clientes" class="nav-link"><i class="bi bi-person-badge me-2"></i>Clientes</a></li>{% endif %}
-      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#proveedores" data-tab="proveedores" class="nav-link"><i class="bi bi-truck me-2"></i>Proveedores</a></li>{% endif %}
-      {% if "inventario" in modulos %}<li class="nav-item"><a href="#inventario" data-tab="inventario" class="nav-link"><i class="bi bi-box-seam me-2"></i>Inventario</a></li>{% endif %}
-      {% if "compras" in modulos %}<li class="nav-item"><a href="#compras" data-tab="compras" class="nav-link"><i class="bi bi-cart me-2"></i>Compras</a></li>{% endif %}
-      {# Auditoria 2026-11-01 (AUDITORIA_DOMINIOS_FACTURACION.md): antes habia 2 links           #}
-      {# ("Facturas de Compra"/"Facturas de Venta") que abrian el MISMO modulo -- se veian como   #}
-      {# 2 modulos separados. Ahora es 1 solo link (la sub-pestana interna de Facturas sigue       #}
-      {# dejando elegir venta/compra). Cartera y Cuentas por pagar (antes junto a Gastos/Bancos,   #}
-      {# lejos de su factura) se mueven justo despues: son proyecciones de solo lectura de la      #}
-      {# misma Factura (PLAN_SSOT_PAGOS_FACTURACION.md).                                           #}
-      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
-      {% if "clientes" in modulos %}<li class="nav-item"><a href="#cartera" data-tab="cartera" class="nav-link"><i class="bi bi-cash-coin me-2"></i>Cartera</a></li>{% endif %}
-      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#cuentas-pagar" data-tab="cuentas-pagar" class="nav-link"><i class="bi bi-journal-check me-2"></i>Cuentas por pagar</a></li>{% endif %}
       {% if "cotizaciones" in modulos %}<li class="nav-item"><a href="#cotizaciones" data-tab="cotizaciones" class="nav-link"><i class="bi bi-file-earmark-text me-2"></i>Cotizaciones</a></li>{% endif %}
       {% if "ventas" in modulos %}<li class="nav-item"><a href="#ventas" data-tab="ventas" class="nav-link"><i class="bi bi-bag-check me-2"></i>Ventas</a></li>{% endif %}
-      {% if "proyectos" in modulos %}<li class="nav-item"><a href="#proyectos" data-tab="proyectos" class="nav-link"><i class="bi bi-kanban me-2"></i>Proyectos</a></li>{% endif %}
-      {% if "empleados" in modulos %}<li class="nav-item"><a href="#empleados" data-tab="empleados" class="nav-link"><i class="bi bi-people me-2"></i>Empleados</a></li>{% endif %}
+      {% if "facturas" in modulos %}<li class="nav-item"><a href="#facturas" data-tab="facturas" class="nav-link"><i class="bi bi-receipt me-2"></i>Facturas</a></li>{% endif %}
+      {% if "clientes" in modulos %}<li class="nav-item"><a href="#cartera" data-tab="cartera" class="nav-link"><i class="bi bi-cash-coin me-2"></i>Cartera (por cobrar)</a></li>{% endif %}
+      {% if "proveedores" in modulos or "compras" in modulos or "gastos" in modulos %}<li class="nav-section-header" role="presentation">Compras y gastos</li>{% endif %}
+      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#proveedores" data-tab="proveedores" class="nav-link"><i class="bi bi-truck me-2"></i>Proveedores</a></li>{% endif %}
+      {% if "compras" in modulos %}<li class="nav-item"><a href="#compras" data-tab="compras" class="nav-link"><i class="bi bi-cart me-2"></i>Compras</a></li>{% endif %}
       {% if "gastos" in modulos %}<li class="nav-item"><a href="#gastos" data-tab="gastos" class="nav-link"><i class="bi bi-cash-stack me-2"></i>Gastos</a></li>{% endif %}
+      {% if "proveedores" in modulos %}<li class="nav-item"><a href="#cuentas-pagar" data-tab="cuentas-pagar" class="nav-link"><i class="bi bi-journal-check me-2"></i>Cuentas por pagar</a></li>{% endif %}
+      {% if "proyectos" in modulos or "inventario" in modulos %}<li class="nav-section-header" role="presentation">Operación</li>{% endif %}
+      {% if "proyectos" in modulos %}<li class="nav-item"><a href="#proyectos" data-tab="proyectos" class="nav-link"><i class="bi bi-kanban me-2"></i>Proyectos</a></li>{% endif %}
+      {% if "inventario" in modulos %}<li class="nav-item"><a href="#inventario" data-tab="inventario" class="nav-link"><i class="bi bi-box-seam me-2"></i>Inventario</a></li>{% endif %}
+      {% if "empleados" in modulos %}<li class="nav-section-header" role="presentation">Personas</li>{% endif %}
+      {% if "empleados" in modulos %}<li class="nav-item"><a href="#empleados" data-tab="empleados" class="nav-link"><i class="bi bi-people me-2"></i>Nómina y colaboradores</a></li>{% endif %}
+      {% if "bancos" in modulos or "contabilidad" in modulos or "reportes" in modulos %}<li class="nav-section-header" role="presentation">Finanzas</li>{% endif %}
       {% if "bancos" in modulos %}<li class="nav-item"><a href="#bancos" data-tab="bancos" class="nav-link"><i class="bi bi-bank me-2"></i>Bancos</a></li>{% endif %}
       {% if "contabilidad" in modulos %}<li class="nav-item"><a href="#contabilidad" data-tab="contabilidad" class="nav-link"><i class="bi bi-journal-text me-2"></i>Contabilidad</a></li>{% endif %}
       {# DIAN: obligaciones del RUT, retenciones del F-350 y auxiliar de exógena (VISOR no lo ve: son cifras contables) #}
-      {% if "empresa" in modulos and "contabilidad" in modulos and request.user.rol != "VISOR" %}<li class="nav-item"><a href="#dian" data-tab="dian" class="nav-link"><i class="bi bi-clipboard2-check me-2"></i>DIAN</a></li>{% endif %}
-      {% if "dashboard" in modulos %}<li class="nav-item"><a href="#dashboard" data-tab="dashboard" class="nav-link"><i class="bi bi-speedometer2 me-2"></i>Dashboard</a></li>{% endif %}
+      {% if "empresa" in modulos and "contabilidad" in modulos and request.user.rol != "VISOR" %}<li class="nav-item"><a href="#dian" data-tab="dian" class="nav-link"><i class="bi bi-clipboard2-check me-2"></i>DIAN e impuestos</a></li>{% endif %}
       {% if "reportes" in modulos %}<li class="nav-item"><a href="#reportes" data-tab="reportes" class="nav-link"><i class="bi bi-bar-chart-line me-2"></i>Reportes</a></li>{% endif %}
+      {% if "empresa" in modulos or "perfil" in modulos %}<li class="nav-section-header" role="presentation">Configuración</li>{% endif %}
+      {% if "empresa" in modulos %}<li class="nav-item"><a href="#empresa" data-tab="empresa" class="nav-link"><i class="bi bi-building me-2"></i>Empresa</a></li>{% endif %}
+      {% if "perfil" in modulos %}<li class="nav-item"><a href="#perfil" data-tab="perfil" class="nav-link"><i class="bi bi-person-gear me-2"></i>Usuarios y roles</a></li>{% endif %}
     </ul>
   </aside>
 
