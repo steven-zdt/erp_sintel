@@ -86,7 +86,7 @@
           <label for="activo-costo-adquisicion" class="form-label">Costo de compra</label>
           <div class="input-group">
             <span class="input-group-text">$</span>
-            <input type="number" class="form-control" id="activo-costo-adquisicion" name="costo_adquisicion" step="0.01" value="{% if activo %}{{ activo.costo_adquisicion|stringformat:'.2f' }}{% else %}0.00{% endif %}">
+            <input type="number" min="0" class="form-control" id="activo-costo-adquisicion" name="costo_adquisicion" step="0.01" value="{% if activo %}{{ activo.costo_adquisicion|stringformat:'.2f' }}{% else %}0.00{% endif %}">
           </div>
         </div>
         <div class="col-12 mt-3">

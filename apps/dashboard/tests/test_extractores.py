@@ -47,6 +47,7 @@ def _factura(
         estado_pago=estado_pago,
         fecha_emision=f"{(emision or hoy).isoformat()}T10:00:00Z",
         fecha_vencimiento=vence or hoy + timedelta(days=30),
+        payment_due_date=vence or hoy + timedelta(days=30),
         emisor_nit="900123456",
         emisor_razon_social="Sintel",
         receptor_nit="800111222",
@@ -71,6 +72,15 @@ class TestFacturasExtractor:
 
         dto = FacturasExtractor.extraer_metricas()
 
+        # Mismas cifras que Cartera (auditoria UX 2026-12-20): un solo calculo para los dos.
+        from apps.clientes.services.selectors import CarteraSelector
+
+        kpis = CarteraSelector.get_cartera_kpis_facturas_venta()
+        assert (dto.total_facturas, dto.facturas_pendientes, dto.facturas_vencidas) == (
+            kpis["total_count"],
+            kpis["pendiente_count"],
+            kpis["vencidas_count"],
+        )
         assert dto.total_facturas == 3
         assert dto.facturas_pendientes == 2
         assert dto.facturas_vencidas == 1

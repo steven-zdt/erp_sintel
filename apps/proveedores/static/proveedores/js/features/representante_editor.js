@@ -167,7 +167,7 @@ window.Sintel.Proveedores = window.Sintel.Proveedores || {};
 
     const tituloEl = document.getElementById('offcanvas-titulo-accion');
     if (tituloEl) {
-      tituloEl.textContent = representanteUuid ? 'Editar Encargado' : 'Nuevo Encargado';
+      tituloEl.textContent = representanteUuid ? 'Editar representante' : 'Nuevo representante';
     }
 
     const selectorContainer = document.getElementById('proveedor-selector-container');

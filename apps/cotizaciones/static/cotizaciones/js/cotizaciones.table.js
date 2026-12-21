@@ -193,7 +193,7 @@
   }
 
   var COLUMNS = [
-    { data: null, title: 'Cotizacion', render: renderNumero },
+    { data: null, title: 'Cotización', render: renderNumero },
     { data: null, title: 'Cliente', render: renderCliente },
     { data: 'fecha_emision', title: 'Emitida', render: function (v) { return renderEmision(v); } },
     { data: null, title: 'Vence', render: renderVencimiento },

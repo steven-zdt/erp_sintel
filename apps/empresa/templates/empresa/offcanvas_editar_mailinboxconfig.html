@@ -59,7 +59,7 @@
           </div>
           <div class="col-md-4">
             <label for="mailinbox-imap_port" class="form-label small fw-bold">Puerto *</label>
-            <input type="number" class="form-control" id="mailinbox-imap_port" name="imap_port"
+            <input type="number" min="1" max="65535" class="form-control" id="mailinbox-imap_port" name="imap_port"
                    required value="{{ config.imap_port|default:993 }}">
           </div>
           <div class="col-md-6">
@@ -69,7 +69,7 @@
           </div>
           <div class="col-md-6">
             <label for="mailinbox-imap_password" class="form-label small fw-bold">
-              Contrasena IMAP <small class="text-muted fw-normal">(dejar vacio para no cambiar)</small>
+              Contraseña IMAP <small class="text-muted fw-normal">(déjala vacía para no cambiarla)</small>
             </label>
             <div class="input-group">
               <input type="password" class="form-control" id="mailinbox-imap_password" name="imap_password"
@@ -130,7 +130,7 @@
       {# Probar Conexion #}
       <div class="mb-3">
         <button type="button" class="btn btn-outline-info w-100" id="btn-probar-conexion-mailinbox">
-          <i class="bi bi-wifi me-1"></i>Probar Conexion
+          <i class="bi bi-wifi me-1"></i>Probar conexión
         </button>
         <div id="test-connection-result" class="mt-2 d-none"></div>
       </div>

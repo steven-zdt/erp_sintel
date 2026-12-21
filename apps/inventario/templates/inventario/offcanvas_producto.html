@@ -145,12 +145,12 @@
             <label for="producto-precio-venta" class="form-label">Precio de Venta *</label>
             <div class="input-group">
               <span class="input-group-text">$</span>
-              <input type="number" class="form-control" id="producto-precio-venta" name="precio_venta" step="0.01" placeholder="0.00" value="{% if producto %}{{ producto.precio_venta|stringformat:'.2f' }}{% else %}0.00{% endif %}" required>
+              <input type="number" min="0" class="form-control" id="producto-precio-venta" name="precio_venta" step="0.01" placeholder="0.00" value="{% if producto %}{{ producto.precio_venta|stringformat:'.2f' }}{% else %}0.00{% endif %}" required>
             </div>
           </div>
           <div class="col-md-6">
             <label for="producto-stock-minimo" class="form-label">Stock Mínimo *</label>
-            <input type="number" class="form-control" id="producto-stock-minimo" name="stock_minimo" step="0.001" placeholder="0.000" value="{% if producto %}{{ producto.stock_minimo|stringformat:'.3f' }}{% else %}0.000{% endif %}" required>
+            <input type="number" min="0" class="form-control" id="producto-stock-minimo" name="stock_minimo" step="0.001" placeholder="0.000" value="{% if producto %}{{ producto.stock_minimo|stringformat:'.3f' }}{% else %}0.000{% endif %}" required>
           </div>
 
           {% if producto %}

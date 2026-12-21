@@ -1,18 +1,18 @@
 {# offcanvas_crear_plantilla.html - Crear Plantilla de Numeracion v1.0 #}
 <style>
-  #offcanvas-plantilla-crear { width: min(560px, 100vw) !important; }
-  #offcanvas-plantilla-crear .offcanvas-footer {
+  #offcanvas-compras-plantilla-crear { width: min(560px, 100vw) !important; }
+  #offcanvas-compras-plantilla-crear .offcanvas-footer {
     border-top: 1px solid #dee2e6;
     padding: 1rem 1.5rem;
     background: #f8f9fa;
   }
-  #offcanvas-plantilla-crear .form-label {
+  #offcanvas-compras-plantilla-crear .form-label {
     font-size: 0.8rem;
     font-weight: 600;
     color: #495057;
     margin-bottom: 0.3rem;
   }
-  #offcanvas-plantilla-crear .section-title {
+  #offcanvas-compras-plantilla-crear .section-title {
     font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -24,15 +24,15 @@
   }
 </style>
 
-<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-plantilla-crear"
-     aria-labelledby="offcanvas-plantilla-crear-label">
+<div class="offcanvas offcanvas-end" tabindex="-1" id="offcanvas-compras-plantilla-crear"
+     aria-labelledby="offcanvas-compras-plantilla-crear-label">
 
   <div class="offcanvas-header border-bottom py-3 px-4">
-    <h5 class="offcanvas-title fw-semibold" id="offcanvas-plantilla-crear-label">
+    <h5 class="offcanvas-title fw-semibold" id="offcanvas-compras-plantilla-crear-label">
       {% if plantilla %}
-        Editar plantilla de gobernanza
+        Editar numeración y reglas
       {% else %}
-        Nueva plantilla de gobernanza
+        Nueva numeración y reglas
       {% endif %}
     </h5>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar"></button>

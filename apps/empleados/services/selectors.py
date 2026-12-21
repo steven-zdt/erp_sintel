@@ -768,7 +768,7 @@ class NominaSummarySelector:
             "mes_referencia_es_ultimo_pagado": mes_ref != mes_actual,
             "nomina_atrasada": atrasada,
             "nomina_atrasada_detalle": (
-                f"El ultimo periodo de nomina termino el {ultimo_periodo.fecha_fin:%d/%m/%Y}: "
+                f"El último período de nómina terminó el {ultimo_periodo.fecha_fin:%d/%m/%Y}: "
                 f"falta abrir el periodo en curso."
                 if atrasada
                 else ""

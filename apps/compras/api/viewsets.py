@@ -619,7 +619,7 @@ class PlantillaOrdenCompraViewSet(
     )
     def render_offcanvas_crear(self, request):
         return Response(
-            {"offcanvas_id": "offcanvas-plantilla-crear"},
+            {"offcanvas_id": "offcanvas-compras-plantilla-crear"},
             template_name="compras/offcanvas_crear_plantilla.html",
         )
 
@@ -638,7 +638,7 @@ class PlantillaOrdenCompraViewSet(
             plantilla = PlantillaOrdenCompra.objects.filter(uuid=plantilla_uuid).first()
         return Response(
             {
-                "offcanvas_id": "offcanvas-plantilla-crear",
+                "offcanvas_id": "offcanvas-compras-plantilla-crear",
                 "plantilla": plantilla,
                 "parametros": ReglasCompra(plantilla.parametros if plantilla else None).datos,
             },
