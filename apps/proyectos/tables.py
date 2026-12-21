@@ -45,7 +45,7 @@ class TareaCortaTable(tables.Table):
         accessor="empleado__primer_nombre", verbose_name="Empleado", empty_values=()
     )
     estado = tables.Column(verbose_name="Estado", empty_values=())
-    prioridad = tables.Column(verbose_name="Prior.", empty_values=())
+    prioridad = tables.Column(verbose_name="Prioridad", empty_values=())
     periodo = tables.Column(
         accessor="fecha_inicio", verbose_name="Periodo", orderable=False, empty_values=()
     )

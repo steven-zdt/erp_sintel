@@ -31,26 +31,29 @@
         // Actualizar título
         const title = document.getElementById('viewTitle');
         if (title) {
+          // Auditoria UX 2026-12-20: mismos nombres que el menu lateral y sin emojis mezclados
+          // (antes unos titulos llevaban emoji y otros no, y Usuarios y Empleados repetian 👥).
           const titles = {
-            'dashboard': '📊 Dashboard',
-            'empresa': '🏢 Empresa',
-            'facturas': '🧾 Facturas',
-            'cartera': '💵 Cartera',
-            'cuentas-pagar': '📑 Cuentas por pagar',
-            'contabilidad': '📚 Contabilidad',
-            'inventario': '📦 Inventario',
-            'empleados': '👥 Empleados',
-            'gastos': '💰 Gastos',
-            'bancos': '🏦 Bancos',
-            'proveedores': '🏪 Proveedores',
-            'clientes': '👤 Clientes',
-            'cotizaciones': '📝 Cotizaciones',
-            'proyectos': '📋 Proyectos',
+            'dashboard': 'Inicio',
+            'empresa': 'Empresa',
+            'facturas': 'Facturas',
+            'cartera': 'Cartera (por cobrar)',
+            'cuentas-pagar': 'Cuentas por pagar',
+            'contabilidad': 'Contabilidad',
+            'inventario': 'Inventario',
+            'empleados': 'Nómina y colaboradores',
+            'gastos': 'Gastos',
+            'bancos': 'Bancos',
+            'proveedores': 'Proveedores',
+            'clientes': 'Clientes',
+            'cotizaciones': 'Cotizaciones',
+            'proyectos': 'Proyectos',
             'ventas': 'Ventas',
             'compras': 'Compras',
-            'perfil': '👥 Usuarios y roles',
-            'dian': '🏛️ DIAN',
-            'mailinbox': '📧 Correo Entrante'
+            'perfil': 'Usuarios y roles',
+            'dian': 'DIAN e impuestos',
+            'reportes': 'Reportes',
+            'mailinbox': 'Correo entrante'
           };
           title.textContent = titles[tabName] || 'Workspace';
         }
@@ -202,6 +205,13 @@
       showTab(hash);
       const activeLink = document.querySelector(`#nav a[data-tab="${hash}"]`);
       if (activeLink) activeLink.setAttribute('aria-current', 'page');
+    } else if (document.getElementById('tab-dashboard')) {
+      // Auditoria UX 2026-12-20: sin modulo elegido se abre el Inicio (Dashboard) en vez de una
+      // pantalla vacia que solo decia "Selecciona un módulo". replaceState no agrega historial.
+      history.replaceState(null, '', '#dashboard');
+      showTab('dashboard');
+      const inicio = document.querySelector('#nav a[data-tab="dashboard"]');
+      if (inicio) inicio.setAttribute('aria-current', 'page');
     }
     
     // Manejar navegación del navegador (back/forward)

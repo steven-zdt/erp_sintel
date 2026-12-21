@@ -76,13 +76,13 @@
                     "pagination": {
                         "page_size": "Filas por página",
                         "page_title": "Mostrar página",
-                        "first": "Primera",
+                        "first": "«",
                         "first_title": "Primera página",
-                        "last": "Última",
+                        "last": "»",
                         "last_title": "Última página",
-                        "prev": "Anterior",
+                        "prev": "‹",
                         "prev_title": "Página anterior",
-                        "next": "Siguiente",
+                        "next": "›",
                         "next_title": "Página siguiente",
                         "all": "Todos",
                         "counter": {
