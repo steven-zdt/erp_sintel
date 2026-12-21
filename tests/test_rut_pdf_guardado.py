@@ -1,7 +1,6 @@
 """El PDF del RUT queda guardado al momento de la lectura (control y soporte) y se vincula al guardar."""
 
 import hashlib
-import json
 from pathlib import Path
 
 import pytest
@@ -14,6 +13,7 @@ from apps.proveedores.models import Proveedor
 from services.rut_digest import trabajos
 from services.rut_digest.contracts import NoEsRutError
 from services.rut_digest.parser_ocr import interpretar
+from tests.datos_privados import leer_json
 
 DIGEST = "/api/v1/documentos/rut/digest/"
 ARCHIVOS = "/api/v1/documentos/rut/archivos/"
@@ -24,7 +24,7 @@ PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"
 
 @pytest.fixture(autouse=True)
 def _digest_simulado(monkeypatch):
-    paginas = json.loads(FIXTURE.read_text(encoding="utf-8"))["paginas"]
+    paginas = leer_json(FIXTURE)["paginas"]
     monkeypatch.setattr(trabajos, "digest_ruta", lambda ruta: interpretar(paginas, None))
 
 
@@ -34,7 +34,7 @@ def _pdf(contenido=PDF, nombre="RUT SINTEL 2026.pdf"):
 
 @pytest.fixture
 def rut():
-    return json.loads(POC.read_text(encoding="utf-8"))
+    return leer_json(POC)
 
 
 @pytest.mark.django_db

@@ -1,13 +1,13 @@
 """POST /api/v1/empresas/desde-rut/ y la sincronizacion posterior (pasos en paralelo + alineacion de modulos)."""
 
 import copy
-import json
 from pathlib import Path
 
 import pytest
 
 from apps.empresa.models import Area, Empresa, Sede
 from apps.empresa.services import sincronizacion
+from tests.datos_privados import leer_json
 
 URL = "/api/v1/empresas/desde-rut/"
 POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sintel_2026.json"
@@ -15,7 +15,7 @@ POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sin
 
 @pytest.fixture
 def rut():
-    return json.loads(POC.read_text(encoding="utf-8"))
+    return leer_json(POC)
 
 
 def _post(api, rut, **extra):

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from apps.proveedores.models import Proveedor
+from tests.datos_privados import leer_json
 
 URL = "/api/v1/proveedores/desde-rut/"
 POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sintel_2026.json"
@@ -15,7 +16,7 @@ POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sin
 @pytest.fixture
 def rut():
     """El PoC guarda la cedula enmascarada; un RUT real leido por el OCR trae `numero_identificacion`."""
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     rep = datos["representantes"][0]
     rep["numero_identificacion"] = "12345678"
     return datos

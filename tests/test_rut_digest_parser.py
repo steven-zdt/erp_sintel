@@ -1,6 +1,5 @@
 """Pruebas del parser por zonas del RUT con la salida real del OCR (fixture sin dependencias de OCR)."""
 
-import json
 import os
 from pathlib import Path
 
@@ -21,6 +20,7 @@ from services.rut_digest.parser_ocr import (
     normalizar_lugar,
 )
 from services.rut_digest.servicio import validar_pdf
+from tests.datos_privados import leer_json
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rut_sintel_ocr_pasada1.json"
 
@@ -48,7 +48,7 @@ ZONAS = {
 
 @pytest.fixture(scope="module")
 def paginas():
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))["paginas"]
+    return leer_json(FIXTURE)["paginas"]
 
 
 def test_interpretar_con_segunda_pasada(paginas):

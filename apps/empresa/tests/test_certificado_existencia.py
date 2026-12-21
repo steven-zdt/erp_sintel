@@ -14,6 +14,7 @@ from apps.empresa.services import certificado_service
 from apps.empresa.services.certificado_service import CertificadoExistenciaService
 from services.camara_comercio import NoEsCertificadoError, PdfInvalidoError, leer_certificado
 from services.camara_comercio.parser import _decimal, _fecha_iso
+from tests.datos_privados import leer_json
 
 URL = "/api/v1/empresas/certificados-existencia/"
 FIXTURE = Path(__file__).resolve().parents[3] / "tests" / "fixtures" / "ccb_sintel_2026.json"
@@ -23,7 +24,7 @@ PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"
 
 @pytest.fixture
 def lectura():
-    return json.loads(FIXTURE.read_text(encoding="utf-8"))
+    return leer_json(FIXTURE)
 
 
 @pytest.fixture
@@ -471,7 +472,7 @@ def test_el_estado_del_rut_en_la_alineacion(sintel, usuario_admin):
 
 @pytest.mark.django_db
 def test_vista_previa_de_actualizar_la_empresa_con_un_rut(api_admin, api_visor, sintel):
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     r = api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json")
     assert r.status_code == 200, r.content
     cuerpo = r.json()
@@ -497,13 +498,13 @@ def test_vista_previa_de_actualizar_la_empresa_con_un_rut(api_admin, api_visor, 
 
 @pytest.mark.django_db
 def test_la_vista_previa_rechaza_un_rut_invalido_y_ajustes_ajenos(api_admin, sintel):
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     datos["identificacion"]["dv"] = 9  # el DV real es 1
     assert (
         api_admin.post("/api/v1/empresas/rut-cambios/", {"datos": datos}, format="json").status_code
         == 422
     )
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     r = api_admin.post(
         "/api/v1/empresas/rut-cambios/",
         {"datos": datos, "ajustes": {"owner_email": "x@y.co"}},
@@ -514,7 +515,7 @@ def test_la_vista_previa_rechaza_un_rut_invalido_y_ajustes_ajenos(api_admin, sin
 
 @pytest.mark.django_db
 def test_sin_cambios_cuando_la_empresa_ya_tiene_ese_rut(api_admin, sintel):
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     api_admin.post(
         "/api/v1/empresas/desde-rut/",
         {"datos": datos, "sobrescribir": True, "sincronizar": False},
@@ -527,7 +528,7 @@ def test_sin_cambios_cuando_la_empresa_ya_tiene_ese_rut(api_admin, sintel):
 @pytest.mark.django_db
 def test_rut_nuevo_avisa_el_efecto_en_los_recibos_dian(api_admin, sintel):
     """Plan DIAN 2.5: si el RUT cambia el regimen, el CIIU o las responsabilidades, la vista previa lo explica."""
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     api_admin.post(
         "/api/v1/empresas/desde-rut/",
         {"datos": datos, "sobrescribir": True, "sincronizar": False},

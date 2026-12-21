@@ -14,6 +14,7 @@ from services.rut_digest.contracts import EstadoDigest, OcrNoDisponibleError
 from services.rut_digest.motor_remoto import MotorRemoto
 from services.rut_digest.ocr_server import Almacen, crear_servidor
 from services.rut_digest.servicio import digest_ruta, motor_por_defecto
+from tests.datos_privados import leer_json
 
 FIXTURE = Path(__file__).parent / "fixtures" / "rut_sintel_ocr_pasada1.json"
 PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"
@@ -40,7 +41,7 @@ class MotorSimulado:
 
     def __init__(self):
         self.llamadas = []
-        self.paginas_ocr = json.loads(FIXTURE.read_text(encoding="utf-8"))["paginas"]
+        self.paginas_ocr = leer_json(FIXTURE)["paginas"]
 
     def paginas(self, ruta, nums, dpi):
         self.llamadas.append(("paginas", Path(ruta).read_bytes(), nums, dpi))

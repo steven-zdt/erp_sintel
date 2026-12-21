@@ -13,13 +13,14 @@ from services.rut_digest import a_cliente, calcular_dv, dv_coincide, serializar,
 from services.rut_digest.contracts import OcrNoDisponibleError
 from services.rut_digest.ocr import TesseractOcr
 from services.rut_digest.validators import ciiu_valido, correo_valido
+from tests.datos_privados import leer_json
 
 POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sintel_2026.json"
 
 
 @pytest.fixture
 def rut():
-    return json.loads(POC.read_text(encoding="utf-8"))
+    return leer_json(POC)
 
 
 @pytest.mark.parametrize(
