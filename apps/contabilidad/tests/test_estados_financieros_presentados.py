@@ -12,8 +12,9 @@ import pytest
 
 from apps.contabilidad.models import AsientoContable, MovimientoContable
 from apps.contabilidad.services import estados_financieros as ef
+from tests.datos_privados import EEFF_PRESENTADOS, si_falta
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, si_falta(EEFF_PRESENTADOS)]
 D = Decimal
 
 # La apertura real del stack (asiento 270) y la reclasificacion de la utilidad 2025 (asiento 1600).

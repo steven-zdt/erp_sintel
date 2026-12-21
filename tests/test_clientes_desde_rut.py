@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from apps.clientes.models import Cliente
+from tests.datos_privados import leer_json
 
 URL = "/api/v1/clientes/desde-rut/"
 POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sintel_2026.json"
@@ -14,7 +15,7 @@ POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sin
 
 @pytest.fixture
 def rut():
-    return json.loads(POC.read_text(encoding="utf-8"))
+    return leer_json(POC)
 
 
 def _post(api, rut, **extra):
@@ -255,7 +256,7 @@ def test_el_resultado_del_digest_incluye_la_sugerencia_para_el_formulario(api_ad
     from services.rut_digest import trabajos
     from services.rut_digest.contracts import EstadoDigest, ResultadoRut
 
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     monkeypatch.setattr(
         trabajos, "digest_ruta", lambda ruta: ResultadoRut(datos, EstadoDigest.REQUIERE_REVISION)
     )

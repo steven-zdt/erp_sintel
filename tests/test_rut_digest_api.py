@@ -2,7 +2,6 @@
 
 import csv
 import io
-import json
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -11,6 +10,7 @@ import pytest
 from services.rut_digest import trabajos
 from services.rut_digest.contracts import NoEsRutError, OcrNoDisponibleError
 from services.rut_digest.parser_ocr import interpretar
+from tests.datos_privados import leer_json
 
 URL = "/api/v1/documentos/rut/digest/"
 FIXTURE = Path(__file__).parent / "fixtures" / "rut_sintel_ocr_pasada1.json"
@@ -20,7 +20,7 @@ PDF = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"
 @pytest.fixture(autouse=True)
 def _digest_simulado(monkeypatch):
     """digest_ruta sin OCR: usa la salida real del OCR guardada (pasada 1) con el parser."""
-    paginas = json.loads(FIXTURE.read_text(encoding="utf-8"))["paginas"]
+    paginas = leer_json(FIXTURE)["paginas"]
     monkeypatch.setattr(trabajos, "digest_ruta", lambda ruta: interpretar(paginas, None))
 
 

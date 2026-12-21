@@ -11,6 +11,7 @@ import pytest
 from apps.contabilidad.models import AsientoContable, MovimientoContable
 from apps.contabilidad.services import estados_financieros as ef
 from apps.contabilidad.services import estados_financieros_export as exportar
+from tests.datos_privados import EEFF_PRESENTADOS, si_falta
 
 INICIO, FIN = date(2026, 1, 1), date(2026, 12, 31)
 CONCILIACION = "Conciliación del saldo inicial del flujo"
@@ -159,6 +160,7 @@ def test_las_notas_de_impuestos_y_de_gastos_van_por_bloques():
         assert exportar.exportar(FIN, formato)[0]
 
 
+@si_falta(EEFF_PRESENTADOS)
 def test_el_balance_y_el_patrimonio_dicen_de_donde_sale_el_comparativo():
     _apertura()
     balance = ef.situacion_financiera(FIN, date(2025, 12, 31))

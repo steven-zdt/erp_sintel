@@ -1,19 +1,19 @@
 """Los formularios Nuevo cliente / Nuevo proveedor tienen una casilla por cada dato que sale del RUT."""
 
-import json
 from pathlib import Path
 
 import pytest
 
 from apps.proveedores.models import Proveedor
 from services.rut_digest.mapeo import sugerencia_cliente, sugerencia_proveedor
+from tests.datos_privados import leer_json
 
 POC = Path(__file__).resolve().parents[1] / "docs" / "rut_digest" / "poc_rut_sintel_2026.json"
 
 
 @pytest.fixture
 def rut():
-    datos = json.loads(POC.read_text(encoding="utf-8"))
+    datos = leer_json(POC)
     datos["representantes"][0]["numero_identificacion"] = "12345678"
     return datos
 
